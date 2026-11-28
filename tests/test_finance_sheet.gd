@@ -690,6 +690,12 @@ func _check_a_surplus_says_surplus() -> void:
 		var size_said := Strings.t("%s bn") % Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0)
 		if chart.figure(last) != size_said or (will < 0.0) != (end.position.x >= chart.zero_rect().position.x - 1.0):
 			_fail("%s: the chart ends '%s' at %s (zero %s), want %s" % [words, chart.figure(last), end, chart.zero_rect().position.x, size_said])
+		# A total in surplus says so in its row's name, on both charts (the author, 2026-11-28).
+		var names := ["Surplus today" if was < 0.0 else "Today", "Surplus with the bill" if will < 0.0 else "With the bill"]
+		for drawn in [chart, _panel._foot._chart]:
+			var named := [drawn.label(0), drawn.label(drawn.row_count() - 1)]
+			if named != names:
+				_fail("%s: a chart names its totals %s, want %s" % [words, named, names])
 		_panel.close_sheet()
 
 

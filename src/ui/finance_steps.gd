@@ -42,10 +42,12 @@ static func setup(chart: ChartWaterfall, state, loader, draft, price, whole: Dic
 	var after := -float(whole["deficit_after_bn"])
 	if absf(after - now - walked) >= RESIDUAL_BN:
 		steps.append({"label": Strings.t("Together, and what the rows alone miss"), "value": after - now - walked})
-	chart.setup(_total(Strings.t("Today"), now), steps, _total(Strings.t("With the bill"), after),
+	chart.setup(_total(Strings.t("Today"), Strings.t("Surplus today"), now), steps,
+		_total(Strings.t("With the bill"), Strings.t("Surplus with the bill"), after),
 		{"label_w": LABEL_W, "worse_up": false, "step_text": EffectsStrip.sum_text, "fold_under": SMALL_STEP_BN})
 
 
-## A total's row: where the balance stands, printed as its size (its side of the zero line says which it is).
-static func _total(label: String, balance: float) -> Dictionary:
-	return {"label": label, "value": balance, "figure": Strings.t("%s bn") % Num.f(absf(balance), 0)}
+## A total's row: where the balance stands, printed as its size. Its side of the zero line says which it is, and
+## a surplus says so in its name too (the author, 2026-11-28): first, where a cut name keeps it.
+static func _total(label: String, surplus_label: String, balance: float) -> Dictionary:
+	return {"label": surplus_label if balance > 0.0 else label, "value": balance, "figure": Strings.t("%s bn") % Num.f(absf(balance), 0)}
