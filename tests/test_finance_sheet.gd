@@ -682,9 +682,9 @@ func _check_a_surplus_says_surplus() -> void:
 			got.append_array([box.get_child(0).text, box.get_child(1).text])
 		if got != want:
 			_fail("%s: the sheet says %s, want %s" % [words, got, want])
-		# Pass 2 T7 on #468: the rail's line and its folded line say the same word, with the same sizes.
-		var after_bn := Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0)
-		var rail_line := "%s, a year: %s" % [words, Strings.t("%s bn is %s %% of GDP; today %s %%.") % [after_bn, Num.f(absf(will), 2), Num.f(absf(was), 2)]]
+		# Pass 2 T7 on #468: the rail's line and its folded line say the same word, with the same sizes, and read
+		# one way, today to the bill, as the caption's arrow does.
+		var rail_line := "%s, a year: %s; %s of GDP." % [words, want[0], want[2]]
 		if _panel._foot._pct.text != rail_line:
 			_fail("%s: the rail says '%s', want '%s'" % [words, _panel._foot._pct.text, rail_line])
 		var folded := "%s, a year: %s" % [words, want[0]]
@@ -705,7 +705,10 @@ func _check_a_surplus_says_surplus() -> void:
 			if named != names:
 				_fail("%s: a chart names its totals %s, want %s" % [words, named, names])
 			# The title holds whichever side of zero the totals fall on.
-			var title: String = drawn.get_parent().get_child(0).text
+			var box: Node = drawn.get_parent()
+			if box is ScrollContainer:  # the document's chart scrolls under its title
+				box = box.get_parent()
+			var title: String = box.get_child(0).text
 			if title != "THE BALANCE, A YEAR":
 				_fail("%s: a chart is titled '%s', want 'THE BALANCE, A YEAR'" % [words, title])
 		_panel.close_sheet()
