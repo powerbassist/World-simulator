@@ -156,6 +156,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-unfold --inbox-away   (that row opened on the rail)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-sheet --books-surplus   (a deep pension cut: the bill ends in surplus, the chart crosses zero)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-draft --books-surplus --inbox-away   (the same on the bill's rail)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-ring --books-document   (the keyboard on a link button: its focus ring)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-about --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --request-book
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --diary-booked   (G3 S2: the first request booked by a click on a free day, its appointment fresh)
@@ -607,13 +608,15 @@ var _books_autumn := false
 ## --books-document: the bill's document open on whatever the other --books flags drafted; --books-force: its force box
 ## ticked; --books-range: VAT past its range; --books-long: every spending line and tax in force drafted;
 ## --books-surplus: pensions 8 points of GDP lower drafted, enough to leave a surplus; --books-unfold: the deficit
-## chart's row of small changes pressed open, on the rail and in the document.
+## chart's row of small changes pressed open, on the rail and in the document; --books-ring: the keyboard on that row,
+## or on the first remove mark when the chart has none (in the document when it is open, on the rail otherwise).
 var _books_document := false
 var _books_force := false
 var _books_range := false
 var _books_long := false
 var _books_surplus := false
 var _books_unfold := false
+var _books_ring := false
 var _books_tabled := false
 var _books_refused := false
 
@@ -1151,6 +1154,8 @@ func _init() -> void:
 			_books_surplus = true
 		elif args[i] == "--books-unfold":
 			_books_unfold = true
+		elif args[i] == "--books-ring":
+			_books_ring = true
 		elif args[i] == "--books-move":
 			_books_move = true
 		elif args[i] == "--books-draft":
@@ -1650,7 +1655,7 @@ func _apply_view() -> void:
 		_fail_a_major()
 	if _tax:
 		_open_the_tax_code()
-	if _books_row != "" or _books_draft or _books_tabled or _books_refused or _books_queued or _books_sheet or _books_autumn or _books_move or _books_document or _books_range or _books_long or _books_surplus or _books_unfold:
+	if _books_row != "" or _books_draft or _books_tabled or _books_refused or _books_queued or _books_sheet or _books_autumn or _books_move or _books_document or _books_range or _books_long or _books_surplus or _books_unfold or _books_ring:
 		_stage_the_books()
 	if _moved:
 		_move_the_levers()
@@ -2555,6 +2560,16 @@ func _stage_the_books() -> void:
 			fold.pressed.emit()
 		if folds.is_empty():
 			push_error("screenshot: --books-unfold found no row of small changes")
+	if _books_ring:
+		var host: Node = page._sheet if _books_sheet or _books_document else page
+		var links: Array = host.find_children("*", "LinkButton", true, false).filter(
+			func(b) -> bool: return b.is_visible_in_tree() and not b.is_queued_for_deletion())
+		var folds: Array = links.filter(func(b) -> bool: return b.name == &"FoldRow")
+		var marks: Array = links.filter(func(b) -> bool: return b.has_meta("drop"))
+		if folds.is_empty() and marks.is_empty():
+			push_error("screenshot: --books-ring found no link button to focus")
+		else:
+			(folds + marks)[0].grab_focus()
 	print("--books: row '%s', draft %s, tabled %s, refused %s" % [_books_row, _books_draft, _books_tabled, _books_refused])
 
 
