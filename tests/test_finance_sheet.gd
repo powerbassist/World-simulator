@@ -682,6 +682,14 @@ func _check_a_surplus_says_surplus() -> void:
 			got.append_array([box.get_child(0).text, box.get_child(1).text])
 		if got != want:
 			_fail("%s: the sheet says %s, want %s" % [words, got, want])
+		# Pass 2 T7 on #468: the rail's line and its folded line say the same word, with the same sizes.
+		var after_bn := Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0)
+		var rail_line := "%s, a year: %s" % [words, Strings.t("%s bn is %s %% of GDP; today %s %%.") % [after_bn, Num.f(absf(will), 2), Num.f(absf(was), 2)]]
+		if _panel._foot._pct.text != rail_line:
+			_fail("%s: the rail says '%s', want '%s'" % [words, _panel._foot._pct.text, rail_line])
+		var folded := "%s, a year: %s" % [words, want[0]]
+		if not _panel._foot._strip.line_text().ends_with(folded):
+			_fail("%s: the folded rail says '%s', want it to end '%s'" % [words, _panel._foot._strip.line_text(), folded])
 		# The chart's end is the size too, on its own side of the zero line.
 		var chart := _document_chart()
 		chart.size = Vector2(480.0, chart.custom_minimum_size.y)

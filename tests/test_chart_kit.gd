@@ -365,6 +365,17 @@ func _check_waterfall() -> void:
 	if fall.zero_rect().size != Vector2(1.0, fall.row_height() * 3):
 		_fail("the zero line is %s" % fall.zero_rect())
 	fall.free()
+	# Pass 2 T2 on #468: a step that reads as zero is neither good nor bad news, whichever way is worse.
+	var flat := ChartWaterfall.new()
+	flat.setup({"label": "a", "value": -3.0}, [{"label": "b", "value": 0.0}, {"label": "c", "value": -0.01}], {"label": "d", "value": -3.01}, {"worse_up": false})
+	if flat.bar_color(1) != UiTheme.NEUTRAL_BAR or flat.bar_color(2) != UiTheme.NEUTRAL_BAR:
+		_fail("steps that read 0.0 are toned %s and %s" % [flat.bar_color(1), flat.bar_color(2)])
+	flat.setup({"label": "a", "value": -3.0}, [{"label": "b", "value": 0.0}, {"label": "c", "value": -0.0000004}, {"label": "d", "value": -0.000001}],
+		{"label": "e", "value": -3.0}, {"worse_up": false, "step_text": EffectsStrip.sum_text, "zero_under": 0.0000005})
+	if flat.bar_color(1) != UiTheme.NEUTRAL_BAR or flat.bar_color(2) != UiTheme.NEUTRAL_BAR or flat.bar_color(3) != UiTheme.BAD:
+		_fail("in sums, the steps read %s %s %s and are toned %s %s %s" % [flat.figure(1), flat.figure(2), flat.figure(3),
+			flat.bar_color(1), flat.bar_color(2), flat.bar_color(3)])
+	flat.free()
 	# The author's rule (2026-11-28): given the caller's step_text, a step reads with its own unit, and the longest
 	# figure the books can make fits the column beside the bar.
 	var units := ChartWaterfall.new()

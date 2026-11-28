@@ -11,6 +11,7 @@ extends SceneTree
 ## the keyboard stays inside it.
 
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
+const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
 
@@ -40,6 +41,7 @@ func _run() -> void:
 	await _check_a_pending_decision_keeps_the_hold()
 	await _check_it_hugs_and_a_long_draft_scrolls()
 	await _check_the_keyboard_stays_inside()
+	await _check_an_open_fold_survives_a_remove()
 	await _check_the_focus_rings_are_whole()
 	await _check_a_load_keeps_the_loads_clock()
 	for failure in _failures:
@@ -184,13 +186,23 @@ func _check_the_last_cross_and_discard_close_it() -> void:
 	marks[0].pressed.emit()
 	await _frames(3)
 	_expect_closed("the last remove mark", false)
+	_expect_the_keyboard_in_the_panel("the last remove mark")
 	await _two()
 	await _open(false)
+	_named("SheetDiscard").grab_focus()
 	_named("SheetDiscard").pressed.emit()
 	await _frames(3)
 	_expect_closed("Discard all", false)
+	_expect_the_keyboard_in_the_panel("Discard all")
 	if not _page().shared_draft().is_empty():
 		_fail("Discard all kept the draft")
+
+
+## Pass 2 T5 on #468: the document gone, the keyboard is on a control the player sees, on the page or its rail.
+func _expect_the_keyboard_in_the_panel(leg: String) -> void:
+	var held: Control = _main.get_viewport().gui_get_focus_owner()
+	if held == null or not held.is_visible_in_tree() or not (_page().is_ancestor_of(held) or _page().rail().is_ancestor_of(held)):
+		_fail("%s: the keyboard is on %s, not in the panel" % [leg, held.get_path() if held != null else "nothing"])
 
 
 ## The parent's ruling on #468: the last change taken out while share moves are drafted leaves the keyboard on the
@@ -256,6 +268,15 @@ func _check_it_hugs_and_a_long_draft_scrolls() -> void:
 	if absf(short - _doc().get_combined_minimum_size().y) > 0.5 or short > 620.0:
 		_fail("the document does not hug two changes: %s tall" % short)
 	_check_the_list_whole("two changes")
+	var short_chart := _chart()
+	if (short_chart.get_parent() as Control).size.y + 0.5 < short_chart.get_combined_minimum_size().y:
+		_fail("two changes: the chart is cut (%s of %s)" % [(short_chart.get_parent() as Control).size.y, short_chart.get_combined_minimum_size().y])
+	# Pass 2 T6 on #468: sections are told apart by space; the only lines are between the list's rows.
+	var body: Node = _doc().get_child(0).get_child(0)
+	var lines: Array = body.get_children().filter(func(c) -> bool: return c is ColorRect)
+	var row_lines: Array = _doc().find_child("SheetList", true, false).get_child(0).get_children().filter(func(c) -> bool: return c is ColorRect)
+	if not lines.is_empty() or row_lines.size() != 1:
+		_fail("two changes: %d lines between the sections and %d between the rows, want 0 and 1" % [lines.size(), row_lines.size()])
 	print("two changes: %s in %s" % [_doc().size, view])
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
@@ -291,8 +312,50 @@ func _check_it_hugs_and_a_long_draft_scrolls() -> void:
 	await _frames(4)
 	if not is_equal_approx(list.size.y, capped):
 		_fail("the list does not come back to its cap (%s, was %s)" % [list.size.y, capped])
+	# Pass 2 T3 on #468: the chart grows a row a change; taller than its room it scrolls in place, the verbs on screen.
+	var chart := _chart()
+	chart.custom_minimum_size.y = 3000.0
+	await _frames(4)
+	box = _doc().get_global_rect()
+	if box.end.y > view.y - 39.5 or not box.encloses(_named("SheetTable").get_global_rect()):
+		_fail("a tall chart: the document runs %s in a %s screen" % [box, view])
+	var scroll := chart.get_parent() as ScrollContainer
+	if scroll == null or scroll.get_v_scroll_bar().max_value <= scroll.size.y or scroll.size.y < 200.0:
+		_fail("a tall chart does not scroll in place (%s)" % [scroll.size if scroll else Vector2.ZERO])
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
+
+
+## The document's chart as it stands now.
+func _chart() -> Control:
+	return _doc().find_children("*", "Control", true, false).filter(
+		func(c) -> bool: return c is ChartWaterfall and not c.is_queued_for_deletion())[0]
+
+
+## Pass 2 T4 on #468: the folded row the reader opened stays open when a change is taken out.
+func _check_an_open_fold_survives_a_remove() -> void:
+	await _draft([[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.TAX, "vat", 2.0],
+		[FinanceDraft.TAX, "capital_gains", 0.1], [FinanceDraft.TAX, "alcohol_duty", 0.1]])
+	await _open(true)
+	if not _fold_is_open():
+		(_chart().find_child("FoldRow", true, false) as BaseButton).pressed.emit()
+		await _frames(2)
+	if not _fold_is_open():
+		_fail("premise: the document's folded row does not open")
+	_crosses()[0].pressed.emit()
+	await _frames(3)
+	if not _fold_is_open():
+		_fail("taking a change out folded the open row again")
+	else:
+		(_chart().find_child("FoldRow", true, false) as BaseButton).pressed.emit()
+		await _frames(2)
+	_named("SheetClose").pressed.emit()
+	await _frames(2)
+
+
+func _fold_is_open() -> bool:
+	var chart := _chart()
+	return range(chart.row_count()).any(func(i) -> bool: return String(chart.label(i)).begins_with("▾"))
 
 
 ## With room to spare, the list shows every row: no bar, nothing cut.
