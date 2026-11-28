@@ -5,7 +5,7 @@ extends PanelContainer
 ## open), so nothing of the page can draw over it. Top to bottom: the month and the day the Assembly divides; four
 ## totals; the changes beside the deficit's steps (the rail's own chart, finance_steps.gd); the foot
 ## (finance_sheet_foot.gd): the verdict and the verbs. It hugs: a draft too long for the screen scrolls the list of
-## changes only. It follows the draft; the page closes it when nothing is left.
+## changes and the chart, each in place. It follows the draft; the page closes it when nothing is left.
 ##
 ## It computes nothing of its own: the totals and each row's money are FinancePrice's (the rail's figures), the
 ## division is FinanceRead.draft's. A row's line two is a neutral read: a spending line's blocs are the ones that weigh
@@ -32,6 +32,7 @@ const FinanceSheetFoot = preload("res://src/ui/finance_sheet_foot.gd")
 const FinanceWho = preload("res://src/ui/finance_who.gd")
 const Calendar = preload("res://src/sim/calendar.gd")
 const ChartKit = preload("res://src/ui/chart_kit.gd")
+const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
@@ -62,6 +63,9 @@ var _columns: HBoxContainer
 var _left: VBoxContainer
 var _scroll: ScrollContainer
 var _list: VBoxContainer
+var _right: VBoxContainer
+var _chart_scroll: ScrollContainer
+var _steps: ChartWaterfall
 var _foot: FinanceSheetFoot
 var _stamp := ""
 ## The index of the change a remove mark took out, -1 for none: the keyboard goes to the mark now in its place.
@@ -127,7 +131,7 @@ func focus_primary() -> void:
 		(find_child("SheetClose", true, false) as Button).grab_focus()
 
 
-## The width and the list's height follow the window: a label's height is known only once its width is, so both are
+## The width and the two scrolls' heights follow the window: a label's height is known only once its width is, so both are
 ## read every frame it is open and set only when they differ.
 func _process(_delta: float) -> void:
 	if not visible or _scroll == null:
@@ -136,19 +140,24 @@ func _process(_delta: float) -> void:
 	var width := minf(WIDTH * UiTheme.text_scale(), view.x - 2.0 * SIDE)
 	if not is_equal_approx(custom_minimum_size.x, width):
 		custom_minimum_size.x = width
-	# What the document needs besides the columns, and the left column besides its list.
-	var around := get_combined_minimum_size().y - _columns.get_combined_minimum_size().y
-	var above := _left.get_combined_minimum_size().y - _scroll.custom_minimum_size.y
-	# shortcut: the chart does not scroll, so a draft of some 30 changes on a 1080 screen would pass the cap.
-	var room := maxf(view.y - 2.0 * EDGE - around - above, LIST_MIN)
-	var inset := _scroll.get_theme_stylebox("panel").get_minimum_size().y
-	var height := minf(_list.get_combined_minimum_size().y + inset, room)
-	if not is_equal_approx(_scroll.custom_minimum_size.y, height):
-		_scroll.custom_minimum_size.y = height
+	# What the window leaves the columns once the rest of the document is counted.
+	var room := view.y - 2.0 * EDGE - (get_combined_minimum_size().y - _columns.get_combined_minimum_size().y)
+	_cap(_scroll, _list, _left, room)
+	_cap(_chart_scroll, _steps, _right, room)
+
+
+## A column's scroll takes its content's height, or what is left of `room` under the column's head.
+func _cap(scroll: ScrollContainer, content: Control, column: Control, room: float) -> void:
+	var head := column.get_combined_minimum_size().y - scroll.custom_minimum_size.y
+	var inset := scroll.get_theme_stylebox("panel").get_minimum_size().y
+	var height := minf(content.get_combined_minimum_size().y + inset, maxf(room - head, LIST_MIN))
+	if not is_equal_approx(scroll.custom_minimum_size.y, height):
+		scroll.custom_minimum_size.y = height
 
 
 func _build() -> void:
 	var ticked := _foot != null and is_instance_valid(_foot) and _foot.force_ticked()
+	var unfolded := is_instance_valid(_steps) and _steps.unfolded
 	for child in _body.get_children():
 		_body.remove_child(child)
 		child.queue_free()
@@ -158,13 +167,13 @@ func _build() -> void:
 	_head(ns, FinanceQueue.verb(_state, _loader, String(read["refusal"]), _draft.bill()))
 	var whole: Dictionary = _price.whole(_loader, _draft, refused)
 	_totals(whole)
-	_rule(_body)
+	_space()
 	_columns = HBoxContainer.new()
 	_columns.add_theme_constant_override("separation", 24)
 	_body.add_child(_columns)
 	_changes(ns)
-	_chart(whole, refused)
-	_rule(_body)
+	_chart(whole, refused, unfolded)
+	_space()
 	_foot = FinanceSheetFoot.new()
 	_body.add_child(_foot)
 	_foot.build(_state, _loader, _draft, read, ticked)
@@ -250,9 +259,9 @@ func _totals(whole: Dictionary) -> void:
 	# figure picks it for both captions, so a rounding cannot make them disagree.
 	var was := float(whole["deficit_now_bn"])
 	var will := float(whole["deficit_after_bn"])
-	var captions := _balance_captions(was < 0.0, will < 0.0)
+	var captions := FinanceSteps.balance_captions(was < 0.0, will < 0.0)
 	var sides: Array[Control] = [
-		PanelKit.figure(line, "%s → %s" % [Num.f(absf(was), 0), Strings.t("%s bn") % Num.f(absf(will), 0)], captions[0]),
+		PanelKit.figure(line, FinanceSteps.sizes_bn(whole), captions[0]),
 		PanelKit.figure(line, "%s → %s %%" % [Num.f(absf(float(_price.now().get("deficit_pct_gdp", 0.0))), 2),
 			Num.f(absf(float(whole["deficit_after_pct"])), 2)], captions[1])]
 	# "Deficit → surplus, a year" is longer than its figure: the column widens, the caption keeps one line.
@@ -260,15 +269,12 @@ func _totals(whole: Dictionary) -> void:
 		(box.get_child(1) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
 
 
-## The "a year" and "of GDP" captions, by whether today's books and the books with the bill are in surplus.
-static func _balance_captions(today: bool, with_bill: bool) -> Array[String]:
-	if today and with_bill:
-		return [Strings.t("Surplus, a year"), Strings.t("Surplus, of GDP")]
-	if today:
-		return [Strings.t("Surplus → deficit, a year"), Strings.t("Surplus → deficit, of GDP")]
-	if with_bill:
-		return [Strings.t("Deficit → surplus, a year"), Strings.t("Deficit → surplus, of GDP")]
-	return [Strings.t("Deficit, a year"), Strings.t("Deficit, of GDP")]
+## Room between two sections, never a line (pass 2 T6 on #468): lines are for the list's rows.
+func _space() -> void:
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 1.0  # with the body's separation on each side of it
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_body.add_child(gap)
 
 
 func _rule(box: Control) -> void:
@@ -386,14 +392,24 @@ func _who_line(box: Control, channel: String, key: String, rise: bool) -> void:
 		phrase.theme_type_variation = String(side[3])
 
 
-## The deficit walked change by change: the rail's own chart, amendment and residual steps included.
-func _chart(whole: Dictionary, refused: bool) -> void:
-	var right := VBoxContainer.new()
-	right.custom_minimum_size.x = CHART_W * UiTheme.text_scale()
-	_columns.add_child(right)
+## The deficit walked change by change: the rail's own chart, amendment and residual steps included. It grows a row a
+## change, so it scrolls under its title as the list does under its head (pass 2 T3 on #468); `unfolded` is the folded
+## row as the chart before this one was left.
+func _chart(whole: Dictionary, refused: bool, unfolded: bool) -> void:
+	_right = VBoxContainer.new()
+	_right.custom_minimum_size.x = CHART_W * UiTheme.text_scale()
+	_columns.add_child(_right)
 	var none := {"label": "", "value": 0.0}
-	var chart := ChartKit.waterfall(right, Strings.t("The balance, a year").to_upper(), none, [], none)
-	FinanceSteps.setup(chart.get_meta("chart"), _state, _loader, _draft, _price, whole, refused)
+	var box := ChartKit.waterfall(_right, Strings.t("The balance, a year").to_upper(), none, [], none)
+	_chart_scroll = RingScroll.new()
+	_chart_scroll.name = "SheetChart"  # i18n: ok a node name, found by tests
+	_chart_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(_chart_scroll)
+	_steps = box.get_meta("chart")
+	_steps.reparent(_chart_scroll)
+	_steps.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_steps.unfolded = unfolded
+	FinanceSteps.setup(_steps, _state, _loader, _draft, _price, whole, refused)
 
 
 ## The remove marks, in reading order.

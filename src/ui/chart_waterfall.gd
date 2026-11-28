@@ -6,13 +6,14 @@ extends Control
 ## right, signed for a step: the reader is never left to add the steps in the head. Zero is a line down the whole
 ## chart, behind the bars (the author, 2026-11-28): a baseline is a data mark, not a divider.
 ##
-## Tones (dataviz: status colours carry state, never identity): the two totals are the neutral bar; a step that
-## makes the total WORSE is BAD and one that makes it better GOOD (worse_up says which way is worse: the finance
-## balance passes false). A dashed connector joins each bar's end to the next bar's start. The colour is never alone:
-## every step prints its sign.
+## Tones (dataviz: status colours carry state, never identity): the two totals are the neutral bar, and so is a step
+## that reads as zero; a step that makes the total WORSE is BAD and one that makes it better GOOD (worse_up says which
+## way is worse: the finance balance passes false). A dashed connector joins each bar's end to the next bar's start.
+## The colour is never alone: every other step prints its sign.
 ##
 ## With a fold_under, two or more steps smaller than it are ONE row, their sum (the author, 2026-11-28); pressed, it
-## shows each of them under it, and pressed again folds. The reader's choice lasts as long as the chart.
+## shows each of them under it, and pressed again folds. The reader's choice lasts as long as the chart (`unfolded`,
+## which a caller that rebuilds its chart hands on).
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Num = preload("res://src/ui/num.gd")
@@ -29,7 +30,7 @@ var _rows: Array = []   # [{label, from, to, kind}] kind: "total" or "step"
 var _given: Array = []  # setup's own [start, steps, end], laid out again by a press on the fold
 var _fold_under := 0.0
 var _fold_row := -1
-var _unfolded := false
+var unfolded := false  # set before setup() to open the fold from the start
 var _fold: LinkButton
 var _lo := 0.0
 var _hi := 1.0
@@ -38,19 +39,22 @@ var _worse_up := true
 var _total_places := 0
 var _step_places := 1
 var _step_text := Callable()
+var _zero_under := 0.0
 
 
 ## `start` and `end` {label, value, figure?} (`figure` is the total's shown text, its value otherwise);
 ## `steps` [{label, value, keep?}] each a signed change (`keep`: never folded). opts: label_w (at text 100),
 ## worse_up (true when a rise is bad news, the default; false for a balance), total_places, step_places, and
-## step_text (a signed change as the caller words it, unit included; step_places otherwise), fold_under (steps
-## smaller than this fold into one row, two at least; none by default).
+## step_text (a signed change as the caller words it, unit included; step_places otherwise), zero_under (a step no
+## larger than this reads as zero and wears no tone; half the last printed place by default, nothing with step_text),
+## fold_under (steps smaller than this fold into one row, two at least; none by default).
 func setup(start: Dictionary, steps: Array, end: Dictionary, opts := {}) -> void:
 	_label_w = float(opts.get("label_w", LABEL_W))
 	_worse_up = bool(opts.get("worse_up", true))
 	_total_places = int(opts.get("total_places", 0))
 	_step_places = int(opts.get("step_places", 1))
 	_step_text = opts.get("step_text", Callable())
+	_zero_under = float(opts.get("zero_under", 0.0 if _step_text.is_valid() else 0.5 * pow(10.0, -_step_places)))
 	_fold_under = float(opts.get("fold_under", 0.0))
 	_given = [start, steps, end]
 	tooltip_text = " "  # _get_tooltip names the row under the pointer
@@ -100,8 +104,8 @@ func _add_fold(small: Array, at: float) -> float:
 		sum += float(step["value"])
 	var named := Strings.tn("%d small change", "%d small changes", small.size()) % small.size()
 	_fold_row = _rows.size()
-	var after := _add_step(("▾ " if _unfolded else "▸ ") + named, at, sum)
-	if _unfolded:
+	var after := _add_step(("▾ " if unfolded else "▸ ") + named, at, sum)
+	if unfolded:
 		for step in small:
 			at = _add_step(String(step["label"]), at, float(step["value"]), FOLD_INDENT)  # i18n: row-ok chart data, the caller's shown text
 	return after
@@ -116,7 +120,7 @@ func _place_fold() -> void:
 		_fold.underline = LinkButton.UNDERLINE_MODE_NEVER
 		_fold.focus_mode = Control.FOCUS_ALL
 		_fold.pressed.connect(func() -> void:
-			_unfolded = not _unfolded
+			unfolded = not unfolded
 			_lay())
 		add_child(_fold)
 		resized.connect(_place_fold)
@@ -163,7 +167,7 @@ func zero_rect() -> Rect2:
 
 func bar_color(i: int) -> Color:
 	var row: Dictionary = _rows[i]
-	if String(row["kind"]) == "total":
+	if String(row["kind"]) == "total" or absf(float(row["delta"])) <= _zero_under:
 		return UiTheme.NEUTRAL_BAR
 	var up := float(row["to"]) > float(row["from"])
 	return UiTheme.BAD if up == _worse_up else UiTheme.GOOD
@@ -209,7 +213,7 @@ func _draw() -> void:
 		if i + 1 < _rows.size():
 			# The connector: from where this bar leaves the running total to the next bar's row.
 			# An open fold hands on from its start: its own steps are the walk.
-			var x := x_of(float(row["from"] if _unfolded and i == _fold_row else row["to"]))
+			var x := x_of(float(row["from"] if unfolded and i == _fold_row else row["to"]))
 			draw_dashed_line(Vector2(x, bar.end.y), Vector2(x, (i + 1) * h + (h - BAR_H) * 0.5), UiTheme.LINE_STRONG, 1.0, 3.0)
 
 

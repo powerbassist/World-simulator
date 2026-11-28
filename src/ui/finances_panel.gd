@@ -357,8 +357,8 @@ func close_sheet() -> void:
 
 ## The document goes (Close, the cross, Escape, a tabling, a draft emptied under it). If the keyboard was in it, it goes
 ## to the footer's verb that is there now -- Review while rows are drafted, "Discard all" while only share moves are (the
-## parent's ruling on #468: never "Apply the moves", where a stray Enter books them), else "Open the bill" -- and is let
-## go when the footer has none, never left on a hidden control.
+## parent's ruling on #468: never "Apply the moves", where a stray Enter books them), else "Open the bill" -- and with no
+## verb there (all discarded, nothing before the Assembly) to the books' first button, never to nothing (pass 2 T5).
 func _put_sheet_away() -> void:
 	if not _sheet.visible:
 		return
@@ -371,6 +371,10 @@ func _put_sheet_away() -> void:
 	for verb in ["Review", "Discard", "OpenBill"]:  # i18n: ok node names
 		var button := _foot.find_child(verb, true, false) as Button
 		if button != null and button.is_visible_in_tree():
+			button.grab_focus()
+			return
+	for button: Control in _table.find_children("*", "BaseButton", true, false):  # i18n: ok a class name
+		if button.is_visible_in_tree() and button.focus_mode == Control.FOCUS_ALL:
 			button.grab_focus()
 			return
 	held.release_focus()

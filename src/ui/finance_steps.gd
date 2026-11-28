@@ -44,7 +44,30 @@ static func setup(chart: ChartWaterfall, state, loader, draft, price, whole: Dic
 		steps.append({"label": Strings.t("Together, and what the rows alone miss"), "value": after - now - walked})
 	chart.setup(_total(Strings.t("Today"), Strings.t("Surplus today"), now), steps,
 		_total(Strings.t("With the bill"), Strings.t("Surplus with the bill"), after),
-		{"label_w": LABEL_W, "worse_up": false, "step_text": EffectsStrip.sum_text, "fold_under": SMALL_STEP_BN})
+		{"label_w": LABEL_W, "worse_up": false, "step_text": EffectsStrip.sum_text, "zero_under": EffectsStrip.SUM_ZERO_BN,
+			"fold_under": SMALL_STEP_BN})
+
+
+## The "a year" and "of GDP" captions, by whether today's books and the books with the bill are in surplus: the
+## document's totals and the rail's lines (the author, 2026-11-28: a surplus is never shown as a negative deficit).
+static func balance_captions(today: bool, with_bill: bool) -> Array[String]:
+	if today and with_bill:
+		return [Strings.t("Surplus, a year"), Strings.t("Surplus, of GDP")]
+	if today:
+		return [Strings.t("Surplus → deficit, a year"), Strings.t("Surplus → deficit, of GDP")]
+	if with_bill:
+		return [Strings.t("Deficit → surplus, a year"), Strings.t("Deficit → surplus, of GDP")]
+	return [Strings.t("Deficit, a year"), Strings.t("Deficit, of GDP")]
+
+
+## The "a year" caption of a FinancePrice.whole: which side its two sizes stand on, today and with the bill.
+static func year_caption(whole: Dictionary) -> String:
+	return balance_captions(float(whole["deficit_now_bn"]) < 0.0, float(whole["deficit_after_bn"]) < 0.0)[0]
+
+
+## Its two deficits as sizes, today's and the bill's, unsigned: the caption says which side each is.
+static func sizes_bn(whole: Dictionary) -> String:
+	return "%s → %s" % [Num.f(absf(float(whole["deficit_now_bn"])), 0), Strings.t("%s bn") % Num.f(absf(float(whole["deficit_after_bn"])), 0)]
 
 
 ## A total's row: where the balance stands, printed as its size. Its side of the zero line says which it is, and

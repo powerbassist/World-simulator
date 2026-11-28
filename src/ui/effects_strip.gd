@@ -26,6 +26,9 @@ const Labels = preload("res://src/ui/labels.gd")
 ## its tone -- a figure that prints as zero wears no colour.
 const MONEY_PLACES := 1
 
+## sum_text prints a sum no larger than this, 500 €, as zero.
+const SUM_ZERO_BN := 0.0000005
+
 ## The strip's own keys among a panel's per-lever figures: the whole commit and
 ## the other tab's draft. Not words a tax key can be (Statute admits lowercase
 ## letters, digits and underscores), so a born key named "commit" keeps its row.
@@ -165,14 +168,15 @@ static func money_text(bn: float) -> String:
 ## A sum that may be small, its unit scaling by itself (the author, 2026-11-28):
 ## billions, under a tenth of one millions ("-23 m"; QA's TAKE on #270: a third of
 ## the playable majors' buyer searches cost under 0.05 bn), under half a million
-## thousands ("+10 k"). Only a sum under 500 € reads zero, unsigned.
+## thousands ("+10 k"). A sum under SUM_ZERO_BN reads zero, unsigned: in thousands,
+## but an exact zero is no small sum and keeps the zero in billions.
 static func sum_text(bn: float) -> String:
 	var size := absf(bn)
-	if size >= 0.1:
+	if size >= 0.1 or size == 0.0:
 		return money_text(bn)
 	if size > 0.0005:  # at exactly half a million "%.0f" would round to 0 m
 		return PanelKit.Strings.t("%s m") % PanelKit.Num.fs(bn * 1000.0, 0)
-	var thousands := PanelKit.Num.f(0.0, 0) if size <= 0.0000005 else PanelKit.Num.fs(bn * 1000000.0, 0)
+	var thousands := PanelKit.Num.f(0.0, 0) if size <= SUM_ZERO_BN else PanelKit.Num.fs(bn * 1000000.0, 0)
 	return PanelKit.Strings.t("%s k") % thousands
 
 
