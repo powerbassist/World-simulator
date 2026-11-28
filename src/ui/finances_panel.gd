@@ -358,7 +358,8 @@ func close_sheet() -> void:
 ## The document goes (Close, the cross, Escape, a tabling, a draft emptied under it). If the keyboard was in it, it goes
 ## to the footer's verb that is there now -- Review while rows are drafted, "Discard all" while only share moves are (the
 ## parent's ruling on #468: never "Apply the moves", where a stray Enter books them), else "Open the bill" -- and with no
-## verb there (all discarded, nothing before the Assembly) to the books' first button, never to nothing (pass 2 T5).
+## verb there (all discarded, nothing before the Assembly) to the first button in the books' view, never to nothing
+## (pass 2 T5).
 func _put_sheet_away() -> void:
 	if not _sheet.visible:
 		return
@@ -373,11 +374,21 @@ func _put_sheet_away() -> void:
 		if button != null and button.is_visible_in_tree():
 			button.grab_focus()
 			return
+	held.release_focus()
+	# The books' rows were just rebuilt and have no place yet: ask them once they are laid out.
+	get_tree().process_frame.connect(_focus_the_books, CONNECT_ONE_SHOT)
+
+
+## The keyboard on the first button in the books' view: they keep their scroll, and a row scrolled away is no place
+## for it.
+func _focus_the_books() -> void:
+	if get_viewport().gui_get_focus_owner() != null:
+		return
+	var view := _scroll.get_global_rect()
 	for button: Control in _table.find_children("*", "BaseButton", true, false):  # i18n: ok a class name
-		if button.is_visible_in_tree() and button.focus_mode == Control.FOCUS_ALL:
+		if button.is_visible_in_tree() and button.focus_mode == Control.FOCUS_ALL and view.encloses(button.get_global_rect()):
 			button.grab_focus()
 			return
-	held.release_focus()
 
 
 ## A remove mark, the rail's or the document's.
