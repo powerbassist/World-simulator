@@ -575,9 +575,6 @@ static func _buttons(theme: Theme) -> void:
 		if label != null:
 			theme.set_font("font", type, label)
 
-	# A link button (a remove mark, a chart's fold row) has no box of its own, only the ring.
-	theme.set_stylebox("focus", "LinkButton", _ring())
-
 	# PICKED and PICKED_ROW, the toggles: control_style.gd.
 
 	# A cluster is an icon with a name under it, not a slab. Flat until it is the open

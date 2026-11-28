@@ -1524,6 +1524,9 @@ func _process(_delta: float) -> bool:
 			var word := Glossary.term(_term.split(":")[0])
 			_term_card = _main._hud.inbox.push("The glossary", "[g=%s]%s[/g] is underlined: point at it for what it means." % [
 				_term.split(":")[0], word.left(1).to_upper() + word.substr(1)])
+	# One frame ahead, after the settled page rebuilt its rows and --inbox-away showed the rail.
+	if _books_ring and _frame == _frames_wanted - 1 and not _menu:
+		_ring_a_link()
 	if _frame < _frames_wanted:
 		return false
 
@@ -2563,17 +2566,21 @@ func _stage_the_books() -> void:
 			fold.pressed.emit()
 		if folds.is_empty():
 			push_error("screenshot: --books-unfold found no row of small changes")
-	if _books_ring:
-		var host: Node = page._sheet if _books_sheet or _books_document else _main  # the rail is not under the page
-		var links: Array = host.find_children("*", "LinkButton", true, false).filter(
-			func(b) -> bool: return b.is_visible_in_tree() and not b.is_queued_for_deletion())
-		var folds: Array = links.filter(func(b) -> bool: return b.name == &"FoldRow")
-		var marks: Array = links.filter(func(b) -> bool: return b.has_meta("drop"))
-		if folds.is_empty() and marks.is_empty():
-			push_error("screenshot: --books-ring found no link button to focus")
-		else:
-			(folds + marks)[0].grab_focus()
 	print("--books: row '%s', draft %s, tabled %s, refused %s" % [_books_row, _books_draft, _books_tabled, _books_refused])
+
+
+## --books-ring: the keyboard on the deficit chart's folded row, or on the first remove mark when there is none.
+func _ring_a_link() -> void:
+	var page = _main._windows.content("finances")
+	var host: Node = page._sheet if _books_sheet or _books_document else _main  # the rail is not under the page
+	var links: Array = host.find_children("*", "LinkButton", true, false).filter(
+		func(b) -> bool: return b.is_visible_in_tree() and not b.is_queued_for_deletion())
+	var found: Array = links.filter(func(b) -> bool: return b.name == &"FoldRow") + links.filter(
+		func(b) -> bool: return b.has_meta("drop"))
+	if found.is_empty():
+		push_error("screenshot: --books-ring found no link button to focus")
+	else:
+		found[0].grab_focus()
 
 
 ## For --moved: health up a point and a half, education down half a point,

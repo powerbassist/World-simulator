@@ -40,6 +40,7 @@ func _run() -> void:
 	await _check_a_pending_decision_keeps_the_hold()
 	await _check_it_hugs_and_a_long_draft_scrolls()
 	await _check_the_keyboard_stays_inside()
+	await _check_the_focus_rings_are_whole()
 	await _check_a_load_keeps_the_loads_clock()
 	for failure in _failures:
 		print("FAIL ", failure)
@@ -363,6 +364,49 @@ func _check_the_keyboard_stays_inside() -> void:
 	_check_the_arrows_stay_inside("with the force box ticked")
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
+
+
+## The focus ring is drawn 2 px outside a link button: no scroll area round a remove mark or the chart's folded row
+## may cut it, in the document or on the rail (shown with the inbox away), with a list that fits and one that scrolls,
+## walking down it and back up.
+func _check_the_focus_rings_are_whole() -> void:
+	var ns = _main._state.player()
+	var long_draft := []
+	for key in ns.spending_pct_gdp:
+		long_draft.append([FinanceDraft.SPENDING, String(key), 0.5])
+	for key in ns.tax_rates_pct:
+		if float(ns.tax_rates_pct[key]) > 0.0:
+			long_draft.append([FinanceDraft.TAX, String(key), 0.1])
+	var short_draft := [[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.TAX, "capital_gains", 0.1], [FinanceDraft.TAX, "alcohol_duty", 0.1]]
+	_main._hud.inbox.slide_out()
+	_main._hud.inbox.hide()
+	for leg in [["short", short_draft], ["long", long_draft]]:
+		await _draft(leg[1])
+		await _check_the_rings_of("the rail, %s draft" % leg[0], _page().rail())
+		await _open(true)
+		await _frames(3)
+		await _check_the_rings_of("the document, %s draft" % leg[0], _doc())
+		_named("SheetClose").pressed.emit()
+		await _frames(2)
+
+
+func _check_the_rings_of(leg: String, host: Node) -> void:
+	var links: Array = host.find_children("*", "LinkButton", true, false).filter(func(b) -> bool: return b.is_visible_in_tree())
+	if links.size() < 2 or not links.any(func(b) -> bool: return b.name == &"FoldRow"):
+		_fail("premise: %s has %d link buttons and no folded row among them" % [leg, links.size()])
+		return
+	var back: Array = links.duplicate()
+	back.reverse()
+	for link: Control in links + back:
+		link.grab_focus()
+		await _frames(2)
+		var ring := link.get_global_rect().grow(2.0)
+		var up: Node = link.get_parent()
+		while up is Control:
+			if (up as Control).clip_contents and not (up as Control).get_global_rect().grow(0.5).encloses(ring):
+				_fail("%s: the ring round '%s' %s is cut by %s %s" % [leg, link.get("text"), ring, up.get_class(), (up as Control).get_global_rect()])
+				break
+			up = up.get_parent()
 
 
 func _check_a_load_keeps_the_loads_clock() -> void:

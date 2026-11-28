@@ -26,6 +26,7 @@ const STRONG := "Strong"  # i18n: ok a variation name
 ## open the CONTROL_HOVER ground with the text label -- never the accent fill, which stays on the armed verb
 ## (G3 S5, Design's T4 on #449).
 const OPENER := "Opener"  # i18n: ok a variation name
+const RingScroll = preload("res://src/ui/ring_scroll.gd")
 
 
 static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary, small_px: int, medium: Font) -> void:
@@ -38,6 +39,13 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 	for state in {"normal": t["control"], "hover": t["hover"], "pressed": t["hover"], "hover_pressed": t["hover"]}:
 		theme.set_stylebox(state, OPENER, box.call({"normal": t["control"], "hover": t["hover"], "pressed": t["hover"], "hover_pressed": t["hover"]}[state]))
 	theme.set_stylebox("focus", OPENER, t["ring"])
+	# A link button (a remove mark, a chart's fold row) has no box of its own, only the ring.
+	theme.set_stylebox("focus", "LinkButton", t["ring"])
+	# The room a ring needs inside a scroll area (ring_scroll.gd).
+	var room := StyleBoxEmpty.new()
+	room.set_content_margin_all(RingScroll.ROOM)
+	theme.set_type_variation(RingScroll.VARIATION, "ScrollContainer")
+	theme.set_stylebox("panel", RingScroll.VARIATION, room)
 	theme.set_color("font_pressed_color", OPENER, t["text"])
 	theme.set_color("font_hover_pressed_color", OPENER, t["text"])
 	var fill := t["fill"] as Color

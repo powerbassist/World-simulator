@@ -38,6 +38,7 @@ const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const ChartKit = preload("res://src/ui/chart_kit.gd")
 const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
 const FinanceSteps = preload("res://src/ui/finance_steps.gd")
+const RingScroll = preload("res://src/ui/ring_scroll.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
@@ -138,10 +139,9 @@ func _ready() -> void:
 	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD
 	# The waterfall and the changes scroll between the bill's head and its verdict and verbs: a long draft keeps "Table the
 	# bill" on screen (pass 2 T3 on #443). It takes the room the spacer took, so the verbs stay at the rail's foot.
-	var scroll := ScrollContainer.new()
+	var scroll := RingScroll.new()  # follows the focus: after a remove it lands on an x in it
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true  # the focus after a remove lands on an x in it
 	col.add_child(scroll)
 	var listed := VBoxContainer.new()
 	listed.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -27,6 +27,7 @@ const FinanceRead = preload("res://src/sim/finance_read.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const FinanceSteps = preload("res://src/ui/finance_steps.gd")
+const RingScroll = preload("res://src/ui/ring_scroll.gd")
 const FinanceSheetFoot = preload("res://src/ui/finance_sheet_foot.gd")
 const FinanceWho = preload("res://src/ui/finance_who.gd")
 const Calendar = preload("res://src/sim/calendar.gd")
@@ -140,7 +141,8 @@ func _process(_delta: float) -> void:
 	var above := _left.get_combined_minimum_size().y - _scroll.custom_minimum_size.y
 	# shortcut: the chart does not scroll, so a draft of some 30 changes on a 1080 screen would pass the cap.
 	var room := maxf(view.y - 2.0 * EDGE - around - above, LIST_MIN)
-	var height := minf(_list.get_combined_minimum_size().y, room)
+	var inset := _scroll.get_theme_stylebox("panel").get_minimum_size().y
+	var height := minf(_list.get_combined_minimum_size().y + inset, room)
 	if not is_equal_approx(_scroll.custom_minimum_size.y, height):
 		_scroll.custom_minimum_size.y = height
 
@@ -291,10 +293,9 @@ func _changes(ns) -> void:
 	count.theme_type_variation = UiTheme.MICRO
 	head.add_child(count)
 	PanelKit.plain_line(head, Strings.t("× takes one out")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll = ScrollContainer.new()
+	_scroll = RingScroll.new()
 	_scroll.name = "SheetList"  # i18n: ok a node name, found by tests
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.follow_focus = true
 	_left.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
