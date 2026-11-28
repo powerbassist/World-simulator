@@ -682,6 +682,12 @@ func _check_a_surplus_says_surplus() -> void:
 			got.append_array([box.get_child(0).text, box.get_child(1).text])
 		if got != want:
 			_fail("%s: the sheet says %s, want %s" % [words, got, want])
+		# T9 on #468: the page's lead says the same of today's books, with an unsigned figure.
+		var lead: String = _panel._lead.get_parsed_text()
+		var side := "the %s is %s bn (%s %% of GDP)" % ["surplus" if was < 0.0 else "deficit",
+			Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(was), 2)]
+		if not lead.contains(side):
+			_fail("%s: the lead says '%s', want '%s'" % [words, lead, side])
 		# Pass 2 T7 on #468: the rail's line and its folded line say the same word, with the same sizes, and read
 		# one way, today to the bill, as the caption's arrow does.
 		var rail_line := "%s, a year: %s; %s of GDP." % [words, want[0], want[2]]

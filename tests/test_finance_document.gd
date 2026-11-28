@@ -37,6 +37,7 @@ func _run() -> void:
 	await _check_a_tabling_gives_the_clock_back()
 	await _check_the_last_cross_and_discard_close_it()
 	await _check_the_last_cross_with_share_moves_lands_on_discard()
+	await _check_the_folded_bar_says_the_verdict_whole()
 	await _check_a_surplus_caption_is_one_line()
 	await _check_a_pending_decision_keeps_the_hold()
 	await _check_it_hugs_and_a_long_draft_scrolls()
@@ -237,6 +238,34 @@ func _check_the_last_cross_with_share_moves_lands_on_discard() -> void:
 	if draft.moves().size() != 1:
 		_fail("taking out the last change lost or booked the share move (%d left)" % draft.moves().size())
 	draft.revert()
+	_page()._on_structure_changed()
+	await _frames(2)
+
+
+## T8 on #468: at 1.0 with the inbox shown, the folded bar says the Assembly's verdict whole, in surplus too, and its
+## verbs stay on the bar.
+func _check_the_folded_bar_says_the_verdict_whole() -> void:
+	for case in [["a deficit", [[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.TAX, "vat", 2.0]]],
+			["a surplus", [[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.SPENDING, "education", -0.5],
+				[FinanceDraft.SPENDING, "pensions", -8.0], [FinanceDraft.TAX, "vat", 2.0]]]]:
+		await _draft(case[1])
+		var rail: Control = _page().rail()
+		if not rail.is_folded():
+			_fail("premise (%s): the inbox shows and the rail is not folded" % case[0])
+			return
+		var strip: Control = rail._strip
+		var verdict: Label = strip._verdict
+		var wide := verdict.get_theme_font("font").get_string_size(verdict.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			verdict.get_theme_font_size("font_size")).x
+		if not (verdict.text.begins_with("✓") or verdict.text.begins_with("✗")):
+			_fail("premise (%s): the folded bar's verdict is not the Assembly's: '%s'" % [case[0], verdict.text])
+		if wide > verdict.size.x + 0.5:
+			_fail("%s: the verdict '%s' needs %s px and has %s" % [case[0], verdict.text, wide, verdict.size.x])
+		for node_name in ["Table", "Unfold"]:
+			var button: Control = strip.find_child(node_name, true, false)
+			if button == null or not strip.get_global_rect().grow(0.5).encloses(button.get_global_rect()):
+				_fail("%s: %s is not on the bar" % [case[0], node_name])
+	_page().shared_draft().revert()
 	_page()._on_structure_changed()
 	await _frames(2)
 
