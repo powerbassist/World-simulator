@@ -696,6 +696,10 @@ func _check_a_surplus_says_surplus() -> void:
 			var named := [drawn.label(0), drawn.label(drawn.row_count() - 1)]
 			if named != names:
 				_fail("%s: a chart names its totals %s, want %s" % [words, named, names])
+			# The title holds whichever side of zero the totals fall on.
+			var title: String = drawn.get_parent().get_child(0).text
+			if title != "THE BALANCE, A YEAR":
+				_fail("%s: a chart is titled '%s', want 'THE BALANCE, A YEAR'" % [words, title])
 		_panel.close_sheet()
 
 

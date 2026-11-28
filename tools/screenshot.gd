@@ -2569,7 +2569,7 @@ func _stage_the_books() -> void:
 	print("--books: row '%s', draft %s, tabled %s, refused %s" % [_books_row, _books_draft, _books_tabled, _books_refused])
 
 
-## --books-ring: the keyboard on the deficit chart's folded row, or on the first remove mark when there is none.
+## --books-ring: the keyboard on the balance chart's folded row, or on the first remove mark when there is none.
 func _ring_a_link() -> void:
 	var page = _main._windows.content("finances")
 	var host: Node = page._sheet if _books_sheet or _books_document else _main  # the rail is not under the page
