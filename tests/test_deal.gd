@@ -693,7 +693,7 @@ func _check_the_struck_band_dates_the_counter() -> void:
 	var texts: Array = (view["struck_lines"] as Array).map(func(l: Dictionary) -> String: return String(l["text"]))
 	var year := floori((due - 1) / 12.0)
 	var day: String = preload("res://src/ui/date_text.gd").date_long(1, due - year * 12, year)
-	if not texts.any(func(t: String) -> bool: return t.contains(day)):
+	if not texts.any(func(t: String) -> bool: return t.contains("on " + day)):
 		_fail("the struck band does not date the word %s, the month the sim holds it to: %s" % [day, texts])
 
 

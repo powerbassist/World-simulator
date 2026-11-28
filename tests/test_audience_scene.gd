@@ -146,10 +146,10 @@ func _check_the_judged_line_follows_the_picked_month() -> void:
 		_fail("the Counter has no live 'judged on' line")
 		return
 	_scene.cards.date_pick.choose(16, 2027 * 12 + 10)
-	if not label.text.contains("1 October 2027") or label.text.contains("16"):
+	if not label.text.contains("on 1 October 2027") or label.text.contains("16"):
 		_fail("the Counter's line does not follow the picked month's first day: '%s'" % label.text)
 	_scene.cards.date_pick.choose(3, 2027 * 12 + 10)
-	if not label.text.contains("1 October 2027"):
+	if not label.text.contains("on 1 October 2027"):
 		_fail("the Counter's line moved with the day: '%s'" % label.text)
 	_scene.cards.date_pick.choose(16, APRIL_2027)
 
