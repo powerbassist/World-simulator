@@ -250,7 +250,7 @@ func _rebuild_chips() -> void:
 		var x := _day_x(int(b["year"]), int(b["month"]), int(b["day"]))
 		if x >= 0.0:
 			wanted.append({"x": x, "right": false, "text": Items.booking_text(b), "icon": "", "warn": false,
-				"tip": "%s — %s" % [DateText.day_month(int(b["day"]), int(b["month"])), String(b["act"])]})
+				"tip": "%s — %s" % [DateText.day_long(int(b["day"]), int(b["month"])), String(b["act"])]})
 	for due in (_items["dues"] as Array):
 		var month := (int(due["abs_month"]) - 1) % 12 + 1
 		var year := floori((int(due["abs_month"]) - 1) / 12.0)

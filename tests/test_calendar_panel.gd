@@ -29,6 +29,8 @@ const K = preload("res://src/sim/calendar_constants.gd")
 const USABLE_BAND_PX := 886.0
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const DateText = preload("res://src/ui/date_text.gd")
+const VisitBooking = preload("res://src/ui/visit_booking.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -278,6 +280,17 @@ func _check_away_line_months(panel, state) -> void:
 		_fail("a month-crossing trip lost one of its months: '%s'" % two)
 	if not two.contains("–"):
 		_fail("the two-month away form lost its month span dash: '%s'" % two)
+
+	# The booking form's sentence says the same trip in full, and keeps the rule: one month once.
+	var home: Dictionary = Calendar.arrival_home(single)
+	var inside: String = VisitBooking.form_note(state, single)["travel"]
+	var want := "Away %d–%d %s (" % [int(Calendar.departure(single)["day"]), int(home["day"]), DateText.month_long(month)]
+	if not inside.begins_with(want):
+		_fail("a trip inside one month does not read '%s...': '%s'" % [want, inside])
+	var across: String = VisitBooking.form_note(state, crossing)["travel"]
+	want = "Away %d %s – %d %s (" % [int(d["day"]), DateText.month_long(int(d["month"])), int(h["day"]), DateText.month_long(int(h["month"]))]
+	if not across.begins_with(want):
+		_fail("a month-crossing trip does not read '%s...': '%s'" % [want, across])
 
 
 ## Pass 2 TAKE 2 (#434): a nation's visit verb fills the booking form (main.gd's

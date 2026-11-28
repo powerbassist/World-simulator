@@ -204,12 +204,15 @@ func _run() -> void:
 	# The horizon draws the booking as a chip on its meeting day, named by the act, from
 	# the register (horizon_items.gd), not from its own memory.
 	ribbon._process(0.0)
-	var named := false
+	var named := ""
 	for chip in ribbon._chips:
 		if String(chip.tooltip_text).contains("State Visit"):
-			named = true
-	if not named:
+			named = String(chip.tooltip_text)
+	if named == "":
 		_fail("the booked state visit has no chip on the horizon -- it cannot name what occupies the day")
+	# The tip is a phrase beside "By 31 March": the day reads the same way.
+	elif not named.begins_with(DateText.day_long(16, int(state.month)) + " — "):
+		_fail("the booking chip's tip does not date the day in full: '%s'" % named)
 
 	# And a booking paints TWO kinds of day: the meeting solid, the legs
 	# travel. The drawn pixels are the screenshot pass's; the CELLS the draw

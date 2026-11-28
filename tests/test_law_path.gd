@@ -125,6 +125,7 @@ func _check_the_second_chamber() -> void:
 			break
 	if yes_party == "" or no_party == "":
 		_fail("no party of France votes both ways in the upper house: the chamber checks test nothing")
+		_restore_upper(ns, saved)
 		return
 	var suspensive := ChambersK.VERDICT_SUSPENSIVE
 	var absolute := ChambersK.VERDICT_ABSOLUTE
@@ -149,6 +150,10 @@ func _check_the_second_chamber() -> void:
 			_fail("a %s chamber at %d of %d reads %s, not '%s'" % [case[1], yes, UPPER_SEATS, step, case[2]])
 		if String(case[2]) == "holds it" and not String(step.get("note", "")).contains(str(ChambersK.UPPER_HOLD_MONTHS)):
 			_fail("a held bill does not say how long: %s" % step.get("note", ""))
+	_restore_upper(ns, saved)
+
+
+func _restore_upper(ns, saved: Array) -> void:
 	ns.upper_seats = saved[0]
 	ns.upper_share = saved[1]
 	ns.upper_ordinary = saved[2]
