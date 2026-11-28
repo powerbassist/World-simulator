@@ -394,9 +394,11 @@ func _list(ns, draft, price, whole: Dictionary) -> void:
 		var money: Label = _groups.get_child(i).find_child("Money_*", true, false)
 		money.text = EffectsStrip.sum_text(gain)
 		money.theme_type_variation = ControlStyle.STRONG  # a price is neutral with its sign (gate T4 on #443)
-	# Sizes, with the document's caption for which side each stands on (pass 2 T7 on #468).
-	_pct.text = "%s: %s" % [FinanceSteps.year_caption(whole), Strings.t("%s bn is %s %% of GDP; today %s %%.") % [Num.f(absf(float(whole["deficit_after_bn"])), 0),
-		Num.f(absf(float(whole["deficit_after_pct"])), 2), Num.f(absf(float(price.now().get("deficit_pct_gdp", 0.0))), 2)]]
+	# Sizes under the document's caption for which side each stands on (pass 2 T7 on #468), today to the bill
+	# throughout, the way the caption's arrow reads.
+	_pct.text = "%s: %s; %s" % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole),
+		Strings.t("%s → %s %% of GDP.") % [Num.f(absf(float(price.now().get("deficit_pct_gdp", 0.0))), 2),
+			Num.f(absf(float(whole["deficit_after_pct"])), 2)]]
 	if _dropped_at >= 0:
 		var marks_now := []
 		for button in _groups.find_children("*", "BaseButton", true, false):  # i18n: ok a class name

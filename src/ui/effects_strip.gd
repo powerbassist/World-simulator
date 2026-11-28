@@ -169,10 +169,11 @@ static func money_text(bn: float) -> String:
 ## billions, under a tenth of one millions ("-23 m"; QA's TAKE on #270: a third of
 ## the playable majors' buyer searches cost under 0.05 bn), under half a million
 ## thousands ("+10 k"). A sum under SUM_ZERO_BN reads zero, unsigned: in thousands,
-## but an exact zero is no small sum and keeps the zero in billions.
+## but an exact zero is no small sum and keeps the zero in billions, as does a
+## sum under a euro: a subtraction's float noise.
 static func sum_text(bn: float) -> String:
 	var size := absf(bn)
-	if size >= 0.1 or size == 0.0:
+	if size >= 0.1 or size < 1e-9:
 		return money_text(bn)
 	if size > 0.0005:  # at exactly half a million "%.0f" would round to 0 m
 		return PanelKit.Strings.t("%s m") % PanelKit.Num.fs(bn * 1000.0, 0)
