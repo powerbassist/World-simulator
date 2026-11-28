@@ -36,6 +36,9 @@ extends SceneTree
 const MainScene := "res://src/ui/main.tscn"
 const Backdrop = preload("res://src/ui/backdrop.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const MapLineMesh = preload("res://src/ui/map_line_mesh.gd")
+const MapDrawLayer = preload("res://src/ui/map_draw_layer.gd")
+const LINE_SHADER = preload("res://src/ui/map_line.gdshader")
 
 ## Paris. Every zoom is framed on the same land-heavy point, so the deep-zoom
 ## samples rasterise polygons rather than open sea -- the player case the gate
@@ -71,6 +74,12 @@ const SIZE_BASE := Vector2i(1920, 1080)
 const SIZE_BIG := Vector2i(2560, 1440)
 
 var _main: Node = null
+## V5.4a. `-- --network=PATH` (a GeoJSON of LineStrings OUTSIDE the repo, written by
+## tools/network_gate_probe.py --out-geojson) adds ONE line-mesh layer to the map from
+## the probe side -- the way V5.4b would draw it (V4.10c's pattern), with no src/ change
+## -- and the "N" rows price it on against off in this run. Run alone: PROBE_ONLY=N.
+var _network: Node2D = null
+var _network_material: ShaderMaterial = null
 ## V4.10a. The ground texture map_view took in setup(), held here so a row can
 ## take it away and give it back. "ground_off" rows sample the same tree with the
 ## ground absent -- the fresh-clone fallback, which is exactly the pre-V4.10a
@@ -223,6 +232,7 @@ func _build_configs() -> void:
 			if pair[2]:
 				row.merge({"flows": false, "run": true, "pan": true})
 			_configs.append(row)
+	_add_network_rows(mv)
 	# The clock-health windows reproduce P4's own regime: vsync ON, 1440p,
 	# clock unpaused at speed 1.
 	_configs.append({"label": "CLOCK-WINDOW @ 1440 opening fit", "zoom": 2.08, "map": true, "size": SIZE_BIG, "vsync": true, "clock": true})
@@ -279,6 +289,54 @@ func _set_zoom(z: float) -> void:
 	_main._map_view.center_on_lonlat(CENTER_LON, CENTER_LAT)
 
 
+## Each pair twice, so the run's own spread prints beside the delta (0.3 ms on G2).
+func _add_network_rows(mv) -> void:
+	var path := ""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--network="):
+			path = arg.substr("--network=".length())
+	if path == "":
+		return
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not parsed is Dictionary:
+		push_error("--network: %s is not GeoJSON" % path)
+		return
+	var lines: Array = []
+	var points := 0
+	for feature in parsed.get("features", []):
+		var line := PackedVector2Array()
+		for p in feature["geometry"]["coordinates"]:
+			line.append(Vector2(float(p[0]), float(p[1])))
+		points += line.size()
+		# shortcut: MapLineMesh closes every ring, so each polyline gains one closing
+		# segment; its cost is one quad per line, nothing a b block's open-line builder changes.
+		lines.append([0, line])
+	var palette := Image.create(1, 2, false, Image.FORMAT_RGBAF)
+	palette.set_pixel(0, 0, Color(0.36, 0.25, 0.10, 0.60))  # map_network.gd's LAND_PAPER
+	palette.set_pixel(0, 1, Color(1.25, 0.0, 0.0, 1.0))  # WIDTH_PAPER, in screen px
+	_network_material = ShaderMaterial.new()
+	_network_material.shader = LINE_SHADER
+	_network_material.set_shader_parameter("palette", ImageTexture.create_from_image(palette))
+	var mesh := MapLineMesh.build(lines)
+	var layer = MapDrawLayer.new()
+	layer.name = "ProbeNetwork"
+	layer.painter = func(canvas: CanvasItem) -> void: canvas.draw_mesh(mesh, null)
+	layer.material = _network_material
+	layer.show_behind_parent = true
+	layer.visible = false
+	mv.add_child(layer)
+	_network = layer
+	print("network layer: %d polylines, %d points from %s" % [lines.size(), points, path])
+	for i in 2:
+		for pair in [["N max", mv.MAX_ZOOM, false], ["N fit", 2.08, false], ["N PAN max", mv.MAX_ZOOM, true], ["N PAN fit", 2.08, true]]:
+			for on in [false, true]:
+				var row := {"label": "%s, network %s" % [pair[0], "on" if on else "off"], "zoom": pair[1],
+					"map": true, "size": SIZE_BIG, "vsync": false, "network": on}
+				if pair[2]:
+					row.merge({"flows": false, "run": true, "pan": true})
+				_configs.append(row)
+
+
 func _apply_config(cfg: Dictionary) -> void:
 	# V3.4. A frame sample of the flows overlay MUST run the clock. map_flows
 	# only queues a redraw while the clock is unpaused, so a paused sample
@@ -303,6 +361,8 @@ func _apply_config(cfg: Dictionary) -> void:
 	_main._map_view._pass_off = {}
 	for pass_name in cfg.get("off", []):
 		_main._map_view._pass_off[String(pass_name)] = true
+	if _network != null:
+		_network.visible = bool(cfg.get("network", false))
 	_main._map_view.queue_redraw()
 	# V3.4. Roads ride map_view's own pass, so they are toggled by the layer
 	# gate rather than by a node; the flows overlay is its own control and is
@@ -390,6 +450,11 @@ func _set_modal(state: String) -> void:
 
 
 func _process(delta: float) -> bool:
+	if _network != null:
+		# The map's own projected layers take the camera's transform on a re-record;
+		# the probe's layer copies it every frame, which costs nothing a row could see.
+		_network.transform = _main._map_view._lines_node.transform
+		_network_material.set_shader_parameter("px_per_deg", _main._map_view._kx)
 	# Before the phase work, so the settle frames drag too and the sample opens
 	# in the steady state of a drag rather than on its first frame.
 	if _sample_panning and (_phase == "settle_sample" or _phase == "sample"):

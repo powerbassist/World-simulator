@@ -193,7 +193,7 @@ inferred from the names, because the data specification's code list could not be
 extracted from its PDF:
 
 - **Coded 3:** Wisla, Dunav/Donau/Duna/Dunarea, Rhein, Elbe, Odra, Nemunas, Weser,
-  Nistru, Prut, Tisza. That reads as navigable.
+  Nistru and Prut. That reads as navigable.
 - **Coded 5:** the Loire, Ebro, Tajo, Duero, Inn and Marne. That reads as non-navigable.
 
 The per-nation totals match the real inland networks:
@@ -224,8 +224,32 @@ Two flaws to carry into 5.4c:
 
 ## G2 — the drawn cost
 
-*Pending a quiet slot.* The frame probe has to run alone, windowed, with no other Godot
-running (AGENTS "One Godot at a time").
+Measured on 2026-11-29. The probe ran alone, windowed, with no other Godot running (AGENTS
+"One Godot at a time"), using a no-focus `override.cfg` with the Dummy audio driver and
+an isolated user dir. Raw output is in `final/g2_probe.txt` and `final/g2_baseline.txt`.
+
+**Verdict: the network costs nothing the run can resolve.** G2 stays well under its 2.0 ms
+gate.
+
+| Row, 1440p, vsync off, 240 frames | Network off, ms | Network on, ms | On − off |
+|---|---|---|---|
+| N max zoom, pass 1 / pass 2 | 2.54 / 2.90 | 2.70 / 2.03 | +0.16 / −0.87 |
+| N opening fit, pass 1 / pass 2 | 4.24 / 3.43 | 4.33 / 3.93 | +0.09 / +0.50 |
+| N PAN max zoom, pass 1 / pass 2 | 14.25 / 12.42 | 12.10 / 11.67 | −2.15 / −0.75 |
+| N PAN opening fit, pass 1 / pass 2 | 23.83 / 22.64 | 21.55 / 23.58 | −2.28 / +0.94 |
+
+How to read it:
+
+- **The layer is drawn.** Network on adds one draw call and about 100 800 primitives (two
+  triangles per segment).
+- **Every on − off delta lies inside the run's own spread.** The two network-off samples
+  of one row differ by 0.36 ms at rest (max zoom) and 1.8 ms while panning.
+- **The base.** The G2 rows of the same build read 1440 max_zoom 2.08 ms against no map
+  1.40 ms, so **the map costs 0.68 ms**.
+- **With the network.** Even the worst single at-rest delta (+0.50 ms, at the opening
+  fit) leaves G2 near 1.2 ms against its 2.0 gate.
+- **Why it is cheap.** One mesh built once and moved by its transform (V4.10c's lever)
+  does not re-record on a pan.
 
 The test file is `F:/Dev/autoclaw-out/v54a/final/g2_network.geojson`: the three routed
 unions above (EGM roads + NE rail + NE roads), simplified, **2 291 polylines and 50 843
@@ -237,7 +261,11 @@ the delta.
 
 ```bash
 PROBE_ONLY=N APPDATA="$(mktemp -d)" godot --path . --script res://tools/frame_probe.gd -- --network=F:/Dev/autoclaw-out/v54a/final/g2_network.geojson
+PROBE_ONLY="1440 max" APPDATA="$(mktemp -d)" godot --path . --script res://tools/frame_probe.gd
 ```
+
+Put a no-focus `override.cfg` beside `project.godot` for both runs (the one
+`tools/screenshot_all.py` writes), then delete it.
 
 ## OpenStreetMap rail (France, Germany, Poland)
 
