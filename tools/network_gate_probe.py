@@ -268,7 +268,7 @@ class Graph:
                 self.adj[n].append((best, bd))
                 self.adj[best].append((n, bd))
                 self.joins += 1
-        self.components()
+        self.sizes = self.components()
 
     def node(self, p, li):
         k = (round(p[0], 5), round(p[1], 5))
@@ -321,7 +321,9 @@ class Graph:
                 best[(c, m)] = (d, m)
             elif d <= snap_km and d < best.get(c, (math.inf,))[0]:
                 best[c] = (d, m)
-        return {m: d for d, m in best.values()}
+        # A component already reached within CITY_KM keeps those vertices only.
+        near = {k[0] for k in best if isinstance(k, tuple)}
+        return {m: d for k, (d, m) in best.items() if isinstance(k, tuple) or k not in near}
 
     def route(self, a, b, snap_km, limit_km):
         """A* from the snap vertices of a to those of b; a snap costs its straight km."""
@@ -427,7 +429,7 @@ def route_cmd(args):
                 lines.append(line)
                 types[str(props.get("type", props.get("featurecla", props.get("F_CODE", "?"))))] += 1
     graph = Graph(lines, args.join_km)
-    comps = graph.components()
+    comps = graph.sizes
     print("source %s: %d lines in the roster box, %d vertices, %d joins at %.2f km" % (
         args.path, len(lines), len(graph.xy), graph.joins, args.join_km, ))
     print("components %d, largest %s" % (len(comps), comps[:5]))
@@ -602,6 +604,9 @@ def selftest():
     assert Graph(lines, 0.1).components() == [2, 2]
     res, why = Graph(lines, 0.5).route((0.0, 45.0), (0.2, 45.0), 1.0, 100.0)
     assert why == "ok" and abs(res[1] - km((0.0, 45.0), (0.2, 45.0))) < 0.01
+    # One line with a vertex 1 km and one 8 km from the city: only the near one is a start.
+    near_far = Graph([[[0.0, 45.009], [0.1, 45.0]]], 0.5)
+    assert list(near_far.snaps((0.1, 45.009), 10.0)) == [1]
     assert len(chains({(0, 1), (1, 2), (2, 3)})) == 1
     assert simplify([(0, 0), (1, 0.001), (2, 0)], 0.005) == [(0, 0), (2, 0)]
     assert simplify([(0, 0), (1, 0.5), (2, 0)], 0.005) == [(0, 0), (1, 0.5), (2, 0)]

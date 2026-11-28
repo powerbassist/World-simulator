@@ -118,7 +118,7 @@ reason anyone predicted.
   conditions are already met by this file; the third is open, not closed, and
   reopening it means measuring a route, not re-reading these keys.
   **Measured at V5.4a** ([[network-data-gate]]): routed over the linework,
-  Natural Earth roads carry 433 of 640 edges and EuroGlobalMap roads 554; the
+  Natural Earth roads carry 412 of 640 edges and EuroGlobalMap roads 554; the
   network takes EGM roads with Natural Earth for the six nations EGM lacks.
 
 > [!note] `road-generator` is not the road layer either
@@ -468,7 +468,7 @@ Not modelled: France's 1 % threshold and parity deduction, Germany's 0.45 match 
 
 - **License:** ODbL — share-alike on derived databases.
 - **Why rejected:** ODbL's share-alike provision attaches to derived databases, which is exactly what `data/` would be. Natural Earth provides the same borders at the same useful detail under public domain. Taking on a viral license to gain nothing is a bad trade.
-- **Reopened for rail attributes only (V5.4a):** line speed, electrification and usage exist in no other source. Under the V5.4 licence rules ([[network-data-gate]], L1, L2, L6) an OSM-derived rail file would sit alone in `data/` under ODbL, never merged with other data, with "© OpenStreetMap contributors" in the credits.
+- **Reopened for rail attributes only (V5.4a):** line speed exists in no other source, and electrification only partly (EuroGlobalMap carries it, but as a default in France). Under the V5.4 licence rules ([[network-data-gate]], L1, L2, L6) an OSM-derived rail file would sit alone in `data/` under ODbL, never merged with other data, with "© OpenStreetMap contributors" in the credits.
 
 ### IMF World Economic Outlook
 

@@ -24,8 +24,8 @@ cities. This page prices that, for every candidate source.
 
 | Layer | Source | Why | Its own file in `data/` |
 |---|---|---|---|
-| Roads | **EuroGlobalMap `RoadL` + `FerryL`**; Natural Earth roads for the six nations EGM's road layer lacks | EGM routes 554 of 640 with a median detour of 1.19. Adding Natural Earth for BLR, TUR, ALB, MNE, XKX and BIH brings it to **608 of 640** | EGM roads (EGM licence); NE roads for the six (public domain) |
-| Rail | **Natural Earth railroads** | Routes 504 of 640, more than EGM's 435, and is public domain. EGM adds 19 edges NE misses (523 together) | NE rail (public domain); EGM rail only if 5.4c needs those 19 edges |
+| Roads | **EuroGlobalMap `RoadL` + `FerryL`**; Natural Earth roads for the six nations EGM's road layer lacks | EGM routes 554 of 640 with a median detour of 1.19. Adding Natural Earth for BLR, TUR, ALB, MNE, XKX and BIH brings it to **602 of 640** | EGM roads (EGM licence); NE roads for the six (public domain) |
+| Rail | **Natural Earth railroads** | Routes 504 of 640, more than EGM's 433, and is public domain. EGM adds 19 edges NE misses (523 together) | NE rail (public domain); EGM rail only if 5.4c needs those 19 edges |
 | Rail speed / electrification | **OpenStreetMap**, as per-edge attributes, not geometry | Measured on FRA, DEU and POL: maxspeed on 84–97 % of running km, and the high-speed lines show. Neither NE nor EGM has a speed. NE's `electric` is unfilled in Europe. EGM's `RRA` is real in DEU and POL but a default in France (L1) | ODbL file, alone (L2, L6) |
 | Ports | **Natural Earth ports** | 234 in the roster, public domain. EGM has no port layer (only 579 ferry stations) | NE (public domain) |
 | Airports | **Natural Earth airports** | 137 in the roster, all 41 nations. EGM has 1 001 airfields but none in 7 nations (incl. TUR, BLR), and its airfields include small fields | NE (public domain) |
@@ -114,7 +114,11 @@ How the graph is built:
 - **Snapping.** A city may start from any vertex within 3 km (its own streets) and from
   the nearest vertex of each further piece of linework within the snap radius. The first
   version let a 20 km radius start from whichever vertex lay toward the other city;
-  this rule replaced it before any number here was kept.
+  this rule replaced it before any number here was kept. Code review then found that a
+  component already reached within 3 km could still add its nearest vertex beyond 3 km
+  as a second start; the fix (pinned by the probe's selftest) cost Natural Earth roads
+  21 edges (433 to 412) and EGM rail 2, and moved nothing else past a few sweep cells.
+  Every routing number on this page is from the corrected runs (`final2/`).
 - **Out of service.** EGM features flagged `EXS` 5 (under construction) or 6 (abandoned)
   are dropped.
 
@@ -122,37 +126,37 @@ How the graph is built:
 
 | Source | Routed of 640 | Land | Sea | Median / p90 detour | Components | Failures, first reason |
 |---|---|---|---|---|---|---|
-| NE roads | **433** | 430 | 3 | 1.29 / 1.66 | 239 | detour 79, corridor 75, no path 48, no snap 5 |
+| NE roads | **412** | 409 | 3 | 1.30 / 1.67 | 239 | detour 92, corridor 73, no path 58, no snap 5 |
 | NE railroads | **504** | 502 | 2 | 1.28 / 1.56 | 41 | corridor 60, no snap 34, detour 25, no path 17 |
 | EGM roads + ferries | **554** | 542 | 12 | 1.19 / 1.31 | 92 | no snap 67, corridor 14, no path 3, detour 2 |
-| EGM rail + ferries | **435** | 430 | 5 | 1.28 / 1.60 | 335 | no snap 90, corridor 55, detour 32, no path 28 |
-| EGM roads ∪ NE roads, per edge | **608** | 595 | 13 | | | |
+| EGM rail + ferries | **433** | 428 | 5 | 1.28 / 1.60 | 335 | no snap 90, corridor 55, detour 31, no path 31 |
+| EGM roads ∪ NE roads, per edge | **602** | 589 | 13 | | | |
 | NE rail ∪ EGM rail, per edge | **523** | 517 | 6 | | | |
-| any of the four | **622** | 608 | 14 | | | |
+| any of the four | **617** | 603 | 14 | | | |
 
-The 18 edges no source routes are concentrated in TUR (7 ends), GRC (7), ALB, MKD, AUT
-and BGR (3 each). They include three Greek sea edges (CY00–EL30, EL30–EL41, EL30–EL42).
+The 23 edges no source routes are concentrated in TUR (9 ends), GRC (7), ALB, MKD, AUT,
+HRV and BGR (3 each). They include three Greek sea edges (CY00–EL30, EL30–EL41, EL30–EL42).
 
 **Sensitivity.** No number reads alone. Each threshold is moved with the other three
 held, and only the snap radius re-runs the search:
 
 | Source | joins 0.5 / 2 / 5 km | snap 5 / 10 / 20 km | detour 1.5 / 2 / 3 | corridor 0.5 / 0.8 / 0.95 |
 |---|---|---|---|---|
-| NE roads | 229 / 433 / 491 | 384 / 433 / 435 | 341 / 433 / 469 | 485 / 433 / 390 |
-| NE railroads | 502 / 504 / 506 | 501 / 504 / 507 | 420 / 504 / 518 | 550 / 504 / 465 |
-| EGM roads | 552 / 554 / – | 553 / 554 / 556 | 547 / 554 / 555 | 564 / 554 / 529 |
-| EGM rail | 432 / 435 / – | 431 / 435 / 441 | 365 / 435 / 450 | 480 / 435 / 398 |
+| NE roads | 228 / 412 / 481 | 364 / 412 / 415 | 320 / 412 / 452 | 463 / 412 / 367 |
+| NE railroads | 502 / 504 / 506 | 501 / 504 / 507 | 420 / 504 / 518 | 551 / 504 / 466 |
+| EGM roads | 552 / 554 / – | 553 / 554 / 556 | 546 / 554 / 555 | 564 / 554 / 529 |
+| EGM rail | 430 / 433 / – | 431 / 433 / 439 | 364 / 433 / 447 | 478 / 433 / 396 |
 
 Natural Earth roads are **not noded**: 1 632 components at 0.5 km and 239 at 2 km, so the
-score moves from 229 to 491 with the join tolerance alone. The other three barely move.
-EGM roads are topologically built (`IntercC` nodes) and form one component of 2.30
-million vertices.
+score moves from 228 to 481 with the join tolerance alone. The other three barely move.
+EGM roads are topologically built (`IntercC` nodes) and form one main component of 2.30
+million vertices (92 in all, at 2 km joins).
 
 Two samples:
 
 - **FR1–FRB** (Paris to Orléans): 225 km by EGM road and 233 km by NE road, against 203
   great-circle.
-- **DE3–DE4** (Berlin to Potsdam, 27 km): 30 km by EGM, 80 km by NE roads. That is the
+- **DE3–DE4** (Berlin to Potsdam, 27 km): 30 km by EGM, 98 km by NE roads (detour 3.6, not routed). That is the
   sparse-NE failure mode.
 
 ### What it would add to `data/`
@@ -164,10 +168,10 @@ degree), so nothing visible is lost. The committed map holds **50 003 points**
 
 | Source (2 km joins) | Raw vertices / MB | Simplified vertices (share of the map) | Geometry MB | As GeoJSON MB | Per-edge paths, with repeats, MB |
 |---|---|---|---|---|---|
-| NE roads | 30 774 / 0.55 | 11 957 (23.9 %) | 0.21 | 0.26 | 0.29 |
-| NE railroads | 130 463 / 2.32 | 16 838 (33.7 %) | 0.30 | 0.36 | 0.41 |
-| EGM roads | 130 658 / 2.32 | 22 048 (44.1 %) | 0.39 | 0.46 | 0.46 |
-| EGM rail | 82 060 / 1.46 | 14 519 (29.0 %) | 0.26 | 0.31 | 0.34 |
+| NE roads | 29 755 / 0.53 | 11 541 (23.1 %) | 0.21 | 0.26 | 0.28 |
+| NE railroads | 130 623 / 2.33 | 16 871 (33.7 %) | 0.30 | 0.36 | 0.41 |
+| EGM roads | 130 850 / 2.33 | 22 085 (44.2 %) | 0.39 | 0.46 | 0.46 |
+| EGM rail | 81 870 / 1.45 | 14 495 (29.0 %) | 0.26 | 0.31 | 0.34 |
 
 The recommended set (EGM roads + NE roads for the six + NE rail) is **under 1.1 MB** as
 GeoJSON, in three files. The full layers are far heavier and are not the routed network:
@@ -253,7 +257,8 @@ How to read it:
 
 The test file is `F:/Dev/autoclaw-out/v54a/final/g2_network.geojson`: the three routed
 unions above (EGM roads + NE rail + NE roads), simplified, **2 291 polylines and 50 843
-points**. That is an upper bound on what 5.4b would draw for roads and rail. It is drawn
+points**, built before the snap fix above (the corrected unions differ by under 1 % in
+vertices). That is an upper bound on what 5.4b would draw for roads and rail. It is drawn
 as ONE line mesh built once, V4.10c's pattern (`map_line_mesh.gd` + `map_line.gdshader`),
 injected from the probe side. The rows are "N max", "N fit", "N PAN max" and "N PAN fit",
 each network-off against network-on, each pair twice so the run's spread prints beside
@@ -313,7 +318,7 @@ Corsica), only EGM's ferry line carries.
 | OSM running km under a contact line | 65.6 % | 70.5 % | 70.7 % |
 | OSM track-km at ≥ 250 km/h | 2 135 | 4 735 | 0 (251 at 200–250) |
 | OSM track-km tagged `highspeed=yes` | 5 747 | 5 233 | 646 |
-| EGM `RRA` electrified (codes 1, 3), share of km | 57 % | 100 %: **every French feature** coded electrified, non-TEN, mixed use, a default fill | 61 % |
+| EGM `RRA` electrified (codes 1, 3, read as electrified by inference, as for `NVS`), share of km | 57 % | 100 %: **every French feature** coded electrified, non-TEN, mixed use, a default fill | 61 % |
 | Natural Earth `electric` | 0 km | 0 km | 11 km |
 
 Reading:
@@ -373,4 +378,4 @@ python tools/network_gate_probe.py route rail_fra.geojson --join-km 2.0 --json r
 user site, which `-I` hides. Run it from a directory outside the download folder.
 
 A route run takes 10 s on Natural Earth and about 3 minutes on EGM roads (2.3 million
-vertices). The raw runs are in `F:/Dev/autoclaw-out/v54a/final/`.
+vertices). The raw runs are in `F:/Dev/autoclaw-out/v54a/final2/`.
