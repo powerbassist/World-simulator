@@ -25,8 +25,8 @@ cities. This page prices that, for every candidate source.
 | Layer | Source | Why | Its own file in `data/` |
 |---|---|---|---|
 | Roads | **EuroGlobalMap `RoadL` + `FerryL`**; Natural Earth roads for the six nations EGM's road layer lacks | EGM routes 554 of 640 with a median detour of 1.19. Adding Natural Earth for BLR, TUR, ALB, MNE, XKX and BIH brings it to **608 of 640** | EGM roads (EGM licence); NE roads for the six (public domain) |
-| Rail | **Natural Earth railroads** | Routes 504 of 640, more than EGM's 435, and is public domain. EGM adds 19 edges NE misses (523 together) | NE rail (public domain); EGM rail only if 5.4c needs those 19 edges or EGM's attributes |
-| Rail speed / electrification | OpenStreetMap, *pending* (see "OpenStreetMap rail" below) | Neither NE nor EGM records a line speed (L1) | ODbL file, alone (L2, L6) |
+| Rail | **Natural Earth railroads** | Routes 504 of 640, more than EGM's 435, and is public domain. EGM adds 19 edges NE misses (523 together) | NE rail (public domain); EGM rail only if 5.4c needs those 19 edges |
+| Rail speed / electrification | **OpenStreetMap**, as per-edge attributes, not geometry | Measured on FRA, DEU and POL: maxspeed on 84–97 % of running km, and the high-speed lines show. Neither NE nor EGM has a speed. NE's `electric` is unfilled in Europe. EGM's `RRA` is real in DEU and POL but a default in France (L1) | ODbL file, alone (L2, L6) |
 | Ports | **Natural Earth ports** | 234 in the roster, public domain. EGM has no port layer (only 579 ferry stations) | NE (public domain) |
 | Airports | **Natural Earth airports** | 137 in the roster, all 41 nations. EGM has 1 001 airfields but none in 7 nations (incl. TUR, BLR), and its airfields include small fields | NE (public domain) |
 | Rivers (drawn) | **Natural Earth 1:10m rivers + lake centrelines** | Public domain, 166 features, 38 of 41 nations; the 3 without (CYP, DNK, MLT) have no river at this scale | NE (public domain) |
@@ -59,7 +59,8 @@ possible, je ne veux pas etre embeté plus tard"). The parent decided the rules 
 - **L4.** The credits add: *simplified for the game, not an official product of
   EuroGeographics, the national mapping agencies or OpenStreetMap*. That closes EGM's
   "erroneous, misleading, scientifically incorrect" clause and its no-endorsement clause.
-- **L5.** Versions are pinned: EGM 2026, Natural Earth v5.1.2, the OSM extract date. The
+- **L5.** Versions are pinned: EGM 2026, Natural Earth v5.1.2, the OSM extract date
+  (the three country extracts measured here: replication timestamp 2026-11-27T21:21:21Z). The
   archives and a text copy of each licence page as read (with its URL and date) are
   kept in `F:/Dev/autoclaw-out/v54a/licences/` (`READ_LOG.txt` lists them), so the terms
   of the version used stay provable if a licensor changes them.
@@ -86,7 +87,7 @@ orderings ([[network-model]] §1, [[data-sources]]).
 | Natural Earth rivers + lake centrelines, lakes | same | same | None | same | rivers 38/41 (no CYP, DNK, MLT); lakes 24/41 |
 | NE rivers/lakes *Europe supplements* | NE: "public domain", but the CCM source "is available for non-commercial use" (the rivers page) | EC credit optional | n/a | **refused** (L8) | rivers 38/41 |
 | EuroGlobalMap 2026 (GeoPackage, 585 393 998 B zip) | EuroGeographics Open Data Licence, https://www.mapsforeurope.org/licence: "any act for any legal purpose, including commercial exploitation" | "within every use": the long statement, or "© EuroGeographics 2026."; per-agency credits in the Attribution Document (GB is Ordnance Survey OpenData under OGL) | None. But sub-licences may add no condition, so the file stays out of CC-BY-NC (L2) | `LicenseRef-EuroGeographics-OpenData` (new) | Portal lists 40 of our 41; **no Belarus**. Measured per layer: roads lack BLR, TUR, ALB, MNE, XKX, BIH; rail lacks ALB, CYP, ISL, MLT, MNE and has ~0 in TUR, BIH, BLR; watercourses 41/41 but TUR 86 km |
-| OpenStreetMap rail | ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ §4.4: a Derivative Database that is Publicly Used must be offered under ODbL; https://www.openstreetmap.org/copyright: credit OpenStreetMap and say the data is under ODbL | "© OpenStreetMap contributors" in the credits and on the legend (L3) | The derived **file** is ODbL (L6). The game is a Produced Work (ODbL §4.5(b)) and needs a notice (§4.3). The rest of `data/` is not reached if the file stays alone (L2) | `ODbL-1.0` (new) | *Pending*: 2–3 countries, below |
+| OpenStreetMap rail | ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ §4.4: a Derivative Database that is Publicly Used must be offered under ODbL; https://www.openstreetmap.org/copyright: credit OpenStreetMap and say the data is under ODbL | "© OpenStreetMap contributors" in the credits and on the legend (L3) | The derived **file** is ODbL (L6). The game is a Produced Work (ODbL §4.5(b)) and needs a notice (§4.3). The rest of `data/` is not reached if the file stays alone (L2) | `ODbL-1.0` (new) | Measured on FRA, DEU, POL (below); the Europe extract was not fetched |
 
 The EuroGlobalMap zip carries **no licence file**, only `DOCUMENTS/` (user guide, data
 specification, changes) and `METADATA/`. The licence page above is the one its user
@@ -238,17 +239,77 @@ the delta.
 PROBE_ONLY=N APPDATA="$(mktemp -d)" godot --path . --script res://tools/frame_probe.gd -- --network=F:/Dev/autoclaw-out/v54a/final/g2_network.geojson
 ```
 
-## OpenStreetMap rail
+## OpenStreetMap rail (France, Germany, Poland)
 
-*Pending the author's download choice* (2–3 Geofabrik country extracts; the tool would
-be pyosmium, BSD-2-Clause). Until then OSM rail coverage is **not measured**, and the
-Europe file is never fetched. What is settled:
+The author approved three Geofabrik country extracts on 2026-11-28, from
+`https://download.geofabrik.de/europe/<name>-latest.osm.pbf`:
 
-- **The ODbL reach.** The derived rail file is ODbL, alone in its file (L2, L6), never
-  merged with EGM-derived data. The game is a Produced Work and carries "© OpenStreetMap
-  contributors" in its credits and on the legend (L3).
-- **The question OSM answers.** Speed, electrification and usage, which neither Natural
-  Earth nor EuroGlobalMap records per line.
+| Extract | Bytes |
+|---|---|
+| france | 5 124 374 929 |
+| germany | 4 892 491 733 |
+| poland | 2 123 963 462 |
+
+Each was checked against Geofabrik's `.md5`. All three carry replication timestamp
+**2026-11-27T21:21:21Z** (L5).
+
+The filter is `tools/osm_rail_extract.py`, built on pyosmium 4.3.2 (BSD-2-Clause), which
+is installed on the dev machine only, never in the repo or the game. It keeps
+`railway=rail` ways. The **running lines** are those with no `service` tag; sidings,
+yards, spurs and crossovers carry one. One extract takes about a minute.
+
+**OSM km are track-km.** OSM maps each track of a multi-track line as its own way, while
+Natural Earth and EGM draw one line per route. So OSM's km run well above the real route
+lengths (approx. DEU 33 000, FRA 28 000, POL 19 000), and its shares are weighted toward
+the multi-track main lines. Km are counted inside each nation's regions.
+
+**Connectivity: OSM adds no edge.** On the edges internal to the three nations, it
+routes the same edges as Natural Earth. The one edge both miss, FRL–FRM (Provence to
+Corsica), only EGM's ferry line carries.
+
+| | DEU | FRA | POL |
+|---|---|---|---|
+| OSM running lines, track-km | 57 443 | 48 142 | 28 609 |
+| Natural Earth rail, km | 31 781 | 22 131 | 24 427 |
+| EGM rail, km | 31 786 | 28 742 | 17 367 |
+| Internal edges routed: OSM / NE / EGM | 29 / 29 / 29 of 29 | 23 / 23 / 24 of 24 | 35 / 35 / 35 of 35 |
+| Median detour: OSM / NE / EGM | 1.23 / 1.26 / 1.20 | 1.23 / 1.25 / 1.23 | 1.24 / 1.20 / 1.23 |
+| Routed union simplified (vertices; GeoJSON MB) | 1 363; 0.03 | 1 236; 0.02 | 869; 0.02 |
+
+**Attributes: what OSM alone brings.**
+
+| | DEU | FRA | POL |
+|---|---|---|---|
+| OSM running km with `maxspeed` | 83.7 % | 94.2 % | 97.4 % |
+| OSM running km with `electrified` | 99.7 % | 99.1 % | 99.5 % |
+| OSM running km under a contact line | 65.6 % | 70.5 % | 70.7 % |
+| OSM track-km at ≥ 250 km/h | 2 135 | 4 735 | 0 (251 at 200–250) |
+| OSM track-km tagged `highspeed=yes` | 5 747 | 5 233 | 646 |
+| EGM `RRA` electrified (codes 1, 3), share of km | 57 % | 100 %: **every French feature** coded electrified, non-TEN, mixed use, a default fill | 61 % |
+| Natural Earth `electric` | 0 km | 0 km | 11 km |
+
+Reading:
+
+- **Line speed is OSM's alone.** It is tagged on 84–97 % of running km, and the LGV and
+  Neubaustrecken network shows at ≥ 250 km/h. That is what 5.4c's travel times (the TGV
+  Paris–Lyon check) need.
+- **Electrification is in OSM everywhere.** It is in EGM only where the national agency
+  filled it: not in France. Natural Earth has it nowhere in Europe.
+- **EGM's other rail fields** (`TEN`, `TUC`) carry the same per-agency default in France.
+
+**Verdict.** Natural Earth stays the rail geometry (L1). OpenStreetMap becomes the
+**attribute** source for 5.4c, as one ODbL file of per-edge attributes:
+
+- **Contents:** the speed band and the electrified share, keyed by the edge's two region
+  ids.
+- **How it is made:** derived from OSM alone by a committed tool (L2, L6), never merged
+  with EGM-derived data.
+- **Credits:** "© OpenStreetMap contributors" in the game's credits and on the legend
+  (L3).
+- **Size:** the file is tiny, a few numbers per edge.
+
+Building it for all 41 nations needs the Europe extract. Its name and size go to the
+author before any fetch; this block fetched only the three countries.
 
 ## What this does not measure
 
@@ -276,7 +337,12 @@ python tools/network_gate_probe.py route sources/ne_10m_roads.geojson --join-km 
 python tools/network_gate_probe.py route EuroGlobalMap_2026.gpkg --table RoadL,FerryL --join-km 2.0 --json OUT.json
 python tools/network_gate_probe.py route EuroGlobalMap_2026.gpkg --table RailrdL,FerryL --join-km 2.0 --json OUT.json
 python tools/network_gate_probe.py inventory EuroGlobalMap_2026.gpkg --table WatrcrsL --where "NVS=3" --json OUT.json
+python -E -P tools/osm_rail_extract.py france-latest.osm.pbf rail_fra.geojson --json rail_fra_stats.json
+python tools/network_gate_probe.py route rail_fra.geojson --join-km 2.0 --json route_fra.json
 ```
+
+`osm_rail_extract.py` runs with `-E -P` rather than `-I`, because pyosmium sits in the
+user site, which `-I` hides. Run it from a directory outside the download folder.
 
 A route run takes 10 s on Natural Earth and about 3 minutes on EGM roads (2.3 million
 vertices). The raw runs are in `F:/Dev/autoclaw-out/v54a/final/`.
