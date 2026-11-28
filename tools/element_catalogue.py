@@ -18,20 +18,23 @@ crops are one file, named by the hash of their pixels.
 which moves between heads (and by set folder too, when a catalogue holds several). A node is found
 again, in this order, by node path with the same class, script, text and variation; by (script, text,
 variation, class) when one node on each side has it (a node that moved in the tree); by index path
-with the same four; by index path and class. Index paths are there because an auto name
+with the same four; by index path, class and script. Index paths are there because an auto name
 (@Label@51) shifts between runs. A pixel change is not reported on a node whose descendant already
 changed, so a parent's own repaint is missed when a child changed too. No channel more than one level
 apart is render noise, not a change. A node that is covered and differs in pixels only is listed apart
 (covered-pixels): usually what lies on it changed, the map under a sheet whose words moved.
 
 index.html shows one tile per look in each group (variation, then class) with its images inline, so it
-publishes alone; a look is the node's theme values, or its script when it has none. diff.html loads
+publishes alone; a look is the node's theme values, plus its script when it draws itself (_draw) or
+has no theme values. diff.html loads
 the PNGs in its own crops/. Neither loads anything from outside its folder.
 """
 import argparse
 import base64
+import contextlib
 import hashlib
 import html
+import io
 import json
 import math
 import re
@@ -109,6 +112,11 @@ def sources_of(dirs):
         states = [re.sub(r"^\d+_", "", p.stem) for p in dumps]
         twice = {s for s, n in Counter(states).items() if n > 1}
         out += [(folder.name, p.stem if s in twice else s, p) for p, s in zip(dumps, states)]
+        bare = sorted(p.stem for p in folder.glob("*.png")
+                      if not (p.stem.startswith("sheet_") or p.stem.endswith("_bare") or p.with_suffix(".json").exists()))
+        if bare:
+            print("%s: %d frame%s without a dump, not in the catalogue: %s" % (
+                folder, len(bare), "" if len(bare) == 1 else "s", ", ".join(bare)))
     return sets, out
 
 
@@ -116,7 +124,8 @@ def index_page(out, rows, frames):
     """One tile per look in each group, the images inline: the page is one file."""
     groups = defaultdict(lambda: defaultdict(list))
     for row in rows:
-        look = json.dumps(row["style"], sort_keys=True) if row["style"] else row["script"]
+        own = row["script"] if row["custom_draw"] or not row["style"] else ""
+        look = json.dumps([row["style"], own], sort_keys=True)
         groups[row["variation"], row["class"]][look].append(row)
     body = ["<p>%d frames, %d elements, %d distinct crops, %d groups, %d looks. One tile per look (the theme values "
             "of a node, or its script when it has none), most frequent first. Pixels differ with text and with what "
@@ -147,13 +156,15 @@ def index_page(out, rows, frames):
 def build(dirs, out):
     out = Path(out)
     sets, sources = sources_of([Path(d).resolve() for d in dirs])
+    dumps = [json.loads(path.read_text(encoding="utf-8")) for _, _, path in sources]
+    for (_, _, path), dump in zip(sources, dumps):  # every size, before anything is written
+        with Image.open(path.with_suffix(".png")) as image:
+            if image.size != (dump["width"], dump["height"]):
+                sys.exit("%s is %dx%d, its dump says %dx%d" % (path.with_suffix(".png"), *image.size, dump["width"], dump["height"]))
     empty_folder(out)
     rows, saved = [], set()
-    for name, state, path in sources:
-        dump = json.loads(path.read_text(encoding="utf-8"))
+    for (name, state, path), dump in zip(sources, dumps):
         image = Image.open(path.with_suffix(".png")).convert("RGB")
-        if image.size != (dump["width"], dump["height"]):
-            sys.exit("%s is %dx%d, its dump says %dx%d" % (path.with_suffix(".png"), *image.size, dump["width"], dump["height"]))
         found = list(elements(dump, image))
         for (node, box), hidden in zip(found, covered([node for node, _ in found])):
             crop = image.crop(box)
@@ -163,7 +174,7 @@ def build(dirs, out):
                 saved.add(digest)
             rows.append({"set": name, "state": state, "frame": path.stem, "script": node["script"], "path": node["path"],
                          "index_path": node["index_path"], "class": node["class"], "variation": node["variation"],
-                         "text": node["text"], "rect": node["rect"],
+                         "text": node["text"], "rect": node["rect"], "custom_draw": node["custom_draw"],
                          "style": {k: node[k] for k in STYLE if node.get(k) not in (None, "")},
                          "covered": hidden,
                          "clipped": crop.width < int(node["rect"][2]) or crop.height < int(node["rect"][3]), "crop": "crops/%s.png" % digest, "hash": digest})
@@ -183,7 +194,7 @@ def match(old, new):
     for key, unique in ((lambda r: (r["path"], *same(r)), False),
                         (lambda r: same(r) if r["text"] else None, True),
                         (lambda r: (tuple(r["index_path"]), *same(r)), False),
-                        (lambda r: (tuple(r["index_path"]), r["class"]), False)):
+                        (lambda r: (tuple(r["index_path"]), r["class"], r["script"]), False)):
         table = defaultdict(list)
         for row in old:
             table[key(row)].append(row)
@@ -351,11 +362,13 @@ def selftest():
             node([0, 9], "ColorRect", [30, 70, 20, 12], box=box("rgba(2,2,2,0.500)")),
             node([0, 10], "PanelContainer", [60, 20, 20, 20], box=box("rgba(3,3,3,1.000)")),
             label([0, 10, 0], [60, 20, 20, 10], "inside"),
+            node([0, 11], "PanelContainer", [30, 85, 10, 10], box=box("rgba(3,3,3,1.000)"), custom_draw=True,
+                 script="res://src/ui/drawn.gd", rebuilt=False),
         ]
         frame(temp / "t100", "03_orgs", nodes, [((50, 10, 10, 20), red), ((60, 10, 40, 20), blue)])
         rows = build([temp / "t100"], temp / "cat")
         by = {tuple(r["index_path"]): r for r in rows}
-        assert sorted(by) == [(0, 0), (0, 1), (0, 3), (0, 4), (0, 6), (0, 7), (0, 9), (0, 10), (0, 10, 0)], "kept: %s" % sorted(by)
+        assert sorted(by) == [(0, 0), (0, 1), (0, 3), (0, 4), (0, 6), (0, 7), (0, 9), (0, 10), (0, 10, 0), (0, 11)], "kept: %s" % sorted(by)
         assert {r["state"] for r in rows} == {"orgs"} and by[0, 0]["set"] == "t100", "the NN_ prefix is not the state"
         crop = Image.open(temp / "cat" / by[0, 1]["crop"]).convert("RGB")
         assert crop.size == (20, 20), "the clip, not the raw rect: %s" % (crop.size,)
@@ -370,13 +383,26 @@ def selftest():
         assert page.index(">PRIMARY<") < page.index(">Title<") < page.index(">(no variation)<")
         assert "<1>" not in page and "Head &lt;1&gt;" in page, "node text is escaped"
         assert "t100/orgs" in page and by[0, 1]["path"] in page and "http" not in page
-        assert page.count("<img") == 8 and "&times;2" in page, "one tile per look: two ColorRects share a style"
+        assert page.count("<img") == 9 and "&times;2" in page, "one tile per look: two ColorRects share one, a drawn panel has its own"
         assert "heights 12, 20" in page and "in 1 state<" in page, "a look's heights and states are named"
-        assert page.count('src="data:image/png;base64,') == 8 and 'src="crops/' not in page, "the page needs no other file"
+        assert page.count('src="data:image/png;base64,') == 9 and 'src="crops/' not in page, "the page needs no other file"
         refused([temp / "t100"], temp / "cat", "a folder with files in it was written over")
         frame(temp / "bad" / "t100", "00_x", [])
         Image.new("RGB", (50, 50)).save(temp / "bad" / "t100" / "00_x.png")
         refused([temp / "bad" / "t100"], temp / "badcat", "a frame whose size is not its dump's was cropped")
+        frame(temp / "late" / "t100", "00_good", [])
+        frame(temp / "late" / "t100", "01_bad", [])
+        Image.new("RGB", (50, 50)).save(temp / "late" / "t100" / "01_bad.png")
+        refused([temp / "late" / "t100"], temp / "latecat", "a later bad frame was cropped")
+        assert not (temp / "latecat").exists(), "a refused build leaves nothing behind"
+        for name in ("02_bare-of-dumpless.png", "00_good_bare.png", "sheet_00.png"):
+            Image.new("RGB", (100, 100)).save(temp / "late" / "t100" / name)
+        (temp / "late" / "t100" / "01_bad.png").unlink()
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            build([temp / "late" / "t100"], temp / "latecat")
+        assert "1 frame without a dump" in said.getvalue() and "02_bare-of-dumpless" in said.getvalue(), said.getvalue()
+        assert "sheet_00" not in said.getvalue() and "00_good_bare" not in said.getvalue()
 
         # diff: every kind once, and the ways a node is found again
         old = [
@@ -398,8 +424,10 @@ def selftest():
             label([5, 1], [90, 20, 5, 5], "twin"),
             node([6], "Control", [55, 0, 10, 5], custom_draw=True, z=-1),
             label([7], [50, 50, 5, 5], "faint"),
+            label([8], [70, 60, 5, 5], "oldsheet"),
         ]
-        new = [dict(n) for n in old if n["text"] != "gone"]
+        new = [dict(n) for n in old if n["text"] not in ("gone", "oldsheet")]
+        new.append(label([8], [70, 60, 5, 5], "newsheet", script="res://src/ui/b.gd", path="/root/M/@Label@1001"))
         found = {n["text"] or "box": n for n in new}
         found["same"]["path"] = "/root/M/@Label@999"  # an auto name that shifted
         found["mover"]["rect"] = found["mover"]["clip"] = [10, 2, 5, 5]
@@ -425,7 +453,7 @@ def selftest():
         build([temp / "new" / "t075"], temp / "cnew")
         result = diff(temp / "cold", temp / "cnew", temp / "delta")
         got = {kind: sorted((e["new"] or e["old"])["text"] for e in entries) for kind, entries in result["kinds"].items()}
-        want = {"added": ["inserted"], "removed": ["gone"], "moved": ["mover"], "resized": ["sizer"],
+        want = {"added": ["inserted", "newsheet"], "removed": ["gone", "oldsheet"], "moved": ["mover"], "resized": ["sizer"],
                 "restyled": ["colour", "font", "variant"], "retexted": ["after"]}
         for kind, texts in want.items():
             assert got.get(kind) == texts, "%s: %s" % (kind, got.get(kind))
