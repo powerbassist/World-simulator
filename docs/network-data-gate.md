@@ -22,6 +22,11 @@ cities. This page prices that, for every candidate source.
 
 ## Recommendation per layer
 
+**Parent ruling 2026-11-29: accepted as written.** Roads take two files of one source each,
+EGM, and Natural Earth for the six nations EGM lacks. The Europe-wide OSM extract is not
+fetched now: France, Germany and Poland answer the gate, and the Europe extract goes with
+V5.4b's import if that import needs it.
+
 | Layer | Source | Why | Its own file in `data/` |
 |---|---|---|---|
 | Roads | **EuroGlobalMap `RoadL` + `FerryL`**; Natural Earth roads for the six nations EGM's road layer lacks | EGM routes 554 of 640 with a median detour of 1.19. Adding Natural Earth for BLR, TUR, ALB, MNE, XKX and BIH brings it to **602 of 640** | EGM roads (EGM licence); NE roads for the six (public domain) |
@@ -341,8 +346,9 @@ Reading:
   (L3).
 - **Size:** the file is tiny, a few numbers per edge.
 
-Building it for all 41 nations needs the Europe extract. Its name and size go to the
-author before any fetch; this block fetched only the three countries.
+Building it for all 41 nations needs the Europe extract. Per the parent ruling of
+2026-11-29, it goes with V5.4b's import if that import needs it, and its name and size go
+to the author before any fetch. This block fetched only the three countries.
 
 ## What this does not measure
 
