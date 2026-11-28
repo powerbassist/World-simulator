@@ -20,7 +20,9 @@ again, in this order, by node path with the same class, script, text and variati
 variation, class) when one node on each side has it (a node that moved in the tree); by index path
 with the same four; by index path and class. Index paths are there because an auto name
 (@Label@51) shifts between runs. A pixel change is not reported on a node whose descendant already
-changed, so a parent's own repaint is missed when a child changed too.
+changed, so a parent's own repaint is missed when a child changed too. No channel more than one level
+apart is render noise, not a change. A node that is covered and differs in pixels only is listed apart
+(covered-pixels): usually what lies on it changed, the map under a sheet whose words moved.
 
 index.html shows one tile per look in each group (variation, then class) with its images inline, so it
 publishes alone; a look is the node's theme values, or its script when it has none. diff.html loads
@@ -40,12 +42,12 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 from panel_page import COVER_LIMIT, game_drawn, overlap, redrawn
 
 STYLE = ("color", "font_px", "weight", "width_axis", "spacing_px", "tabular", "box", "icon")
-KINDS = ("added", "removed", "moved", "resized", "restyled", "retexted", "pixels")
+KINDS = ("added", "removed", "moved", "resized", "restyled", "retexted", "pixels", "covered-pixels")
 CSS = """body{margin:16px;background:#111;color:#ddd;font:13px sans-serif}
 .g{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
 figure{margin:0;padding:4px;border:1px solid #333;min-width:220px;max-width:560px}
@@ -130,10 +132,12 @@ def index_page(out, rows, frames):
             # The sample: a whole node nothing lies on, when the look has one.
             row = min(same, key=lambda r: (r["covered"], r["clipped"]))
             heights = sorted({round(r["rect"][3]) for r in same})
-            caption = "%s/%s%s%s<br>heights %s<br>%s" % (
+            states = len({(r["set"], r["state"]) for r in same})
+            caption = "%s/%s%s%s<br>heights %s · in %d state%s<br>%s" % (
                 html.escape(row["set"]), html.escape(row["state"]), " &times;%d" % len(same) if len(same) > 1 else "",
                 " (covered)" if row["covered"] else "",
-                ", ".join(map(str, heights[:12])) + (" and more" if len(heights) > 12 else ""), html.escape(row["path"]))
+                ", ".join(map(str, heights[:12])) + (" and more" if len(heights) > 12 else ""),
+                states, "" if states == 1 else "s", html.escape(row["path"]))
             data = base64.b64encode((out / row["crop"]).read_bytes()).decode("ascii")
             body.append(figure("data:image/png;base64," + data, caption, row["text"]))
         body.append("</div>")
@@ -198,14 +202,22 @@ def match(old, new):
     return pairs, old, new
 
 
-def changed(old, new):
+def repainted(old, new, folders):
+    """False for equal pixels and for render noise: no channel more than one level apart."""
+    if old["hash"] == new["hash"]:
+        return False
+    a, b = (Image.open(folder / row["crop"]) for folder, row in zip(folders, (old, new)))
+    return a.size != b.size or max(high for _, high in ImageChops.difference(a, b).getextrema()) > 1
+
+
+def changed(old, new, folders):
     kinds = [kind for kind, part in (("moved", slice(0, 2)), ("resized", slice(2, 4)))
              if any(abs(a - b) > 0.5 for a, b in zip(old["rect"][part], new["rect"][part]))]
     if (old["variation"], old["style"]) != (new["variation"], new["style"]):
         kinds.append("restyled")
     if old["text"] != new["text"]:
         kinds.append("retexted")
-    if old["hash"] != new["hash"]:
+    if repainted(old, new, folders):
         kinds.append("pixels")
     return kinds
 
@@ -214,14 +226,16 @@ def ancestors(rows):
     return {tuple(row["index_path"][:n]) for row in rows for n in range(len(row["index_path"]))}
 
 
-def diff_frame(old, new):
+def diff_frame(old, new, folders):
     pairs, removed, added = match(old, new)
-    found = [(o, n, kinds) for o, n in pairs for kinds in [changed(o, n)] if kinds]
+    found = [(o, n, kinds) for o, n in pairs for kinds in [changed(o, n, folders)] if kinds]
     above_new = ancestors([n for _, n, _ in found] + added)
     above_old = ancestors([o for o, _, _ in found] + removed)
     for o, n, kinds in found:
         if "pixels" in kinds and (tuple(n["index_path"]) in above_new or tuple(o["index_path"]) in above_old):
             kinds.remove("pixels")
+        elif kinds == ["pixels"] and (o["covered"] or n["covered"]):
+            kinds[0] = "covered-pixels"
     return ([{"old": None, "new": n, "kinds": ["added"]} for n in added]
             + [{"old": o, "new": None, "kinds": ["removed"]} for o in removed]
             + [{"old": o, "new": n, "kinds": kinds} for o, n, kinds in found if kinds])
@@ -260,7 +274,7 @@ def diff(old, new, out):
     # One block per distinct change: a top bar's change is on every frame.
     blocks = defaultdict(list)
     for frame in shared:
-        for entry in diff_frame(sides[0][frame], sides[1][frame]):
+        for entry in diff_frame(sides[0][frame], sides[1][frame], (old, new)):
             for kind in entry["kinds"]:
                 result["kinds"].setdefault(kind, []).append(entry)
             row = entry["new"] or entry["old"]
@@ -357,7 +371,7 @@ def selftest():
         assert "<1>" not in page and "Head &lt;1&gt;" in page, "node text is escaped"
         assert "t100/orgs" in page and by[0, 1]["path"] in page and "http" not in page
         assert page.count("<img") == 8 and "&times;2" in page, "one tile per look: two ColorRects share a style"
-        assert "heights 12, 20" in page, "a look's heights are named"
+        assert "heights 12, 20" in page and "in 1 state<" in page, "a look's heights and states are named"
         assert page.count('src="data:image/png;base64,') == 8 and 'src="crops/' not in page, "the page needs no other file"
         refused([temp / "t100"], temp / "cat", "a folder with files in it was written over")
         frame(temp / "bad" / "t100", "00_x", [])
@@ -382,6 +396,8 @@ def selftest():
             label([3, 0], [5, 45, 5, 5], "child"),
             label([5, 0], [80, 20, 5, 5], "twin"),
             label([5, 1], [90, 20, 5, 5], "twin"),
+            node([6], "Control", [55, 0, 10, 5], custom_draw=True, z=-1),
+            label([7], [50, 50, 5, 5], "faint"),
         ]
         new = [dict(n) for n in old if n["text"] != "gone"]
         found = {n["text"] or "box": n for n in new}
@@ -403,7 +419,8 @@ def selftest():
         fills = [((0, 40, 40, 40), blue)]
         frame(temp / "old" / "t100", "03_orgs", old, fills)
         frame(temp / "old" / "t100", "04_only-old", [label([0], [0, 0, 5, 5], "x")])
-        frame(temp / "new" / "t075", "00_orgs", new, fills + [((70, 0, 5, 5), red), ((5, 45, 5, 5), green)])
+        frame(temp / "new" / "t075", "00_orgs", new, fills + [((70, 0, 5, 5), red), ((5, 45, 5, 5), green),
+                                                  ((60, 0, 5, 5), red), ((50, 50, 5, 5), (91, 90, 90))])
         build([temp / "old" / "t100"], temp / "cold")
         build([temp / "new" / "t075"], temp / "cnew")
         result = diff(temp / "cold", temp / "cnew", temp / "delta")
@@ -414,7 +431,8 @@ def selftest():
             assert got.get(kind) == texts, "%s: %s" % (kind, got.get(kind))
         assert "child" in got["pixels"] and "pixels" in got["pixels"], got["pixels"]
         assert "" not in got["pixels"], "a parent repeats its child's pixel change"
-        assert not {"same", "first", "second", "wanderer", "twin"} & {t for texts in got.values() for t in texts}, got
+        assert [e["new"]["index_path"] for e in result["kinds"]["covered-pixels"]] == [[6]], "a node under a change is set apart"
+        assert not {"same", "first", "second", "wanderer", "twin", "faint"} & {t for texts in got.values() for t in texts}, got
         assert result["only_old"] == ["only-old"] and not result["only_new"]
         page = (temp / "delta" / "diff.html").read_text(encoding="utf-8")
         entry = result["kinds"]["pixels"][0]
