@@ -213,7 +213,7 @@ func _check_approval_causes_absent(loader) -> void:
 	var kept = GameState.from_dict(saved.duplicate(true))
 	var blocs: Dictionary = Opinion.bloc_causes_of(kept.history[-1])
 	var split: Dictionary = Opinion.causes_of(kept.history[-1])
-	if blocs.size() != 6 or split.is_empty() or absf(float(split.get("target", NAN)) - float(Opinion.causes_of(state.history[-1])["target"])) > 1e-6:
+	if blocs.size() != OpinionK.BLOC_KEYS.size() or split.is_empty() or absf(float(split.get("target", NAN)) - float(Opinion.causes_of(state.history[-1])["target"])) > 1e-6:
 		_fail("approval_causes_by_bloc did not survive the save: %s" % [blocs.keys()])
 	# #465's build: the national split stored, no by-bloc one.
 	var national: Dictionary = Opinion.causes(state.player())

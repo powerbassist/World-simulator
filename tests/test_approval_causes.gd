@@ -47,6 +47,7 @@ func _init() -> void:
 	_test_history_carries_the_split()
 	_test_a_stored_national_split_reads_as_stored()
 	_test_an_entry_from_before_reads_as_no_split()
+	_test_an_entry_missing_a_bloc_reads_as_no_split()
 	_finish()
 
 
@@ -285,6 +286,23 @@ func _test_an_entry_from_before_reads_as_no_split() -> void:
 	var old := {"overall_approval_pct": 48.0, "bloc_approval": {}, "issue_salience": {}}
 	if not Opinion.causes_of(old).is_empty() or not Opinion.bloc_causes_of(old).is_empty():
 		_fail("an entry without the split reads as %s / %s, not {}" % [Opinion.causes_of(old), Opinion.bloc_causes_of(old)])
+
+
+## A bloc added to the data after an entry was saved: that entry's by-bloc split lacks it,
+## so there is nothing to weigh -- {} ("no comparison yet"), or the stored national split
+## where the entry has one. The runner fails the SCRIPT ERROR an unguarded read raises.
+func _test_an_entry_missing_a_bloc_reads_as_no_split() -> void:
+	var ns = GameState.new_game(_loader, "FRA").player()
+	var blocs: Dictionary = Opinion.bloc_causes(ns)
+	blocs.erase(K.BLOC_KEYS[-1])
+	var short := {"approval_causes_by_bloc": blocs}
+	var read: Dictionary = Opinion.causes_of(short)
+	if not read.is_empty():
+		_fail("an entry missing a bloc reads as %s, not {}" % [read])
+	var stored := {"rows": {"neutral": 50.0}, "target": 50.0, "approval": 51.0, "lag": 1.0}
+	short["approval_causes"] = stored
+	if var_to_str(Opinion.causes_of(short)) != var_to_str(stored):
+		_fail("an entry missing a bloc did not read its stored national split: %s" % [Opinion.causes_of(short)])
 
 
 ## A staged state, bloc by bloc: the rows sum to the bloc's own reachable target and its

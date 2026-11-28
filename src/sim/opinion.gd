@@ -558,13 +558,13 @@ static func bloc_causes(ns) -> Dictionary:
 ## which a reader shows as "no comparison yet", never as a split of zeros that says nothing
 ## moved. An entry from before the by-bloc split (#465 to #469) stored the national one
 ## under `approval_causes`, and that is read as stored; a newer entry stores only the
-## blocs' (`approval_causes_by_bloc`) and the national is derived from it. Always a copy.
+## blocs' (`approval_causes_by_bloc`) and the national is derived from it. An entry saved
+## before a bloc was added to the data lacks it, so there is nothing to weigh: {}. Always a copy.
 static func causes_of(entry: Dictionary) -> Dictionary:
 	if entry.has("approval_causes"):
 		return (entry["approval_causes"] as Dictionary).duplicate(true)  # a copy: never the history's own
-	if entry.has("approval_causes_by_bloc"):
-		return _national(entry["approval_causes_by_bloc"])
-	return {}
+	var blocs: Dictionary = entry.get("approval_causes_by_bloc", {})
+	return _national(blocs) if blocs.has_all(K.BLOC_KEYS) else {}
 
 
 ## The by-bloc split a history entry carries (bloc_causes() as the History step wrote it);

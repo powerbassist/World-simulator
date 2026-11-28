@@ -222,8 +222,9 @@ func _test_an_old_saves_acts_fade_nets_out() -> void:
 ## QA's R0 on #466: an act priced while the offset sits past a bound books its own move
 ## to acts and the clamp's pull-back to bound, and the share's fade returns each part to
 ## the row it came from: the acts row never turns against a negative act, and once the
-## share has faded out both rows are back at 0. From -1.3 the act's own move is 0 (its
-## zero row is what tells the fade this is no old save, R5), so the share is all bound.
+## share has faded out the acts row is back at 0 and the bound row at the 0.1 it started
+## with. From -1.3 the act's own move is 0 (its zero row is what tells the fade this is no
+## old save, R5), so the share is all bound.
 func _test_an_acts_pull_back_fades_to_the_bound() -> void:
 	for at in [-1.3, 1.3]:
 		var ns = GameState.new_game(_loader, "FRA").player()

@@ -315,6 +315,7 @@ static func _step(month: Month, step: String) -> Array:
 		"History":
 			var entry := Budget.snapshot(state)
 			entry.merge(Opinion.snapshot(state))
+			# Untrimmed, the by-bloc split grows a save ~+3 KB a month (~0.5 MB over a full term set): accepted.
 			if state.player() != null:  # right after Opinion: the month's own split, by bloc (call A; the national is derived)
 				entry["approval_causes_by_bloc"] = Opinion.bloc_causes(state.player())
 			state.append_history(entry)
