@@ -2564,7 +2564,7 @@ func _stage_the_books() -> void:
 		if folds.is_empty():
 			push_error("screenshot: --books-unfold found no row of small changes")
 	if _books_ring:
-		var host: Node = page._sheet if _books_sheet or _books_document else page
+		var host: Node = page._sheet if _books_sheet or _books_document else _main  # the rail is not under the page
 		var links: Array = host.find_children("*", "LinkButton", true, false).filter(
 			func(b) -> bool: return b.is_visible_in_tree() and not b.is_queued_for_deletion())
 		var folds: Array = links.filter(func(b) -> bool: return b.name == &"FoldRow")
