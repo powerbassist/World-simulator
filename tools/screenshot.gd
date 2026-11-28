@@ -156,7 +156,10 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-unfold --inbox-away   (that row opened on the rail)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-sheet --books-surplus   (a deep pension cut: the bill ends in surplus, the chart crosses zero)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-draft --books-surplus --inbox-away   (the same on the bill's rail)
-##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-ring --books-document   (the keyboard on a link button: its focus ring)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-ring --books-document   (the keyboard on the document's row of small changes: its focus ring)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-sheet --books-ring   (the same on a remove mark in the document)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-ring --inbox-away   (the same on the rail's row of small changes)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-draft --books-ring --inbox-away   (the same on a remove mark on the rail)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-about --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --request-book
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --diary-booked   (G3 S2: the first request booked by a click on a free day, its appointment fresh)
