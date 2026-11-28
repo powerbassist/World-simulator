@@ -47,10 +47,26 @@ func _init() -> void:
 			_fail("when_long: %s / %s around the turn of %d" % [LeverWords.when_long(year * 12 + 12), LeverWords.when_long(year * 12 + 1), year])
 		if LeverWords.when(year * 12 + 12) != "DEC %d" % year or LeverWords.when(year * 12 + 1) != "JAN %d" % year:
 			_fail("when: %s / %s around the turn of %d" % [LeverWords.when(year * 12 + 12), LeverWords.when(year * 12 + 1), year])
+	_check_promise_sentences()
 	_check_no_private_month_tables()
 	_check_local_stamp()
 	_finish()
 	quit(1 if not _failures.is_empty() else 0)
+
+
+## Every sentence LeverWords writes about a dated word reads the long month (decision 4); the due
+## field's own short form belongs to the dropdown alone.
+func _check_promise_sentences() -> void:
+	var due := 2027 * 12 + 3
+	var feel := {"grudge": 0.0, "rapport": 0.0, "loyalty": 0.0, "office": false}
+	var said := {"spends_text": LeverWords.spends_text({"promise": 1.0}, feel, due),
+		"paid_text, iou": LeverWords.paid_text({"iou": due}, {}, Callable(), feel),
+		"paid_text, promise": LeverWords.paid_text({"promise": due}, {}, Callable(), feel)}
+	for kind in ["iou", "pledge", "delegated", "promise"]:
+		said["commitment_text, %s" % kind] = LeverWords.commitment_text(kind, "A", "B", due)
+	for what in said:
+		if not String(said[what]).contains("March 2027") or String(said[what]).contains("MAR 2027"):
+			_fail("%s does not read the long month: '%s'" % [what, said[what]])
 
 
 ## V5.1-c4.1 (QA #48): the save list printed a save's time in UTC -- 20:35 for a
