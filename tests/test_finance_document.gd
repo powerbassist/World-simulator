@@ -188,6 +188,12 @@ func _check_the_last_cross_and_discard_close_it() -> void:
 	_expect_closed("the last remove mark", false)
 	_expect_the_keyboard_in_the_panel("the last remove mark")
 	await _two()
+	# From the foot of the books: the keyboard must not land on a row scrolled out of sight.
+	var books: ScrollContainer = _page()._scroll
+	books.scroll_vertical = 100000
+	await _frames(2)
+	if books.scroll_vertical <= 0:
+		_fail("premise: the books do not scroll")
 	await _open(false)
 	_named("SheetDiscard").grab_focus()
 	_named("SheetDiscard").pressed.emit()
@@ -203,6 +209,10 @@ func _expect_the_keyboard_in_the_panel(leg: String) -> void:
 	var held: Control = _main.get_viewport().gui_get_focus_owner()
 	if held == null or not held.is_visible_in_tree() or not (_page().is_ancestor_of(held) or _page().rail().is_ancestor_of(held)):
 		_fail("%s: the keyboard is on %s, not in the panel" % [leg, held.get_path() if held != null else "nothing"])
+		return
+	var books: ScrollContainer = _page()._scroll
+	if books.is_ancestor_of(held) and not books.get_global_rect().encloses(held.get_global_rect()):
+		_fail("%s: the keyboard is on %s at %s, outside the books' view %s" % [leg, held.name, held.get_global_rect(), books.get_global_rect()])
 
 
 ## The parent's ruling on #468: the last change taken out while share moves are drafted leaves the keyboard on the
