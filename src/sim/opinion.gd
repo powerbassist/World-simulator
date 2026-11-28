@@ -532,7 +532,7 @@ static func bloc_causes(ns) -> Dictionary:
 			var pts := float((ns.offset_by_source[source] as Dictionary).get(bloc, 0.0))
 			booked += pts
 			rows["direct:%s" % source] = K.APPROVAL_SPAN * pts
-		rows["direct:earlier"] = K.APPROVAL_SPAN * (offset - booked)
+		rows["direct:earlier"] = float(rows.get("direct:earlier", 0.0)) + K.APPROVAL_SPAN * (offset - booked)  # adds to a source named "earlier", as the old sum did
 		rows["unrest"] = -K.APPROVAL_SPAN * float(ns.unrest_opinion_load)
 		var raw := score + offset - float(ns.unrest_opinion_load)
 		var bloc_target := target_of(ns, bloc, sat, weights)

@@ -129,6 +129,17 @@ func _test_each_bloc_sums_to_its_own_target_every_month() -> void:
 					_fail("month %d, %s: the split's target %.12f is not the tick's %.12f" % [i + 1, bloc, float(b["target"]), tick])
 				if absf(float(b["lag"]) - (float(ns.bloc_approval[bloc]) - tick)) > EPS:
 					_fail("month %d, %s: the lag %.6f is not its approval minus its target" % [i + 1, bloc, float(b["lag"])])
+				# Each row's value, not only the sum: a swap of points between two issues or
+				# two sources inside a bloc would keep every sum.
+				var weights := Opinion.bloc_weights(ns, bloc, sat)
+				for issue in weights:
+					var want := K.APPROVAL_SPAN * float(weights[issue]) * float(sat.get(issue, 0.0))
+					if absf(float(rows.get("issue:%s" % issue, NAN)) - want) > EPS:
+						_fail("month %d, %s: issue '%s' reads %.9f, its pull is %.9f" % [i + 1, bloc, issue, float(rows.get("issue:%s" % issue, NAN)), want])
+				for source in ns.offset_by_source:
+					var pts := K.APPROVAL_SPAN * float((ns.offset_by_source[source] as Dictionary).get(bloc, 0.0))
+					if absf(float(rows.get("direct:%s" % source, NAN)) - pts) > EPS:
+						_fail("month %d, %s: source '%s' reads %.9f, it booked %.9f" % [i + 1, bloc, source, float(rows.get("direct:%s" % source, NAN)), pts])
 				var size := float(K.BLOC_SIZE[bloc])
 				for key in rows:
 					weighted[key] = float(weighted.get(key, 0.0)) + size * float(rows[key])
