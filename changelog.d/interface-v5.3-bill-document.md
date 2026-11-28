@@ -2,7 +2,7 @@ Changed: The finance bill's review opens as a document in the middle of the scre
 Changed: The clock stops while the finance bill's review is open, and goes on as it was when you close it.
 Added: Take a change out, or discard them all, from the finance bill's review.
 Changed: The finance bill's chart is titled "The balance, a year" and marks zero with a line: a deficit reaches left of it, a change that widens it steps left, and each step is signed as in the list of changes.
-Changed: When the books are in surplus, the finance bill says surplus instead of showing a negative deficit: on its review, beside the page, and by name in its balance charts.
+Changed: When the books are in surplus, the finance bill says surplus instead of showing a negative deficit: on its review, beside the page, by name in its balance charts, and in the sentence at the top of the books.
 Fixed: The page's scroll bar no longer draws across the finance bill's review.
 Changed: A small sum now reads in millions or thousands instead of zero, in the finance bill's changes and balance chart and wherever a one-off or yearly cost is priced.
 Changed: In the finance bill's balance chart, changes under 50 million share one row; open it to see each one.

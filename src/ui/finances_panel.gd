@@ -290,9 +290,13 @@ func _sentence() -> String:
 	var lead := int(round(UiTheme.SIZE_LEAD * UiTheme.text_scale()))
 	var big := int(round(UiTheme.SIZE_FIGURE * UiTheme.text_scale()))
 	var f := func(text: String) -> String: return "[font_size=%d][b]%s[/b][/font_size]" % [big, text]
-	return "[font_size=%d]%s[/font_size]" % [lead, Strings.t("Revenue is %s bn and spending %s bn: the deficit is %s bn (%s %% of GDP). Debt stands at %s %% of GDP.") % [
+	# A surplus is never a negative deficit (the author, 2026-11-28): its own sentence, and the sizes unsigned.
+	var words := Strings.t("Revenue is %s bn and spending %s bn: the deficit is %s bn (%s %% of GDP). Debt stands at %s %% of GDP.")
+	if float(_book["deficit_bn"]) < 0.0:
+		words = Strings.t("Revenue is %s bn and spending %s bn: the surplus is %s bn (%s %% of GDP). Debt stands at %s %% of GDP.")
+	return "[font_size=%d]%s[/font_size]" % [lead, words % [
 		f.call(Num.f(float(_book["revenue_bn"]), 0)), f.call(Num.f(float(_book["spending_bn"]), 0)),
-		f.call(Num.f(float(_book["deficit_bn"]), 0)), Num.f(float(_book["deficit_pct"]), 2), f.call(Num.f(float(_book["debt_pct"]), 0))]]
+		f.call(Num.f(absf(float(_book["deficit_bn"])), 0)), Num.f(absf(float(_book["deficit_pct"])), 2), f.call(Num.f(float(_book["debt_pct"]), 0))]]
 
 
 ## The table's one money scale: the largest row today (a line, a kind, a part no rate sets), with SCALE_ROOM over it.

@@ -156,6 +156,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-unfold --inbox-away   (that row opened on the rail)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-sheet --books-surplus   (a deep pension cut: the bill ends in surplus, the chart crosses zero)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-draft --books-surplus --inbox-away   (the same on the bill's rail)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-draft --books-surplus   (the same on the folded bar, the inbox showing)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-ring --books-document   (the keyboard on the document's row of small changes: its focus ring)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-sheet --books-ring   (the same on a remove mark in the document)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-ring --inbox-away   (the same on the rail's row of small changes)

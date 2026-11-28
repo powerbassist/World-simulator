@@ -1,8 +1,9 @@
 extends HBoxContainer
 
-## The finance bill folded to ONE line -- G3 S4, Design's gate T1 on #443 (works-a-calendar.png). While the inbox shows
+## The finance bill folded to one slim bar -- G3 S4, Design's gate T1 on #443 (works-a-calendar.png). While the inbox shows
 ## beside the workspace, the bill's rail (finance_foot.gd) becomes a slim sheet under the header, the workspace's width:
-## the bill's name, what it holds, the deficit before and after, the Assembly's verdict in words, then the rail's own
+## the bill's name, what it holds and the deficit before and after with the Assembly's verdict in words under them (side
+## by side the verbs left it 56 px: T8 on #468), then the rail's own
 ## date tag and verbs, docked here so there is one of each (a second "Table the bill" would be two buttons for one act).
 ## The table under it keeps the page's full width. Its chevron puts the inbox away, which shows the whole rail (R1, the
 ## parent's ruling on #443: one surface owns the screen, no rail over the page).
@@ -25,16 +26,18 @@ func _ready() -> void:
 	_title.theme_type_variation = ControlStyle.STRONG
 	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(_title)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 0)
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_child(words)
 	_line = Label.new()
-	_line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	add_child(_line)
+	words.add_child(_line)
 	_verdict = Label.new()
-	_verdict.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_verdict.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_verdict.clip_text = true
 	_verdict.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_verdict.mouse_filter = Control.MOUSE_FILTER_PASS  # a Label ignores the mouse, so its hover would never show
-	add_child(_verdict)
+	words.add_child(_verdict)
 	_slot = HBoxContainer.new()
 	_slot.add_theme_constant_override("separation", 10)
 	_slot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -49,7 +52,7 @@ func _ready() -> void:
 	add_child(unfold)
 
 
-## The line: the bill's name, what it holds (`line`), and the verdict in its tone (`good` the good-news tone, `bad` the
+## The bar: the bill's name, what it holds (`line`), and the verdict in its tone (`good` the good-news tone, `bad` the
 ## bad, neither the caption's; `warn`, amber, over `bad`: a refusal beside a verb that still queues). A vote's verdict
 ## carries its glyph, and a refusal's tone follows its verb, live or greyed, so the tone is never alone.
 func say(title: String, line: String, verdict: String, good: bool, bad: bool, warn := false) -> void:
@@ -58,6 +61,7 @@ func say(title: String, line: String, verdict: String, good: bool, bad: bool, wa
 	_line.visible = line != ""
 	_verdict.text = verdict
 	_verdict.tooltip_text = verdict
+	_verdict.visible = verdict != ""
 	var toned := UiTheme.WARN_TEXT if warn else (UiTheme.BAD_SMALL if bad else UiTheme.CAPTION)
 	_verdict.theme_type_variation = UiTheme.GOOD_SMALL if good else toned
 
