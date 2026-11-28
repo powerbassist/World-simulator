@@ -260,7 +260,7 @@ func _rebuild_chips() -> void:
 		var span := _segment(index)
 		wanted.append({"x": span.y - 4.0, "right": true, "text": Items.due_text(due),
 			"icon": "res://assets/icons/material/%s.svg" % ("person" if due["kind"] == "request" else "mail"), "warn": true,
-			"tip": tr("By %s") % DateText.day_month(DateText.days_in(month, year), month)})
+			"tip": tr("By %s") % DateText.day_long(DateText.days_in(month, year), month)})
 	wanted.sort_custom(func(a, b): return float(a["x"]) < float(b["x"]))
 	var edge := -1.0e9
 	var folded: Array[String] = []

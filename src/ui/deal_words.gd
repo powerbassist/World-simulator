@@ -117,7 +117,7 @@ static func _offer(loader, ns, offer: Dictionary, kind: String) -> Dictionary:
 		var stake := Strings.tn("It adds %d seat to the yes line at the next division.", "It adds %d seats to the yes line at the next division.", seats) % seats
 		if not date.is_empty():
 			stake = Strings.tn("It adds %d seat to the yes line on %s.", "It adds %d seats to the yes line on %s.", seats) % [seats,
-				DateText.day_month_year(int(date["day"]), int(date["month"]), int(date["year"]))]
+				DateText.date_long(int(date["day"]), int(date["month"]), int(date["year"]))]
 		return {"give": Strings.t("Their vote on %s.") % bill, "give_stake": stake, "give_good": seats > 0}
 	var months := int(offer.get("months", 0))
 	# Characters' brief gate reads the silence for any person; a press owner's brief is a paper's.

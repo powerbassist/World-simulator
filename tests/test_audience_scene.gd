@@ -54,7 +54,7 @@ func _card(micro: String, title: String, ok: bool, lines := []) -> Dictionary:
 
 
 func _view(struck: bool) -> Dictionary:
-	var counter := _card("Counter", "The same word, later", true, [{"glyph": "%", "tone": "", "text": "0–36 % they agree"}, {"glyph": "=", "tone": "", "text": "The same terms, judged on 01 APR 2027", "live": true}])
+	var counter := _card("Counter", "The same word, later", true, [{"glyph": "%", "tone": "", "text": "0–36 % they agree"}, {"glyph": "=", "tone": "", "text": "The same terms, judged on 1 April 2027", "live": true}])
 	counter["earliest"] = 2027 * 12 + 1
 	counter["latest"] = 2027 * 12 + 12
 	return {"request_id": "req_1", "person_id": "", "name": "Cécile Aumont", "ask": "the pension age held",
@@ -146,10 +146,10 @@ func _check_the_judged_line_follows_the_picked_month() -> void:
 		_fail("the Counter has no live 'judged on' line")
 		return
 	_scene.cards.date_pick.choose(16, 2027 * 12 + 10)
-	if not label.text.contains("01 OCT 2027") or label.text.contains("16"):
+	if not label.text.contains("1 October 2027") or label.text.contains("16"):
 		_fail("the Counter's line does not follow the picked month's first day: '%s'" % label.text)
 	_scene.cards.date_pick.choose(3, 2027 * 12 + 10)
-	if not label.text.contains("01 OCT 2027"):
+	if not label.text.contains("1 October 2027"):
 		_fail("the Counter's line moved with the day: '%s'" % label.text)
 	_scene.cards.date_pick.choose(16, APRIL_2027)
 

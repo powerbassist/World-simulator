@@ -227,16 +227,16 @@ func _check_a_word_is_judged_on_day_one() -> void:
 	for card in ["grant", "counter"]:
 		for l in q[card]["lines"]:
 			texts.append(String(l["text"]))
-	if not texts.any(func(t: String) -> bool: return t.contains("01 OCT 2026")):
-		_fail("the Grant card does not say the word is judged on 01 OCT 2026: %s" % [texts])
-	if not texts.any(func(t: String) -> bool: return t.contains("01 OCT 2027")):
-		_fail("the Counter card does not say its default word is judged on 01 OCT 2027: %s" % [texts])
+	if not texts.any(func(t: String) -> bool: return t.contains("1 October 2026")):
+		_fail("the Grant card does not say the word is judged on 1 October 2026: %s" % [texts])
+	if not texts.any(func(t: String) -> bool: return t.contains("1 October 2027")):
+		_fail("the Counter card does not say its default word is judged on 1 October 2027: %s" % [texts])
 	if texts.any(func(t: String) -> bool: return t.contains("end of")):
 		_fail("a card still says a word is judged at the end of a month: %s" % [texts])
 	var struck := AudienceWords.struck_lines({"give_stake": "A silence."}, due)
 	var struck_texts: Array = struck.map(func(l: Dictionary) -> String: return String(l["text"]))
-	if not struck_texts.any(func(t: String) -> bool: return t.contains("01 OCT 2026")) or struck_texts.any(func(t: String) -> bool: return t.contains("end of")):
-		_fail("the struck band does not say the word is judged on 01 OCT 2026: %s" % [struck_texts])
+	if not struck_texts.any(func(t: String) -> bool: return t.contains("1 October 2026")) or struck_texts.any(func(t: String) -> bool: return t.contains("end of")):
+		_fail("the struck band does not say the word is judged on 1 October 2026: %s" % [struck_texts])
 
 
 func _card(ask: Dictionary, offer: Dictionary) -> Dictionary:
@@ -261,7 +261,7 @@ func _check_a_firm_card() -> void:
 func _check_a_dated_vote() -> void:
 	var offer := {"kind": "vote", "law_id": "x", "seats": 16, "date": {"year": 2026, "month": 12, "day": 3}}
 	var stake := String(_card({"kind": "word", "object": "meter:x", "due_month": 24313, "smaller_due_month": 24325}, offer)["give_stake"])
-	var day: String = preload("res://src/ui/date_text.gd").day_month_year(3, 12, 2026)
+	var day: String = preload("res://src/ui/date_text.gd").date_long(3, 12, 2026)
 	if not stake.contains(day) or not stake.contains("16"):
 		_fail("a dated vote does not say its seats and day '%s': '%s'" % [day, stake])
 

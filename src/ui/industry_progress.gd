@@ -192,7 +192,7 @@ static func _ended(box: Control, loader, ns, line: Dictionary) -> void:
 	var text := Strings.t("%s: %s.") % [what, Strings.t(String(ENDED.get(outcome, outcome)))]  # i18n: row-ok the table's words
 	if outcome == "walked":
 		var last := int(line["hold_ends"]) - 1
-		var until := DateText.month_year((last - 1) % 12 + 1, floori((last - 1) / 12.0))
+		var until := DateText.month_long_year((last - 1) % 12 + 1, floori((last - 1) / 12.0))
 		text = (Strings.t("%s: the buyers walked away, no bids until %s.") if String(line["side"]) == "buyers"
 			else Strings.t("%s: the seller walked away, no talks until %s.")) % [what, until]
 	var label := PanelKit.plain_line(box, text, PanelKit.Tone.PLAIN)

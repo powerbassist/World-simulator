@@ -420,7 +420,7 @@ func _unavailable_reason(action, player_id: String) -> String:
 		var host = _loader.nations.get(_nation_id)
 		return tr("%s receives another from %s.") % [
 			String(host.nation_name) if host != null else _nation_id,
-			DateText.day_month_year(1, int(free["month"]), int(free["year"])),
+			DateText.date_long(1, int(free["month"]), int(free["year"])),
 		]
 	# V5.2 b+ R10: a verb whose content asks for no shared customs union is the
 	# union's own rule, not a condition the player can change -- named, with the union.
@@ -475,7 +475,7 @@ func _refusal_text(key: String) -> String:
 func _booked_text(entry: Dictionary) -> String:
 	var days := int(entry.get("travel_days", 0))
 	return tr_n("Booked for %s, %d day's travel each way.", "Booked for %s, %d days' travel each way.", days) % [
-		DateText.day_month_year(int(entry["day"]), int(entry["month"]), int(entry["year"])), days]
+		DateText.date_long(int(entry["day"]), int(entry["month"]), int(entry["year"])), days]
 
 
 func _on_act(action) -> void:

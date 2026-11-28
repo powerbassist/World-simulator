@@ -281,9 +281,9 @@ func _fill_term(ns) -> void:
 	var vote := Trends.vote_date(ns)
 	# Named (V5.2-0b): Society counts the assembly's vote, so an unnamed count reads as a contradiction.
 	if bool(ns.has_executive):
-		_term_head.text = tr("Past year · %s until the presidential vote, %s") % [Trends.months_text(ahead), DateText.month_year(vote.y, vote.x)]
+		_term_head.text = tr("Past year · %s until the presidential vote, %s") % [Trends.months_text(ahead), DateText.month_long_year(vote.y, vote.x)]
 	else:
-		_term_head.text = tr("Past year · %s until the assembly vote, %s") % [Trends.months_text(ahead), DateText.month_year(vote.y, vote.x)]
+		_term_head.text = tr("Past year · %s until the assembly vote, %s") % [Trends.months_text(ahead), DateText.month_long_year(vote.y, vote.x)]
 	var months: Array = []
 	for e in past:
 		months.append([int(e.get("year", 0)), int(e.get("month", 0))])

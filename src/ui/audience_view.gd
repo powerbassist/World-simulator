@@ -135,7 +135,7 @@ static func _vars(loader, ns, facts: Dictionary) -> Dictionary:
 		var firm: String = loader.firm_name(ns.id, String(facts["company_id"]))
 		var city = Region.find_city(loader.regions.get(ns.id, []), String(facts.get("city_id", "")))
 		out["plant"] = Strings.t("%s's plant at %s") % [firm, String(city.city_name) if city != null else firm]
-		out["date"] = Words.when(int(facts.get("due", 0)))
+		out["date"] = Words.when_long(int(facts.get("due", 0)))
 	if facts.has("sector_id"):
 		out["sector"] = Labels.sector(String(facts["sector_id"]))
 	return out

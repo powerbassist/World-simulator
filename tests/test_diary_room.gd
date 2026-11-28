@@ -245,7 +245,7 @@ func _check_why_these_days(panel, label: String) -> void:
 		_fail("%s: the request has no day at all to read the line against" % label)  # QA's lead 14 on #431
 		return
 	var last: Dictionary = dates[dates.size() - 1]
-	var want := "Click a free day to see %s: any free day until %s." % [who, DateText.day_month_year(int(last["day"]), int(last["month"]), int(last["year"]))]
+	var want := "Click a free day to see %s: any free day until %s." % [who, DateText.date_long(int(last["day"]), int(last["month"]), int(last["year"]))]
 	var line := panel.find_child("ArmedLine", true, false) as Label
 	if line == null or not line.is_visible_in_tree() or line.text != want:
 		_fail("%s: the line over the grid says '%s', not '%s'" % [label, line.text if line != null else "nothing", want])
@@ -258,7 +258,7 @@ func _check_offer_line_forms() -> void:
 	var dates: Array = grid._armed_dates
 	grid.armed = {"id": "x", "person": "X"}
 	grid._armed_dates = [{"year": 2026, "month": 12, "day": 30, "free": true}, {"year": 2027, "month": 1, "day": 6, "free": false}]
-	if grid.armed_line() != "Click a free day to see X: any free day until %s." % DateText.day_month_year(6, 1, 2027):
+	if grid.armed_line() != "Click a free day to see X: any free day until %s." % DateText.date_long(6, 1, 2027):
 		_fail("the window's line reads '%s'" % grid.armed_line())
 	grid._armed_dates = []
 	if grid.armed_line() != "":

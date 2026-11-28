@@ -173,7 +173,7 @@ static func build_debts(body: VBoxContainer, state, loader, ns, org) -> void:
 			any = true
 		var end_idx: int = now + maxi(int(d.get("months_left", 0)), 0)
 		var text := Strings.t("You owe %s a vote (lapses %s %d)") % [
-			loader.nation_name(String(d.get("creditor", ""))), DateText.month(end_idx % 12 + 1), end_idx / 12,
+			loader.nation_name(String(d.get("creditor", ""))), DateText.month_long(end_idx % 12 + 1), end_idx / 12,
 		]
 		var awaiting := String(d.get("awaiting", ""))
 		if awaiting != "":
@@ -207,7 +207,7 @@ static func build_agenda(body: VBoxContainer, panel, state, loader, ns, org, cha
 	var inner := _fold(body, panel, "agenda:" + org.id, title)
 	if chairing:
 		var open_idx: int = state.year * 12 + (state.month - 1) + Council.months_to_opening(state, org.id)
-		PanelKit.line(inner, Strings.t("You chair the council from %s %d: choose what opens first.") % [DateText.month(open_idx % 12 + 1), open_idx / 12])
+		PanelKit.line(inner, Strings.t("You chair the council from %s %d: choose what opens first.") % [DateText.month_long(open_idx % 12 + 1), open_idx / 12])
 	var listed := 0
 	for p in loader.org_proposals.get(org.id, []):
 		# _eligible is the sim's one opening rule; reading it here keeps the list

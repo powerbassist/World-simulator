@@ -319,7 +319,7 @@ static func _chair_line(body: VBoxContainer, state, loader, ns, org) -> void:
 		# A small rotation can seat the same chair twice running; "then X, X" is noise.
 		if id != "" and (next.is_empty() or next[-1] != loader.nation_name(id)):
 			next.append(loader.nation_name(id))
-	var text := Strings.t("Presidency: %s (to %s %d)") % [loader.nation_name(current), DateText.month(end_idx % 12 + 1), end_idx / 12]
+	var text := Strings.t("Presidency: %s (to %s %d)") % [loader.nation_name(current), DateText.month_long(end_idx % 12 + 1), end_idx / 12]
 	if not next.is_empty():
 		text += Strings.t(", then %s") % next[0]
 	PanelKit.line(body, text + ".")

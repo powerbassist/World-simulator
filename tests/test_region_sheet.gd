@@ -275,7 +275,7 @@ func _check_in_bill() -> void:
 	if here.size() != 1:
 		_fail("two presses left %d start rows for %s in the bill" % [here.size(), WANTED])
 	var line = _with_meta("in_bill")
-	if line == null or not _text_of(line).contains(DateText.day_month(int(ns.tabled_bill["vote_day"]), int(ns.tabled_bill["vote_month"]))):
+	if line == null or not _text_of(line).contains(DateText.day_long(int(ns.tabled_bill["vote_day"]), int(ns.tabled_bill["vote_month"]))):
 		_fail("the sheet does not say the fund is in the bill with its vote date: '%s'" % (_text_of(line) if line != null else "<none>"))
 	var go = _with_meta("go")
 	if go != null and not (go as Button).disabled:

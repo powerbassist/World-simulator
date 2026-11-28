@@ -67,7 +67,7 @@ static func in_bill(ns, side: String, key: String) -> bool:
 ## The bill's line, its vote date read off the tabled register, and the verb greyed in its place.
 static func _in_bill_line(box: Control, ns, text: String) -> void:
 	var bill: Dictionary = ns.tabled_bill
-	var when := DateText.day_month(int(bill.get("vote_day", 1)), int(bill.get("vote_month", 1)))
+	var when := DateText.day_long(int(bill.get("vote_day", 1)), int(bill.get("vote_month", 1)))
 	PanelKit.plain_line(box, text % when, PanelKit.Tone.PLAIN).set_meta("in_bill", true)
 	var greyed := PanelKit.sized(Button.new())
 	greyed.text = Strings.t("In the finance bill")

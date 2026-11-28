@@ -147,7 +147,7 @@ func _check_the_fresh_term() -> void:
 	var head: String = _page._term_head.text
 	var vote := Trends.vote_date(ns)
 	var said := tr("Past year · %s until the presidential vote, %s") if bool(ns.has_executive) else tr("Past year · %s until the assembly vote, %s")
-	var want := said % [Trends.months_text(expected), preload("res://src/ui/date_text.gd").month_year(vote.y, vote.x)]
+	var want := said % [Trends.months_text(expected), preload("res://src/ui/date_text.gd").month_long_year(vote.y, vote.x)]
 	if head != want:
 		_fail("the term's heading reads '%s', expected '%s' (%d months to the vote)" % [head, want, expected])
 	var past: Array = TermReads.past(_main._state)

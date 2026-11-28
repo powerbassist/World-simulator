@@ -145,8 +145,8 @@ static func form_note(state, entry: Dictionary) -> Dictionary:
 		var depart: Dictionary = Calendar.departure(entry)
 		var home: Dictionary = Calendar.arrival_home(entry)
 		note["travel"] = Strings.t("Away %d %s – %d %s (%d days' travel each way).") % [
-			int(depart["day"]), DateText.month(int(depart["month"])),
-			int(home["day"]), DateText.month(int(home["month"])),
+			int(depart["day"]), DateText.month_long(int(depart["month"])),
+			int(home["day"]), DateText.month_long(int(home["month"])),
 			travel,
 		]
 	if not Calendar.can_book(state, entry):
