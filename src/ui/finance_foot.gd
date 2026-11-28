@@ -355,7 +355,7 @@ func refresh(state, loader, draft, price) -> void:
 		_verdict.theme_type_variation = UiTheme.GOOD_SMALL if bool(vote.get("passed", false)) else UiTheme.BAD_SMALL
 		_verdict.visible = true
 	_strip.say(_title.text, Strings.tn("%d change", "%d changes", draft.count()) % draft.count() + " · " + \
-		"%s: %s" % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole)],
+		Strings.t("%s: %s") % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole)],
 		verdict, refusal == "" and bool(vote.get("passed", false)), refusal != "" or not bool(vote.get("passed", false)), can_queue)
 
 
@@ -396,9 +396,8 @@ func _list(ns, draft, price, whole: Dictionary) -> void:
 		money.theme_type_variation = ControlStyle.STRONG  # a price is neutral with its sign (gate T4 on #443)
 	# Sizes under the document's caption for which side each stands on (pass 2 T7 on #468), today to the bill
 	# throughout, the way the caption's arrow reads.
-	_pct.text = "%s: %s; %s" % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole),
-		Strings.t("%s → %s %% of GDP.") % [Num.f(absf(float(price.now().get("deficit_pct_gdp", 0.0))), 2),
-			Num.f(absf(float(whole["deficit_after_pct"])), 2)]]
+	_pct.text = Strings.t("%s: %s; %s → %s %% of GDP.") % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole),
+		Num.f(absf(float(price.now().get("deficit_pct_gdp", 0.0))), 2), Num.f(absf(float(whole["deficit_after_pct"])), 2)]
 	if _dropped_at >= 0:
 		var marks_now := []
 		for button in _groups.find_children("*", "BaseButton", true, false):  # i18n: ok a class name
