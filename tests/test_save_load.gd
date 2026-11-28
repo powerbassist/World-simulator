@@ -192,10 +192,12 @@ func _init() -> void:
 	_finish()
 
 
-## Call A (PR 1): a history entry carries Opinion's split of the approval target under
-## `approval_causes`. It earns NO bump: an entry saved before it has no key, and that
-## reads correctly as "no split for that month" (Opinion.causes_of -> {}), which a reader
-## shows as no comparison, never as a split of zeros. A present split survives the save.
+## Call A: a history entry carries Opinion's split of the approval target, by bloc, under
+## `approval_causes_by_bloc` (#469; the national is derived from it). It earns NO bump: an
+## entry saved before it has no key, and that reads correctly as "no by-bloc comparison
+## yet" (Opinion.bloc_causes_of -> {}); an entry from #465's build keeps its stored national
+## split under `approval_causes` and reads it; one with neither reads {} for both, never a
+## split of zeros. A present split survives the save.
 func _check_approval_causes_absent(loader) -> void:
 	var state = GameState.new_game(loader, "FRA")
 	for _i in range(2):
@@ -205,21 +207,36 @@ func _check_approval_causes_absent(loader) -> void:
 		Opinion.tick_month(state)
 		var entry := Budget.snapshot(state)
 		entry.merge(Opinion.snapshot(state))
-		entry["approval_causes"] = Opinion.causes(state.player())  # what the History step adds
+		entry["approval_causes_by_bloc"] = Opinion.bloc_causes(state.player())  # what the History step adds
 		state.append_history(entry)
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(state.to_dict()))
 	var kept = GameState.from_dict(saved.duplicate(true))
+	var blocs: Dictionary = Opinion.bloc_causes_of(kept.history[-1])
 	var split: Dictionary = Opinion.causes_of(kept.history[-1])
-	if split.is_empty() or absf(float(split.get("target", NAN)) - float(Opinion.causes_of(state.history[-1])["target"])) > 1e-6:
-		_fail("approval_causes did not survive the save: %s" % [split])
+	if blocs.size() != 6 or split.is_empty() or absf(float(split.get("target", NAN)) - float(Opinion.causes_of(state.history[-1])["target"])) > 1e-6:
+		_fail("approval_causes_by_bloc did not survive the save: %s" % [blocs.keys()])
+	# #465's build: the national split stored, no by-bloc one.
+	var national: Dictionary = Opinion.causes(state.player())
+	for e in saved["history"]:
+		(e as Dictionary).erase("approval_causes_by_bloc")
+		(e as Dictionary)["approval_causes"] = national
+	var mid = GameState.from_dict(JSON.parse_string(JSON.stringify(saved)))
+	if mid == null or mid.history.size() != state.history.size():
+		_fail("a save whose history has the national split only did not load whole")
+		return
+	for e in mid.history:
+		if not Opinion.bloc_causes_of(e).is_empty():
+			_fail("an entry saved before the by-bloc split reads as one: %s" % [Opinion.bloc_causes_of(e).keys()])
+		if absf(float(Opinion.causes_of(e).get("target", NAN)) - float(national["target"])) > 1e-6:
+			_fail("an entry's stored national split was not read: %s" % [Opinion.causes_of(e)])
 	for e in saved["history"]:
 		(e as Dictionary).erase("approval_causes")
 	var older = GameState.from_dict(saved)
 	if older == null or older.history.size() != state.history.size():
-		_fail("a save whose history has no approval_causes did not load whole")
+		_fail("a save whose history has no split did not load whole")
 		return
 	for e in older.history:
-		if not Opinion.causes_of(e).is_empty():
+		if not Opinion.causes_of(e).is_empty() or not Opinion.bloc_causes_of(e).is_empty():
 			_fail("an entry saved before the split reads as a split: %s" % [Opinion.causes_of(e)])
 
 

@@ -493,17 +493,28 @@ static func top_issues(ns, count: int) -> Array:
 ## month its target fell. A read: it writes nothing, and it is exact only where target_of's
 ## inputs are this month's (after the Opinion step).
 static func causes(ns) -> Dictionary:
-	var blocs := bloc_causes(ns)
+	var c := _national(bloc_causes(ns))
+	c["approval"] = float(ns.overall_approval_pct)  # the headline as the tick wrote it (init's neutral before the first)
+	c["lag"] = float(c["approval"]) - float(c["target"])
+	return c
+
+
+## The national split of a by-bloc one: each row, the target and the approval weighted by
+## bloc size. What causes() is built from, and what causes_of() derives for an entry that
+## stores only the blocs'.
+static func _national(blocs: Dictionary) -> Dictionary:
 	var rows := {}
 	var target := 0.0
+	var approval := 0.0
 	for bloc in K.BLOC_KEYS:
 		var size := float(K.BLOC_SIZE[bloc])
-		var own: Dictionary = blocs[bloc]["rows"]
+		var b: Dictionary = blocs[bloc]
+		var own: Dictionary = b["rows"]
 		for key in own:
 			rows[key] = float(rows.get(key, 0.0)) + size * float(own[key])
-		target += size * float(blocs[bloc]["target"])
-	return {"rows": rows, "target": target, "approval": float(ns.overall_approval_pct),
-		"lag": float(ns.overall_approval_pct) - target}
+		target += size * float(b["target"])
+		approval += size * float(b["approval"])  # overall_approval()'s own sum
+	return {"rows": rows, "target": target, "approval": approval, "lag": approval - target}
 
 
 ## The same split for each bloc on its own -- {bloc -> {rows, target, approval, lag}}, the
@@ -543,16 +554,29 @@ static func bloc_causes(ns) -> Dictionary:
 	return out
 
 
-## The split a history entry carries; {} for an entry saved before it existed, which a
-## reader shows as "no comparison yet", never as a split of zeros that says nothing moved.
+## The national split a history entry carries; {} for an entry saved before any split,
+## which a reader shows as "no comparison yet", never as a split of zeros that says nothing
+## moved. An entry from before the by-bloc split (#465 to #469) stored the national one
+## under `approval_causes`, and that is read as stored; a newer entry stores only the
+## blocs' (`approval_causes_by_bloc`) and the national is derived from it. Always a copy.
 static func causes_of(entry: Dictionary) -> Dictionary:
-	return (entry.get("approval_causes", {}) as Dictionary).duplicate(true)  # a copy: never the history's own
+	if entry.has("approval_causes"):
+		return (entry["approval_causes"] as Dictionary).duplicate(true)  # a copy: never the history's own
+	if entry.has("approval_causes_by_bloc"):
+		return _national(entry["approval_causes_by_bloc"])
+	return {}
+
+
+## The by-bloc split a history entry carries (bloc_causes() as the History step wrote it);
+## {} for an entry saved before it -- "no by-bloc comparison yet". A copy.
+static func bloc_causes_of(entry: Dictionary) -> Dictionary:
+	return (entry.get("approval_causes_by_bloc", {}) as Dictionary).duplicate(true)
 
 
 ## The player nation's opinion figures. Merged into the history entry alongside
 ## Budget.snapshot() by the caller — deliberately kept out of Budget.snapshot()
 ## itself, because Budget.project() does not run opinion and folding these in
-## would break the projection-equals-reality test. The approval split (causes) is NOT
+## would break the projection-equals-reality test. The approval split (bloc_causes) is NOT
 ## here: Trends.snapshot_now calls this mid-month, on inputs the Opinion step has not
 ## ticked; only the History step, right after Opinion, adds it to the month's entry.
 static func snapshot(state) -> Dictionary:

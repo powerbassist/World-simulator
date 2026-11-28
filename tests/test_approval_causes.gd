@@ -45,6 +45,7 @@ func _init() -> void:
 	_test_the_clamp_row_carries_what_the_clamp_cut()
 	_test_a_target_past_the_band_is_cut_to_it()
 	_test_history_carries_the_split()
+	_test_a_stored_national_split_reads_as_stored()
 	_test_an_entry_from_before_reads_as_no_split()
 	_finish()
 
@@ -216,38 +217,65 @@ func _test_a_target_past_the_band_is_cut_to_it() -> void:
 	_check_each_bloc(ns, "past the band", func(rows: Dictionary) -> bool: return float(rows["clamp"]) > 0.0)
 
 
-## The History step carries the split: the month's entry holds causes(ns) as it stood
-## after that month's Opinion, and Opinion.causes_of(entry) reads it back.
+## The History step carries the split BY BLOC: every month's entry holds bloc_causes(ns) as
+## it stood after that month's Opinion, Opinion.bloc_causes_of(entry) reads it back, and the
+## national Opinion.causes_of(entry) derives equals causes(ns) of that month (the stored
+## national of an older entry) to float tolerance -- pinned over the 30-month run.
 func _test_history_carries_the_split() -> void:
 	var run := _austerity_run()
 	var state = run["state"]
 	var ns = state.player()
 	var at_opinion := {}
-	for i in range(3):
+	for i in range(BLOC_MONTHS):
 		_next_month(state)
 		WorldMonth.tick_month(state, _loader, func(step: String, after: bool, _report: Dictionary) -> void:
 			if after and step == "Opinion":
-				at_opinion["c"] = Opinion.causes(ns))
+				at_opinion["c"] = Opinion.causes(ns)
+				at_opinion["b"] = Opinion.bloc_causes(ns))
+		var month_entry: Dictionary = state.history[-1]
+		var month_read: Dictionary = Opinion.bloc_causes_of(month_entry)
+		if month_read.is_empty() or var_to_str(month_read) != var_to_str(at_opinion["b"]):
+			_fail("month %d: the entry's by-bloc split is not the month's bloc_causes(ns): %s" % [i + 1, month_entry.keys()])
+			return
+		if month_entry.has("approval_causes"):
+			_fail("month %d: the entry stores the national split too; it is derived" % [i + 1])
+		_same_split(Opinion.causes_of(month_entry), at_opinion["c"], "month %d, derived from the entry" % [i + 1])
 	var entry: Dictionary = state.history[-1]
-	var read: Dictionary = Opinion.causes_of(entry)
-	if read.is_empty():
-		_fail("the month's history entry carries no split: %s" % [entry.keys()])
-		return
-	if var_to_str(read) != var_to_str(at_opinion["c"]):
-		_fail("the history entry's split is not the month's causes(ns):\n%s\n%s" % [read, at_opinion["c"]])
-	# A copy: a reader that edits what it got cannot rewrite the saved month.
-	(read["rows"] as Dictionary)["neutral"] = -1.0
+	# A copy, both reads: a reader that edits what it got cannot rewrite the saved month.
+	var read: Dictionary = Opinion.bloc_causes_of(entry)
+	(read["workers"]["rows"] as Dictionary)["neutral"] = -1.0
+	if float(Opinion.bloc_causes_of(entry)["workers"]["rows"]["neutral"]) == -1.0:
+		_fail("bloc_causes_of() handed out the history entry's own dictionary")
+	var derived: Dictionary = Opinion.causes_of(entry)
+	(derived["rows"] as Dictionary)["neutral"] = -1.0
 	if float(Opinion.causes_of(entry)["rows"]["neutral"]) == -1.0:
 		_fail("causes_of() handed out the history entry's own dictionary")
 	# A mid-month snapshot (Trends.snapshot_now) carries no split: only History adds it.
-	if Opinion.snapshot(state).has("approval_causes"):
+	var snap: Dictionary = Opinion.snapshot(state)
+	if snap.has("approval_causes") or snap.has("approval_causes_by_bloc"):
 		_fail("Opinion.snapshot carries the split; a mid-month caller would read an unticked one")
 	# Through a save: the split survives the round trip (JSON may cost the last bits).
 	var loaded = GameState.from_dict(JSON.parse_string(JSON.stringify(state.to_dict())))
-	var back: Dictionary = Opinion.causes_of(loaded.history[-1])
-	if absf(float(back.get("target", NAN)) - float(read["target"])) > 1e-6 \
-			or absf(float((back.get("rows", {}) as Dictionary).get("time_in_office", NAN)) - float(read["rows"]["time_in_office"])) > 1e-6:
-		_fail("the split did not survive a save: %s" % [back])
+	var back: Dictionary = Opinion.bloc_causes_of(loaded.history[-1])
+	if absf(float((back.get("workers", {}) as Dictionary).get("target", NAN)) - float(at_opinion["b"]["workers"]["target"])) > 1e-6:
+		_fail("the by-bloc split did not survive a save: %s" % [back.keys()])
+	_same_split(Opinion.causes_of(loaded.history[-1]), at_opinion["c"], "derived after a save", 1e-6)
+
+
+## An entry that stores the national split (#465 to #469's first head) reads it as stored,
+## even beside a by-bloc one; its by-bloc read is {} when it has none.
+func _test_a_stored_national_split_reads_as_stored() -> void:
+	var ns = GameState.new_game(_loader, "FRA").player()
+	var stored := {"rows": {"neutral": 50.0}, "target": 50.0, "approval": 51.0, "lag": 1.0}
+	var old := {"overall_approval_pct": 51.0, "approval_causes": stored}
+	if var_to_str(Opinion.causes_of(old)) != var_to_str(stored) or not Opinion.bloc_causes_of(old).is_empty():
+		_fail("an entry with a stored national split reads %s / by bloc %s" % [Opinion.causes_of(old), Opinion.bloc_causes_of(old)])
+	(Opinion.causes_of(old)["rows"] as Dictionary)["neutral"] = -1.0
+	if float(stored["rows"]["neutral"]) == -1.0:
+		_fail("causes_of() handed out a stored split's own dictionary")
+	var both := {"approval_causes": stored, "approval_causes_by_bloc": Opinion.bloc_causes(ns)}
+	if var_to_str(Opinion.causes_of(both)) != var_to_str(stored):
+		_fail("a stored national split was re-derived instead of read: %s" % [Opinion.causes_of(both)])
 
 
 ## A history entry saved before the split existed carries no key, and reads as no split:
@@ -255,8 +283,8 @@ func _test_history_carries_the_split() -> void:
 ## nothing moved.
 func _test_an_entry_from_before_reads_as_no_split() -> void:
 	var old := {"overall_approval_pct": 48.0, "bloc_approval": {}, "issue_salience": {}}
-	if not Opinion.causes_of(old).is_empty():
-		_fail("an entry without the split reads as %s, not {}" % [Opinion.causes_of(old)])
+	if not Opinion.causes_of(old).is_empty() or not Opinion.bloc_causes_of(old).is_empty():
+		_fail("an entry without the split reads as %s / %s, not {}" % [Opinion.causes_of(old), Opinion.bloc_causes_of(old)])
 
 
 ## A staged state, bloc by bloc: the rows sum to the bloc's own reachable target and its
@@ -307,6 +335,19 @@ func _independent_target(ns) -> float:
 	for bloc in K.BLOC_KEYS:
 		total += float(K.BLOC_SIZE[bloc]) * clampf(Opinion.target_of(ns, bloc, sat, Opinion.bloc_weights(ns, bloc, sat)), K.APPROVAL_MIN, K.APPROVAL_MAX)
 	return total
+
+
+## Two national splits alike: the same rows, each within `tol`, and the target, approval and lag.
+func _same_split(got: Dictionary, want: Dictionary, label: String, tol: float = EPS) -> void:
+	var rows: Dictionary = got.get("rows", {})
+	if rows.size() != (want["rows"] as Dictionary).size():
+		_fail("%s: rows %s, want %s" % [label, rows.keys(), (want["rows"] as Dictionary).keys()])
+	for key in want["rows"]:
+		if absf(float(rows.get(key, NAN)) - float(want["rows"][key])) > tol:
+			_fail("%s: '%s' is %.12f, want %.12f" % [label, key, float(rows.get(key, NAN)), float(want["rows"][key])])
+	for key in ["target", "approval", "lag"]:
+		if absf(float(got.get(key, NAN)) - float(want[key])) > tol:
+			_fail("%s: %s is %.12f, want %.12f" % [label, key, float(got.get(key, NAN)), float(want[key])])
 
 
 func _fail(message: String) -> void:
