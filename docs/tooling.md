@@ -366,6 +366,14 @@ For comments on a picture of a panel that lead back to the code, capture with `-
 
 Every node is an element whose opening tag carries `data-script` and `data-node`, and a comment on the published page quotes that tag. Without a bare frame the page is the game frame with the same elements over it; with one, text and flat boxes are redrawn from the theme values. Limits: the rebuild was proved on the Books screen only; rich text, icons, sliders and custom drawing are shown as game pixels; a SubViewport is not walked.
 
+To see every element on its own, across screens or across two heads (needs Pillow; it captures nothing, it reads frame folders):
+
+`python tools/element_catalogue.py build DIR/t100 --out CAT_DIR`
+
+`python tools/element_catalogue.py diff OLD_CAT NEW_CAT --out DIFF_DIR`
+
+`build` cuts one PNG per visible element to `CAT_DIR/crops/` (equal pixels are one file), lists them in `catalogue.json`, and writes `index.html`: grouped by theme variation, then class, one tile per look (the node's theme values, or its script when it has none) with its count and heights. The images are inline, so that one file publishes as a private artifact; the tool says when it passes 16 MB. `diff` reports added, removed, moved, resized, restyled, retexted and pixel-changed elements of the frame states both catalogues hold, with old and new crops in `diff.html` (publishing that one needs its `crops/` too). Skipped: a container or label that draws nothing. Limits: a SubViewport is not walked; rich text and custom drawing are compared as pixels; a crop is cut from the whole frame, so a tile marked covered shows what lies on top of it, and a pixel change can come from what lies under or over a node; a node's own repaint is not reported when a child of it changed too. The matching rules are in the file's header. Measured on main's full set at 1.0 (206 frames, 2026-11-28): 34 628 elements, 10 595 distinct crops, 232 looks, an 11.8 MB page, about 140 s.
+
 ## Deliberately not installed
 
 Ten-plus other Godot MCP servers exist. Two are installed, and they were chosen to **not** overlap: one drives the editor, one serves docs.
