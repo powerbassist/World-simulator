@@ -1,7 +1,7 @@
 """Every UI element of a set of screenshot frames, one crop each, and what changed between two sets.
 
     python tools/element_catalogue.py build FRAME_DIR... --out CAT_DIR
-    python tools/element_catalogue.py diff OLD_CAT NEW_CAT --out DIFF_DIR
+    python tools/element_catalogue.py diff OLD_CAT NEW_CAT --out DIFF_DIR [--any-sets]
     python tools/element_catalogue.py --selftest
 
 A frame dir holds screenshot.gd's `<frame>.png` and `<frame>.json` (tools/panel_dump.gd). Nothing is
@@ -11,18 +11,28 @@ An element is a visible node that draws something: text or a flat box that shows
 or pixels Godot draws itself, custom draw, shader, image, slider, rich text (panel_page.game_drawn).
 A container or label that draws nothing is layout and is skipped. The crop is the node's clip rect,
 not its raw rect, clamped to the window; it is cut from the frame, so it carries whatever lies under
-and over the node, and `covered` says later painters outside the node's subtree overlap it. Equal
-crops are one file, named by the hash of their pixels.
+and over the node, and `covered` says later painters outside the node's subtree hide more than a
+tenth of it (pixels two of them share count once). Equal crops are one file, named by the hash of
+their pixels.
 
 `diff` compares the frames both catalogues hold, by state: the frame name without its `NN_` number,
-which moves between heads (and by set folder too, when a catalogue holds several). A node is found
-again, in this order, by node path with the same class, script, text and variation; by (script, text,
-variation, class) when one node on each side has it (a node that moved in the tree); by index path
-with the same four; by index path, class and script. Index paths are there because an auto name
-(@Label@51) shifts between runs. A pixel change is not reported on a node whose descendant already
-changed, so a parent's own repaint is missed when a child changed too. No channel more than one level
-apart is render noise, not a change. A node that is covered and differs in pixels only is listed apart
-(covered-pixels): usually what lies on it changed, the map under a sheet whose words moved.
+which moves between heads. Frames of one state in a folder are told apart by their number order
+(orgs, orgs#2) and named on the console. A catalogue of several sets compares set by set; two
+catalogues of one set each must name the same set, unless --any-sets is passed. A node is found
+again in four passes, each over what the one before left:
+1. node path, with the same class, script, text and variation; a node without text whose path holds
+   an auto name (@Label@51: a counter, so after an insert another node holds it) needs the same
+   style too;
+2. class, script, text and variation, and the style for a node without text, when exactly one node
+   left on each side has them (a node that moved in the tree, or past an inserted sibling);
+3. index path, with the same class, script, text and variation;
+4. index path, class and script.
+Siblings without text that share one look cannot be told apart: an insert among them reads as moves.
+A node whose text appears or goes is not restyled by the text style keys that come or go with it.
+A pixel change is not reported on a node whose descendant already changed, so a parent's own repaint
+is missed when a child changed too. No channel more than one level apart is render noise, not a
+change. A node that is covered and differs in pixels only is listed apart (covered-pixels): usually
+what lies on it changed, the map under a sheet whose words moved.
 
 index.html shows one tile per look in each group (variation, then class) with its images inline, so it
 publishes alone; a look is the node's theme values, plus its script when it draws itself (_draw) or
@@ -87,15 +97,32 @@ def elements(dump, image):
             yield node, box
 
 
+def union_area(clip, others):
+    """The area of `clip` that the `others` take together; pixels two of them share count once."""
+    x, y, w, h = clip
+    parts = [(max(x, a), max(y, b), min(x + w, a + c), min(y + h, b + d)) for a, b, c, d in others]
+    parts = [p for p in parts if p[2] > p[0] and p[3] > p[1]]
+    edges = sorted({edge for p in parts for edge in (p[0], p[2])})
+    total = 0
+    for left, right in zip(edges, edges[1:]):  # vertical strips: in each, merge the heights
+        reach = -math.inf
+        for top, bottom in sorted((p[1], p[3]) for p in parts if p[0] <= left and p[2] >= right):
+            total += (right - left) * max(0, bottom - max(top, reach))
+            reach = max(reach, bottom)
+    return total
+
+
 def covered(nodes):
-    """Per node, True when painters drawn later and outside its subtree overlap it."""
+    """Per node, True when painters drawn later and outside its subtree hide more than COVER_LIMIT of it."""
     order = sorted(range(len(nodes)), key=lambda i: (nodes[i]["layer"], nodes[i]["z"]))
     out = [False] * len(nodes)
     for at, i in enumerate(order):
         path, clip = nodes[i]["index_path"], nodes[i]["clip"]
-        hidden = sum(overlap(clip, nodes[j]["clip"]) for j in order[at + 1:]
-                     if not nodes[j]["behind"] and nodes[j]["index_path"][:len(path)] != path)
-        out[i] = hidden > COVER_LIMIT * clip[2] * clip[3]
+        later = [nodes[j]["clip"] for j in order[at + 1:]
+                 if not nodes[j]["behind"] and nodes[j]["index_path"][:len(path)] != path]
+        limit = COVER_LIMIT * clip[2] * clip[3]
+        # The sum is the cheap upper bound: only a node it puts over the limit needs the union.
+        out[i] = sum(overlap(clip, other) for other in later) > limit and union_area(clip, later) > limit
     return out
 
 
@@ -109,9 +136,15 @@ def sources_of(dirs):
         dumps = [p for p in sorted(folder.glob("*.json")) if p.with_suffix(".png").exists()]
         if not dumps:
             sys.exit("no frame with its dump in %s" % folder)
-        states = [re.sub(r"^\d+_", "", p.stem) for p in dumps]
-        twice = {s for s, n in Counter(states).items() if n > 1}
-        out += [(folder.name, p.stem if s in twice else s, p) for p, s in zip(dumps, states)]
+        same = defaultdict(list)  # state -> its frames, in frame number order (unpadded: 100 sorts before 99)
+        for p in sorted(dumps, key=lambda p: int((re.match(r"(\d+)_", p.stem) or (0, -1))[1])):
+            state = re.sub(r"^\d+_", "", p.stem)
+            same[state].append(p.stem)
+            out.append((folder.name, state if len(same[state]) == 1 else "%s#%d" % (state, len(same[state])), p))
+        for state, stems in same.items():
+            if len(stems) > 1:
+                print("%s: %d frames share the state %s, told apart by their order: %s" % (
+                    folder, len(stems), state, ", ".join(stems)))
         bare = sorted(p.stem for p in folder.glob("*.png")
                       if not (p.stem.startswith("sheet_") or p.stem.endswith("_bare") or p.with_suffix(".json").exists()))
         if bare:
@@ -190,9 +223,14 @@ def match(old, new):
     def same(row):
         return row["class"], row["script"], row["text"], row["variation"]
 
+    def look(row):
+        """Same, plus the style of a node without text: nothing else tells textless siblings apart."""
+        return (*same(row), "" if row["text"] else json.dumps(row["style"], sort_keys=True))
+
     pairs = []
-    for key, unique in ((lambda r: (r["path"], *same(r)), False),
-                        (lambda r: same(r) if r["text"] else None, True),
+    # An auto name (@ColorRect@10) is a counter: after an insert, another node holds it.
+    for key, unique in ((lambda r: (r["path"], *(look(r) if "@" in r["path"] else same(r))), False),
+                        (look, True),
                         (lambda r: (tuple(r["index_path"]), *same(r)), False),
                         (lambda r: (tuple(r["index_path"]), r["class"], r["script"]), False)):
         table = defaultdict(list)
@@ -203,7 +241,7 @@ def match(old, new):
         for row in new:
             k = key(row)
             hits = table.get(k)
-            if k is None or not hits or unique and (len(hits) != 1 or counts[k] != 1):
+            if not hits or unique and (len(hits) != 1 or counts[k] != 1):
                 left.append(row)
                 continue
             hit = hits.pop(0)
@@ -221,10 +259,18 @@ def repainted(old, new, folders):
     return a.size != b.size or max(high for _, high in ImageChops.difference(a, b).getextrema()) > 1
 
 
+def style_changes(old, new):
+    """The style keys that differ. A dump holds the text keys only for a node with text, so when one
+    side has none, a text key missing there says nothing; a box or an icon that comes or goes does."""
+    emptied = bool(old["text"]) != bool(new["text"])
+    return [k for k in STYLE if old["style"].get(k) != new["style"].get(k)
+            and not (emptied and k not in ("box", "icon") and not (k in old["style"] and k in new["style"]))]
+
+
 def changed(old, new, folders):
     kinds = [kind for kind, part in (("moved", slice(0, 2)), ("resized", slice(2, 4)))
              if any(abs(a - b) > 0.5 for a, b in zip(old["rect"][part], new["rect"][part]))]
-    if (old["variation"], old["style"]) != (new["variation"], new["style"]):
+    if old["variation"] != new["variation"] or style_changes(old, new):
         kinds.append("restyled")
     if old["text"] != new["text"]:
         kinds.append("retexted")
@@ -259,14 +305,17 @@ def what(entry):
         return (old or new)["text"]
     pairs = [("rect", old["rect"], new["rect"]), ("variation", old["variation"], new["variation"]),
              ("text", old["text"], new["text"])]
-    pairs += [(k, old["style"].get(k), new["style"].get(k)) for k in STYLE]
+    pairs += [(k, old["style"].get(k), new["style"].get(k)) for k in style_changes(old, new)]
     return "; ".join("%s %r → %r" % p for p in pairs if p[1] != p[2])
 
 
-def diff(old, new, out):
+def diff(old, new, out, any_sets=False):
     old, new, out = Path(old), Path(new), Path(out)
     cats = [json.loads((c / "catalogue.json").read_text(encoding="utf-8")) for c in (old, new)]
     single = all(len(cat["sets"]) == 1 for cat in cats)
+    if single and cats[0]["sets"] != cats[1]["sets"] and not any_sets:
+        sys.exit("the catalogues hold different sets (%s and %s): the diff would report the difference between the "
+                 "sets as changes; pass --any-sets to compare them anyway" % (cats[0]["sets"][0], cats[1]["sets"][0]))
 
     def frame_key(name, state):
         return state if single else name + "/" + state
@@ -404,6 +453,54 @@ def selftest():
         assert "1 frame without a dump" in said.getvalue() and "02_bare-of-dumpless" in said.getvalue(), said.getvalue()
         assert "sheet_00" not in said.getvalue() and "00_good_bare" not in said.getvalue()
 
+        # covered: the area later painters take together, not the sum of their overlaps
+        under = node([0], "ColorRect", [0.5, 0.5, 10, 10])
+        sheet = node([1], "PanelContainer", [0.5, 0.5, 3, 2])
+        twice = [under, sheet, label([1, 0], [0.5, 0.5, 3, 2], "on it")]
+        assert covered(twice) == [False, False, False], "a panel and its own label cover the same 6 %% once: %s" % covered(twice)
+        apart = [under, sheet, label([2], [5.5, 5.5, 3, 2], "elsewhere")]
+        assert covered(apart)[0], "6 % and 6 % elsewhere are over the limit"
+
+        # two frames of one state in a folder: told apart by their order, so they pair across heads
+        for head, numbers in (("a", ("3", "4")), ("b", ("99", "100"))):  # unpadded: name order is not frame order
+            for number, text in zip(numbers, ("first", "second")):
+                frame(temp / head / "t100", number + "_orgs", [label([0], [0, 0, 5, 5], text)])
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            build([temp / "a" / "t100"], temp / "cata")
+            build([temp / "b" / "t100"], temp / "catb")
+        assert "99_orgs, 100_orgs" in said.getvalue() and "orgs" in said.getvalue(), said.getvalue()
+        result = diff(temp / "cata", temp / "catb", temp / "twin-delta")
+        assert result["shared"] == 2 and not result["kinds"], result
+
+        # a text that empties takes its text style keys with it: retexted, not restyled
+        full = {"rect": [0, 0, 5, 5], "variation": "", "text": "Go", "hash": "h",
+                "style": {"color": "rgba(1,2,3,1.000)", "font_px": 12.0, "box": box("rgba(1,1,1,1.000)")}}
+        empty = {**full, "text": "", "style": {"box": box("rgba(1,1,1,1.000)")}}
+        assert changed(full, empty, ()) == ["retexted"], changed(full, empty, ())
+        assert changed(empty, full, ()) == ["retexted"], changed(empty, full, ())
+        assert "color" not in what({"old": full, "new": empty}), what({"old": full, "new": empty})
+        # but a box or an icon that comes or goes is a restyle, with or without the text
+        for gained in ({"box": box("rgba(2,2,2,1.000)")}, {**empty["style"], "icon": "res://a.svg"}, {}):
+            other = {**empty, "style": gained}
+            assert changed(full, other, ()) == ["restyled", "retexted"], gained
+            assert changed(empty, other, ()) == ["restyled"], gained
+
+        # textless siblings: an inserted one is the only change, whatever the auto names did
+        def plain(path, index, colour):
+            return {"class": "ColorRect", "script": "a", "text": "", "variation": "", "path": path,
+                    "index_path": [index], "style": {"box": box("rgba(%d,0,0,1.000)" % colour)}}
+
+        before = [plain("/root/M/@ColorRect@10", 0, 1), plain("/root/M/@ColorRect@11", 1, 2)]
+        for first in (20, 10):  # every auto name new, then the counter handing old names to other nodes
+            after = [plain("/root/M/@ColorRect@%d" % (first + i), i, colour) for i, colour in enumerate((9, 1, 2))]
+            pairs, removed, added = match(before, after)
+            assert added == after[:1] and not removed and all(o["style"] == n["style"] for o, n in pairs), (first, added, pairs)
+        # a textless node that was restyled in place, and a hand-named one restyled and moved in the tree
+        for old_row, new_row in ((before[0], plain("/root/M/@ColorRect@30", 0, 3)),
+                                 (plain("/root/M/Bar", 0, 1), plain("/root/M/Bar", 4, 3))):
+            assert match([old_row], [new_row])[0] == [(old_row, new_row)], new_row
+
         # diff: every kind once, and the ways a node is found again
         old = [
             label([0, 0], [0, 0, 5, 5], "same"),
@@ -451,7 +548,14 @@ def selftest():
                                                   ((60, 0, 5, 5), red), ((50, 50, 5, 5), (91, 90, 90))])
         build([temp / "old" / "t100"], temp / "cold")
         build([temp / "new" / "t075"], temp / "cnew")
-        result = diff(temp / "cold", temp / "cnew", temp / "delta")
+        try:
+            diff(temp / "cold", temp / "cnew", temp / "delta")
+        except SystemExit as stop:
+            assert all(word in str(stop) for word in ("t100", "t075", "--any-sets")), stop
+        else:
+            raise AssertionError("two catalogues of different sets were compared")
+        assert not (temp / "delta").exists(), "a refused diff leaves nothing behind"
+        result = diff(temp / "cold", temp / "cnew", temp / "delta", any_sets=True)
         got = {kind: sorted((e["new"] or e["old"])["text"] for e in entries) for kind, entries in result["kinds"].items()}
         want = {"added": ["inserted", "newsheet"], "removed": ["gone", "oldsheet"], "moved": ["mover"], "resized": ["sizer"],
                 "restyled": ["colour", "font", "variant"], "retexted": ["after"]}
@@ -478,6 +582,7 @@ def main():
     two = commands.add_parser("diff", help="what changed between two catalogues")
     two.add_argument("old", type=Path)
     two.add_argument("new", type=Path)
+    two.add_argument("--any-sets", action="store_true", help="compare two catalogues whose one set has another name")
     for command in (one, two):
         command.add_argument("--out", required=True, type=Path, help="created; must be empty")
     args = parser.parse_args()
@@ -493,7 +598,7 @@ def main():
             args.out / "index.html", len({(r["set"], r["frame"]) for r in rows}), len(rows),
             len({r["hash"] for r in rows}), len({(r["variation"], r["class"]) for r in rows}), time.time() - started))
     elif args.command == "diff":
-        result = diff(args.old, args.new, args.out)
+        result = diff(args.old, args.new, args.out, args.any_sets)
         print("%s: %d shared states (%d only old, %d only new), %s, %.0f s" % (
             args.out / "diff.html", result["shared"], len(result["only_old"]), len(result["only_new"]),
             ", ".join("%s %d" % (k, len(result["kinds"].get(k, []))) for k in KINDS), time.time() - started))
