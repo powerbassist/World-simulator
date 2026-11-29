@@ -81,6 +81,8 @@ var _open_door: Button
 ## Whether the first bottom tile shows every row, and whether its door takes the focus back after the build.
 var _open_all := false
 var _refocus_open := false
+## Whether the decisions tile's older rows are unfolded: it stands across the builds, as the player left it.
+var _decided_open := false
 var _want_doors: Array = []
 var _decided_toggle: Button
 var _decided_box: VBoxContainer
@@ -264,8 +266,9 @@ func _lead_tile(parent: Control, glyph: String, title: String) -> Array:
 	name.theme_type_variation = ControlStyle.STRONG
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var foot := HBoxContainer.new()
-	foot.add_theme_constant_override("separation", 8)
+	var foot := HFlowContainer.new()  # three held lines are wider than the page: the button drops a line
+	foot.add_theme_constant_override("h_separation", 8)
+	foot.add_theme_constant_override("v_separation", 8)
 	column.add_child(foot)
 	return [tile, foot]
 
@@ -311,6 +314,9 @@ func _fill_bottom() -> void:
 	_want_doors = bottom["want_doors"]
 	_decided_toggle = bottom["decided_toggle"]
 	_decided_box = bottom["decided_box"]
+	if _decided_open:
+		_decided_toggle.pressed.emit()
+	_decided_toggle.pressed.connect(func() -> void: _decided_open = _decided_box.visible)
 	if _refocus_open and _open_door != null:
 		_open_door.grab_focus()
 	_refocus_open = false

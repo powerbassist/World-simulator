@@ -79,8 +79,12 @@ func _process(_delta: float) -> bool:
 	if _leak_frame > 0:
 		# Two frames on: the rebuilt rows' queue_free has run; what is left orphaned leaked.
 		if _orphans_before >= 0 and _frame >= _leak_frame + 2:
-			_check_no_leak()
-			_finish()
+			if _wide_frame == 0:
+				_check_no_leak()
+				_stage_three_held_lines()
+			elif _frame >= _wide_frame + 6:  # containers sort over a few frames
+				_check_three_held_lines_fit()
+				_finish()
 		return false
 	_page = _main._overview_panel
 	if _page == null or String(_page.get_script().resource_path) != "res://src/ui/presidency_page.gd":
@@ -424,9 +428,15 @@ func _check_the_fold() -> void:
 	_page._decided_toggle.pressed.emit()
 	if not _page._decided_box.visible or not _text(tile).contains("Decision 3"):
 		_fail("'All 4' does not unfold the rest in place")
+	_draw()  # a month, a new read or the first tile's "All N" rebuilds the page
+	if not _page._decided_box.visible or not _page._decided_toggle.text.contains("▾"):
+		_fail("a rebuild folds the decisions shut: '%s'" % _page._decided_toggle.text)
 	_page._decided_toggle.pressed.emit()
 	if _page._decided_box.visible:
 		_fail("a second click does not fold the rest away")
+	_draw()
+	if _page._decided_box.visible:
+		_fail("a rebuild unfolds the decisions the player folded away")
 	recent.assign(saved)
 	ChiefMarkView.refresh(_main)
 
@@ -449,7 +459,8 @@ func _check_the_government_reads() -> void:
 	var margin := int(ns.coalition_seats) - need
 	var expected: Array = [
 		"%+d" % margin,
-		tr("seats over the majority") if margin >= 0 else tr("seats short of the majority"),
+		tr_n("seat over the majority", "seats over the majority", margin) if margin >= 0 \
+			else tr_n("seat short of the majority", "seats short of the majority", -margin),
 		Strings.t("Military capability %s") % Num.f(ns.military_capability, 2),
 		Strings.t("a deployment costs %s%% of GDP") % Num.f(Defence.deployment_cost_pct_gdp(ns), 2),
 		Strings.t("%s delivery %s on baseline") % [preload("res://src/sim/opinion_constants.gd").ISSUE_LABEL.get(key, key),
@@ -471,6 +482,14 @@ func _check_the_government_reads() -> void:
 		return c.get_script() == SeatStrip and not c.is_queued_for_deletion())
 	if strips.size() != 1 or strips[0].line_label != str(need) or strips[0].line_at() != need:
 		_fail("the majority's strip does not mark the %d seats of a majority" % need)
+	var held: int = ns.coalition_seats
+	for one in [[1, "seat over the majority"], [-1, "seat short of the majority"]]:
+		ns.coalition_seats = need + int(one[0])
+		_draw()
+		var words := _text(_page._under_box).split("\n")
+		if not words.has(String(one[1])):
+			_fail("one seat from the line does not read '%s': %s" % [one[1], words])
+	ns.coalition_seats = held
 	ns.service_quality[key] = quality
 	ns.corruption = corruption
 	ns.press_freedom = press
@@ -653,6 +672,7 @@ func _check_the_axis() -> void:
 
 ## Pass 1 (#401): every refresh rebuilds the lanes; nothing it replaces may stay orphaned.
 var _leak_frame := 0
+var _wide_frame := 0
 
 
 func _start_leak_check() -> void:
@@ -891,6 +911,26 @@ func _check_the_line_survives_a_load() -> void:
 	for path in [SaveManager._path_for(SLOT), SaveManager._path_for(SLOT) + SaveManager.TEMP_SUFFIX]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
+
+
+## The lead's widest month: three held lines and files to answer fit a 1920 window.
+func _stage_three_held_lines() -> void:
+	root.size = Vector2i(1920, 1080)
+	var line := {"kind": "commitment", "subject": "x|y|meter:balance", "standing": false, "held": true, "more": 2,
+		"deadline_month": int(_main._state.year) * 12 + int(_main._state.month) + 11, "go": {"tab": "calendar"}}
+	_main._windows.open("overview")
+	_flush_rerank()
+	_page.files_count = func() -> int: return 12
+	_page.set_read({"lines": [line, line.duplicate(), line.duplicate()]})
+	_wide_frame = _frame
+
+
+func _check_three_held_lines_fit() -> void:
+	var dock: Control = _page.get_parent()
+	if _page._lead_rows.size() != 3 or _page._files_tile == null:
+		_fail("the three held lines and the files tile were not staged")
+	elif _page.size.x > dock.size.x:
+		_fail("three held lines make the page %.0f px wide in a %.0f px workspace" % [_page.size.x, dock.size.x])
 
 
 # --- helpers ----------------------------------------------------------------

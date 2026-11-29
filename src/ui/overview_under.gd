@@ -35,7 +35,8 @@ static func _majority(box: Control, ns, loader, open: Callable) -> Button:
 	var held := VBoxContainer.new()
 	body.add_child(held)
 	var figure := PanelKit.figure(held, "%+d" % margin,
-		Strings.t("seats over the majority") if margin >= 0 else Strings.t("seats short of the majority"),
+		Strings.tn("seat over the majority", "seats over the majority", margin) if margin >= 0
+		else Strings.tn("seat short of the majority", "seats short of the majority", -margin),
 		PanelKit.Tone.PLAIN if margin >= 0 else PanelKit.Tone.BAD)
 	(figure.get_child(1) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
 	var right := VBoxContainer.new()

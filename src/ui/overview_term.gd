@@ -57,7 +57,7 @@ static func fill(box: VBoxContainer, state, loader, open: Callable) -> Dictionar
 		var own := due >= 0 and due < ahead
 		if own:
 			dues.append(due)
-		var row := _row(rows, String(lane["name"]), String(lane["tip"]))
+		var row := _row(rows, String(lane["name"]), String(lane["tip"]))  # i18n: row-ok term_reads routes it through Strings.row
 		if due >= 0:
 			_tag(row.get_child(1), Trends.months_text(due) if own else Strings.t("at the vote"), own)
 		ProgrammeRuler.picture(row.get_child(2), lane)
