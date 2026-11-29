@@ -127,6 +127,12 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --mid-term --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --programme-file offer   (or: booked)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 18 --open overview
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:-0.2 --open overview
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:0.5 --open overview
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:-0.2 --goal prog_maastricht_letter:0.4 --open overview
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:complete --goal prog_maastricht_letter:none --open overview
+##     (a running goal staged a share of its way done, negative the wrong way; "none" keeps no start, "complete" is
+##     delivered; repeat the flag for more goals)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --request   (add --broken-word: the askers hold evidence)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --request --broken-word
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --interrupt --speaker --open budget
@@ -414,6 +420,8 @@ var _agenda := false
 ## --agenda alone ticks 48 months with nothing chosen, which photographs the
 ## empty state and none of the rows the block exists to fill.
 var _programme := ""
+## --goal ENTRY:SHARE, one per goal (_stage_goals).
+var _goals: Array[String] = []
 ## --sector-refusal: Industry runs its first programme and the bigger one is picked, so the
 ## refused "Put it in the finance bill" shows the sim's reason (open with --open sector_industry).
 var _sector_refusal := false
@@ -959,6 +967,32 @@ func _stage_the_outliner() -> void:
 	ns.person_loyalty[String(ids[3])] = -0.4
 
 
+## --goal: register rows written straight in (choose() takes one set a term, on its first day), each start set so
+## today's figure has come the asked share of the way. A figure already past the goal cannot be staged that way.
+func _stage_goals() -> void:
+	var ns = _main._state.player()
+	ns.programme = []
+	ns.programme_chosen_term = int(ns.terms_served)
+	for spec in _goals:
+		var parts := spec.split(":")
+		var terms: Dictionary = Programme.terms_of(_main._loader, parts[0])
+		if terms.is_empty() or parts.size() != 2:
+			printerr("--goal: '%s' is not ENTRY:SHARE" % spec)
+			continue
+		var row := {"entry_id": parts[0], "chosen_term": int(ns.terms_served), "months_live": 3,
+			"status": "active", "concluded_term": -1, "concluded_term_month": -1}
+		if parts[1] == "complete":
+			row.merge({"status": "complete", "concluded_term": int(ns.terms_served),
+				"concluded_term_month": int(ns.months_in_term)}, true)
+		elif parts[1] != "none":
+			var share := float(parts[1])
+			var goal := float(terms["goal_value"])
+			row["start"] = (float(Programme.progress_of(ns, terms)["current_value"]) - share * goal) / (1.0 - share)
+		ns.programme.append(row)
+	_main._windows.mark_all_dirty()
+	_main._update_top_bar()
+
+
 ## V4.8b, for --tip. The bar is refreshed first (a tip exists only after a
 ## refresh), then the hover goes through the same handler the label's mouse
 ## signal calls, so the frame is the popup a player's pointer produces.
@@ -1121,6 +1155,8 @@ func _init() -> void:
 			_sector_refusal = true
 		elif args[i] == "--programme" and i + 1 < args.size():
 			_programme = args[i + 1]
+		elif args[i] == "--goal" and i + 1 < args.size():
+			_goals.append(args[i + 1])
 		elif args[i] == "--defence":
 			_defence = true
 		elif args[i] == "--book":
@@ -1619,6 +1655,8 @@ func _apply_view() -> void:
 		_run_the_agenda()
 	if _programme != "":
 		_choose_a_programme()
+	if not _goals.is_empty():
+		_stage_goals()
 	if _sector_refusal:
 		var stops: Array = preload("res://src/ui/sector_programme.gd").stops(_main._loader, "industry")
 		_main._state.player().sector_investment["industry"] = {"intensity": float(stops[1]["intensity"]), "capital": 0.0}

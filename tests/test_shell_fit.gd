@@ -86,6 +86,7 @@ func _process(_delta: float) -> bool:
 			for id in StripReadings.ORDER:
 				var value: Label = _main._top_bar._figure_values[id]
 				value.text = value.text.substr(0, (value.text.length() + 1) / 2).strip_edges()
+			_main._top_bar._changes["programme"].text = "▲ 0.05 wrong way"
 			_main._top_bar.refit()
 			_main._hud.title_bar.set_requests(12)
 			_main._hud.title_bar.set_held(tr("A decision is waiting"))
@@ -109,13 +110,15 @@ func _stage_every_reading_at_its_widest() -> void:
 	var widest := {
 		"approval": "100% ▼ 100% ▼", "deficit": "-10.50% -10.50%", "gdp": "12345 Bn ▲ 12345 Bn ▲",
 		"unemployment": "12.34% 12.34%", "inflation": "10.5% 10.5%", "unrest": "100 100",
-		"assembly": "+123 +123", "election": "60 mo 60 mo", "programme": "100% 100%",
+		"assembly": "+123 +123", "election": "60 mo 60 mo", "programme": "",
 		"desk": "12 pending 12 pending", "europe": "Treaty: 12m Treaty: 12m", "commodities": "Rare earths 18% Rare earths 18%",
 	}
 	for id in StripReadings.ORDER:
 		var value: Label = bar._figure_values[id]
 		bar.figure_box(id).visible = not StripReadings.OFF_STRIP.has(id)
 		value.text = widest[id]
+	# The programme's words stand under its ruler, doubled like the rest.
+	bar._changes["programme"].text = "▲ 0.05 wrong way ▲ 0.05 wrong way"
 	# Staging, not the check: the values were set behind the strip's back.
 	bar.refit()
 

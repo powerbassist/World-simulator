@@ -356,7 +356,7 @@ func _check_the_strip_fits() -> void:
 	var widest := {
 		"approval": "100% ▼", "deficit": "123.4 bn €", "gdp": "+12.3 %",
 		"unemployment": "12.34%", "inflation": "10.5%", "unrest": "100",
-		"assembly": "+123", "election": "60 mo", "programme": "100%",
+		"assembly": "+123", "election": "60 mo", "programme": "",
 		"desk": "12 pending", "europe": "Treaty: 12m", "commodities": "%s 18%%" % longest,
 	}
 	for id in StripReadings.ORDER:
@@ -367,6 +367,8 @@ func _check_the_strip_fits() -> void:
 		value.get_parent().visible = true
 		value.text = widest[id]
 		value.theme_type_variation = "FigureAlert"
+	# The programme's words stand under its ruler: the longest it says is the surplus fallback.
+	_bar._changes["programme"].text = "now surplus 10.50 · goal 10.00"
 	var programme: Label = _bar._figure_captions["programme"]
 	programme.text = "A PROGRAMME NAME FAR LONGER THAN ANY STRIP COULD HOLD"
 	# The height half: the stacked figures must fit the strip's slot (the floating

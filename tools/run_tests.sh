@@ -390,6 +390,8 @@ tests=(
   # V4.1: the agenda surface -- the term-start pause, the offer built from the
   # register, the choose command path, the derived progress bar, and the cards.
   tests/test_programme_file.gd
+  # The programme ruler: its states in the Overview lane and the strip's cell, and a surplus said by its size.
+  tests/test_programme_ruler.gd
   # V2.3's pipeline: orphan art refused, the bytes-not-load() path held green
   # headless, the missing-portrait fallback, one committed icon per registered
   # window, and the card showing the player's leader's art.

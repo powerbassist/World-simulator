@@ -9,6 +9,7 @@ const Motion = preload("res://src/ui/motion.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const ChartKit = preload("res://src/ui/chart_kit.gd")
 const StripSeries = preload("res://src/ui/strip_series.gd")
+const ProgrammeRuler = preload("res://src/ui/programme_ruler.gd")
 
 ## The thin strip along the top edge -- U2, rebuilt at U5a, made ONE THING at V4.8a,
 ## regrouped at V5.3 (the author picked bar C; gate H6, "info bar text not aligned,
@@ -40,6 +41,8 @@ const BAR_HEIGHT := 84
 ## The programme caption's width: "PROGRAMME" itself, so the strip's measured
 ## width is the same with or without one running.
 const PROGRAMME_CAPTION_PX := 104
+## A tile's ruler, as wide as the picture draws it.
+const RULER_PX := 96.0
 ## Caption-to-value gap inside a stacked figure; negative pulls the two lines
 ## together so the bar stays above the workspace dock.
 const FIGURE_LINE_GAP := -4
@@ -71,6 +74,7 @@ var _row_h_scale := 0.0
 var _subs := {}
 var _meters := {}
 var _notes := {}
+var _rulers := {}
 ## Reading id -> its level-1 lines as last refreshed, alert line included.
 var _tips := {}
 var _popup
@@ -305,7 +309,7 @@ func refresh(state, _clock: Node, loader = null) -> void:
 		if r.has("signed"):
 			tone = signed_tone(float(_signed.get(id, r["signed"])), float(r["signed"]))
 			_signed[id] = float(r["signed"])
-		Motion.roll_text(value, String(r["text"]), tone)
+		Motion.roll_text(value, "" if r.has("sub") else String(r["text"]), tone)
 		if r.has("caption"):
 			caption.text = String(r["caption"]).to_upper()
 		var alert := String(r["alert_window"])
@@ -314,6 +318,7 @@ func refresh(state, _clock: Node, loader = null) -> void:
 		_hold_row(id)
 		_show_curve(id, state)
 		_show_meter(id, r)
+		_show_ruler(id, r)
 		var lines: Array = (r["lines"] as Array).duplicate()
 		if not alert.is_empty():
 			lines.append({"text": tr("Open %s.") % _window_hint(alert), "child_id": ""})
@@ -402,6 +407,37 @@ func _show_meter(id: String, r: Dictionary) -> void:
 	_meters[id].show()
 
 
+## A reading whose words go under its picture (the programme, the author's pick A): they take the change row in their
+## tone and the ruler takes the value's place; with no ruler the row speaks alone.
+func _show_ruler(id: String, r: Dictionary) -> void:
+	if _rulers.has(id):
+		_rulers[id].hide()
+	if not r.has("sub"):
+		return
+	var change: Label = _changes[id]
+	change.text = String(r["sub"]["text"])
+	change.theme_type_variation = {PanelKit.Tone.GOOD: UiTheme.GOOD_TEXT, PanelKit.Tone.BAD: UiTheme.BAD_TEXT}.get(
+		int(r["sub"]["tone"]), UiTheme.CAPTION_CHROME)
+	if not r.has("ruler"):
+		return
+	if not _rulers.has(id):
+		var made := ProgrammeRuler.new()
+		var line: Control = _figure_values[id].get_parent()
+		line.add_child(made)
+		line.move_child(made, 0)
+		_hover_target(made, id)
+		_rulers[id] = made
+	_rulers[id].setup(r["ruler"], RULER_PX)
+	_rulers[id].mouse_filter = Control.MOUSE_FILTER_PASS  # setup() leaves a lane's ruler deaf
+	_rulers[id].show()
+
+
+## A folded figure's line in the "+N" tip; a figure with its words under a picture says those.
+func fold_line(id: String) -> String:
+	var said: String = _figure_values[id].text
+	return "%s %s" % [_figure_captions[id].text, _changes[id].text if said.is_empty() else said]
+
+
 ## V5.3-0 4.5: the tone a figure flashes when it moves from `before` to `after`:
 ## GOOD when it went its good direction, BAD the other, none for a figure with no
 ## verdict or a reading that changed shape. The word stays the figure; the
@@ -457,7 +493,7 @@ func refit() -> void:
 	if not _folded.is_empty():
 		var tip: Array[String] = []
 		for id in _folded:
-			tip.append("%s %s" % [_figure_captions[id].text, _figure_values[id].text])
+			tip.append(fold_line(id))
 		_more.text = "+%d" % _folded.size()
 		_more.tooltip_text = "\n".join(tip)
 		_more.show()

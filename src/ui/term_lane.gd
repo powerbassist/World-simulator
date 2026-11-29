@@ -21,7 +21,7 @@ const SEAM := 0.4
 const PAD := 6.0
 const DOT_R := 4.0
 ## Heights at text size 100 %.
-const HEIGHTS := {Kind.HEAD: 18.0, Kind.APPROVAL: 96.0, Kind.GOAL: 40.0, Kind.NOTE: 32.0}
+const HEIGHTS := {Kind.HEAD: 18.0, Kind.APPROVAL: 96.0, Kind.GOAL: 84.0, Kind.NOTE: 32.0}
 ## The narrowest approval range drawn, in points (panel_charts.gd's POLL_SPAN: a tighter
 ## scale draws the poll noise as a story).
 const POLL_SPAN := 20.0
@@ -52,6 +52,8 @@ func setup(lane_kind: Kind, past_months: int, ahead: int, data := {}) -> void:
 			var values: PackedFloat64Array = data.get("values", PackedFloat64Array())
 			var with_goal := values.duplicate()
 			with_goal.append(float(data.get("goal", 0.0)))
+			if not is_nan(float(data.get("start", NAN))):
+				with_goal.append(float(data["start"]))
 			_range = _span(with_goal, 0.5)
 	custom_minimum_size = Vector2(0.0, float(HEIGHTS[kind]) * UiTheme.text_scale())
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -172,26 +174,64 @@ func _draw_vote(y: float) -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(x, y - 6.0), Vector2(x + 6.0, y), Vector2(x, y + 6.0), Vector2(x - 6.0, y)]), UiTheme.TEXT)
 
 
-func _draw_goal(font: Font, fs: int) -> void:
-	var top := 6.0
-	var bottom := size.y - 6.0
-	var goal_y := _y(float(_data.get("goal", 0.0)), top, bottom)
-	draw_dashed_line(Vector2(0.0, goal_y), Vector2(seam_x(), goal_y), UiTheme.TEXT_DIM, 1.0, 4.0)
-	var values: PackedFloat64Array = _data.get("values", PackedFloat64Array())
-	if values.size() >= 2:
-		draw_polyline(_past_points(values, top, bottom), UiTheme.TEXT, 2.0, true)
+## Where the line from the start begins: the choosing month, else the oldest figure the past half holds.
+func _start_x(values: PackedFloat64Array) -> float:
 	var chosen := int(_data.get("chosen", -1))
-	if chosen >= 0:
-		var cx := past_x(PAST_MONTHS - _past + chosen)
-		draw_line(Vector2(cx, 2.0), Vector2(cx, size.y - 2.0), UiTheme.TEXT_DIM, 1.0)
-	var mid := size.y * 0.5
+	var from := PAST_MONTHS - _past + chosen if chosen >= 0 else maxi(PAST_MONTHS - values.size(), 0)
+	return minf(past_x(from), seam_x())
+
+
+## Where the start's words go: left of the point it started at (the picture), unless the past line runs there; then
+## right of today, above their line, and under it when the goal is above or the due words (at `words_x`) are in the way.
+func start_label_at(width: float, fs: int, words_x: float) -> Vector2:
+	var values: PackedFloat64Array = _data.get("values", PackedFloat64Array())
+	var start := float(_data["start"])
+	var y := _y(start, fs + 8.0, size.y - fs - 8.0)
+	var from := _start_x(values)
+	var line_left := values.size() >= 2 and past_x(PAST_MONTHS - values.size()) < from - 0.5
+	if not line_left and from - width - 6.0 >= 2.0:
+		return Vector2(from - width - 6.0, y + fs * 0.35)
+	var dx := future_x(int(_data.get("due", 0)))
+	var x := seam_x() + 6.0 if dx - seam_x() > width + 12.0 else dx + 6.0
+	var under := start < float(_data.get("goal", 0.0)) or x + width + 6.0 > words_x
+	return Vector2(x, y + fs + 1.0 if under else y - 4.0)
+
+
+## The figure over the past year, the goal dashed to the deadline's mark and the start dotted beside it, each named
+## (the author's pick A). The goal's name sits on the far side from the start, clear of the gap between them.
+func _draw_goal(font: Font, fs: int) -> void:
+	var top := fs + 8.0
+	var bottom := size.y - fs - 8.0
+	var goal := float(_data.get("goal", 0.0))
+	var start := float(_data.get("start", NAN))
+	var goal_y := _y(goal, top, bottom)
+	var start_y := goal_y if is_nan(start) else _y(start, top, bottom)
 	var due := int(_data.get("due", -1))
-	if due < 0:
-		return
-	var dx := future_x(due)
-	draw_line(Vector2(seam_x(), mid), Vector2(dx, mid), UiTheme.EDGE, 4.0)
-	draw_line(Vector2(dx, mid - 8.0), Vector2(dx, mid + 8.0), UiTheme.TEXT, 2.0)
+	var dx := seam_x() if due < 0 else future_x(due)
+	var values: PackedFloat64Array = _data.get("values", PackedFloat64Array())
+	var chosen := int(_data.get("chosen", -1))
+	# Wider than a pixel: at interface size 0.75 a 1 px dash drops out of the frame.
+	draw_dashed_line(Vector2(0.0, goal_y), Vector2(dx, goal_y), UiTheme.TEXT, 1.5, 5.0)
+	var under := is_nan(start) or start > goal
+	draw_string(font, Vector2(4.0, goal_y + fs + 1.0 if under else goal_y - 4.0), String(_data.get("goal_text", "")),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
 	var words := String(_data.get("due_text", ""))
 	var w := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	var tx := dx - w - PAD if dx - w - PAD > seam_x() + PAD else dx + PAD
-	draw_string(font, Vector2(tx, mid - 7.0), words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+	var said := String(_data.get("start_text", ""))
+	var width := font.get_string_size(said, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if not is_nan(start):
+		draw_dashed_line(Vector2(_start_x(values), start_y), Vector2(dx, start_y), UiTheme.TEXT_DIM, 1.5, 2.0)
+	if values.size() >= 2:
+		draw_polyline(_past_points(values, top, bottom), UiTheme.TEXT, 2.0, true)
+		draw_circle(Vector2(seam_x(), _y(values[-1], top, bottom)), DOT_R, UiTheme.TEXT)
+	if not is_nan(start):
+		draw_string(font, start_label_at(width, fs, tx), said, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+	if chosen >= 0:
+		var cx := past_x(PAST_MONTHS - _past + chosen)
+		draw_line(Vector2(cx, 2.0), Vector2(cx, size.y - 2.0), UiTheme.TEXT_DIM, 1.0)
+	if due < 0:
+		return
+	var high := minf(goal_y, start_y)
+	draw_line(Vector2(dx, high - 4.0), Vector2(dx, maxf(goal_y, start_y) + 4.0), UiTheme.TEXT, 2.0)
+	draw_string(font, Vector2(tx, high - 6.0), words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)

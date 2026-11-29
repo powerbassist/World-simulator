@@ -111,6 +111,8 @@ static func _issue(ns, issue: String) -> Dictionary:
 
 
 static func _issue_operands(ns, issue: String) -> String:
+	if issue == "public_finances" and minf(ns.deficit_pct_gdp, ns.start_deficit_pct_gdp) <= -0.005:
+		return _surplus_operands(ns.deficit_pct_gdp, ns.start_deficit_pct_gdp)
 	if ISSUE_FIELDS.has(issue):
 		var spec: Dictionary = ISSUE_FIELDS[issue]
 		var fmt: String = Strings.t(spec["fmt"])
@@ -128,6 +130,17 @@ static func _issue_operands(ns, issue: String) -> String:
 		return Strings.t("Spending %s%% of GDP now, %s%% at the start.") % [
 			Num.f(float(ns.spending_pct_gdp[issue]), 2), Num.f(float(ns.start_spending_pct_gdp.get(issue, 0.0)), 2)]
 	return ""
+
+
+## The public finances operands with a surplus among them: each figure shows its size, its word the sign (the author,
+## 2026-11-28). Two deficits read the shared line above.
+static func _surplus_operands(now: float, base: float) -> String:
+	var line := Strings.t("Surplus %s%% of GDP now, %s%% of GDP at the start.")
+	if base > -0.005:
+		line = Strings.t("Surplus %s%% of GDP now, a deficit of %s%% of GDP at the start.")
+	elif now > -0.005:
+		line = Strings.t("Deficit %s%% of GDP now, a surplus of %s%% of GDP at the start.")
+	return line % [Num.f(absf(now), 2), Num.f(absf(base), 2)]
 
 
 ## Debt-to-GDP now and back along the history Trends reads; a month history does

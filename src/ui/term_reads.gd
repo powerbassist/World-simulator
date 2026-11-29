@@ -12,7 +12,8 @@ extends RefCounted
 ## A PROGRAMME LANE IS THE FIGURE AGAINST ITS GOAL, never a bar on time (the parent's call):
 ## progress toward 7 % is not elapsed time. The past half is the figure the entry is judged
 ## on (`current_value`, read off GameState.history), the future half its window to the
-## deadline; the gutter prints the progress the Agenda and the strip print.
+## deadline; the gutter draws the distance from the start (programme_ruler.gd), the read the
+## strip and the distance sentence share.
 
 const ChartSeries = preload("res://src/ui/chart_series.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
@@ -20,7 +21,6 @@ const PollingPanel = preload("res://src/ui/polling_panel.gd")
 const Programme = preload("res://src/sim/programme.gd")
 const ProgrammeK = preload("res://src/sim/programme_constants.gd")
 const Trends = preload("res://src/ui/trends.gd")
-const PanelKit = preload("res://src/ui/panel_kit.gd")
 const ProgrammeDistance = preload("res://src/ui/programme_distance.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const DateText = preload("res://src/ui/date_text.gd")
@@ -62,7 +62,9 @@ static func ahead(state) -> int:
 
 
 ## One lane per entry of this term's programme, in register order:
-## {id, name, status, fraction, values (the judged figure over `past`), goal, chosen (the
+## {id, name, status, read (the running distance, programme_distance.gd split(); {} once concluded),
+## start (NAN with no distance), start_text, goal_text, values (the judged figure over `past`), goal,
+## chosen (the
 ## index in `past` where it was chosen, -1 when before the window), due (months ahead to its
 ## deadline, -1 once concluded), due_text, tip (now, goal and clock in words: the gutter's
 ## table twin of what the lane draws), tab (where its goal is moved)}.
@@ -85,13 +87,21 @@ static func goal_lanes(state, loader) -> Array:
 		var months_ago := months_live if live else months_live + maxi(int(ns.months_in_term) - int(entry["concluded_term_month"]), 0)
 		var chosen := entries.size() - 1 - months_ago
 		var values: PackedFloat64Array = approval(entries) if field == APPROVAL_FIELD else ChartSeries.values(entries, field)
+		var read: Dictionary = ProgrammeDistance.read(state, terms) if live and not terms.is_empty() else {}
+		var distance: bool = not read.is_empty() and read["kind"] != ProgrammeDistance.Kind.NONE
+		var goal := float(terms.get("goal_value", 0.0))
+		# The goal printed as the read prints a figure (a surplus goal by its size), running or not.
+		var shown: Dictionary = {} if terms.is_empty() else ProgrammeDistance.split(terms, NAN, goal)
 		out.append({
 			"id": id,
 			"name": Strings.row("programme", id, "name", String(terms.get("name", id))),
 			"status": String(entry["status"]),
-			"fraction": _fraction(state, terms, String(entry["status"])),
+			"read": read,
+			"start": float(read["start"]) if distance else NAN,
+			"start_text": Strings.t("start %s") % ProgrammeDistance.figure(read, read["start"]) if distance else "",
+			"goal_text": "" if shown.is_empty() else Strings.t("goal %s") % ProgrammeDistance.figure(shown, goal),
 			"values": values,
-			"goal": float(terms.get("goal_value", 0.0)),
+			"goal": goal,
 			"chosen": chosen if chosen >= 0 else -1,
 			"due": due,
 			"due_text": _due_text(state, terms, due, live),
@@ -99,23 +109,6 @@ static func goal_lanes(state, loader) -> Array:
 			"tab": String(GROUP_TAB.get(String(terms.get("group", "")), "overview")),
 		})
 	return out
-
-
-## The bar is the verdict once there is one: delivered full, missed or overtaken empty; a live
-## goal reads its figure, through the polls when the figure is approval.
-static func _fraction(state, terms: Dictionary, status: String) -> float:
-	if terms.is_empty() or status != ProgrammeK.STATUS_ACTIVE:
-		return 1.0 if status == ProgrammeK.STATUS_COMPLETE else 0.0
-	var read: Dictionary = _progress(state, terms)
-	return PanelKit.progress_fraction(float(read["current_value"]), float(read["goal_value"]), String(read["progressbar"]))
-
-
-## Programme.progress_of, with approval read as the poll the player was shown (this file's rule).
-static func _progress(state, terms: Dictionary) -> Dictionary:
-	var read: Dictionary = Programme.progress_of(state.player(), terms)
-	if String(terms.get("current_value", "")) == APPROVAL_FIELD:
-		read["current_value"] = approval_now(state)
-	return read
 
 
 ## The distance and the clock, in the Overview's words (its programme row's tooltip), so the
