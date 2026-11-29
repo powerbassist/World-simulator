@@ -36,7 +36,7 @@ extends SceneTree
 const MainScene := "res://src/ui/main.tscn"
 const Backdrop = preload("res://src/ui/backdrop.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
-const MapLineMesh = preload("res://src/ui/map_line_mesh.gd")
+const MapFillMesh = preload("res://src/ui/map_fill_mesh.gd")
 const MapDrawLayer = preload("res://src/ui/map_draw_layer.gd")
 const LINE_SHADER = preload("res://src/ui/map_line.gdshader")
 
@@ -308,16 +308,18 @@ func _add_network_rows(mv) -> void:
 		for p in feature["geometry"]["coordinates"]:
 			line.append(Vector2(float(p[0]), float(p[1])))
 		points += line.size()
-		# shortcut: MapLineMesh closes every ring, so each polyline gains one closing
-		# segment; its cost is one quad per line, nothing a b block's open-line builder changes.
-		lines.append([0, line])
+		lines.append(line)
+	var built := _open_line_mesh(lines)
+	if built["mesh"] == null:
+		push_error("--network: no line of %s has two distinct points" % path)
+		return
+	var mesh: ArrayMesh = built["mesh"]
 	var palette := Image.create(1, 2, false, Image.FORMAT_RGBAF)
 	palette.set_pixel(0, 0, Color(0.36, 0.25, 0.10, 0.60))  # map_network.gd's LAND_PAPER
 	palette.set_pixel(0, 1, Color(1.25, 0.0, 0.0, 1.0))  # WIDTH_PAPER, in screen px
 	_network_material = ShaderMaterial.new()
 	_network_material.shader = LINE_SHADER
 	_network_material.set_shader_parameter("palette", ImageTexture.create_from_image(palette))
-	var mesh := MapLineMesh.build(lines)
 	var layer = MapDrawLayer.new()
 	layer.name = "ProbeNetwork"
 	layer.painter = func(canvas: CanvasItem) -> void: canvas.draw_mesh(mesh, null)
@@ -326,7 +328,8 @@ func _add_network_rows(mv) -> void:
 	layer.visible = false
 	mv.add_child(layer)
 	_network = layer
-	print("network layer: %d polylines, %d points from %s" % [lines.size(), points, path])
+	print("network layer: %d polylines, %d points read from %s; %d lines, %d points meshed" % [
+		lines.size(), points, path, built["lines"], built["points"]])
 	for i in 2:
 		for pair in [["N max", mv.MAX_ZOOM, false], ["N fit", 2.08, false], ["N PAN max", mv.MAX_ZOOM, true], ["N PAN fit", 2.08, true]]:
 			for on in [false, true]:
@@ -335,6 +338,65 @@ func _add_network_rows(mv) -> void:
 				if pair[2]:
 					row.merge({"flows": false, "run": true, "pan": true})
 				_configs.append(row)
+
+
+## V5.4a pass 2. MapLineMesh.build takes CLOSED rings: it skips one under three
+## points and joins the last point back to the first, so a 2-point road vanished and
+## every other drew a chord across the map. A road is open: each line becomes an open
+## strip in map_line.gdshader's vertex encoding (palette index 0 in COLOR, the miter
+## in UV, MapFillMesh's clamp), as 5.4b would draw it.
+static func _open_line_mesh(lines: Array) -> Dictionary:
+	var verts := PackedVector2Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var tag := Color(0.0, 0.0, 0.0, 1.0)
+	var meshed := 0
+	var points := 0
+	for raw: PackedVector2Array in lines:
+		var line := PackedVector2Array()
+		for p in raw:
+			if line.is_empty() or not line[line.size() - 1].is_equal_approx(p):
+				line.append(p)
+		var n := line.size()
+		if n < 2:
+			continue
+		meshed += 1
+		points += n
+		var base := verts.size()
+		for i in n:
+			var before := Vector2.ZERO
+			var after := Vector2.ZERO
+			if i > 0:
+				var d := (line[i] - line[i - 1]).normalized()
+				before = Vector2(-d.y, d.x)
+			if i < n - 1:
+				var d := (line[i + 1] - line[i]).normalized()
+				after = Vector2(-d.y, d.x)
+			var m := before + after
+			if i == 0 or i == n - 1 or m.length_squared() < 1e-12:
+				m = after if i < n - 1 else before
+			else:
+				m = m.normalized()
+				m *= minf(1.0 / maxf(m.dot(after), 1e-6), MapFillMesh.MITER_LIMIT)
+			for side in [1.0, -1.0]:
+				verts.append(line[i])
+				colors.append(tag)
+				uvs.append(m * side)
+		for i in n - 1:
+			var a0 := base + 2 * i
+			indices.append_array([a0, a0 + 2, a0 + 1, a0 + 1, a0 + 2, a0 + 3])
+	var mesh: ArrayMesh = null
+	if not indices.is_empty():
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_COLOR] = colors
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+		mesh = ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return {"mesh": mesh, "lines": meshed, "points": points}
 
 
 func _apply_config(cfg: Dictionary) -> void:

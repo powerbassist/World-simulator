@@ -389,6 +389,13 @@ def simplify(points, tol):
     pts = list(points)
     if len(pts) < 3:
         return pts
+    if pts[0] == pts[-1]:
+        # A closed chain's base has zero length, so every point would measure as on it
+        # and the loop would collapse to one point: split it at its farthest vertex.
+        far = max(range(len(pts)), key=lambda k: math.hypot(pts[k][0] - pts[0][0], pts[k][1] - pts[0][1]))
+        if far == 0:
+            return pts[:1]
+        return simplify(pts[:far + 1], tol)[:-1] + simplify(pts[far:], tol)
     keep = [False] * len(pts)
     keep[0] = keep[-1] = True
     stack = [(0, len(pts) - 1)]
@@ -442,7 +449,10 @@ def route_cmd(args):
         crossed = {loc.find(a[0] + (b[0] - a[0]) * t / steps, a[1] + (b[1] - a[1]) * t / steps) for t in range(steps + 1)}
         # A ferry's open water is its own corridor: None (no region) counts as inside on a sea edge.
         corridors[(a_id, b_id)] = (crossed | {a_id, b_id}) - ({None} if kind == "land" else set())
-    print("edges whose straight line crosses a third region: %d" % sum(len(c) > 2 for c in corridors.values()))
+    land = [(a, b) for a, b, _, kind in edges if kind == "land"]
+    # Land edges only: a sea edge's corridor holds None (open water), which is not a region.
+    print("land edges whose straight line crosses a third region: %d of %d" % (
+        sum(len(corridors[e]) > 2 for e in land), len(land)))
 
     def run(snap_km):
         # One search per radius: a wider one reaches pieces of linework a narrower one misses.
@@ -540,6 +550,36 @@ def route_cmd(args):
                        "geojson_mb": len(union_file) / 1e6, "per_edge_mb": len(per_edge) / 1e6, "edges": rows}, f, indent=1)
 
 
+def tally(geom, find, nation):
+    """One feature's share per nation, and the regions any of its vertices lands in.
+
+    A line counts km, each segment by its MIDPOINT's region (as route does) and only
+    within one part: a MultiLineString's parts are separate lines, never joined by the
+    jump between them. A point counts 1, and so does each vertex of a polygon."""
+    per, regions = Counter(), set()
+    lines = lines_of(geom)
+    if lines:
+        pts = [p for line in lines for p in line]
+        for line in lines:
+            for p, q in zip(line, line[1:]):
+                r = find((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+                if r:
+                    per[nation[r]] += km(p, q)
+    else:
+        pts = ([geom["coordinates"]] if geom["type"] == "Point" else
+               list(geom["coordinates"]) if geom["type"] == "MultiPoint" else
+               [p for r in rings_of(geom) for p in r])
+        for p in pts:
+            r = find(p[0], p[1])
+            if r:
+                per[nation[r]] += 1
+    for p in pts:
+        r = find(p[0], p[1])
+        if r:
+            regions.add(r)
+    return per, regions, pts
+
+
 def inventory_cmd(args):
     """Any layer: how much of it lands in each of the 41 nations, and what it would weigh."""
     loc = Locator()
@@ -550,20 +590,11 @@ def inventory_cmd(args):
     fields = {f: Counter() for f in args.field}
     kinds = Counter()
     for props, geom in features(args.path, args.table, args.where):
-        pts = ([geom["coordinates"]] if geom["type"] == "Point" else
-               [p for l in lines_of(geom) for p in l] + [p for r in rings_of(geom) for p in r] +
-               (geom["coordinates"] if geom["type"] == "MultiPoint" else []))
-        hit = None
-        weight = 0.0
-        for i, p in enumerate(pts):
-            r = loc.find(p[0], p[1])
-            if r:
-                hit = hit or r
-                per_region.add(r)
-                seg = km(p, pts[i + 1]) if i + 1 < len(pts) and geom["type"] in ("LineString", "MultiLineString") else 0
-                per_nation[loc.nation[r]] += seg if seg else (0 if geom["type"] in ("LineString", "MultiLineString") else 1)
-        if hit is None:
+        per, regions, pts = tally(geom, loc.find, loc.nation)
+        if not regions:
             continue
+        per_nation.update(per)
+        per_region |= regions
         feats += 1
         vertices += len(pts)
         text += sum(len(s) + 1 for s in coord_text(pts))
@@ -610,6 +641,17 @@ def selftest():
     assert len(chains({(0, 1), (1, 2), (2, 3)})) == 1
     assert simplify([(0, 0), (1, 0.001), (2, 0)], 0.005) == [(0, 0), (2, 0)]
     assert simplify([(0, 0), (1, 0.5), (2, 0)], 0.005) == [(0, 0), (1, 0.5), (2, 0)]
+    # A closed square keeps its corners instead of collapsing to one point.
+    loop = [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]
+    assert simplify(loop, 0.005) == loop
+    # inventory: a MultiLineString's parts are not joined, and a segment goes by its midpoint.
+    find = lambda x, y: "A" if x < 1.0 else ("B" if x < 3.0 else None)
+    two = {"type": "MultiLineString", "coordinates": [[[0.0, 45.0], [0.5, 45.0]], [[2.0, 45.0], [2.5, 45.0]]]}
+    per, regions, _ = tally(two, find, {"A": "N1", "B": "N2"})
+    half = km((0.0, 45.0), (0.5, 45.0))
+    assert abs(per["N1"] - half) < 1e-6 and abs(per["N2"] - half) < 1e-6 and regions == {"A", "B"}
+    across = {"type": "LineString", "coordinates": [[0.9, 45.0], [1.5, 45.0]]}
+    assert set(tally(across, find, {"A": "N1", "B": "N2"})[0]) == {"N2"}
     print("selftest ok")
 
 

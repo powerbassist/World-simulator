@@ -35,7 +35,7 @@ V5.4b's import if that import needs it.
 | Ports | **Natural Earth ports** | 234 in the roster, public domain. EGM has no port layer (only 579 ferry stations) | NE (public domain) |
 | Airports | **Natural Earth airports** | 137 in the roster, all 41 nations. EGM has 1 001 airfields but none in 7 nations (incl. TUR, BLR), and its airfields include small fields | NE (public domain) |
 | Rivers (drawn) | **Natural Earth 1:10m rivers + lake centrelines** | Public domain, 166 features, 38 of 41 nations; the 3 without (CYP, DNK, MLT) have no river at this scale | NE (public domain) |
-| Navigable waterways | **EuroGlobalMap `WatrcrsL` where `NVS = 3`** | The only source that says which water carries boats: 12 322 features in 30 nations, DEU 7 082 km, FRA 6 057, NLD 5 042 | EGM (EGM licence) |
+| Navigable waterways | **EuroGlobalMap `WatrcrsL` where `NVS = 3`** | The only source that says which water carries boats: 12 322 features in 30 nations, DEU 7 088 km, FRA 6 056, NLD 5 044 | EGM (EGM licence) |
 | Lakes | **Natural Earth 1:10m lakes** | 170 in the roster, public domain. EGM's 98 323 lake polygons weigh 55.75 MB raw | NE (public domain) |
 | Europe river/lake supplements | **Refused** | Natural Earth calls them public domain, but its own page says the CCM source linework "is available for non-commercial use" (L8) | none |
 
@@ -91,7 +91,7 @@ orderings ([[network-model]] §1, [[data-sources]]).
 | Natural Earth ports, airports | same | same | None | same | ports 26/41 (the 15 without are the landlocked ones); airports 41/41 |
 | Natural Earth rivers + lake centrelines, lakes | same | same | None | same | rivers 38/41 (no CYP, DNK, MLT); lakes 24/41 |
 | NE rivers/lakes *Europe supplements* | NE: "public domain", but the CCM source "is available for non-commercial use" (the rivers page) | EC credit optional | n/a | **refused** (L8) | rivers 38/41 |
-| EuroGlobalMap 2026 (GeoPackage, 585 393 998 B zip) | EuroGeographics Open Data Licence, https://www.mapsforeurope.org/licence: "any act for any legal purpose, including commercial exploitation" | "within every use": the long statement, or "© EuroGeographics 2026."; per-agency credits in the Attribution Document (GB is Ordnance Survey OpenData under OGL) | None. But sub-licences may add no condition, so the file stays out of CC-BY-NC (L2) | `LicenseRef-EuroGeographics-OpenData` (new) | Portal lists 40 of our 41; **no Belarus**. Measured per layer: roads lack BLR, TUR, ALB, MNE, XKX, BIH; rail lacks ALB, CYP, ISL, MLT, MNE and has ~0 in TUR, BIH, BLR; watercourses 41/41 but TUR 86 km |
+| EuroGlobalMap 2026 (GeoPackage, 585 393 998 B zip) | EuroGeographics Open Data Licence, https://www.mapsforeurope.org/licence: "any act for any legal purpose, including commercial exploitation" | "within every use": the long statement, or "© EuroGeographics 2026."; per-agency credits in the Attribution Document (GB is Ordnance Survey OpenData under OGL) | None. But sub-licences may add no condition, so the file stays out of CC-BY-NC (L2) | `LicenseRef-EuroGeographics-OpenData` (new) | Portal lists 40 of our 41; **no Belarus**. Measured per layer: roads lack BLR, TUR, ALB, MNE, XKX, BIH; rail lacks ALB, CYP, ISL, MLT, MNE and has ~0 in TUR, BIH, BLR; watercourses 41/41 but TUR 85 km |
 | OpenStreetMap rail | ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ §4.4: a Derivative Database that is Publicly Used must be offered under ODbL; https://www.openstreetmap.org/copyright: credit OpenStreetMap and say the data is under ODbL | "© OpenStreetMap contributors" in the credits and on the legend (L3) | The derived **file** is ODbL (L6). The game is a Produced Work (ODbL §4.5(b)) and needs a notice (§4.3). The rest of `data/` is not reached if the file stays alone (L2) | `ODbL-1.0` (new) | Measured on FRA, DEU, POL (below); the Europe extract was not fetched |
 
 The EuroGlobalMap zip carries **no licence file**, only `DOCUMENTS/` (user guide, data
@@ -108,7 +108,7 @@ edge is *routed* when all four hold:
 3. the path's length, snaps included, is at most 2.0 × the edge's km in
    `region_graph.json` (the great-circle between the same two cities);
 4. at least 0.8 of that length lies in the edge's own two regions. A third region counts
-   only where the straight line between the two cities crosses it too (208 of the 623
+   only where the straight line between the two cities crosses it too (203 of the 623
    land edges do), and open water counts on a sea edge.
 
 How the graph is built:
@@ -123,7 +123,19 @@ How the graph is built:
   component already reached within 3 km could still add its nearest vertex beyond 3 km
   as a second start; the fix (pinned by the probe's selftest) cost Natural Earth roads
   21 edges (433 to 412) and EGM rail 2, and moved nothing else past a few sweep cells.
-  Every routing number on this page is from the corrected runs (`final2/`).
+  Every routing number on this page is from the corrected runs.
+- **Pass 2 corrections (2026-11-29), and how far each moved its numbers.** Every number
+  on this page is from these runs (`final3/`).
+  - A closed chain is now split at its farthest vertex before simplifying, so it can
+    no longer collapse to one point. **Moved: 0**: no routed union holds a closed chain.
+  - Inventory km are now summed within each part of a MultiLineString, never across
+    the jump between parts, and a segment goes to the region of its midpoint.
+    - **Moved under 0.1 %** for every km on this page: navigable DEU 7 082 to 7 088,
+      TUR watercourses 86 to 85, rail and OSM per nation by a few km.
+    - **Moved a lot** for Natural Earth's multipart rivers (DEU 5 178 to 3 508 km).
+      This page cites their features, nations and regions only, which do not move.
+  - The third-region count now covers land edges only: **220 of all 640 edges, or
+    203 of the 623 land edges** (the 208 printed earlier was stale).
 - **Out of service.** EGM features flagged `EXS` 5 (under construction) or 6 (abandoned)
   are dropped.
 
@@ -193,7 +205,7 @@ GeoJSON, in three files. The full layers are far heavier and are not the routed 
 
 | | Natural Earth 1:10m (public domain) | NE Europe supplement (CCM) | EuroGlobalMap 2026 |
 |---|---|---|---|
-| Rivers | 166 features, 24 339 vertices, 0.43 MB; 38/41 nations, 210/277 regions | 646 features, 0.54 MB, 38/41. **Refused (L8)** | 246 244 features, 4.1 M vertices, 73 MB; 41/41 (TUR 86 km, ALB 17, MNE 3) |
+| Rivers | 166 features, 24 339 vertices, 0.43 MB; 38/41 nations, 210/277 regions | 646 features, 0.54 MB, 38/41. **Refused (L8)** | 246 244 features, 4.1 M vertices, 73 MB; 41/41 (TUR 85 km, ALB 17, MNE 3) |
 | Navigability | none (`featurecla` River / Lake Centerline only) | none | `NVS`: 3 = 12 322 features, 5 = 160 261, unpopulated = 73 661 |
 | Lakes | 170 polygons, 0.31 MB; 24/41 nations | 450 polygons, 0.19 MB. **Refused (L8)** | 98 323 polygons, 3.1 M vertices, 55.75 MB; 39/41 |
 
@@ -209,9 +221,9 @@ The per-nation totals match the real inland networks:
 
 | Nation | EGM navigable km | Real network (approx.) |
 |---|---|---|
-| DEU | 7 082 | ~7 300 km of federal waterways |
-| FRA | 6 057 | ~6 700 km on VNF's network |
-| NLD | 5 042 | ~6 200 |
+| DEU | 7 088 | ~7 300 km of federal waterways |
+| FRA | 6 056 | ~6 700 km on VNF's network |
+| NLD | 5 044 | ~6 200 |
 
 Two flaws to carry into 5.4c:
 
@@ -307,12 +319,12 @@ Corsica), only EGM's ferry line carries.
 
 | | DEU | FRA | POL |
 |---|---|---|---|
-| OSM running lines, track-km | 57 443 | 48 142 | 28 609 |
-| Natural Earth rail, km | 31 781 | 22 131 | 24 427 |
-| EGM rail, km | 31 786 | 28 742 | 17 367 |
+| OSM running lines, track-km | 57 445 | 48 145 | 28 612 |
+| Natural Earth rail, km | 31 780 | 22 133 | 24 429 |
+| EGM rail, km | 31 798 | 28 740 | 17 363 |
 | Internal edges routed: OSM / NE / EGM | 29 / 29 / 29 of 29 | 23 / 23 / 24 of 24 | 35 / 35 / 35 of 35 |
 | Median detour: OSM / NE / EGM | 1.23 / 1.26 / 1.20 | 1.23 / 1.25 / 1.23 | 1.24 / 1.20 / 1.23 |
-| Routed union simplified (vertices; GeoJSON MB) | 1 363; 0.03 | 1 236; 0.02 | 869; 0.02 |
+| Routed union simplified (vertices; GeoJSON MB) | 1 363; 0.03 | 1 236; 0.02 | 882; 0.02 |
 
 **Attributes: what OSM alone brings.**
 
@@ -384,4 +396,4 @@ python tools/network_gate_probe.py route rail_fra.geojson --join-km 2.0 --json r
 user site, which `-I` hides. Run it from a directory outside the download folder.
 
 A route run takes 10 s on Natural Earth and about 3 minutes on EGM roads (2.3 million
-vertices). The raw runs are in `F:/Dev/autoclaw-out/v54a/final2/`.
+vertices). The raw runs are in `F:/Dev/autoclaw-out/v54a/final3/`.
