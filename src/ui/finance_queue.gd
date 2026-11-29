@@ -50,7 +50,7 @@ static func verb(state, loader, flag: String, bill: Dictionary, force := false) 
 
 
 ## `reason` and the verb's note as one line, in the sheet's order. A `cause` is one of tabling's checks, which waiting
-## a month does not lift: it is said first, and the folded bar shows only the first words.
+## a month does not lift: it is said first.
 static func said(queue: Dictionary, reason: String) -> String:
 	var parts := [reason, String(queue.get("note", ""))]
 	if queue.has("cause"):

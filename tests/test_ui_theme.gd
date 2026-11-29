@@ -106,6 +106,13 @@ func _check_theme_contents() -> void:
 		if theme.get_type_variation_base(variation) != &"Label":
 			_fail("'%s' is not registered as a Label variation" % variation)
 
+	# A link button (a list's remove mark, a chart's fold row) takes the theme's focus ring, not Godot's grey box.
+	var link := theme.get_stylebox("focus", "LinkButton") as StyleBoxFlat if theme.has_stylebox("focus", "LinkButton") else null
+	var ring := theme.get_stylebox("focus", "Button") as StyleBoxFlat
+	if link == null or link.border_color != ring.border_color or link.border_width_left != ring.border_width_left \
+			or link.draw_center or link.expand_margin_left != ring.expand_margin_left:
+		_fail("a focused LinkButton does not wear the theme's focus ring")
+
 	var button_variations := [
 		UiTheme.CLUSTER_BUTTON, UiTheme.SUBROW_BUTTON, UiTheme.REQUESTS_BUTTON,
 	]

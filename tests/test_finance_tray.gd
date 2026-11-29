@@ -21,6 +21,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
+const Labels = preload("res://src/ui/labels.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -58,6 +59,7 @@ func _process(_delta: float) -> bool:
 		6:
 			_check_tray()
 			_check_units()
+			_check_who_is_never_cut()
 			_check_each_number_once()
 			_check_one_name()
 			_check_drop_every_kind()
@@ -138,18 +140,18 @@ func _check_tray() -> void:
 			continue
 		var money: Label = foot.find_child("Money_" + id.replace(":", "_"), true, false)
 		var gain: float = _panel._price.row_balance_bn(want)
-		if money == null or money.text != EffectsStrip.money_text(gain):
-			_fail("change %s's money reads '%s', priced %s" % [id, money.text if money != null else "<none>", EffectsStrip.money_text(gain)])
+		if money == null or money.text != EffectsStrip.sum_text(gain):
+			_fail("change %s's money reads '%s', priced %s" % [id, money.text if money != null else "<none>", EffectsStrip.sum_text(gain)])
 		if _remove_mark(id) == null:
 			_fail("change %s has no remove mark" % id)
-		# Its step in the waterfall: the opposite of its gain (a gain narrows the deficit), signed.
+		# Its step in the waterfall: its effect on the balance, signed as the list signs it.
 		steps += 1
-		if chart.figure(steps) != Num.fs(-gain, 1):
+		if chart.figure(steps) != EffectsStrip.sum_text(gain):
 			_fail("change %s's step reads %s, its gain %s" % [id, chart.figure(steps), gain])
 	# Today and the bill, the whole bill's (FinancePrice.whole), at the waterfall's two ends; a residual is one more step.
 	var whole: Dictionary = _panel._price.whole(_loader, draft, false)
 	var last: int = chart.row_count() - 1
-	if chart.figure(0) != Num.f(float(whole["deficit_now_bn"]), 0) or chart.figure(last) != Num.f(float(whole["deficit_after_bn"]), 0):
+	if chart.figure(0) != Strings.t("%s bn") % Num.f(absf(float(whole["deficit_now_bn"])), 0) or chart.figure(last) != Strings.t("%s bn") % Num.f(absf(float(whole["deficit_after_bn"])), 0):
 		_fail("the waterfall runs %s to %s, the whole bill %s to %s" % [chart.figure(0), chart.figure(last), whole["deficit_now_bn"], whole["deficit_after_bn"]])
 	if last - 1 != steps and last - 2 != steps:
 		_fail("the waterfall has %d steps for %d changes" % [last - 1, steps])
@@ -179,6 +181,24 @@ func _check_units() -> void:
 			_fail("step %d reads '%s', not its figures '%s'" % [i + 1, _panel._foot._chart.label(i + 1), FinanceRows.change_figures(ns, rows[i])])
 
 
+## T12 on #468: who a change is for, or who pays it, is the document's "first three, +N", all on a hover, and a line
+## that does not fit wraps: never cut mid-word.
+func _check_who_is_never_cut() -> void:
+	var payers: Array = _state.player().tax_library["vat"]["who_pays"].map(func(b) -> String: return Labels.bloc(String(b)))
+	if payers.size() <= 3:
+		_fail("premise: VAT has no payer past the third to count")
+		return
+	var drawn := _drawn()
+	for node in drawn.values():
+		var who: Label = node.get_child(1)
+		if who.clip_text or who.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING or who.autowrap_mode == TextServer.AUTOWRAP_OFF:
+			_fail("'%s' is cut where it does not fit" % who.text)
+	var vat: Label = drawn["tax_rates_pct:vat"].get_child(1)
+	var want := Strings.t("%s pay") % (", ".join(payers.slice(0, 3)) + ", +%d" % (payers.size() - 3))
+	if vat.text != want or vat.tooltip_text != Strings.t("%s pay") % ", ".join(payers):
+		_fail("the rail says who pays VAT as '%s' (hover '%s'), want '%s' and every name on the hover" % [vat.text, vat.tooltip_text, want])
+
+
 ## Pass 2 T10: each number once -- the seats in the bar only, the deficit in the tray only.
 func _check_each_number_once() -> void:
 	if _panel._foot._text.text.contains("undecided"):
@@ -194,7 +214,7 @@ func _check_one_name() -> void:
 	var sheet_table := _panel._sheet.find_child("SheetTable", true, false) as Button
 	if sheet_table == null or sheet_table.text != Strings.t("Table the bill"):
 		_fail("the sheet's act reads '%s', the tray's 'Table the bill'" % (sheet_table.text if sheet_table != null else "<none>"))
-	_panel._close_sheet()
+	_panel.close_sheet()
 
 
 ## Pass 2 T2: a drag prices only the row it moves; the others are priced once per draft change.

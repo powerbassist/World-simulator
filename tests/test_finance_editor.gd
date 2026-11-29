@@ -286,6 +286,31 @@ func _check_the_effect_line_is_the_strips_figure() -> void:
 	if gain <= 0.0:
 		_fail("raising VAT does not book a gain (%s)" % gain)
 	_panel._draft.revert()
+	_check_the_editor_never_reads_zero_for_a_sum()
+
+
+## T10 on #468: a small sum reads in millions on the open row too, as the Books column over it does.
+func _check_the_editor_never_reads_zero_for_a_sum() -> void:
+	# A folded kind has no row, so no editor, until its group opens.
+	for gid in FinanceRows.GROUP_NAME:
+		_panel._open_groups[gid] = true
+	_open(FinanceRows.row_id(FinanceDraft.TAX, "capital_gains"))
+	_editor()._write(FinanceDraft.TAX, "capital_gains", _panel._draft.live(FinanceDraft.TAX, "capital_gains") + 0.1)
+	var said := EffectsStrip.sum_text(_panel._price.balance_bn(_panel._draft.pending()))
+	if not said.ends_with(" m") or not _editor().get_node("Effect").text.contains(said):
+		_fail("a small change's effect line says '%s', want %s in millions" % [_editor().get_node("Effect").text, said])
+	_panel._draft.revert()
+	# And a tax whose one step yields less than a tenth of a billion.
+	var yields: Dictionary = FinanceRead.step_yields(_state.player())
+	var small := yields.keys().filter(func(k) -> bool: return absf(float(yields[k].get("up_bn", 1.0))) < 0.1 and float(yields[k].get("up_bn", 1.0)) != 0.0)
+	if small.is_empty():
+		_fail("premise: no tax in force has a step under 0.1 bn")
+		return
+	_open(FinanceRows.row_id(FinanceDraft.TAX, String(small[0])))
+	var want := "%s a year." % EffectsStrip.sum_text(float(yields[small[0]]["up_bn"]))
+	var steps: Array = _editor().find_children("*", "Label", true, false).filter(func(l) -> bool: return l.text.begins_with("One step"))  # i18n: ok a class name
+	if steps.size() != 1 or not (steps[0] as Label).text.ends_with(want):
+		_fail("%s's step line reads %s, want it to end '%s'" % [small[0], steps.map(func(l) -> String: return l.text), want])
 
 
 func _check_the_brackets_are_a_lever_of_income() -> void:

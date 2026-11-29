@@ -124,7 +124,7 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 	if channel == FinanceDraft.TAX:
 		var yields: Dictionary = FinanceRead.step_yields(ns).get(key, {})
 		if yields.has("up_bn"):
-			PanelKit.plain_line(self, Strings.t("One step (%s): %s a year.") % [FinanceUnits.step(LedgerBox.text(float(yields["step"]), decimals), float(yields["step"]), code), EffectsStrip.money_text(float(yields["up_bn"]))], PanelKit.Tone.DIM)
+			PanelKit.plain_line(self, Strings.t("One step (%s): %s a year.") % [FinanceUnits.step(LedgerBox.text(float(yields["step"]), decimals), float(yields["step"]), code), EffectsStrip.sum_text(float(yields["up_bn"]))], PanelKit.Tone.DIM)
 	_sync()
 
 
@@ -267,7 +267,7 @@ func _sync() -> void:
 		return
 	# A kind put in force is priced as a bill of its one row: Budget.preview refuses a rate on a kind not in force.
 	var gain: float = _price.bill_balance_bn({FinanceBill.CREATE: {key: value}}) if born else _price.balance_bn(own)
-	_effect.text = Strings.t("Balance: %s a year.") % EffectsStrip.money_text(gain)
+	_effect.text = Strings.t("Balance: %s a year.") % EffectsStrip.sum_text(gain)
 	_effect.theme_type_variation = EffectsStrip.cell_variation(EffectsStrip.money_tone(gain))
 
 

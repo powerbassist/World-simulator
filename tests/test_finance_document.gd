@@ -1,0 +1,578 @@
+extends SceneTree
+
+## Headless test: godot --headless --script res://tests/test_finance_document.gd
+## Non-zero exit on any failure.
+##
+## The finance bill's DOCUMENT in the running game (the author's pick C, 2026-11-28): the review surface is on the
+## screen stack at SCENE, over the page and its scroll bar. P1 (the parent's ruling): the clock holds while it is
+## open and comes back as it was -- running stays running, a player's pause stays a pause, a pending decision keeps
+## its hold, however it is put away. A load rebuilds the game, so no document is carried into it. And the layout: it
+## hugs, never wider or taller than its margins, and a long draft scrolls its list while the title and the foot stay;
+## the keyboard stays inside it.
+
+const FinanceDraft = preload("res://src/ui/finance_draft.gd")
+const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
+const ScreenStack = preload("res://src/ui/screen_stack.gd")
+const SaveManager = preload("res://src/core/save_manager.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
+
+const SLOT := "test_finance_document"
+
+var _failures: Array[String] = []
+var _main
+
+
+func _init() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	root.size = Vector2i(1920, 1080)
+	_main = load("res://src/ui/main.tscn").instantiate()
+	root.add_child(_main)
+	await _frames(3)
+	_main._windows.open("finances")
+	await _frames(3)
+	await _check_a_running_clock_holds_and_comes_back()
+	await _check_a_players_pause_stays()
+	await _check_a_tabling_gives_the_clock_back()
+	await _check_the_last_cross_and_discard_close_it()
+	await _check_the_last_cross_with_share_moves_lands_on_discard()
+	await _check_the_folded_bar_says_the_verdict_whole()
+	await _check_the_folded_bar_wraps_a_refusal()
+	await _check_a_surplus_caption_is_one_line()
+	await _check_a_pending_decision_keeps_the_hold()
+	await _check_it_hugs_and_a_long_draft_scrolls()
+	await _check_the_keyboard_stays_inside()
+	await _check_an_open_fold_survives_a_remove()
+	await _check_the_focus_rings_are_whole()
+	await _check_a_load_keeps_the_loads_clock()
+	for failure in _failures:
+		print("FAIL ", failure)
+	print("test_finance_document: %s" % ("FAILED (%d)" % _failures.size() if not _failures.is_empty() else "ok"))
+	quit(1 if not _failures.is_empty() else 0)
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await process_frame
+
+
+func _page():
+	return _main._windows.content("finances")
+
+
+func _doc() -> Control:
+	return _page()._sheet
+
+
+func _named(node_name: String) -> Button:
+	return _doc().find_child(node_name, true, false) as Button
+
+
+func _crosses() -> Array:
+	return _doc().find_children("*", "BaseButton", true, false).filter(func(b) -> bool: return b.has_meta("drop"))
+
+
+## `rows` [[channel, key, step]] drafted from the live register, then the page's own repaint.
+func _draft(rows: Array) -> void:
+	var draft = _page().shared_draft()
+	draft.revert()
+	for row in rows:
+		draft.set_value(row[0], row[1], draft.live(row[0], row[1]) + float(row[2]))
+	_page()._on_structure_changed()
+	await _frames(3)
+
+
+func _two() -> void:
+	await _draft([[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.TAX, "vat", 2.0]])
+
+
+func _review() -> Button:
+	return _page().rail().find_child("Review", true, false) as Button
+
+
+## Opened by the rail's own button, with the clock `paused` before the press.
+func _open(paused: bool) -> void:
+	_main._clock.paused = paused
+	_review().grab_focus()
+	_review().pressed.emit()
+	await _frames(3)
+	if not _doc().visible:
+		_fail("Review the bill did not open the document")
+
+
+func _expect_closed(leg: String, paused: bool) -> void:
+	if _doc().visible:
+		_fail("%s: the document is still open" % leg)
+	if _main._clock.paused != paused:
+		_fail("%s: the clock is paused %s, want %s" % [leg, _main._clock.paused, paused])
+	if _main._stack.top() >= ScreenStack.SCENE:
+		_fail("%s: the screen stack still holds a scene" % leg)
+
+
+func _check_a_running_clock_holds_and_comes_back() -> void:
+	await _two()
+	await _open(false)
+	if not _main._stack.is_ancestor_of(_doc()) or _main._stack.top() != ScreenStack.SCENE:
+		_fail("the document is not the screen stack's scene (top %d)" % _main._stack.top())
+	if not _main._clock.paused:
+		_fail("the clock runs under the open document")
+	# No door starts it while the document is up: Space, a speed.
+	_main._toggle_pause_by_hand()
+	_main._set_speed_by_hand(2)
+	if not _main._clock.paused:
+		_fail("a hand started the clock under the open document")
+	_named("SheetClose").pressed.emit()
+	await _frames(2)
+	_expect_closed("Close on a running clock", false)
+	if _main.get_viewport().gui_get_focus_owner() != _review():
+		_fail("Close does not give the keyboard back to Review")
+	await _open(false)
+	_named("SheetCross").pressed.emit()
+	await _frames(2)
+	_expect_closed("the title's cross", false)
+	# Hidden by anything else (the page rebinding, a stray hide()): the hold goes with it.
+	await _open(false)
+	_doc().hide()
+	await _frames(2)
+	_expect_closed("a bare hide", false)
+
+
+func _check_a_players_pause_stays() -> void:
+	await _two()
+	await _open(true)
+	if not _main._stack.cancel():
+		_fail("Escape does not put the document away")
+	await _frames(2)
+	_expect_closed("Escape on a player's pause", true)
+	if _page().shared_draft().count() != 2:
+		_fail("Escape lost the draft")
+
+
+func _check_a_tabling_gives_the_clock_back() -> void:
+	await _two()
+	await _open(false)
+	_named("SheetTable").pressed.emit()
+	await _frames(3)
+	_expect_closed("a tabling", false)
+	if _main._state.player().tabled_bill.is_empty():
+		_fail("premise: the document's verb tabled nothing")
+	_page()._on_withdraw()
+	_main._state.player().tabled_bill = {}
+	await _frames(2)
+
+
+## The last change taken out empties the draft: the document closes by itself, and so on Discard all.
+func _check_the_last_cross_and_discard_close_it() -> void:
+	await _draft([[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.SPENDING, "education", -0.5], [FinanceDraft.TAX, "vat", 2.0]])
+	await _open(false)
+	if _crosses().size() != 3:
+		_fail("%d remove marks for 3 changes" % _crosses().size())
+		return
+	# A middle one: the keyboard goes to the mark now in its place.
+	_crosses()[1].grab_focus()
+	_crosses()[1].pressed.emit()
+	await _frames(3)
+	var marks := _crosses()
+	if marks.size() != 2 or _main.get_viewport().gui_get_focus_owner() != marks[1]:
+		_fail("after a middle remove the keyboard is not on the next mark (%d marks)" % marks.size())
+	# The last row: the previous mark.
+	marks[1].pressed.emit()
+	await _frames(3)
+	marks = _crosses()
+	if marks.size() != 1 or _main.get_viewport().gui_get_focus_owner() != marks[0]:
+		_fail("after the last row's remove the keyboard is not on the previous mark")
+		return
+	if not _main._clock.paused:
+		_fail("a remove inside the open document ran the clock")
+	marks[0].pressed.emit()
+	await _frames(3)
+	_expect_closed("the last remove mark", false)
+	_expect_the_keyboard_in_the_panel("the last remove mark")
+	await _two()
+	# From the foot of the books: the keyboard must not land on a row scrolled out of sight.
+	var books: ScrollContainer = _page()._scroll
+	books.scroll_vertical = 100000
+	await _frames(2)
+	if books.scroll_vertical <= 0:
+		_fail("premise: the books do not scroll")
+	await _open(false)
+	_named("SheetDiscard").grab_focus()
+	_named("SheetDiscard").pressed.emit()
+	await _frames(3)
+	_expect_closed("Discard all", false)
+	_expect_the_keyboard_in_the_panel("Discard all")
+	if not _page().shared_draft().is_empty():
+		_fail("Discard all kept the draft")
+
+
+## Pass 2 T5 on #468: the document gone, the keyboard is on a control the player sees, on the page or its rail.
+func _expect_the_keyboard_in_the_panel(leg: String) -> void:
+	var held: Control = _main.get_viewport().gui_get_focus_owner()
+	if held == null or not held.is_visible_in_tree() or not (_page().is_ancestor_of(held) or _page().rail().is_ancestor_of(held)):
+		_fail("%s: the keyboard is on %s, not in the panel" % [leg, held.get_path() if held != null else "nothing"])
+		return
+	var books: ScrollContainer = _page()._scroll
+	if books.is_ancestor_of(held) and not books.get_global_rect().encloses(held.get_global_rect()):
+		_fail("%s: the keyboard is on %s at %s, outside the books' view %s" % [leg, held.name, held.get_global_rect(), books.get_global_rect()])
+
+
+## The parent's ruling on #468: the last change taken out while share moves are drafted leaves the keyboard on the
+## rail's "Discard all", as the rail's own mark does, never on "Apply the moves", where Enter books them with no vote.
+func _check_the_last_cross_with_share_moves_lands_on_discard() -> void:
+	await _draft([[FinanceDraft.TAX, "vat", 2.0]])
+	var draft = _page().shared_draft()
+	draft.add_move("health", "hospitals", "prevention", 0.02)
+	_page()._on_structure_changed()
+	await _frames(3)
+	await _open(false)
+	if _crosses().size() != 1:
+		_fail("premise: %d remove marks for 1 change and a share move" % _crosses().size())
+		return
+	_crosses()[0].grab_focus()
+	_crosses()[0].pressed.emit()
+	await _frames(3)
+	_expect_closed("the last remove mark with a share move drafted", false)
+	var held: Control = _main.get_viewport().gui_get_focus_owner()
+	if held == null or held != _page().rail().find_child("Discard", true, false):
+		_fail("with a share move left the keyboard is on %s, want Discard all" % (held.name if held != null else "nothing"))
+	if draft.moves().size() != 1:
+		_fail("taking out the last change lost or booked the share move (%d left)" % draft.moves().size())
+	draft.revert()
+	_page()._on_structure_changed()
+	await _frames(2)
+
+
+## T8 on #468: at 1.0 with the inbox shown, the folded bar says the Assembly's verdict whole, in surplus too, and its
+## verbs stay on the bar.
+func _check_the_folded_bar_says_the_verdict_whole() -> void:
+	for case in [["a deficit", [[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.TAX, "vat", 2.0]]],
+			["a surplus", [[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.SPENDING, "education", -0.5],
+				[FinanceDraft.SPENDING, "pensions", -8.0], [FinanceDraft.TAX, "vat", 2.0]]]]:
+		await _draft(case[1])
+		var rail: Control = _page().rail()
+		if not rail.is_folded():
+			_fail("premise (%s): the inbox shows and the rail is not folded" % case[0])
+			return
+		var strip: Control = rail._strip
+		var verdict: Label = strip._verdict
+		var wide := verdict.get_theme_font("font").get_string_size(verdict.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			verdict.get_theme_font_size("font_size")).x
+		if not (verdict.text.begins_with("✓") or verdict.text.begins_with("✗")):
+			_fail("premise (%s): the folded bar's verdict is not the Assembly's: '%s'" % [case[0], verdict.text])
+		if wide > verdict.size.x + 0.5:
+			_fail("%s: the verdict '%s' needs %s px and has %s" % [case[0], verdict.text, wide, verdict.size.x])
+		_check_the_verbs_are_on(strip, case[0])
+	_page().shared_draft().revert()
+	_page()._on_structure_changed()
+	await _frames(2)
+
+
+func _check_the_verbs_are_on(strip: Control, leg: String) -> void:
+	for node_name in ["Table", "Unfold"]:
+		var button: Control = strip.find_child(node_name, true, false)
+		if button == null or not strip.get_global_rect().grow(0.5).encloses(button.get_global_rect()):
+			_fail("%s: %s is not on the bar" % [leg, node_name])
+
+
+## T13 on #468: a long refusal takes a second line on the folded bar, whole, the verbs still on it and the page under it.
+func _check_the_folded_bar_wraps_a_refusal() -> void:
+	var ns = _main._state.player()
+	var held: Dictionary = ns.tabled_bill
+	var month: int = _main._state.month
+	# An abolition stays in the draft in the autumn month only.
+	_main._state.month = int(_main._loader.nations[ns.id].finance_autumn_month)
+	ns.tabled_bill = {"law_id": "workplace_safety_act", "vote_year": _main._state.year, "vote_month": _main._state.month, "vote_day": 28}
+	var draft = _page().shared_draft()
+	draft.revert()
+	draft.toggle_abolish("sugar_drinks_levy")
+	_page()._on_structure_changed()
+	await _frames(4)
+	var rail: Control = _page().rail()
+	var strip: Control = rail._strip
+	var verdict: Label = strip._verdict
+	var why := Strings.t("Another bill holds this month's slot.") + " " + Strings.t("A new or abolished tax cannot wait in the queue.")
+	if not rail.is_folded() or not verdict.text.begins_with(why):
+		_fail("premise: the folded bar (%s) does not say the refusal: '%s'" % [rail.is_folded(), verdict.text])
+	if verdict.clip_text or verdict.get_line_count() < 2 or verdict.get_visible_line_count() != verdict.get_line_count():
+		_fail("the refusal shows %d of %d lines (clipped %s), want it wrapped whole" % [verdict.get_visible_line_count(), verdict.get_line_count(), verdict.clip_text])
+	if not strip.get_global_rect().grow(0.5).encloses(verdict.get_global_rect()):
+		_fail("the wrapped refusal runs off the bar: %s in %s" % [verdict.get_global_rect(), strip.get_global_rect()])
+	_check_the_verbs_are_on(strip, "a refusal")
+	var bar := rail.get_global_rect()
+	var page: Rect2 = _main._windows.frame("finances").get_global_rect()
+	if bar.size.y > 80.0 * UiTheme.text_scale() or page.position.y < bar.end.y:
+		_fail("a wrapped refusal leaves the bar %s px tall and the page at %s under %s" % [bar.size.y, page.position.y, bar.end.y])
+	ns.tabled_bill = held
+	_main._state.month = month
+	draft.revert()
+	_page()._on_structure_changed()
+	await _frames(2)
+
+
+## "Deficit -> surplus, a year" is the longest caption: it keeps one line under its figure.
+func _check_a_surplus_caption_is_one_line() -> void:
+	await _draft([[FinanceDraft.SPENDING, "pensions", -8.0]])
+	await _open(true)
+	var captions: Array = _doc().find_child("SheetTotals", true, false).get_children().slice(2).map(
+		func(box) -> Label: return box.get_child(1))
+	if not (captions[0] as Label).text.begins_with("Deficit → surplus"):
+		_fail("premise: the bill does not end in surplus (%s)" % (captions[0] as Label).text)
+	for caption in captions:
+		if (caption as Label).get_line_count() != 1:
+			_fail("'%s' runs on %d lines" % [(caption as Label).text, (caption as Label).get_line_count()])
+	_named("SheetClose").pressed.emit()
+	await _frames(2)
+
+
+func _check_a_pending_decision_keeps_the_hold() -> void:
+	await _two()
+	await _open(false)
+	_main._paused_for_decision = true
+	_main._unseen_events = {"probe": true}
+	_named("SheetClose").pressed.emit()
+	await _frames(2)
+	_expect_closed("a decision waiting at the close", true)
+	_main._paused_for_decision = false
+	_main._unseen_events = {}
+
+
+func _check_it_hugs_and_a_long_draft_scrolls() -> void:
+	await _two()
+	await _open(true)
+	var view: Vector2 = _main.get_viewport().get_visible_rect().size
+	var short := _doc().size.y
+	if not is_equal_approx(_doc().size.x, minf(1080.0, view.x - 48.0)):
+		_fail("the document is %s wide, want 1080" % _doc().size.x)
+	if absf(short - _doc().get_combined_minimum_size().y) > 0.5 or short > 620.0:
+		_fail("the document does not hug two changes: %s tall" % short)
+	_check_the_list_whole("two changes")
+	var short_chart := _chart()
+	if (short_chart.get_parent() as Control).size.y + 0.5 < short_chart.get_combined_minimum_size().y:
+		_fail("two changes: the chart is cut (%s of %s)" % [(short_chart.get_parent() as Control).size.y, short_chart.get_combined_minimum_size().y])
+	# Pass 2 T6 on #468: sections are told apart by space; the only lines are between the list's rows.
+	var body: Node = _doc().get_child(0).get_child(0)
+	var lines: Array = body.get_children().filter(func(c) -> bool: return c is ColorRect)
+	var row_lines: Array = _doc().find_child("SheetList", true, false).get_child(0).get_children().filter(func(c) -> bool: return c is ColorRect)
+	if not lines.is_empty() or row_lines.size() != 1:
+		_fail("two changes: %d lines between the sections and %d between the rows, want 0 and 1" % [lines.size(), row_lines.size()])
+	print("two changes: %s in %s" % [_doc().size, view])
+	_named("SheetClose").pressed.emit()
+	await _frames(2)
+	var ns = _main._state.player()
+	var rows := []
+	for key in ns.spending_pct_gdp:
+		rows.append([FinanceDraft.SPENDING, String(key), 0.5])
+	for key in ns.tax_rates_pct:
+		if float(ns.tax_rates_pct[key]) > 0.0:
+			rows.append([FinanceDraft.TAX, String(key), 0.1])
+	# Every line and every tax in force: more rows than the screen holds (the canvas is never shorter than 1080,
+	# interface_size.gd), so the cap bites.
+	await _draft(rows)
+	await _open(true)
+	await _frames(3)
+	view = _main.get_viewport().get_visible_rect().size
+	var box := _doc().get_global_rect()
+	var verb := _named("SheetTable")
+	if box.position.y < 39.5 or box.end.y > view.y - 39.5:
+		_fail("%d changes: the document runs %s in a %s screen" % [rows.size(), box, view])
+	if verb == null or not box.encloses(verb.get_global_rect()):
+		_fail("a long draft: the filled verb is not on the document")
+	var list := _doc().find_child("SheetList", true, false) as ScrollContainer
+	if list == null or list.get_v_scroll_bar().max_value <= list.size.y or list.size.y < 200.0:
+		_fail("%d changes: the list does not scroll in place (%s)" % [rows.size(), list.size if list else Vector2.ZERO])
+	# A taller screen gives the room back to the list.
+	var capped := list.size.y
+	root.size = Vector2i(1920, 1400)
+	await _frames(4)
+	if list.size.y <= capped:
+		_fail("a taller screen does not give the list more room (%s then %s)" % [capped, list.size.y])
+	root.size = Vector2i(1920, 1080)
+	await _frames(4)
+	if not is_equal_approx(list.size.y, capped):
+		_fail("the list does not come back to its cap (%s, was %s)" % [list.size.y, capped])
+	# Pass 2 T3 on #468: the chart grows a row a change; taller than its room it scrolls in place, the verbs on screen.
+	var chart := _chart()
+	chart.custom_minimum_size.y = 3000.0
+	await _frames(4)
+	box = _doc().get_global_rect()
+	if box.end.y > view.y - 39.5 or not box.encloses(_named("SheetTable").get_global_rect()):
+		_fail("a tall chart: the document runs %s in a %s screen" % [box, view])
+	var scroll := chart.get_parent() as ScrollContainer
+	if scroll == null or scroll.get_v_scroll_bar().max_value <= scroll.size.y or scroll.size.y < 200.0:
+		_fail("a tall chart does not scroll in place (%s)" % [scroll.size if scroll else Vector2.ZERO])
+	_named("SheetClose").pressed.emit()
+	await _frames(2)
+
+
+## The document's chart as it stands now.
+func _chart() -> Control:
+	return _doc().find_children("*", "Control", true, false).filter(
+		func(c) -> bool: return c is ChartWaterfall and not c.is_queued_for_deletion())[0]
+
+
+## Pass 2 T4 on #468: the folded row the reader opened stays open when a change is taken out.
+func _check_an_open_fold_survives_a_remove() -> void:
+	await _draft([[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.TAX, "vat", 2.0],
+		[FinanceDraft.TAX, "capital_gains", 0.1], [FinanceDraft.TAX, "alcohol_duty", 0.1]])
+	await _open(true)
+	if not _fold_is_open():
+		(_chart().find_child("FoldRow", true, false) as BaseButton).pressed.emit()
+		await _frames(2)
+	if not _fold_is_open():
+		_fail("premise: the document's folded row does not open")
+	_crosses()[0].pressed.emit()
+	await _frames(3)
+	if not _fold_is_open():
+		_fail("taking a change out folded the open row again")
+	else:
+		(_chart().find_child("FoldRow", true, false) as BaseButton).pressed.emit()
+		await _frames(2)
+	_named("SheetClose").pressed.emit()
+	await _frames(2)
+
+
+func _fold_is_open() -> bool:
+	var chart := _chart()
+	return range(chart.row_count()).any(func(i) -> bool: return String(chart.label(i)).begins_with("▾"))
+
+
+## With room to spare, the list shows every row: no bar, nothing cut.
+func _check_the_list_whole(leg: String) -> void:
+	var list := _doc().find_child("SheetList", true, false) as ScrollContainer
+	var rows: Control = list.get_child(0) if list != null else null
+	if rows == null or list.size.y + 0.5 < rows.get_combined_minimum_size().y:
+		_fail("%s: the list is cut (%s of %s)" % [leg, list.size.y if list else -1.0, rows.get_combined_minimum_size().y if rows else -1.0])
+
+
+## Every arrow, from every button of the document, lands in the document: Godot gives an unpinned one to the closest
+## control in that direction, which may be one under the dim.
+func _check_the_arrows_stay_inside(leg: String) -> void:
+	for start in _doc().find_children("*", "BaseButton", true, false):
+		for key in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
+			(start as Control).grab_focus()
+			for down in [true, false]:
+				var event := InputEventKey.new()
+				event.keycode = key
+				event.physical_keycode = key
+				event.pressed = down
+				root.push_input(event)
+			var at := root.gui_get_focus_owner()
+			if at == null or not _doc().is_ancestor_of(at):
+				_fail("%s: %s from '%s' leaves the document for %s" % [leg, OS.get_keycode_string(key), start.get("text"),
+					at.name if at != null else "nothing"])
+				return
+
+
+## Tab walks every remove mark, the box and the verbs, and never leaves the document.
+func _check_the_keyboard_stays_inside() -> void:
+	# Two big changes and two under 50 m: the chart folds the small two into a row the keyboard reaches.
+	await _draft([[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.TAX, "vat", 2.0],
+		[FinanceDraft.TAX, "capital_gains", 0.1], [FinanceDraft.TAX, "alcohol_duty", 0.1]])
+	await _open(true)
+	var fold := _doc().find_child("FoldRow", true, false) as BaseButton
+	if fold == null or not fold.is_visible_in_tree():
+		_fail("two changes under 50 m made no folded row on the document's chart")
+		return
+	if _crosses().size() != 4:
+		_fail("the list lost rows to the chart's fold (%d remove marks for 4 changes)" % _crosses().size())
+	var start := _main.get_viewport().gui_get_focus_owner() as Control
+	if start != _named("SheetTable"):
+		_fail("the document opens with the keyboard off its filled verb")
+		return
+	var seen: Array = [start]
+	var at: Control = start
+	for i in 20:
+		at = at.find_next_valid_focus()
+		if at == null or seen.has(at):
+			break
+		seen.append(at)
+		if not _doc().is_ancestor_of(at):
+			_fail("Tab leaves the document for %s" % at.name)
+			break
+	var wanted: Array = _crosses() + [_named("SheetCross"), _named("SheetDiscard"), _named("SheetClose"), _doc().find_child("Force", true, false), fold]
+	for node in wanted:
+		if not seen.has(node):
+			_fail("Tab does not reach %s" % (node.name if node != null else "<missing>"))
+	_check_the_arrows_stay_inside("as opened")
+	fold.pressed.emit()
+	await _frames(3)
+	var view: Vector2 = _main.get_viewport().get_visible_rect().size
+	if fold.get_parent().row_count() != 7 or _doc().get_global_rect().end.y > view.y - 39.5:
+		_fail("unfolded in the document: %d rows, the document ends at %s" % [fold.get_parent().row_count(), _doc().get_global_rect().end.y])
+	_check_the_arrows_stay_inside("with the small changes unfolded")
+	(_doc().find_child("Force", true, false) as CheckBox).button_pressed = true  # rebuilds the verbs
+	await _frames(2)
+	_check_the_arrows_stay_inside("with the force box ticked")
+	_named("SheetClose").pressed.emit()
+	await _frames(2)
+
+
+## The focus ring is drawn 2 px outside a link button: no scroll area round a remove mark or the chart's folded row
+## may cut it, in the document or on the rail (shown with the inbox away), with a list that fits and one that scrolls,
+## walking down it and back up.
+func _check_the_focus_rings_are_whole() -> void:
+	var ns = _main._state.player()
+	var long_draft := []
+	for key in ns.spending_pct_gdp:
+		long_draft.append([FinanceDraft.SPENDING, String(key), 0.5])
+	for key in ns.tax_rates_pct:
+		if float(ns.tax_rates_pct[key]) > 0.0:
+			long_draft.append([FinanceDraft.TAX, String(key), 0.1])
+	var short_draft := [[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.TAX, "capital_gains", 0.1], [FinanceDraft.TAX, "alcohol_duty", 0.1]]
+	_main._hud.inbox.slide_out()
+	_main._hud.inbox.hide()
+	for leg in [["short", short_draft], ["long", long_draft]]:
+		await _draft(leg[1])
+		await _check_the_rings_of("the rail, %s draft" % leg[0], _page().rail())
+		await _open(true)
+		await _frames(3)
+		await _check_the_rings_of("the document, %s draft" % leg[0], _doc())
+		_named("SheetClose").pressed.emit()
+		await _frames(2)
+
+
+func _check_the_rings_of(leg: String, host: Node) -> void:
+	var links: Array = host.find_children("*", "LinkButton", true, false).filter(func(b) -> bool: return b.is_visible_in_tree())
+	if links.size() < 2 or not links.any(func(b) -> bool: return b.name == &"FoldRow"):
+		_fail("premise: %s has %d link buttons and no folded row among them" % [leg, links.size()])
+		return
+	var back: Array = links.duplicate()
+	back.reverse()
+	for link: Control in links + back:
+		link.grab_focus()
+		await _frames(2)
+		var ring := link.get_global_rect().grow(2.0)
+		var up: Node = link.get_parent()
+		while up is Control:
+			if (up as Control).clip_contents and not (up as Control).get_global_rect().grow(0.5).encloses(ring):
+				_fail("%s: the ring round '%s' %s is cut by %s %s" % [leg, link.get("text"), ring, up.get_class(), (up as Control).get_global_rect()])
+				break
+			up = up.get_parent()
+
+
+func _check_a_load_keeps_the_loads_clock() -> void:
+	await _two()
+	await _open(false)
+	var error := SaveManager.save_game(_main._state, _main._clock, SLOT)
+	if error != "":
+		_fail("premise: could not save: %s" % error)
+		return
+	var old = _main
+	_main = _main._on_load_requested(SLOT)
+	await _frames(4)
+	SaveManager.delete_slot(SLOT)
+	if _main == old:
+		_fail("premise: the load did not rebuild the game")
+		return
+	if not _main._clock.paused:
+		_fail("a load with the document open did not leave the loaded clock paused")
+	if _doc().visible or _main._stack.top() >= ScreenStack.SCENE:
+		_fail("a load carried the document into the loaded game")
+
+
+func _fail(message: String) -> void:
+	_failures.append(message)
+	push_error("FAIL: " + message)

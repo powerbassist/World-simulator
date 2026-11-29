@@ -208,8 +208,9 @@ func _check_a_birth_is_a_row_named_everywhere() -> void:
 	_panel._sheet._stamp = ""
 	_panel._paint(_state.player())
 	var row: Node = _panel._sheet.find_child("SheetRow_tax_rates_pct_" + _absent, true, false)
-	if row == null or not _text_of(row).contains("Creation of " + name):
-		_fail("the sheet does not list the creation")
+	# The document names the tax and tags it (c-build.md section 2), not "Creation of ...".
+	if row == null or not _text_of(row).begins_with(name + " ") or not _text_of(row).contains(Strings.t("New")):
+		_fail("the sheet does not list the creation: %s" % (_text_of(row) if row != null else "<no row>"))
 	if row != null and _text_of(row).contains("▲"):
 		_fail("a creation carries who-is-for chips before the sim prices it")
 	_panel._sheet.hide()
@@ -501,7 +502,7 @@ func _check_an_autumn_row_cannot_be_queued() -> void:
 		_panel._dirty = true
 		_panel._process(0.0)
 		var table: Button = _panel._foot.find_child("Table", true, false)
-		# The held slot leads, as on the sheet, and the folded line (which clips it) says both whole on a hover.
+		# The held slot leads, as on the sheet, and the folded line says both whole, on a hover too.
 		var why := Strings.t("Another bill holds this month's slot.") + " " + Strings.t("A new or abolished tax cannot wait in the queue.")
 		var line: Label = _panel._foot._strip._verdict
 		if not table.disabled or not _panel._foot._text.text.begins_with(why):

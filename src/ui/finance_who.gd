@@ -9,21 +9,31 @@ const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
 
+## How many blocs a line names before it counts the rest (c-build.md section 2).
+const NAMES_SHOWN := 3
+
 var _blocs := {}
 var _day := ""
 
 
-func say(state, loader, row: Dictionary) -> String:
+## "Workers, Pensioners, Rural, +1": the first three named, the rest counted; every one with `all`.
+static func named(blocs: Array, all := false) -> String:
+	var first := blocs if all else blocs.slice(0, NAMES_SHOWN)
+	var names := ", ".join(first.map(func(b) -> String: return Labels.bloc(String(b))))
+	return names + (", +%d" % (blocs.size() - first.size()) if blocs.size() > first.size() else "")
+
+
+func say(state, loader, row: Dictionary, all := false) -> String:
 	var key := String(row["key"])
 	match String(row["channel"]):
 		FinanceDraft.SPENDING:
 			var blocs := line_blocs(state, loader, key)
-			return Strings.t("for %s") % ", ".join(blocs.map(func(b) -> String: return Labels.bloc(String(b)))) if not blocs.is_empty() else ""
+			return Strings.t("for %s") % named(blocs, all) if not blocs.is_empty() else ""
 		FinanceDraft.TAX:
 			if bool(row.get("birth", false)):
 				return ""
 			var payers: Array = state.player().tax_library[key].get("who_pays", [])
-			return Strings.t("%s pay") % ", ".join(payers.map(func(b) -> String: return Labels.bloc(String(b)))) if not payers.is_empty() else ""
+			return Strings.t("%s pay") % named(payers, all) if not payers.is_empty() else ""
 	return ""
 
 
