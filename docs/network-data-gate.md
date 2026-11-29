@@ -29,7 +29,7 @@ V5.4b's import if that import needs it.
 
 | Layer | Source | Why | Its own file in `data/` |
 |---|---|---|---|
-| Roads | **EuroGlobalMap `RoadL` + `FerryL`**; Natural Earth roads for the five nations EGM's road layer lacks | EGM routes 554 of 640 with a median detour of 1.19. Adding Natural Earth for BLR, TUR, ALB, MNE and BIH brings it to **598 of 640**, each file routed alone (604 if the two were one graph). Kosovo's roads come inside EGM (9 741 km), so NE would draw them twice; whether NE still takes Kosovo is the parent's call, and the count is 598 either way | EGM roads (EGM licence); NE roads for the five (public domain) |
+| Roads | **EuroGlobalMap `RoadL` + `FerryL`**; Natural Earth roads for the five nations EGM's road layer lacks | EGM routes 554 of 640 with a median detour of 1.19. Adding Natural Earth for BLR, TUR, ALB, MNE and BIH brings it to **598 of 640**, counted per edge with each file routed alone, as L2 keeps them (604 if the two were one graph). Kosovo's roads come inside EGM (9 741 km), so NE does not take Kosovo (parent ruling 2026-11-29): it would draw them twice, and the count is 598 either way | EGM roads (EGM licence); NE roads for the five (public domain) |
 | Rail | **Natural Earth railroads** | Routes 504 of 640, more than EGM's 433, and is public domain. EGM adds 19 edges NE misses (523 together) | NE rail (public domain); EGM rail only if 5.4c needs those 19 edges |
 | Rail speed / electrification | **OpenStreetMap**, as per-edge attributes, not geometry | Measured on FRA, DEU and POL: maxspeed on 84–97 % of running km, and the high-speed lines show. Neither NE nor EGM has a speed. NE's `electric` is unfilled in Europe. EGM's `RRA` is real in DEU and POL but a default in France (L1) | ODbL file, alone (L2, L6) |
 | Ports | **Natural Earth ports** | 307 in the roster with a point snapped to the coast within 1 km (341 at 5 km), public domain. EGM has no port layer (only 769 ferry stations) | NE (public domain) |
@@ -140,8 +140,12 @@ How the graph is built:
 - **QA corrections (2026-11-29), and how far each moved its numbers.**
   - The recommended road set routes **598**, not 602: 602 is the union with ALL of
     Natural Earth, and four of those edges (ES51–ES52, FRE–FRF, NO09–NO0A, UKM–UKN) are
-    NE-only outside the five nations. **Moved: 602 to 598** (604 as one graph).
-  - EGM's road layer covers Kosovo, so the "lacks" list is five nations, not six.
+    NE-only outside the five nations. **Moved: 602 to 598.** The page's count is per
+    edge, each file routed alone, because L2 keeps one source per file. Routed as ONE
+    graph (EGM plus every NE road line with a vertex in the five), it is 604, land 592
+    and sea 12 (`final4/roads_egm_ne5_one_graph.txt`).
+  - EGM's road layer covers Kosovo, so the "lacks" list is five nations, not six, and
+    NE no longer takes Kosovo (parent ruling 2026-11-29).
     **Moved: 0 edges**: AL01–XK00 and ME00–XK00, the two Kosovo edges only NE routes,
     touch ALB and MNE anyway.
   - A point was located by parity alone and lost a port that sits on the coastline. A
