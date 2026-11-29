@@ -432,6 +432,22 @@ func _check_the_rail_ends_between_rows() -> void:
 		var held: Control = _main.get_viewport().gui_get_focus_owner()
 		if held == null or not rail._groups.is_ancestor_of(held) or not scroll.get_global_rect().grow(0.5).encloses(held.get_global_rect()):
 			_fail("after a remove %d from the end the keyboard's cross is not in view (%s)" % [back, held])
+	# A view shorter than a row has no gap to end in: it gives nothing up, wherever it stands in the row.
+	rail._stays.custom_minimum_size.y = 0.0
+	await _frames(6)
+	var slot := scroll.get_parent() as Control
+	rail._stays.custom_minimum_size.y = slot.size.y + (rail._stays as Control).size.y - 16.0  # leaves 16 px
+	await _frames(6)
+	var third := rail._groups.get_child(2) as Control
+	if slot.size.y - 4.0 >= third.size.y:
+		_fail("premise: the list shows %s px, a row is %s" % [slot.size.y - 4.0, third.size.y])
+	for into in [-6.0, 0.0, 4.0]:
+		scroll.scroll_vertical = int(third.global_position.y - (rail._fall.get_parent() as Control).global_position.y + into)
+		await _frames(6)
+		if absf(third.global_position.y + into - scroll.global_position.y - 2.0) > 1.5:
+			_fail("premise: the view does not stand %s px into the row (%s)" % [into, third.global_position.y - scroll.global_position.y])
+		if scroll.size.y < slot.size.y - 0.5:
+			_fail("%s px into a row, a list of %s px keeps %s" % [into, slot.size.y, scroll.size.y])
 	rail._stays.custom_minimum_size.y = 0.0
 	_page().shared_draft().revert()
 	inbox.show()

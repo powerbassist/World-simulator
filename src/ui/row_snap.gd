@@ -40,6 +40,7 @@ func _snap() -> void:
 	var cut := 0.0
 	for row: Control in _rows.get_children():
 		var top := row.global_position.y - _content.global_position.y
-		if row.visible and top < foot and top + row.size.y > foot:
+		# Only while a row's height is left: a shorter view is better clipped than given up (it would show nothing).
+		if row.visible and top < foot and top + row.size.y > foot and top - _scroll.scroll_vertical >= row.size.y:
 			cut = foot - top
 	add_theme_constant_override("margin_bottom", ceili(cut))
