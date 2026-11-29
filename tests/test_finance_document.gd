@@ -732,6 +732,8 @@ func _check_the_focus_rings_are_whole() -> void:
 		_fold().pressed.emit()
 		await _frames(3)
 		await _check_the_rings_of("the document unfolded, %s draft" % leg[0], _doc())
+		_fold().pressed.emit()  # kept across documents: shut again for the next draft
+		await _frames(2)
 		_named("SheetClose").pressed.emit()
 		await _frames(2)
 

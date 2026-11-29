@@ -24,7 +24,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
 
 ## The remove mark's side, the folded rows' indent and the tallest an open list stands, at text 100.
-const MARK := 28.0
+const MARK := 30.0  # at 90 % text still wider than the glyph and its margins, so the spacers match the rows
 const INDENT := 16.0
 const TALLEST := 420.0
 ## The list never closes below this, however short the screen.
@@ -110,9 +110,9 @@ func _head(title: String, unit: String, count: int, side_bn: float) -> void:
 		_head_room = _space(line, _mark_room() + RingScroll.ROOM)
 
 
-## A side's money, as its head and its bar word it: a side that moves nothing reads "0 bn", never "0.0".
+## A side's money, as its bar words it.
 static func side_text(bn: float) -> String:
-	return EffectsStrip.whole_text(0.0) if absf(bn) < EffectsStrip.SUM_ZERO_BN else EffectsStrip.sum_text(bn)
+	return FinanceSteps.move_text(bn)
 
 
 ## A row's room right of its money: the remove mark and the gap before it.

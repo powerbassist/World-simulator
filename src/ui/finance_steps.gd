@@ -63,10 +63,10 @@ static func balance(parent: Control, price, whole: Dictionary, sides: Array, ame
 			continue
 		var spending: bool = side["spending"]
 		var sub := Strings.tn("%d change", "%d changes", rows) % rows
-		var tip := Strings.tn("%d change · %s a year", "%d changes · %s a year", rows) % [rows, _move_text(bn)]
+		var tip := Strings.tn("%d change · %s a year", "%d changes · %s a year", rows) % [rows, move_text(bn)]
 		if amendment:
 			sub = Strings.tn("%d new change", "%d new changes", rows) % rows if rows > 0 else Strings.t("From the tabled bill")
-			tip = Strings.t("The whole bill: %s a year") % _move_text(bn)
+			tip = Strings.t("The whole bill: %s a year") % move_text(bn)
 		steps.append({"label": _side_name(spending, bn), "sub": sub, "value": bn, "tip": tip, "parts": side["parts"]})
 	var now := -float(whole["deficit_now_bn"])
 	var after := -float(whole["deficit_after_bn"])
@@ -75,7 +75,7 @@ static func balance(parent: Control, price, whole: Dictionary, sides: Array, ame
 			"value": now, "figure": EffectsStrip.whole_text(now)}, steps,
 		{"label": Strings.t("With the bill"), "sub": share.call(float(whole["deficit_after_pct"])), "value": after, "figure": EffectsStrip.whole_text(after)},
 		{"title": Strings.t("The balance"), "deficit": Strings.t("Deficit, bn a year"), "surplus": Strings.t("Surplus"),
-			"surplus_only": Strings.t("Surplus, bn a year"), "step_text": _move_text, "zero_under": EffectsStrip.SUM_ZERO_BN})
+			"surplus_only": Strings.t("Surplus, bn a year"), "step_text": move_text, "zero_under": EffectsStrip.SUM_ZERO_BN})
 
 
 ## A side's name by what it does, the word carrying the sign: `bn` is its move of the balance.
@@ -87,8 +87,9 @@ static func _side_name(spending: bool, bn: float) -> String:
 	return Strings.t("Less revenue") if bn < 0.0 else Strings.t("More revenue")
 
 
-## A move as its bar prints it: signed in the unit its size calls for, and "0 bn" for one that moves nothing.
-static func _move_text(bn: float) -> String:
+## A move as its bar and the list's heads print it: signed in the unit its size calls for, and "0 bn" (never "0.0")
+## for one that moves nothing.
+static func move_text(bn: float) -> String:
 	return EffectsStrip.whole_text(0.0) if absf(bn) < EffectsStrip.SUM_ZERO_BN else EffectsStrip.sum_text(bn)
 
 
