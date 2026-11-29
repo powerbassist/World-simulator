@@ -295,7 +295,7 @@ func _sentence() -> String:
 	var words := Strings.t("Revenue is %s bn and spending %s bn: the deficit is %s (%s %% of GDP). Debt stands at %s %% of GDP.")
 	if float(_book["deficit_bn"]) < 0.0:
 		words = Strings.t("Revenue is %s bn and spending %s bn: the surplus is %s (%s %% of GDP). Debt stands at %s %% of GDP.")
-	# The deficit brings its own unit: under half a billion it reads in millions, never "0 bn".
+	# The deficit brings its own unit: under half a billion it keeps a decimal or goes smaller, never "0 bn".
 	var gap := EffectsStrip.whole_text(float(_book["deficit_bn"]))
 	var unit := gap.rfind(" ") if " " in gap else gap.length()  # a language may set no space before the unit
 	var said := words % [
