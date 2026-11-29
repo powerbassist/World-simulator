@@ -77,8 +77,13 @@ func _crosses() -> Array:
 	return _doc().find_children("*", "BaseButton", true, false).filter(func(b) -> bool: return b.has_meta("drop"))
 
 
-## `rows` [[channel, key, step]] drafted from the live register, then the page's own repaint.
+## `rows` [[channel, key, step]] drafted from the live register, then the page's own repaint. On a paused clock: a month
+## closing across frames (month_runner.gd) holds the windows, so the rail would repaint some frames late, under a mark
+## the leg already holds (CI, #474). A leg about a running clock starts it again itself (_open).
 func _draft(rows: Array) -> void:
+	_main._clock.paused = true
+	while _main._month_runner.running():
+		await process_frame
 	var draft = _page().shared_draft()
 	draft.revert()
 	for row in rows:
