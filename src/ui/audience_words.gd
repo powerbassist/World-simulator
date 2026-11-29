@@ -81,7 +81,7 @@ static func _counter(answers: Dictionary, session: Dictionary) -> Dictionary:
 	return {}
 
 
-## "Judged on 01 OCT 2026": a word is judged when its due month BEGINS -- the clock emits
+## "Judged on 1 October 2026": a word is judged when its due month BEGINS -- the clock emits
 ## month_elapsed with the new month and Levers.tick_month takes every row with due_month <= now --
 ## so the card says that day, never "the end of" the month (QA #324, the real-window play).
 static func judged_on(due_month: int) -> String:
@@ -94,10 +94,10 @@ static func counter_judged(date: Dictionary) -> String:
 	return Strings.t("The same terms, judged on %s") % _first_day(int(date["year"]) * 12 + int(date["month"]))
 
 
-## An absolute month (year x 12 + month) as the first day of it, in the house date.
+## An absolute month (year x 12 + month) as the first day of it, in the sentence form (decision 4).
 static func _first_day(due_month: int) -> String:
 	var year := floori((due_month - 1) / 12.0)
-	return DateText.day_month_year(1, due_month - year * 12, year)
+	return DateText.date_long(1, due_month - year * 12, year)
 
 
 static func _countered(session: Dictionary) -> bool:

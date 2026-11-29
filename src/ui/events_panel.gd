@@ -359,12 +359,11 @@ func _item(key: String, text: String, date: String) -> void:
 	_list.add_child(row)
 	var button := Button.new()
 	button.text = text
-	button.tooltip_text = text
 	button.theme_type_variation = UiTheme.SUBROW_BUTTON
 	button.toggle_mode = true
 	button.button_pressed = key == _selected
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.clip_text = true
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # G3: no cut text, a long title takes a second line
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.pressed.connect(select.bind(key))
 	row.add_child(button)

@@ -250,7 +250,7 @@ func _rebuild_chips() -> void:
 		var x := _day_x(int(b["year"]), int(b["month"]), int(b["day"]))
 		if x >= 0.0:
 			wanted.append({"x": x, "right": false, "text": Items.booking_text(b), "icon": "", "warn": false,
-				"tip": "%s — %s" % [DateText.day_month(int(b["day"]), int(b["month"])), String(b["act"])]})
+				"tip": "%s — %s" % [DateText.day_long(int(b["day"]), int(b["month"])), String(b["act"])]})
 	for due in (_items["dues"] as Array):
 		var month := (int(due["abs_month"]) - 1) % 12 + 1
 		var year := floori((int(due["abs_month"]) - 1) / 12.0)
@@ -260,7 +260,7 @@ func _rebuild_chips() -> void:
 		var span := _segment(index)
 		wanted.append({"x": span.y - 4.0, "right": true, "text": Items.due_text(due),
 			"icon": "res://assets/icons/material/%s.svg" % ("person" if due["kind"] == "request" else "mail"), "warn": true,
-			"tip": tr("By %s") % DateText.day_month(DateText.days_in(month, year), month)})
+			"tip": tr("By %s") % DateText.day_long(DateText.days_in(month, year), month)})
 	wanted.sort_custom(func(a, b): return float(a["x"]) < float(b["x"]))
 	var edge := -1.0e9
 	var folded: Array[String] = []

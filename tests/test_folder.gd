@@ -16,6 +16,7 @@ extends SceneTree
 ##   - The inbox keeps Decisions and Requests; the notes become one line, "News: N", which opens the
 ##     news group. N moves the day a note lands: a note grouped with its twin and a note past the
 ##     lane's cap move it too.
+##   - No cut text in the list (G3): a long title wraps inside the list's width.
 
 const BriefingDriver = preload("res://src/ui/briefing_driver.gd")
 const DeskCards = preload("res://src/ui/desk_cards.gd")
@@ -33,6 +34,8 @@ var _phase := ""
 var _lapse_card := ""
 var _lapse_event := ""
 var _since := 0
+## The list's two rows of the wrap check, read once the containers have sized them.
+const LONG_TITLE := "Decided in September 2027: The winter bill: Freeze the household tariff"
 
 
 func _init() -> void:
@@ -46,6 +49,13 @@ func _process(_delta: float) -> bool:
 		return false
 	if _phase == "lapse":
 		return _lapse_step()
+	if _phase == "":
+		_start_the_wrap()
+		return false
+	_since += 1
+	if _since < 5:
+		return false
+	_check_a_long_title_is_whole()
 	_check_no_scene_plate()
 	_check_the_groups()
 	_check_an_answer_keeps_the_clock()
@@ -124,6 +134,43 @@ func _request() -> String:
 		"arrived_month": now - 1, "deadline_month": now + 2, "status": "pending", "date": {}, "resolved_month": -1})
 	AudienceDriver.refresh(_main)
 	return String(AudienceDriver.lane_of(_main).card_of(id))
+
+
+func _start_the_wrap() -> void:
+	_clear_desk()
+	_main._hud.inbox.push("Short", "Body.")
+	_main._hud.inbox.push(LONG_TITLE, "Body.")
+	_main._hud.inbox.push(LONG_TITLE, "Body.")  # twice: the row wears its "x2" beside the title
+	_open_tab()
+	_phase = "wrap"
+	_since = 0
+
+
+## A longer title (a date read in full) was cut at the list's edge: the row wraps it, whole.
+func _check_a_long_title_is_whole() -> void:
+	var rows := {}
+	for key in _panel().groups()[_panel().NEWS]:
+		var button: Button = _panel()._buttons[key]
+		rows[button.text] = button
+	if not rows.has("Short") or not rows.has(LONG_TITLE):
+		_fail("premise: the two notes have no list rows (%s)" % [rows.keys()])
+		return
+	var long: Button = rows[LONG_TITLE]
+	if long.clip_text or long.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING:
+		_fail("a list row may cut its title")
+	var font := long.get_theme_font("font")
+	var size := long.get_theme_font_size("font_size")
+	var box := long.get_theme_stylebox("normal")
+	var inner := long.size.x - box.get_margin(SIDE_LEFT) - box.get_margin(SIDE_RIGHT)
+	var need := font.get_multiline_string_size(LONG_TITLE, HORIZONTAL_ALIGNMENT_LEFT, inner, size).y
+	if need <= font.get_height(size):
+		_fail("premise: the long title fits on one line (%.0f px wide)" % inner)
+	if long.size.y < need:
+		_fail("a long title is not whole: the row is %.0f px high, the wrapped title needs %.0f" % [long.size.y, need])
+	if long.get_parent().size.x > _panel().LIST_WIDTH + 0.5:
+		_fail("a long title widened the list: %.0f px, wanted %d" % [long.get_parent().size.x, _panel().LIST_WIDTH])
+	if (rows["Short"] as Button).size.y >= long.size.y:
+		_fail("a one-line row is as tall as a wrapped one: %.0f" % (rows["Short"] as Button).size.y)
 
 
 ## G2: the chief's scene plate is gone, not hidden: nothing of it is left to hold the clock.

@@ -1551,7 +1551,7 @@ func _on_stack_top_changed(from: int, to: int) -> void:
 func _term_card_body() -> String:
 	var ns = _state.player()
 	var when := Trends.vote_date(ns)
-	return tr("You hold %s until %s %d -- %s. Win the vote.") % [_loader.nation_name(_state.player_nation_id), DateText.month(when.y), when.x, Trends.months_text(Trends.months_to_vote(_state, ns))]
+	return tr("You hold %s until %s %d -- %s. Win the vote.") % [_loader.nation_name(_state.player_nation_id), DateText.month_long(when.y), when.x, Trends.months_text(Trends.months_to_vote(_state, ns))]
 
 
 ## The monthly refresh of the opening card, from _on_month_elapsed(). The body

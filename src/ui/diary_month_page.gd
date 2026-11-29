@@ -79,7 +79,7 @@ static func show(main, rows: Array) -> void:
 		row["until"] = ""
 		if not dates.is_empty():
 			var last: Dictionary = dates[dates.size() - 1]
-			row["until"] = Strings.t("any free day until %s") % DateText.day_month_year(int(last["day"]), int(last["month"]), int(last["year"]))
+			row["until"] = Strings.t("any free day until %s") % DateText.date_long(int(last["day"]), int(last["month"]), int(last["year"]))
 		# The token's ring: the share of the window left, from the month it came to the last day.
 		var request := Audiences.request(ns, String(row["id"]))
 		var by := Audiences.answer_by(request)
@@ -101,7 +101,7 @@ static func show(main, rows: Array) -> void:
 		if why.has("lifts"):
 			var lifts := int(why["lifts"])
 			var ly := floori((lifts - 1) / 12.0)
-			words = Strings.t("%s: again from %s") % [words, DateText.month_year(lifts - ly * 12, ly)]
+			words = Strings.t("%s: again from %s") % [words, DateText.month_long_year(lifts - ly * 12, ly)]
 		reach.append({"person_id": pid, "person": loader.person_name(pid), "why": words})
 	reach.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return String(a["person"]) < String(b["person"]))
 	var summoned: Array = []
@@ -109,7 +109,7 @@ static func show(main, rows: Array) -> void:
 		if AudienceK.is_summons(row) and String(row.get("status", "")) == AudienceK.STATUS_BOOKED:
 			var d: Dictionary = row["date"]
 			summoned.append({"id": String(row["id"]), "person": loader.person_name(String(row["person_id"])),
-				"when": DateText.day_month_year(int(d["day"]), int(d["month"]), int(d["year"]))})
+				"when": DateText.date_long(int(d["day"]), int(d["month"]), int(d["year"]))})
 	var now := int(state.year) * 12 + int(state.month)
 	var free: bool = ns.audience_summoned_month.values().filter(func(m) -> bool: return int(m) == now).size() < AudienceK.SUMMONS_PER_MONTH
 	main._calendar_panel.people.show_rows(rows, reach, summoned, free, main._calendar_panel._grid.armed)

@@ -692,8 +692,8 @@ func _check_the_struck_band_dates_the_counter() -> void:
 	var view := AudienceView.view_of({"_state": f["state"], "_loader": _loader}, {"session": f["session"], "scene": {"flow": {"ranked": true}, "visiting": f["person_id"]}})
 	var texts: Array = (view["struck_lines"] as Array).map(func(l: Dictionary) -> String: return String(l["text"]))
 	var year := floori((due - 1) / 12.0)
-	var day: String = preload("res://src/ui/date_text.gd").day_month_year(1, due - year * 12, year)
-	if not texts.any(func(t: String) -> bool: return t.contains(day)):
+	var day: String = preload("res://src/ui/date_text.gd").date_long(1, due - year * 12, year)
+	if not texts.any(func(t: String) -> bool: return t.contains("on " + day)):
 		_fail("the struck band does not date the word %s, the month the sim holds it to: %s" % [day, texts])
 
 
