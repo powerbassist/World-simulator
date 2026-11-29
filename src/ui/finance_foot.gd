@@ -38,7 +38,7 @@ const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const ChartKit = preload("res://src/ui/chart_kit.gd")
 const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
 const FinanceSteps = preload("res://src/ui/finance_steps.gd")
-const RingScroll = preload("res://src/ui/ring_scroll.gd")
+const RowSnap = preload("res://src/ui/row_snap.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
@@ -139,14 +139,13 @@ func _ready() -> void:
 	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD
 	# The waterfall and the changes scroll between the bill's head and its verdict and verbs: a long draft keeps "Table the
 	# bill" on screen (pass 2 T3 on #443). It takes the room the spacer took, so the verbs stay at the rail's foot.
-	var scroll := RingScroll.new()  # follows the focus: after a remove it lands on an x in it
+	var scroll := RowSnap.new()  # at rest it ends between two rows; its focus follows a remove to an x in it
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	col.add_child(scroll)
 	var listed := VBoxContainer.new()
 	listed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	listed.add_theme_constant_override("separation", 10)
-	scroll.add_child(listed)
+	scroll.hold(listed)
 	_fall = VBoxContainer.new()
 	listed.add_child(_fall)
 	var box := ChartKit.waterfall(_fall, Strings.t("The balance, a year").to_upper(), {"label": "", "value": 0.0}, [], {"label": "", "value": 0.0})
@@ -166,6 +165,7 @@ func _ready() -> void:
 	_groups = VBoxContainer.new()
 	_groups.add_theme_constant_override("separation", 2)
 	_changes.add_child(_groups)
+	scroll.between(_groups)
 	_landing = FinanceLanding.new()
 	listed.add_child(_landing)
 
@@ -274,7 +274,7 @@ func refresh(state, loader, draft, price) -> void:
 	_stamp = FinanceQueue.stamp(state, ns, draft)
 	custom_minimum_size.x = _width()  # the text size may have moved
 	_lead_wait = 0
-	var vote_on := DateText.day_mon(Calendar.days_in_month(int(state.year), int(state.month)), int(state.month))
+	var due := Vector2i(Calendar.days_in_month(int(state.year), int(state.month)), int(state.month))  # day, month
 	var waiting: Dictionary = FinanceQueue.waiting(state) if not drafted and tabled == null else {}
 	_text.visible = true
 	_verdict.visible = false
@@ -289,8 +289,8 @@ func refresh(state, loader, draft, price) -> void:
 	_empty.visible = not drafted and moves == 0 and tabled == null and waiting.is_empty()
 	_date.visible = drafted or tabled != null or not waiting.is_empty()
 	if tabled != null:
-		vote_on = DateText.day_mon(int(ns.tabled_bill.get("vote_day", 1)), int(ns.tabled_bill.get("vote_month", 1)))
-	vote_on = _head_for(state, waiting, vote_on)
+		due = Vector2i(int(ns.tabled_bill.get("vote_day", 1)), int(ns.tabled_bill.get("vote_month", 1)))
+	due = _head_for(state, waiting, due)
 	_empty.text = Strings.t("No change yet.")
 	if not drafted and _dropped_at >= 0:
 		# The changes went with the last one: the focus goes to a verb still here (Discard all while share moves remain,
@@ -301,7 +301,7 @@ func refresh(state, loader, draft, price) -> void:
 			next.grab_focus()
 	var before_vote := String(waiting.get("text", ""))
 	if tabled != null:
-		before_vote = Strings.t("A finance bill is before the Assembly: it divides on %s.") % vote_on
+		before_vote = Strings.t("A finance bill is before the Assembly: it divides on %s.") % DateText.day_long(due.x, due.y)
 	if not drafted and moves > 0:
 		_table.text = Strings.t("Apply the moves")
 		_table.disabled = false
@@ -319,7 +319,7 @@ func refresh(state, loader, draft, price) -> void:
 	# G2: another bill holds the slot, so the verb queues the draft and the bar is dated by the month it lands in.
 	var queue: Dictionary = FinanceQueue.verb(state, loader, refusal, draft.bill())
 	var can_queue := bool(queue.get("enabled", false))
-	vote_on = _head_for(state, queue, vote_on)
+	due = _head_for(state, queue, due)
 	# The same pricing as the document (FinancePrice.whole): the bill the vote decides. On an amendment the money is the
 	# whole bill's, and the sentence says so.
 	var whole: Dictionary = price.whole(loader, draft, refusal != "")
@@ -340,37 +340,42 @@ func refresh(state, loader, draft, price) -> void:
 	_table.disabled = refusal != "" and not can_queue
 	if moves > 0:
 		text += ("\n" if text != "" else "") + Strings.tn("%d share move applies now; the rest is voted on %s.", "%d share moves apply now; the rest is voted on %s.", moves) % [
-			moves, vote_on]
+			moves, DateText.day_long(due.x, due.y)]
 	var said := "" if refusal == "" else FinanceQueue.said(queue, FinanceRefusal.reason(refusal))
-	if said != "":
-		text = said + ("\n" + text if text != "" else "")
 	_text.text = text
 	_text.visible = text != ""
 	var vote: Dictionary = read["vote"]
 	var verdict := said if refusal != "" else FinanceRefusal.carries_text(vote)
+	var passed := refusal == "" and bool(vote.get("passed", false))
 	if refusal == "":
-		# The seats are the bar's (its legend prints each count); the verdict says the result in words.
-		_vote(vote)
-		_verdict.text = verdict
-		_verdict.theme_type_variation = UiTheme.GOOD_SMALL if bool(vote.get("passed", false)) else UiTheme.BAD_SMALL
-		_verdict.visible = true
+		_vote(vote)  # the seats are the bar's (its legend prints each count); the verdict says the result in words
+	# A refusal sits where the result would and wears the folded bar's tone (Design R3 on #468): amber beside a verb
+	# that still queues, red under a greyed one.
+	_verdict.text = verdict
+	_verdict.theme_type_variation = UiTheme.GOOD_SMALL if passed else (UiTheme.WARN_TEXT if can_queue else UiTheme.BAD_SMALL)
+	_verdict.visible = verdict != ""
 	_strip.say(_title.text, Strings.tn("%d change", "%d changes", draft.count()) % draft.count() + " · " + \
 		Strings.t("%s: %s") % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole)],
-		verdict, refusal == "" and bool(vote.get("passed", false)), refusal != "" or not bool(vote.get("passed", false)), can_queue)
+		verdict, passed, not passed, can_queue)
 
 
 ## The title and the date tag: this month's bill, or the month a queued one (`lands`: {month, day}) divides in.
-## Returns the vote's date as the bar writes it.
-func _head_for(state, lands: Dictionary, vote_on: String) -> String:
+## Returns the vote's (day, month): the tag writes it short, a sentence in full.
+func _head_for(state, lands: Dictionary, due: Vector2i) -> Vector2i:
 	if lands.has("month"):
-		vote_on = DateText.day_mon(int(lands["day"]), int(lands["month"]))
+		due = Vector2i(int(lands["day"]), int(lands["month"]))
 	_title.text = Strings.t("Finance bill · %s") % DateText.month_long(int(lands.get("month", state.month)))
-	_date_words().text = Strings.t("divides %s") % vote_on
-	return vote_on
+	_date_words().text = Strings.t("divides %s") % DateText.day_mon(due.x, due.y)
+	return due
 
 
 func _width() -> float:
 	return 0.0 if _folded else WIDTH * UiTheme.text_scale()
+
+
+## No figure parts from what follows it at a line's end: its unit, or the arrow to the next figure (Design R1 on #468).
+static func _no_break(text: String) -> String:
+	return RegEx.create_from_string("(?<=\\d) (?=\\D)").sub(text, "\u00a0", true)
 
 
 ## The change list: rebuilt when the rows change, the figures every refresh (the waterfall is FinanceSteps').
@@ -396,8 +401,8 @@ func _list(ns, draft, price, whole: Dictionary) -> void:
 		money.theme_type_variation = ControlStyle.STRONG  # a price is neutral with its sign (gate T4 on #443)
 	# Sizes under the document's caption for which side each stands on (pass 2 T7 on #468), today to the bill
 	# throughout, the way the caption's arrow reads.
-	_pct.text = Strings.t("%s: %s; %s → %s %% of GDP.") % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole),
-		Num.f(absf(float(price.now().get("deficit_pct_gdp", 0.0))), 2), Num.f(absf(float(whole["deficit_after_pct"])), 2)]
+	_pct.text = _no_break(Strings.t("%s: %s; %s → %s %% of GDP.") % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole),
+		Num.f(absf(float(price.now().get("deficit_pct_gdp", 0.0))), 2), Num.f(absf(float(whole["deficit_after_pct"])), 2)])
 	if _dropped_at >= 0:
 		var marks_now := []
 		for button in _groups.find_children("*", "BaseButton", true, false):  # i18n: ok a class name

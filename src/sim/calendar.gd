@@ -609,6 +609,6 @@ static func _add_months(year: int, month: int, delta: int) -> Dictionary:
 
 
 static func _date_text(entry: Dictionary) -> String:
-	return "%02d/%02d/%d" % [
-		int(entry.get("day", 1)), int(entry.get("month", 1)), int(entry.get("year", 0)),
+	return "%d %s %d" % [
+		int(entry.get("day", 1)), K.MONTHS[clampi(int(entry.get("month", 1)), 1, 12) - 1], int(entry.get("year", 0)),
 	]

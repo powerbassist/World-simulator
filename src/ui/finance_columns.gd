@@ -15,6 +15,8 @@ const Labels = preload("res://src/ui/labels.gd")
 
 ## The width the columned page stops at, times the text size (the parent's ruling, gate-2k.md note 3).
 const CEILING := 1880.0
+## Room after the longest payers (at text 100): at the row's own 8 px they ran into the rate beside them.
+const WHO_GUTTER := 12.0
 const HEADS := {"rate": "Rate", "drag": "Drag", "year": "A year", "balance": "Balance"}  # i18n: msgid
 
 var scroll := ScrollContainer.new()
@@ -92,7 +94,7 @@ func measure(groups: Array) -> void:
 	for group in groups if not captions.is_empty() else []:  # every kind's, shown or folded: the caption's font
 		for kind in (group["kinds"] as Array) + (group["folded"] as Array):
 			_who = maxf(_who, _text_width(captions[0], ", ".join((kind["who"] as Array).map(func(b) -> String: return Labels.bloc(String(b))))))
-	_who = ceilf(_who) + 1.0
+	_who = ceilf(_who + WHO_GUTTER * UiTheme.text_scale()) + 1.0
 	# Whole pixels: a sheet a fraction wide would draw its bars a pixel longer than the other's.
 	_spend = ceilf(_widest(spending, 0.0))
 	_rev = _widest(revenue, _who)

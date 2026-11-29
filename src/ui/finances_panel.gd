@@ -41,6 +41,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const FinanceColumns = preload("res://src/ui/finance_columns.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 const PROJECTION_MONTHS := 24
 ## The money scale's headroom over the largest row today, so a bar dragged up still has room to grow.
@@ -291,12 +292,15 @@ func _sentence() -> String:
 	var big := int(round(UiTheme.SIZE_FIGURE * UiTheme.text_scale()))
 	var f := func(text: String) -> String: return "[font_size=%d][b]%s[/b][/font_size]" % [big, text]
 	# A surplus is never a negative deficit (the author, 2026-11-28): its own sentence, and the sizes unsigned.
-	var words := Strings.t("Revenue is %s bn and spending %s bn: the deficit is %s bn (%s %% of GDP). Debt stands at %s %% of GDP.")
+	var words := Strings.t("Revenue is %s bn and spending %s bn: the deficit is %s (%s %% of GDP). Debt stands at %s %% of GDP.")
 	if float(_book["deficit_bn"]) < 0.0:
-		words = Strings.t("Revenue is %s bn and spending %s bn: the surplus is %s bn (%s %% of GDP). Debt stands at %s %% of GDP.")
+		words = Strings.t("Revenue is %s bn and spending %s bn: the surplus is %s (%s %% of GDP). Debt stands at %s %% of GDP.")
+	# The deficit brings its own unit: under half a billion it reads in millions, never "0 bn".
+	var gap := EffectsStrip.whole_text(float(_book["deficit_bn"]))
+	var unit := gap.rfind(" ") if " " in gap else gap.length()  # a language may set no space before the unit
 	var said := words % [
 		f.call(Num.f(float(_book["revenue_bn"]), 0)), f.call(Num.f(float(_book["spending_bn"]), 0)),
-		f.call(Num.f(absf(float(_book["deficit_bn"])), 0)), Num.f(absf(float(_book["deficit_pct"])), 2), f.call(Num.f(float(_book["debt_pct"]), 0))]
+		f.call(gap.left(unit)) + gap.substr(unit), Num.f(absf(float(_book["deficit_pct"])), 2), f.call(Num.f(float(_book["debt_pct"]), 0))]
 	# No break between a figure and its unit.
 	return "[font_size=%d]%s[/font_size]" % [lead, said.replace("[/font_size] ", "[/font_size]\u00a0").replace(" %", "\u00a0%")]
 

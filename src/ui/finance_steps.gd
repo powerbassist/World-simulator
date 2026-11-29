@@ -66,11 +66,17 @@ static func year_caption(whole: Dictionary) -> String:
 
 
 ## Its two deficits as sizes, today's and the bill's, unsigned: the caption says which side each is.
+## One unit, said once, while both read in whole billions; else each says its own.
 static func sizes_bn(whole: Dictionary) -> String:
-	return "%s → %s" % [Num.f(absf(float(whole["deficit_now_bn"])), 0), Strings.t("%s bn") % Num.f(absf(float(whole["deficit_after_bn"])), 0)]
+	var now := float(whole["deficit_now_bn"])
+	var after := float(whole["deficit_after_bn"])
+	var from := EffectsStrip.whole_text(now)
+	if EffectsStrip.reads_whole(now) and EffectsStrip.reads_whole(after):
+		from = Num.f(absf(now), 0)
+	return "%s → %s" % [from, EffectsStrip.whole_text(after)]
 
 
 ## A total's row: where the balance stands, printed as its size. Its side of the zero line says which it is, and
 ## a surplus says so in its name too (the author, 2026-11-28): first, where a cut name keeps it.
 static func _total(label: String, surplus_label: String, balance: float) -> Dictionary:
-	return {"label": surplus_label if balance > 0.0 else label, "value": balance, "figure": Strings.t("%s bn") % Num.f(absf(balance), 0)}
+	return {"label": surplus_label if balance > 0.0 else label, "value": balance, "figure": EffectsStrip.whole_text(balance)}

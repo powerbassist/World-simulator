@@ -41,6 +41,8 @@ func _run() -> void:
 	await _check_the_last_cross_with_share_moves_lands_on_discard()
 	await _check_the_folded_bar_says_the_verdict_whole()
 	await _check_the_folded_bar_wraps_a_refusal()
+	await _check_the_open_rail_wraps()
+	await _check_the_rail_ends_between_rows()
 	await _check_a_surplus_caption_is_one_line()
 	await _check_a_pending_decision_keeps_the_hold()
 	await _check_it_hugs_and_a_long_draft_scrolls()
@@ -310,6 +312,93 @@ func _check_the_folded_bar_wraps_a_refusal() -> void:
 	draft.revert()
 	_page()._on_structure_changed()
 	await _frames(2)
+
+
+## The open rail wraps a long refusal and a long autumn sentence rather than widening (QA's v2 and v3 on #468), and
+## says the refusal in the folded bar's tone, red under a greyed verb (Design R3).
+func _check_the_open_rail_wraps() -> void:
+	var inbox = _main._hud.inbox
+	inbox.slide_out()
+	inbox.hide()
+	var ns = _main._state.player()
+	var held: Dictionary = ns.tabled_bill
+	var month: int = _main._state.month
+	# An abolition stays in the draft in the autumn month only.
+	_main._state.month = int(_main._loader.nations[ns.id].finance_autumn_month)
+	ns.tabled_bill = {"law_id": "workplace_safety_act", "vote_year": _main._state.year, "vote_month": _main._state.month, "vote_day": 28}
+	var draft = _page().shared_draft()
+	draft.revert()
+	for kind in ["sugar_drinks_levy", "tobacco_duty", "alcohol_duty"]:
+		draft.toggle_abolish(kind)
+	_page()._on_structure_changed()
+	await _frames(6)
+	var rail: Control = _page().rail()
+	if rail.is_folded():
+		_fail("premise: with the inbox away the rail stays folded")
+	var why := Strings.t("Another bill holds this month's slot.")
+	var refusal: Label = rail._verdict
+	if not refusal.is_visible_in_tree() or not refusal.text.begins_with(why) or refusal.theme_type_variation != UiTheme.BAD_SMALL:
+		_fail("the open rail's refusal reads '%s' (shown %s, %s), want it red" % [refusal.text, refusal.is_visible_in_tree(), refusal.theme_type_variation])
+	if rail._text.text.contains(why):
+		_fail("the open rail says the refusal twice: '%s'" % rail._text.text)
+	if rail.size.x > rail.WIDTH * UiTheme.text_scale() + 1.0:
+		_fail("a long line widens the rail to %s px, past %s" % [rail.size.x, rail.WIDTH * UiTheme.text_scale()])
+	for label: Label in [refusal, rail._text]:
+		if label.get_visible_line_count() != label.get_line_count() or not rail.get_global_rect().grow(0.5).encloses(label.get_global_rect()):
+			_fail("'%s' shows %d of %d lines at %s in the rail %s" % [label.text, label.get_visible_line_count(), label.get_line_count(),
+				label.get_global_rect(), rail.get_global_rect()])
+		# Today's refusal fits one line in English; a longer one, or a longer language's, wraps rather than widening.
+		var said := label.text
+		label.text = "%s %s %s %s" % [said, said, said, said]
+		if label.get_minimum_size().x > rail.WIDTH * UiTheme.text_scale():
+			_fail("'%s' does not wrap: said at length it asks %s px of the rail" % [said, label.get_minimum_size().x])
+		label.text = said
+	ns.tabled_bill = held
+	_main._state.month = month
+	draft.revert()
+	inbox.show()
+	inbox.slide_in()
+	_page()._on_structure_changed()
+	await _frames(6)
+
+
+## At rest the open rail's list ends between two rows, never through one, whatever the room above it (Design, kept from
+## #468: the list was cut across the Alcohol duty row).
+func _check_the_rail_ends_between_rows() -> void:
+	var inbox = _main._hud.inbox
+	inbox.slide_out()
+	inbox.hide()
+	var ns = _main._state.player()
+	var rows := []
+	for line in ns.spending_pct_gdp:
+		rows.append([FinanceDraft.SPENDING, String(line), 0.5])
+	for kind in ns.tax_rates_pct:
+		if float(ns.tax_rates_pct[kind]) > 0.0:
+			rows.append([FinanceDraft.TAX, String(kind), 0.1])
+	await _draft(rows)
+	await _frames(4)
+	var rail: Control = _page().rail()
+	var scroll: ScrollContainer = rail._groups.get_parent().get_parent().get_parent()
+	for pad in [0.0, 7.0, 14.0, 21.0]:
+		rail._stays.custom_minimum_size.y = 240.0 + pad
+		await _frames(6)
+		var foot := scroll.get_global_rect().end.y - 2.0  # the ring's room inside the scroll area
+		var below := 0
+		for row: Control in rail._groups.get_children():
+			var rect := row.get_global_rect()
+			below += int(rect.end.y > foot + 0.5)
+			if rect.position.y < foot - 0.5 and rect.end.y > foot + 0.5:
+				_fail("%s px less room: the rail's list ends %s px into a row of %s" % [pad, foot - rect.position.y, rect.size.y])
+		if below == 0:
+			_fail("premise: %s changes do not overflow the rail" % rows.size())
+		if (rail._table as Button).get_global_rect().end.y > rail.get_global_rect().end.y:
+			_fail("the rail's verbs left it")
+	rail._stays.custom_minimum_size.y = 0.0
+	_page().shared_draft().revert()
+	inbox.show()
+	inbox.slide_in()
+	_page()._on_structure_changed()
+	await _frames(6)
 
 
 ## "Deficit -> surplus, a year" is the longest caption: it keeps one line under its figure.

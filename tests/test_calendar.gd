@@ -354,6 +354,11 @@ func _check_book_and_refuse() -> void:
 	)
 	if Calendar.can_book(state, twin):
 		_fail("the same verb was bookable twice while one was still in flight")
+	# The refusal is read inside a sentence, so its date is long, never "14/03/2027" (QA R1 on #470).
+	var months := ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+	var booked := "already booked for 14 %s %d" % [months[int(when["month"]) - 1], int(when["year"])]
+	if Calendar.refusal_reason(state, twin) != booked:
+		_fail("a twin booking is refused with '%s', want '%s'" % [Calendar.refusal_reason(state, twin), booked])
 
 	var past := Calendar.make_entry(
 		K.KIND_DIPLOMATIC, state.year - 1, 6, 1, "state_visit", "ITA"
