@@ -57,9 +57,8 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from panel_page import COVER_LIMIT, game_drawn, overlap, redrawn
+from panel_page import COVER_LIMIT, STYLE, game_drawn, match, overlap, redrawn, style_changes
 
-STYLE = ("color", "font_px", "weight", "width_axis", "spacing_px", "tabular", "box", "icon")
 KINDS = ("added", "removed", "moved", "resized", "restyled", "retexted", "pixels", "covered-pixels")
 CSS = """body{margin:16px;background:#111;color:#ddd;font:13px sans-serif}
 .g{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
@@ -218,53 +217,12 @@ def build(dirs, out):
     return rows
 
 
-def match(old, new):
-    """Pairs of (old row, new row) for one frame, then what is left on each side (see the header)."""
-    def same(row):
-        return row["class"], row["script"], row["text"], row["variation"]
-
-    def look(row):
-        """Same, plus the style of a node without text: nothing else tells textless siblings apart."""
-        return (*same(row), "" if row["text"] else json.dumps(row["style"], sort_keys=True))
-
-    pairs = []
-    # An auto name (@ColorRect@10) is a counter: after an insert, another node holds it.
-    for key, unique in ((lambda r: (r["path"], *(look(r) if "@" in r["path"] else same(r))), False),
-                        (look, True),
-                        (lambda r: (tuple(r["index_path"]), *same(r)), False),
-                        (lambda r: (tuple(r["index_path"]), r["class"], r["script"]), False)):
-        table = defaultdict(list)
-        for row in old:
-            table[key(row)].append(row)
-        counts = Counter(key(row) for row in new)
-        used, left = set(), []
-        for row in new:
-            k = key(row)
-            hits = table.get(k)
-            if not hits or unique and (len(hits) != 1 or counts[k] != 1):
-                left.append(row)
-                continue
-            hit = hits.pop(0)
-            used.add(id(hit))
-            pairs.append((hit, row))
-        old, new = [row for row in old if id(row) not in used], left
-    return pairs, old, new
-
-
 def repainted(old, new, folders):
     """False for equal pixels and for render noise: no channel more than one level apart."""
     if old["hash"] == new["hash"]:
         return False
     a, b = (Image.open(folder / row["crop"]) for folder, row in zip(folders, (old, new)))
     return a.size != b.size or max(high for _, high in ImageChops.difference(a, b).getextrema()) > 1
-
-
-def style_changes(old, new):
-    """The style keys that differ. A dump holds the text keys only for a node with text, so when one
-    side has none, a text key missing there says nothing; a box or an icon that comes or goes does."""
-    emptied = bool(old["text"]) != bool(new["text"])
-    return [k for k in STYLE if old["style"].get(k) != new["style"].get(k)
-            and not (emptied and k not in ("box", "icon") and not (k in old["style"] and k in new["style"]))]
 
 
 def changed(old, new, folders):
