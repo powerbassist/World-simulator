@@ -327,7 +327,7 @@ static func _election_tooltip(ns, loader, months: int) -> String:
 ## Derived off the same read the Agenda window draws, so the panel and the strip
 ## cannot print two answers to one question.
 static func _programme(state, ns, loader) -> Dictionary:
-	var programme := _nearest_programme(ns, loader)
+	var programme := _tile_programme(state, loader)
 	if programme.is_empty():
 		return _reading(NOTHING, "", false)
 	var terms: Dictionary = programme["terms"]
@@ -346,12 +346,13 @@ static func _programme(state, ns, loader) -> Dictionary:
 	return out
 
 
-## The register entry the strip prices: the live one with the nearest deadline,
-## or the first live one when none carries a clock.
-static func _nearest_programme(ns, loader) -> Dictionary:
+## The register entry the strip prices: a live one going the wrong way before any other (Design T1 on #473: the tile
+## read good while another goal went backwards); then the one with the nearest deadline, or the first live one when
+## none carries a clock.
+static func _tile_programme(state, loader) -> Dictionary:
 	var best := {}
-	var best_left := 1 << 30
-	for entry in ns.programme:
+	var best_score := 0
+	for entry in state.player().programme:
 		if String(entry["status"]) != ProgrammeK.STATUS_ACTIVE:
 			continue
 		var terms: Dictionary = Programme.terms_of(loader, String(entry["entry_id"]))
@@ -362,9 +363,11 @@ static func _nearest_programme(ns, loader) -> Dictionary:
 		# register order, which is the order the player chose them in.
 		var left := timeout - int(entry["months_live"])
 		var score := left if timeout > 0 else (1 << 30) - 1
-		if best.is_empty() or score < best_left:
+		if ProgrammeDistance.read(state, terms)["kind"] != ProgrammeDistance.Kind.WRONG:
+			score += 1 << 32  # behind every goal going the wrong way
+		if best.is_empty() or score < best_score:
 			best = {"terms": terms, "entry": entry}
-			best_left = score
+			best_score = score
 	return best
 
 

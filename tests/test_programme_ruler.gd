@@ -47,6 +47,7 @@ func _process(_delta: float) -> bool:
 		_check_the_start_label()
 		_check_the_end_labels()
 		_check_the_strip()
+		_check_the_pick()
 	_finish()
 	return false
 
@@ -408,6 +409,41 @@ func _check_the_strip() -> void:
 	ns.programme = kept
 	ns.unemployment_pct = truth
 	ns.overall_approval_pct = approval_truth
+
+
+## With several goals running, one going the wrong way takes the tile before the nearest deadline (Design T1 on #473:
+## a green tile while another goal went backwards); otherwise the nearest deadline keeps it.
+func _check_the_pick() -> void:
+	var state = _main._state
+	var ns = state.player()
+	var open := _entry("unemployment_pct")
+	var timed := _entry("deficit_pct_gdp")
+	if open.is_empty() or timed.is_empty():
+		return
+	if int(open.get("timeout_months", 0)) != 0 or int(timed.get("timeout_months", 0)) <= 0:
+		_fail("premise: one goal needs a deadline and the other none")
+		return
+	var kept: Array = ns.programme
+	var truth: Array = [ns.unemployment_pct, ns.deficit_pct_gdp]
+	var open_goal := float(open["goal_value"])
+	var timed_goal := float(timed["goal_value"])
+	ns.deficit_pct_gdp = timed_goal + 2.0
+	ns.unemployment_pct = open_goal + 0.45
+	# [name, the timed goal's start, the open goal's start, the entry the tile must price]
+	for case in [["only the later goal goes the wrong way", timed_goal + 3.0, open_goal + 0.4, open],
+			["neither goes the wrong way", timed_goal + 3.0, open_goal + 0.9, timed],
+			["both go the wrong way", timed_goal + 1.0, open_goal + 0.4, timed],
+			["only the nearer goal goes the wrong way", timed_goal + 1.0, open_goal + 0.9, timed]]:
+		for rows in [[_row(timed, case[1]), _row(open, case[2])], [_row(open, case[2]), _row(timed, case[1])]]:
+			ns.programme = rows
+			var reading := StripReadings.read("programme", state, _main._loader)
+			var want: String = ProgrammeDistance.parts(ProgrammeDistance.read(state, case[3]))[-1]["text"]
+			if String(reading["text"]) != want:
+				_fail("%s (%s first): the tile reads '%s', expected '%s' of %s"
+					% [case[0], rows[0]["entry_id"], reading["text"], want, case[3]["id"]])
+	ns.programme = kept
+	ns.unemployment_pct = truth[0]
+	ns.deficit_pct_gdp = truth[1]
 
 
 ## The cell draws no blank figure beside its picture, and stands level with the money's tile (#473 pass 2).

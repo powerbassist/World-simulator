@@ -504,7 +504,8 @@ the agenda is what the term is for), the offer and the register over one
 body, groups iterated from `ProgrammeK.GROUPS`, entries weight-ordered,
 conclusions printed Delivered/Missed/Overtaken, and a register entry whose
 content no longer exists prints its id rather than a lying bar. The top-bar
-strip names the nearest-deadline entry's progress and HIDES while nothing
+strip names one running entry's progress (since 2026-11-29 one going the wrong
+way before any other, then the nearest deadline) and HIDES while nothing
 runs — a permanent "no programme" slot says nothing in most games. The
 Overview PROGRAMME section is NEVER silent: unset prints where the choice
 lives, V2.1c's silence finding applied at birth rather than after a probe
