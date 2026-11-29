@@ -39,6 +39,7 @@ const TermText = preload("res://src/ui/term_text.gd")
 const MeterBar = preload("res://src/ui/meter_bar.gd")
 const Icon = preload("res://src/ui/icon.gd")
 const Frost = preload("res://src/ui/frost.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
 
 ## What a panel prints when it does not know. An em dash is not a small number:
 ## it says the figure is absent, where `0.00` says the figure is zero, and the
@@ -239,11 +240,11 @@ static func button(text: String, size := Size.M, height := BTN_H) -> Button:
 ## words in the tooltip. `glyph` names a Material Symbol under assets/icons/material/.
 static func icon_button(glyph: String, tip: String, px := 20) -> Button:
 	var b := Button.new()
-	b.icon = Icon.load_icon("res://assets/icons/material/%s.svg" % glyph, UiTheme.TEXT_DIM, roundi(px * UiTheme.text_scale()))
+	b.icon = Icon.load_icon("res://assets/icons/material/%s.svg" % glyph, Color.WHITE, roundi(px * UiTheme.text_scale()))
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.tooltip_text = tip  # i18n: row-ok the caller passes shown text
 	b.accessibility_name = tip  # i18n: row-ok the same words, read out
-	b.theme_type_variation = UiTheme.GHOST
+	b.theme_type_variation = ControlStyle.GHOST_ICON
 	b.custom_minimum_size = Vector2(BTN_W_ICON, BTN_H) * UiTheme.text_scale()
 	return sized(b)
 
