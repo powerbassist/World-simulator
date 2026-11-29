@@ -393,6 +393,45 @@ func _check_the_rail_ends_between_rows() -> void:
 			_fail("premise: %s changes do not overflow the rail" % rows.size())
 		if (rail._table as Button).get_global_rect().end.y > rail.get_global_rect().end.y:
 			_fail("the rail's verbs left it")
+	# Scrolled down, the list sorts again (a row removed near its foot): the same holds at the edge now in view
+	# (pass 2 T1 on #474: the cut was measured as if the list stood at its top).
+	rail._stays.custom_minimum_size.y = 240.0
+	await _frames(6)
+	for part in [0.25, 0.4, 0.55, 0.7]:
+		scroll.scroll_vertical = int(part * (scroll.get_v_scroll_bar().max_value - scroll.size.y))
+		(rail._groups as Container).queue_sort()
+		await _frames(6)
+		_check_the_rails_foot("scrolled %s of the way" % part, rail, scroll)
+		if scroll.scroll_vertical <= 0:
+			_fail("premise: the list is not scrolled at %s" % part)
+	# And back at its top by hand, where nothing sorts: it still ends between two rows. With the most room, so the
+	# foot at the top falls among the rows.
+	rail._stays.custom_minimum_size.y = 0.0
+	await _frames(6)
+	for part in [0.25, 0.4, 0.55, 0.7]:
+		scroll.scroll_vertical = int(part * (scroll.get_v_scroll_bar().max_value - scroll.size.y))
+		(rail._groups as Container).queue_sort()
+		await _frames(6)
+		scroll.scroll_vertical = 0
+		await _frames(6)
+		_check_the_rails_foot("back at the top from %s of the way" % part, rail, scroll)
+		var foot := scroll.get_global_rect().end.y - 2.0
+		if (rail._groups.get_child(0) as Control).get_global_rect().position.y >= foot:
+			_fail("premise: no change row reaches the foot of the list at its top")
+	rail._stays.custom_minimum_size.y = 240.0
+	await _frames(6)
+	# The real path: a remove near the foot, the keyboard on the cross that takes its place.
+	for back in [2, 4, 6]:
+		var marks: Array = rail._groups.find_children("*", "LinkButton", true, false)
+		var mark: Control = marks[marks.size() - back]
+		mark.grab_focus()
+		await _frames(6)
+		mark.pressed.emit()
+		await _frames(8)
+		_check_the_rails_foot("after a remove %d from the end" % back, rail, scroll)
+		var held: Control = _main.get_viewport().gui_get_focus_owner()
+		if held == null or not rail._groups.is_ancestor_of(held) or not scroll.get_global_rect().grow(0.5).encloses(held.get_global_rect()):
+			_fail("after a remove %d from the end the keyboard's cross is not in view (%s)" % [back, held])
 	rail._stays.custom_minimum_size.y = 0.0
 	_page().shared_draft().revert()
 	inbox.show()
@@ -401,17 +440,37 @@ func _check_the_rail_ends_between_rows() -> void:
 	await _frames(6)
 
 
-## "Deficit -> surplus, a year" is the longest caption: it keeps one line under its figure.
+## No change row stands across the foot of what the rail's scroll area shows.
+func _check_the_rails_foot(leg: String, rail: Control, scroll: ScrollContainer) -> void:
+	var foot := scroll.get_global_rect().end.y - 2.0
+	for row: Control in rail._groups.get_children():
+		var rect := row.get_global_rect()
+		if rect.position.y < foot - 0.5 and rect.end.y > foot + 0.5:
+			_fail("%s: the rail's list ends %s px into a row of %s" % [leg, foot - rect.position.y, rect.size.y])
+
+
+## "Deficit -> surplus, a year" is the longest caption: it keeps one line under its figure, as the two totals'
+## captions do in English.
 func _check_a_surplus_caption_is_one_line() -> void:
 	await _draft([[FinanceDraft.SPENDING, "pensions", -8.0]])
 	await _open(true)
-	var captions: Array = _doc().find_child("SheetTotals", true, false).get_children().slice(2).map(
+	var captions: Array = _doc().find_child("SheetTotals", true, false).get_children().map(
 		func(box) -> Label: return box.get_child(1))
-	if not (captions[0] as Label).text.begins_with("Deficit → surplus"):
-		_fail("premise: the bill does not end in surplus (%s)" % (captions[0] as Label).text)
+	if not (captions[2] as Label).text.begins_with("Deficit → surplus"):
+		_fail("premise: the bill does not end in surplus (%s)" % (captions[2] as Label).text)
 	for caption in captions:
 		if (caption as Label).get_line_count() != 1:
 			_fail("'%s' runs on %d lines" % [(caption as Label).text, (caption as Label).get_line_count()])
+	# The two other captions wrap, so a long language's words never widen the document (pass 2 T2 on #474).
+	var wide := _doc().get_combined_minimum_size().x
+	for box in _doc().find_child("SheetTotals", true, false).get_children().slice(0, 2):
+		var caption := box.get_child(1) as Label
+		var said := caption.text
+		caption.text = "%s %s %s %s %s %s" % [said, said, said, said, said, said]
+		await _frames(2)
+		if _doc().get_combined_minimum_size().x > wide + 0.5:
+			_fail("'%s' does not wrap: said at length the document asks %s px, was %s" % [said, _doc().get_combined_minimum_size().x, wide])
+		caption.text = said
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
 

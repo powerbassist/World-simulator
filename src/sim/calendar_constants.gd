@@ -52,11 +52,6 @@ const STATUS_CANCELLED := "cancelled"
 ## never fires it twice -- a second firing would meet the one-bill refusal.
 const STATUS_TABLED := "tabled"
 
-## Month names for the dates a booking refusal writes inside its sentence ("5 March 2027"). The sim never reaches
-## the interface's DateText; the words are the whole of the date format it needs.
-const MONTHS := ["January", "February", "March", "April", "May", "June",
-	"July", "August", "September", "October", "November", "December"]
-
 ## The three bookable verbs. A booking is a scheduling skin over a command that
 ## already exists, so this list is exactly the set of player commands worth
 ## deferring -- Budget.commit() is the core loop and deferring it would be

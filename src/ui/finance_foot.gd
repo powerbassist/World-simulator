@@ -365,7 +365,7 @@ func _head_for(state, lands: Dictionary, due: Vector2i) -> Vector2i:
 	if lands.has("month"):
 		due = Vector2i(int(lands["day"]), int(lands["month"]))
 	_title.text = Strings.t("Finance bill · %s") % DateText.month_long(int(lands.get("month", state.month)))
-	_date_words().text = Strings.t("divides %s") % DateText.day_mon(due.x, due.y)
+	_date_words().text = Strings.t("vote %s") % DateText.day_mon(due.x, due.y)
 	return due
 
 
@@ -470,7 +470,7 @@ func _vote(vote: Dictionary) -> void:
 	_vote_key = key
 	for child in _vote_box.get_children():
 		child.queue_free()
-	FinanceRefusal.division_bar(_vote_box, Strings.t("Assembly, if it divided now").to_upper(), vote)
+	FinanceRefusal.division_bar(_vote_box, Strings.t("If the assembly voted today").to_upper(), vote)
 
 
 ## The parent's ruling (2026-11-22): one filled button a screen, the screen's next step. A tab that shows a PRIMARY

@@ -50,6 +50,8 @@ const SIDE := 24.0
 const EDGE := 40.0
 ## The list of changes never closes below this, however short the screen.
 const LIST_MIN := 40.0
+## A total's caption holds one English line in this width at text 100; a longer one wraps.
+const CAPTION_W := 130.0
 
 var _state
 var _loader
@@ -214,7 +216,7 @@ func _head(ns, queue: Dictionary) -> void:
 	if tabled:
 		day = int(ns.tabled_bill.get("vote_day", day))
 		month = int(ns.tabled_bill.get("vote_month", month))
-	var date := PanelKit.chip(line, Strings.t("divides %s") % DateText.day_mon(day, month), UiTheme.CHIP_WARN, HOURGLASS)
+	var date := PanelKit.chip(line, Strings.t("vote %s") % DateText.day_mon(day, month), UiTheme.CHIP_WARN, HOURGLASS)
 	date.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	date.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	(date.get_child(0).get_child(-1) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF  # a date is one line
@@ -263,8 +265,11 @@ func _totals(whole: Dictionary) -> void:
 	sides.append(PanelKit.figure(line, FinanceSteps.sizes_bn(whole), captions[0]))
 	sides.append(PanelKit.figure(line, "%s → %s %%" % [Num.f(absf(float(_price.now().get("deficit_pct_gdp", 0.0))), 2),
 		Num.f(absf(float(whole["deficit_after_pct"])), 2)], captions[1]))
-	# "Deficit → surplus, a year" is longer than its figure: the column widens, the caption keeps one line.
-	for box in sides:
+	# A caption is longer than its figure. The deficit's two columns widen to keep it on one line ("Deficit →
+	# surplus, a year"); the totals' captions wrap, so a longer language's words never widen the sheet.
+	for box in sides.slice(0, 2):
+		(box.get_child(1) as Label).custom_minimum_size.x = CAPTION_W * UiTheme.text_scale()
+	for box in sides.slice(2):
 		(box.get_child(1) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
 
 
@@ -387,14 +392,14 @@ func _who_line(box: Control, channel: String, key: String, rise: bool) -> void:
 		(pleased if rise else angered).append_array(_who.line_blocs(_state, _loader, key))
 	elif channel == FinanceDraft.TAX:
 		(angered if rise else pleased).append_array(_state.player().tax_library[key].get("who_pays", []))
-	for side in [[pleased, "▲ ", Strings.t("%s for"), UiTheme.GOOD_SMALL], [angered, "▼ ", Strings.t("%s against"), UiTheme.BAD_SMALL]]:
+	for side in [[pleased, "▲ ", UiTheme.GOOD_SMALL], [angered, "▼ ", UiTheme.BAD_SMALL]]:
 		var blocs: Array = side[0]
 		if blocs.is_empty():
 			continue
-		var phrase := PanelKit.plain_line(box, String(side[1]) + String(side[2]) % FinanceWho.named(blocs))
+		var phrase := PanelKit.plain_line(box, String(side[1]) + FinanceWho.named(blocs))
 		phrase.name = "Who"  # i18n: ok a node name, found by tests
-		phrase.theme_type_variation = String(side[3])
-		phrase.tooltip_text = String(side[1]) + String(side[2]) % FinanceWho.named(blocs, true)  # every bloc, as the rail's hover
+		phrase.theme_type_variation = String(side[2])
+		phrase.tooltip_text = String(side[1]) + FinanceWho.named(blocs, true)  # every bloc, as the rail's hover
 		phrase.mouse_filter = Control.MOUSE_FILTER_PASS
 
 

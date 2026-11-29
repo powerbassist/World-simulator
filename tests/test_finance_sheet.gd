@@ -66,6 +66,7 @@ func _process(_delta: float) -> bool:
 			_check_the_words_are_counted()
 			_check_the_deficit_runs_from_now_to_after()
 			_check_the_chips_follow_the_direction()
+			_check_the_vote_is_said_plainly()
 			_check_a_ticked_force_survives_a_draft_move()
 			_check_a_draft_move_repaints_the_open_sheet()
 			_check_an_abolition_repaints_the_open_sheet()
@@ -187,22 +188,22 @@ func _check_the_deficit_runs_from_now_to_after() -> void:
 ## A rise in a spending line pleases the blocs that weigh it and a cut angers them, a rise in a tax angers its payers:
 ## one phrase a side, the first three named and the rest counted (c-build.md section 2).
 func _check_the_chips_follow_the_direction() -> void:
-	for entry in [["health", "▲ ", "%s for", Tones.GOOD_SMALL], ["education", "▼ ", "%s against", Tones.BAD_SMALL]]:
+	for entry in [["health", "▲ ", Tones.GOOD_SMALL], ["education", "▼ ", Tones.BAD_SMALL]]:
 		var blocs: Array = FinanceRead.line_blocs(_state, _loader, entry[0])["weights"].map(func(w: Array) -> String: return String(w[0]))
 		var said := _who("SheetRow_spending_pct_gdp_" + entry[0])
-		var want := [[entry[1] + Strings.t(entry[2]) % _named(blocs), entry[3]]]
+		var want := [[entry[1] + _named(blocs), entry[2]]]
 		if blocs.is_empty() or said != want:
 			_fail("the %s row says %s, want %s" % [entry[0], said, want])
 	var payers: Array = _state.player().tax_library["vat"]["who_pays"]
 	if payers.size() <= 3:
 		_fail("premise: VAT has no payer past the third to count")
 	var vat := _who("SheetRow_tax_rates_pct_vat")
-	var angry := [["▼ " + Strings.t("%s against") % _named(payers), Tones.BAD_SMALL]]
+	var angry := [["▼ " + _named(payers), Tones.BAD_SMALL]]
 	if vat != angry:
 		_fail("a tax rise says %s, want %s" % [vat, angry])
 
 
-## A row's for and against lines: [text, variation].
+## A row's arrow lines: [text, variation].
 func _who(row_name: String) -> Array:
 	return _sheet().find_child(row_name, true, false).find_children("*", "Label", true, false) \
 		.filter(func(l) -> bool: return l.text.begins_with("▲") or l.text.begins_with("▼")) \
@@ -212,6 +213,16 @@ func _who(row_name: String) -> Array:
 func _named(blocs: Array) -> String:
 	var names := ", ".join(blocs.slice(0, 3).map(func(b) -> String: return Labels.bloc(String(b))))
 	return names + (", +%d" % (blocs.size() - 3) if blocs.size() > 3 else "")
+
+
+## The bill's date and the vote bar say "vote", on the document and on the rail (the author, on #474's page).
+func _check_the_vote_is_said_plainly() -> void:
+	for page: Node in [_sheet(), _panel._foot]:
+		var said := page.find_children("*", "Label", true, false).map(func(l) -> String: return (l as Label).text)
+		var dated := said.filter(func(t: String) -> bool: return t.begins_with("vote ") or t.begins_with("divides "))
+		var headed := said.has(Strings.t("If the assembly voted today").to_upper())
+		if dated.size() != 1 or not String(dated[0]).begins_with("vote ") or not headed:
+			_fail("%s dates the bill %s and heads the vote bar plainly: %s" % [page.name, dated, headed])
 
 
 func _check_a_ticked_force_survives_a_draft_move() -> void:

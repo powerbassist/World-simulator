@@ -1,7 +1,7 @@
 extends MarginContainer
 
-## A scroll area that at rest ends between two rows: it gives up the part of a row its edge would cut (Design, kept
-## from #468: the bill rail's list was cut across a row). Scrolled by hand it clips like any other.
+## A scroll area that ends between two rows wherever it is scrolled to: it gives up the part of a row its edge would
+## cut (Design, kept from #468: the bill rail's list was cut across a row).
 
 const RingScroll = preload("res://src/ui/ring_scroll.gd")
 
@@ -18,6 +18,7 @@ func hold(content: Control) -> void:
 	_scroll.add_child(content)
 	resized.connect(_ask)
 	content.sort_children.connect(_ask)
+	_scroll.get_v_scroll_bar().value_changed.connect(_ask.unbind(1))  # a hand, or the focus, scrolled it
 
 
 ## `rows` is the container under the content whose children are the rows.
@@ -34,10 +35,11 @@ func _ask() -> void:
 func _snap() -> void:
 	if _rows == null:
 		return
-	var view := size.y - 2.0 * RingScroll.ROOM
+	# The foot of what shows, in the content's own terms.
+	var foot := _scroll.scroll_vertical + size.y - 2.0 * RingScroll.ROOM
 	var cut := 0.0
 	for row: Control in _rows.get_children():
 		var top := row.global_position.y - _content.global_position.y
-		if row.visible and top < view and top + row.size.y > view:
-			cut = view - top
+		if row.visible and top < foot and top + row.size.y > foot:
+			cut = foot - top
 	add_theme_constant_override("margin_bottom", ceili(cut))
