@@ -331,9 +331,11 @@ func _check_births_and_abolitions_are_priced() -> void:
 	var merged := FinanceBill.drafted(_state, _loader, draft.bill())
 	var after: Dictionary = FinanceBill.preview(_state, merged)
 	var sheet := _text_of(_panel._sheet)
-	var revenue := EffectsStrip.money_text(EffectsStrip.moved_bn(now, after, "total_revenue_pct_gdp"))
-	if not sheet.contains(revenue):
-		_fail("the sheet's revenue is not the whole autumn bill's %s" % revenue)
+	var moved := EffectsStrip.moved_bn(now, after, "total_revenue_pct_gdp")
+	var revenue := EffectsStrip.size_text(moved)
+	var word := Strings.t("More revenue, a year") if moved > 0.0 else Strings.t("Less revenue, a year")
+	if not sheet.contains("%s %s" % [revenue, word]) or sheet.contains("-%s %s" % [revenue, word]):
+		_fail("the sheet's revenue is not the whole autumn bill's %s under '%s'" % [revenue, word])
 	var arrow := "%s → %s" % [Num.f(float(now["deficit_pct_gdp"]) * float(now["gdp_eur_bn"]) / 100.0, 0), Num.f(float(after["deficit_pct_gdp"]) * float(after["gdp_eur_bn"]) / 100.0, 0)]
 	if not sheet.contains(arrow):
 		_fail("the sheet's deficit leaves the autumn rows out: wanted '%s'" % arrow)
@@ -505,8 +507,8 @@ func _check_an_autumn_row_cannot_be_queued() -> void:
 		# The held slot leads, as on the sheet, and the folded line says both whole, on a hover too.
 		var why := Strings.t("Another bill holds this month's slot.") + " " + Strings.t("A new or abolished tax cannot wait in the queue.")
 		var line: Label = _panel._foot._strip._verdict
-		if not table.disabled or not _panel._foot._text.text.begins_with(why):
-			_fail("an autumn row (birth %s) behind a held slot: the verb reads '%s' (disabled %s), '%s'" % [birth, table.text, table.disabled, _panel._foot._text.text])
+		if not table.disabled or not _panel._foot._verdict.text.begins_with(why):
+			_fail("an autumn row (birth %s) behind a held slot: the verb reads '%s' (disabled %s), '%s'" % [birth, table.text, table.disabled, _panel._foot._verdict.text])
 		if not line.text.begins_with(why) or line.tooltip_text != line.text or line.mouse_filter == Control.MOUSE_FILTER_IGNORE:
 			_fail("an autumn row (birth %s): the folded line reads '%s', its hover '%s'" % [birth, line.text, line.tooltip_text])
 		FinanceMoves.table(_state, _loader, draft, false)

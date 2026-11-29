@@ -15,8 +15,8 @@ const LeverWords = preload("res://src/ui/lever_words.gd")
 ## The short-form date calls each src/ui file may still hold: labels, columns, axes, dropdowns, dated
 ## prefixes. A sentence reads its date in full (G3 decision 4), so a new short label raises its row here.
 const SHORT_CALLS := {"audience_driver.gd": 2, "audience_verbs.gd": 2, "calendar_panel.gd": 2, "chart_line.gd": 1,
-	"diary_grid.gd": 6, "events_panel.gd": 3, "file_read.gd": 1, "finance_foot.gd": 3, "finance_queue.gd": 3,
-	"finance_sheet.gd": 2, "front_page.gd": 1, "lever_words.gd": 1, "order_paper.gd": 3, "person_card.gd": 4,
+	"diary_grid.gd": 6, "events_panel.gd": 3, "file_read.gd": 1, "finance_foot.gd": 1,
+	"finance_sheet.gd": 1, "front_page.gd": 1, "lever_words.gd": 1, "order_paper.gd": 3, "person_card.gd": 4,
 	"register_lanes.gd": 1, "sectors_timeline.gd": 2, "term_lane.gd": 1, "term_reads.gd": 1, "timeline_bar.gd": 2,
 	"visit_booking.gd": 2, "works_bill.gd": 1, "works_lane.gd": 1, "works_sheet.gd": 1}
 

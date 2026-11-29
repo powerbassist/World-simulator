@@ -146,7 +146,7 @@ func _assembly(vote: Dictionary) -> void:
 	bar.custom_minimum_size.x = BAR_W * UiTheme.text_scale()
 	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_lines.add_child(bar)
-	FinanceRefusal.division_bar(bar, Strings.t("Assembly, if it divided now").to_upper(), vote)
+	FinanceRefusal.division_bar(bar, Strings.t("If the assembly voted today").to_upper(), vote)
 	var said := HBoxContainer.new()
 	said.add_theme_constant_override("separation", 6)
 	_lines.add_child(said)

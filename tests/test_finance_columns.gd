@@ -168,6 +168,12 @@ func _check_columns(state: String) -> void:
 		var wants: float = cell.get_theme_font("font").get_string_size(cell.text, HORIZONTAL_ALIGNMENT_LEFT, -1, cell.get_theme_font_size("font_size")).x
 		if wants > cell.size.x + 0.5:
 			_fail("%s: '%s' is cut (%.0f of %.0f px)" % [state, cell.text, wants, cell.size.x])
+		# The longest payers end clear of the rate: 8 px apart the two read as one run (RECORD kept from #468).
+		if cell.has_meta("who_pays"):
+			var rate := cell.get_parent().get_child(cell.get_index() + 1) as Control
+			var gap: float = rate.global_position.x - (cell.global_position.x + wants)
+			if gap < 16.0 * UiTheme.text_scale():
+				_fail("%s: '%s' ends %.0f px before its rate" % [state, cell.text, gap])
 
 
 ## Spending's figures are shares, not rates (P1): its head says so, Revenue's says "Rate", in both arrangements.

@@ -168,6 +168,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-ring --inbox-away   (the same on the rail's row of small changes)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-draft --books-ring --inbox-away   (the same on a remove mark on the rail)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-autumn --books-refused   (a long refusal on the folded bar, the inbox showing: it wraps)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-autumn --books-refused --inbox-away   (the same on the bill's rail: it wears the folded bar's tone)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-about --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --request-book
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --diary-booked   (G3 S2: the first request booked by a click on a free day, its appointment fresh)
