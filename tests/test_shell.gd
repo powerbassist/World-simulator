@@ -247,6 +247,15 @@ func _check_the_requests_mark_is_a_ghost_with_a_count() -> void:
 	if pressed[0] != 1:
 		_fail("a release dragged off the count still opens a request")
 	bar.requests_pressed.disconnect(heard)
+	if bar._requests_count.mouse_default_cursor_shape != Control.CURSOR_POINTING_HAND:
+		_fail("the count pill gives no pointer, so nothing says it can be clicked")
+	var rest: Color = bar._requests_count.self_modulate
+	bar._requests_count.mouse_entered.emit()
+	if bar._requests_count.self_modulate == rest:
+		_fail("the count pill does not light up under the pointer")
+	bar._requests_count.mouse_exited.emit()
+	if bar._requests_count.self_modulate != rest:
+		_fail("the count pill stays lit after the pointer left")
 	bar.set_requests(0)
 	if bar._requests.is_visible_in_tree() or bar._requests_count.is_visible_in_tree() or bar.requests_text() != "":
 		_fail("with nothing waiting the mark still shows")

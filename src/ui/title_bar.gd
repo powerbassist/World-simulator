@@ -17,6 +17,16 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Motion = preload("res://src/ui/motion.gd")
 const ChiefMark = preload("res://src/ui/chief_mark.gd")
 
+const HOVER_LIFT := Color(1.15, 1.15, 1.15)
+
+
+## The figure is already in the button's accessible name, so a screen reader skips the pill.
+class CountLabel extends Label:
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_ACCESSIBILITY_UPDATE:
+			AccessibilityServer.update_set_flag(get_accessibility_element(), AccessibilityServer.FLAG_HIDDEN, true)
+
+
 signal back_requested
 signal forward_requested
 signal save_load_requested
@@ -70,11 +80,15 @@ func _ready() -> void:
 	_requests.focus_mode = Control.FOCUS_NONE
 	_requests.pressed.connect(func(): requests_pressed.emit())
 	_requests_box.add_child(_requests)
-	_requests_count = Label.new()
+	_requests_count = CountLabel.new()
 	_requests_count.theme_type_variation = UiTheme.COUNT_PILL
 	_requests_count.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_requests_count.tooltip_text = _requests.tooltip_text
 	_requests_count.mouse_filter = Control.MOUSE_FILTER_STOP
+	# The pill is a Label, so it has to say itself that it can be clicked: a pointer and a lighter amber.
+	_requests_count.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_requests_count.mouse_entered.connect(func(): _requests_count.self_modulate = HOVER_LIFT)
+	_requests_count.mouse_exited.connect(func(): _requests_count.self_modulate = Color.WHITE)
 	_requests_count.gui_input.connect(_on_count_input)
 	_requests_box.add_child(_requests_count)
 

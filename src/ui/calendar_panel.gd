@@ -256,7 +256,7 @@ func _refresh_strip() -> void:
 			child.queue_free()
 
 	# V5.3-0 (b): the month is the grid's own header and today is the title bar's;
-	# (b2): the tab and the breadcrumb already say "Diary", so the panel does not.
+	# (b2): the tab and the header's title already say "Diary", so the panel does not.
 
 	var rows := Calendar.upcoming(_state, K.BOOKING_HORIZON_MONTHS)
 	_refresh_next_up(rows)
