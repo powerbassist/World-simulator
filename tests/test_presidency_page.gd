@@ -10,12 +10,12 @@ extends SceneTree
 ## 1. One ranking: the lead's rows are the month's STORED lines, the same ones the
 ##    chief's mark in the title bar names -- never a second ranking that can disagree.
 ## 2. Every lead row has its own Go, and a Go opens that line's target.
-## 3. The term reads the player's vote clock (Campaign's), the POLLED approval and
-##    the programme register, one lane per entry, each lane a door.
-## 4. "Open now" is the outliner's register (outliner_readings.gd) less the programme
-##    pins the term already draws, six rows at most, each opening its window.
-## 5. The counts are the desk and the requests, each a door.
-## 6. The decisions fold is closed at rest and opens on a click.
+## 3. The middle (the author's C3): the vote first, then one row per programme entry with
+##    its own date as a tag, beside the POLLED approval, all on one marked month axis.
+## 4. The first bottom tile is the outliner's register (outliner_readings.gd) less the
+##    programme pins the middle already draws: four rows, the worst first, each a door.
+## 5. The files to answer are one tile of the lead; the requests are the title bar's mark.
+## 6. The decisions tile shows the two latest and unfolds the rest on a click.
 ## 7. The Outliner retired: no "outliner" window, O opens the page (one key a window), the Presidency
 ##    domain holds the page and Dispatches.
 ##
@@ -44,9 +44,12 @@ const SocietyK = preload("res://src/sim/society_constants.gd")
 const Num = preload("res://src/ui/num.gd")
 const PresidencyRows = preload("res://src/ui/presidency_rows.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const DateText = preload("res://src/ui/date_text.gd")
+const SeatStrip = preload("res://src/ui/seat_strip.gd")
 const ProgrammeK = preload("res://src/sim/programme_constants.gd")
 const ChiefMarkView = preload("res://src/ui/chief_mark_view.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
+const Companies = preload("res://src/sim/companies.gd")
 const Priorities = preload("res://src/ui/priorities.gd")
 const Staff = preload("res://src/sim/staff.gd")
 const SLOT := "__test_presidency_page__"
@@ -86,15 +89,15 @@ func _process(_delta: float) -> bool:
 		return false
 
 	_check_the_outliner_retired()
-	_check_the_lane_geometry()
+	_check_the_axis()
 	_check_majority_tones()
 	_check_nothing_moved_one_line()
 	_draw()
 	_check_the_fresh_term()
-	_check_every_lane_keeps_its_door_space()
+	_check_the_removed_labels()
 	_check_the_vote_is_named()
-	_check_no_dead_requests_door()
 	_check_the_programme_lanes()
+	_check_the_middle_order()
 	_check_concluded_goals()
 	_check_approval_goal_is_polled()
 	_advance_months(2)
@@ -102,6 +105,7 @@ func _process(_delta: float) -> bool:
 	_check_the_chiefs_line_is_the_spoken_one()
 	_check_the_counts()
 	_check_open_now()
+	_check_the_people_tile()
 	_check_the_fold()
 	_check_approval_is_polled()
 	_check_the_government_reads()
@@ -140,25 +144,26 @@ func _check_the_outliner_retired() -> void:
 		_fail("the Presidency domain holds %s, expected the page and Dispatches" % [tabs])
 
 
-## Day 1: no history, no programme, the vote 16 months off. The page says so and pads nothing.
+## Day 1: no history, no programme. The page says so and pads nothing.
 func _check_the_fresh_term() -> void:
 	var ns = _main._state.player()
-	var expected: int = Campaign.months_to_election(_main._state, ns)
-	var head: String = _page._term_head.text
-	var vote := Trends.vote_date(ns)
-	var said := tr("Past year · %s until the presidential vote, %s") if bool(ns.has_executive) else tr("Past year · %s until the assembly vote, %s")
-	var want := said % [Trends.months_text(expected), preload("res://src/ui/date_text.gd").month_long_year(vote.y, vote.x)]
-	if head != want:
-		_fail("the term's heading reads '%s', expected '%s' (%d months to the vote)" % [head, want, expected])
 	var past: Array = TermReads.past(_main._state)
 	if past.size() > 1:
 		_fail("a fresh game has %d months of history, so this check proves nothing" % past.size())
 	if not _text(_page._approval_lane).contains(tr("Fills in as the months pass.")):
-		_fail("the approval lane on day 1 does not say it fills in: %s" % _text(_page._approval_lane))
+		_fail("the approval column on day 1 does not say it fills in: %s" % _text(_page._approval_lane))
 	if not _text(_page._lead_box).contains(tr("The chief reports at the month's end.")):
 		_fail("before the first month end the lead does not say when the chief reports: %s" % _text(_page._lead_box))
-	if Programme.this_term(ns).is_empty() and not _text(_page._term_box).contains(tr("To choose")):
-		_fail("with no programme chosen the term does not say one is to choose: %s" % _text(_page._term_box))
+	if Programme.this_term(ns).is_empty() and not _text(_page._term_box).contains(tr("Programme to choose")):
+		_fail("with no programme chosen the middle does not say one is to choose: %s" % _text(_page._term_box))
+
+
+## G25, G47 and G48 (the author, 2026-11-29): the page names neither itself, its middle nor the past year.
+func _check_the_removed_labels() -> void:
+	for line in _text(_page).split("\n", false):
+		for gone in ["OVERVIEW", "THE TERM", "Past year"]:
+			if line.begins_with(gone):
+				_fail("a removed label is back on the page: '%s'" % line)
 
 
 ## One lane per entry of this term's programme, naming it, with its own door; the
@@ -183,7 +188,7 @@ func _check_the_programme_lanes() -> void:
 		_fail("the page draws %d programme lanes for %d entries" % [_page._goal_doors.size(), lanes.size()])
 		return
 	var terms: Dictionary = Programme.terms_of(_main._loader, entry_id)
-	if not _text(_page._term_box).contains(_page.Strings.row("programme", entry_id, "name", String(terms["name"]))):
+	if not _text(_page._term_box).contains(Strings.row("programme", entry_id, "name", String(terms["name"]))):
 		_fail("the programme lane does not name the entry: %s" % _text(_page._term_box))
 	var lane: Dictionary = lanes[0]
 	var timeout := int(terms.get("timeout_months", 0))
@@ -205,6 +210,62 @@ func _check_the_programme_lanes() -> void:
 		_fail("a programme lane's door asked for %s" % [asked])
 
 
+## C3: the vote first, then one row per goal in the register's order. Each carries its date as a tag: a count
+## for a goal on its own clock, "at the vote" for the rest, none once concluded.
+func _check_the_middle_order() -> void:
+	var state = _main._state
+	var ns = state.player()
+	var ahead: int = TermReads.ahead(state)
+	var own := ""
+	var clockless := ""
+	for e in _main._loader.programme:
+		var timeout := int(e.get("timeout_months", 0))
+		if own == "" and timeout > 0 and timeout < ahead:
+			own = String(e["id"])
+		elif clockless == "" and timeout <= 0:
+			clockless = String(e["id"])
+	if own == "" or clockless == "":
+		_fail("the programme content holds no goal with its own date and one without, so the tags cannot be checked")
+		return
+	var kept: Array = ns.programme.duplicate(true)
+	ns.programme.clear()
+	for id in [own, clockless]:
+		ns.programme.append({"entry_id": id, "chosen_term": int(ns.terms_served), "months_live": 0,
+			"status": ProgrammeK.STATUS_ACTIVE, "concluded_term": -1, "concluded_term_month": -1})
+	_draw()
+	var lanes: Array = TermReads.goal_lanes(state, _main._loader)
+	var rows: Array = _goal_rows()
+	if rows.size() != 2:
+		_fail("two goals draw %d rows" % rows.size())
+		ns.programme.assign(kept)
+		return
+	if _page._vote_row.get_parent() != rows[0].get_parent() or not _page._vote_row.get_index() < rows[0].get_index() \
+			or not rows[0].get_index() < rows[1].get_index():
+		_fail("the middle's order is not the vote, then the goals in the register's order")
+	var vote_said := _text(_page._vote_row)
+	if not vote_said.contains(Trends.months_text(ahead)):
+		_fail("the vote's row does not count to it: '%s'" % vote_said)
+	if _text(rows[0].get_child(1)).strip_edges() != Trends.months_text(int(lanes[0]["due"])):
+		_fail("a goal on its own clock is tagged '%s', expected '%s'" % [_text(rows[0].get_child(1)), Trends.months_text(int(lanes[0]["due"]))])
+	if _text(rows[1].get_child(1)).strip_edges() != tr("at the vote"):
+		_fail("a goal judged at the vote is tagged '%s'" % _text(rows[1].get_child(1)))
+	if _page._axis.dues() != [int(lanes[0]["due"])]:
+		_fail("the axis marks %s, expected the one goal with its own date (%d)" % [_page._axis.dues(), lanes[0]["due"]])
+	ns.programme[0]["status"] = ProgrammeK.STATUS_FAIL
+	ns.programme[0]["concluded_term"] = int(ns.terms_served)
+	ns.programme[0]["concluded_term_month"] = int(ns.months_in_term)
+	_draw()
+	rows = _goal_rows()
+	if _text(rows[0].get_child(1)).strip_edges() != "" or not _page._axis.dues().is_empty():
+		_fail("a concluded goal keeps a date: tag '%s', axis %s" % [_text(rows[0].get_child(1)), _page._axis.dues()])
+	ns.programme.assign(kept)
+	_draw()
+
+
+func _goal_rows() -> Array:
+	return _page._goal_doors.map(func(door: Control) -> Control: return door.get_parent())
+
+
 ## The lead is the chief's read: the month's stored lines, in order, and its first row
 ## is what the mark in the title bar says.
 func _check_one_ranking() -> void:
@@ -223,94 +284,155 @@ func _check_one_ranking() -> void:
 		_fail("the lead's first row '%s' is not the mark's '%s'" % [_text(_page._lead_rows[0]), mark])
 	for row in _page._lead_rows:
 		if _buttons(row).size() != 1:
-			_fail("a lead row carries %d buttons, expected one Go" % _buttons(row).size())
+			_fail("a lead tile carries %d buttons, expected one Open" % _buttons(row).size())
+		elif (_buttons(row)[0] as Button).text != tr("Open"):
+			_fail("a lead tile's button reads '%s'" % (_buttons(row)[0] as Button).text)
 
 
 func _check_the_counts() -> void:
-	var ns = _main._state.player()
-	var files: Button = _page._count_doors["files"]
-	var requests: Button = _page._count_doors["requests"]
 	var to_answer: int = (load("res://src/ui/events_panel.gd").answer_keys(_main) as Array).size()
-	if not files.text.begins_with(str(to_answer)):
-		_fail("the files door reads '%s', the Folder lists %d to answer" % [files.text, to_answer])
-	if not requests.text.begins_with(str(Audiences.waiting_count(ns))):
-		_fail("the requests door reads '%s', %d wait" % [requests.text, Audiences.waiting_count(ns)])
+	var tile: Control = _page._files_tile
+	if (tile != null) != (to_answer > 0):
+		_fail("the files tile is %s with %d to answer" % ["drawn" if tile != null else "missing", to_answer])
 	var asked: Array = []
 	var cb := func(id: String) -> void: asked.append(id)
 	_page.window_requested.connect(cb)
-	files.pressed.emit()
-	_page.window_requested.disconnect(cb)
-	if asked != ["events"]:
-		_fail("the files door asked for %s, expected Dispatches" % [asked])
-	var heard := [0]
-	var heard_cb := func() -> void: heard[0] += 1
-	_page.requests_requested.connect(heard_cb)
+	if tile != null:
+		if not _text(tile).begins_with(str(to_answer)):
+			_fail("the files tile reads '%s', the Folder lists %d to answer" % [_text(tile), to_answer])
+		(_buttons(tile)[0] as Button).pressed.emit()
+		if asked != ["events"]:
+			_fail("the files tile asked for %s, expected Dispatches" % [asked])
+	# The requests are the title bar's mark (PR A); the page holds no second count of them.
+	if _text(_page).contains("request waiting") or _text(_page).contains("requests waiting") or _page.has_signal("requests_requested"):
+		_fail("the page still counts the requests: %s" % _text(_page._lead_box))
 	asked.clear()
-	_page.window_requested.connect(cb)
-	requests.pressed.emit()
-	_page.window_requested.disconnect(cb)
-	_page.requests_requested.disconnect(heard_cb)
-	if heard[0] != 1 or not asked.is_empty():
-		_fail("the requests door asked %d times and opened %s; expected the inbox's requests once" % [heard[0], asked])
-	# A click on a wants row's words opens Opinion, as its chevron does.
-	var words: Label = _page._wants_box.get_child(0).get_child(0) if _page._wants_box.get_child_count() > 0 else null
-	if words != null:
-		asked.clear()
-		_page.window_requested.connect(cb)
-		var press := InputEventMouseButton.new()
-		press.button_index = MOUSE_BUTTON_LEFT
-		press.pressed = true
-		words.gui_input.emit(press)
-		_page.window_requested.disconnect(cb)
+	if _page._want_doors.is_empty():
+		_fail("what the country wants draws no issue")
+	else:
+		(_page._want_doors[0] as Button).pressed.emit()
 		if asked != ["society"]:
-			_fail("a click on a want's words asked for %s, expected Opinion" % [asked])
-	var majority: Button = _page._majority_door
+			_fail("a want's name asked for %s, expected Opinion" % [asked])
 	asked.clear()
-	_page.window_requested.connect(cb)
-	majority.pressed.emit()
-	_page.window_requested.disconnect(cb)
+	_page._majority_door.pressed.emit()
 	if asked != ["majority"]:
-		_fail("the majority lane asked for %s, expected the Majority tab" % [asked])
+		_fail("the majority's door asked for %s, expected the Majority tab" % [asked])
+	_page.window_requested.disconnect(cb)
 
 
-## The outliner's register, less the programme pins the term draws, capped, each a door.
+## The outliner's register, less the programme pins the middle draws: four rows, the worst first, each a door.
 func _check_open_now() -> void:
 	var expected: Array = []
 	for section in OutlinerReadings.SECTIONS:
 		if section == "agenda":
 			continue
 		var r: Dictionary = OutlinerReadings.read(section, _main._state, _main._loader)
-		if bool(r["visible"]):
-			expected.append_array(r["rows"])
+		expected.append_array(r["all"])
 	var shown: Array = _page._open_rows
-	if shown.size() != expected.size():
-		_fail("open now draws %d rows, the register has %d (each section capped by its own +N more)" % [shown.size(), expected.size()])
+	if shown.size() != mini(4, expected.size()):
+		_fail("the first tile draws %d rows, the register has %d (four at rest)" % [shown.size(), expected.size()])
 		return
-	for section in OutlinerReadings.SECTIONS:
-		var r: Dictionary = OutlinerReadings.read(section, _main._state, _main._loader)
-		if section != "agenda" and bool(r["visible"]) and not _text(_page._open_box).contains(String(r["title"])):
-			_fail("open now drops the section title '%s'" % r["title"])
+	if expected.is_empty() and not _text(_page._open_box).contains(tr("Nothing pinned.")):
+		_fail("an empty register does not say so: %s" % _text(_page._open_box))
 	for i in shown.size():
 		var asked: Array = []
 		var cb := func(id: String) -> void: asked.append(id)
 		_page.window_requested.connect(cb)
 		(shown[i] as Button).pressed.emit()
 		_page.window_requested.disconnect(cb)
-		if asked != [String(expected[i]["window"])]:
-			_fail("open-now row %d asked for %s, expected '%s'" % [i, asked, expected[i]["window"]])
+		if asked.size() != 1 or not expected.any(func(r) -> bool: return String(r["window"]) == String(asked[0])):
+			_fail("row %d of the first tile asked for %s" % [i, asked])
 
 
+## Bottom A with a staged state: six moved people show four, the strongest feeling first, each with its word,
+## and "All 6" opens People. With a failing firm too the tile spans two tabs, so "All 7" unfolds in place.
+func _check_the_people_tile() -> void:
+	var ns = _main._state.player()
+	var grudges: Dictionary = ns.person_grudges.duplicate()
+	var loyalty: Dictionary = ns.person_loyalty.duplicate()
+	var companies: Dictionary = ns.companies.duplicate(true)
+	ns.person_grudges.clear()
+	ns.person_loyalty.clear()
+	var ids: Array = _main._loader.person_by_id.keys().slice(0, 6)
+	var weights := [0.15, 0.15, 0.15, 0.15, 0.15, 0.5]
+	for i in ids.size():
+		ns.person_grudges[ids[i]] = weights[i]
+	_draw()
+	var rows: Array = OutlinerReadings.read("people", _main._state, _main._loader)["all"]
+	if rows.size() != 6 or int(rows[0]["grade"]) <= int(rows[1]["grade"]):
+		_fail("six staged grudges read as %s" % [rows])
+	elif _page._open_rows.size() != 4 or (_page._open_rows[0] as Button).text != String(rows[0]["who"]):
+		_fail("the people tile's first of %d rows is not the strongest grudge" % _page._open_rows.size())
+	else:
+		var said := _text(_page._open_box)
+		if not said.contains(String(rows[0]["word"])) or not said.contains(String(rows[1]["word"])):
+			_fail("the people tile does not name the feelings: %s" % said)
+		var door: Button = _page._open_door
+		if door == null or not door.text.contains("6"):
+			_fail("no 'All 6' door on six people")
+		else:
+			var asked: Array = []
+			var cb := func(id: String) -> void: asked.append(id)
+			_page.window_requested.connect(cb)
+			door.pressed.emit()
+			_page.window_requested.disconnect(cb)
+			if asked != ["people"]:
+				_fail("'All 6' on people alone asked for %s" % [asked])
+			_stage_failing_firm(ns)
+			_draw()
+			if _page._open_rows.size() != 4:
+				_fail("two sections show %d rows at rest" % _page._open_rows.size())
+			_page._open_door.pressed.emit()
+			_page._process(0.0)
+			if _page._open_rows.size() != 7:
+				_fail("'All 7' over two sections shows %d rows" % _page._open_rows.size())
+			_page._open_door.pressed.emit()
+			_page._process(0.0)
+			if _page._open_rows.size() != 4:
+				_fail("a second click leaves %d rows" % _page._open_rows.size())
+	ns.person_grudges.assign(grudges)
+	ns.person_loyalty.assign(loyalty)
+	ns.companies = companies
+	_draw()
+
+
+func _stage_failing_firm(ns) -> void:
+	var major = Companies.majors_of(_main._loader, ns.id)[0]
+	var live: Dictionary = (ns.companies.get(major.id, {}) as Dictionary).duplicate()
+	live["failed"] = true
+	live["rescue_months_left"] = 3
+	ns.companies[major.id] = live
+
+
+## The two latest decisions stand in the tile; the rest wait behind "All N".
 func _check_the_fold() -> void:
+	var recent: Array = _main._state.recent_effects
+	var saved: Array = recent.duplicate(true)
+	recent.clear()
+	for i in 4:
+		recent.append({"label": "Decision %d" % i, "month": 1, "year": 2026, "movements": []})
+	_page.set_read({"lines": []})
+	_draw()
+	var tile: Control = _page._decided_box.get_parent()
 	if _page._decided_box.visible:
-		_fail("the decisions fold is open at rest")
+		_fail("the older decisions are unfolded at rest")
+	var shown := _text(tile)
+	if not shown.contains("Decision 0") or not shown.contains("Decision 1") or shown.contains("Decision 2"):
+		_fail("the decisions tile does not show the two latest at rest: %s" % shown)
+	if not _page._decided_toggle.visible or not _page._decided_toggle.text.contains("4"):
+		_fail("four decisions and no 'All 4' door: '%s'" % _page._decided_toggle.text)
 	_page._decided_toggle.pressed.emit()
-	if not _page._decided_box.visible:
-		_fail("the decisions fold does not open on a click")
+	if not _page._decided_box.visible or not _text(tile).contains("Decision 3"):
+		_fail("'All 4' does not unfold the rest in place")
 	_page._decided_toggle.pressed.emit()
+	if _page._decided_box.visible:
+		_fail("a second click does not fold the rest away")
+	recent.assign(saved)
+	ChiefMarkView.refresh(_main)
 
 
 ## Every read the Overview's Government column showed still renders on the page (the parent's
-## ruling on S1, option (a)): the seats, the line a majority must clear, the censure, 49.3, and
+## ruling on S1, option (a)): the margin over a majority and its line, the censure, 49.3, and
 ## the state's reads -- the three silent-at-zero ones staged non-zero, then put back.
 func _check_the_government_reads() -> void:
 	var ns = _main._state.player()
@@ -323,19 +445,21 @@ func _check_the_government_reads() -> void:
 	ns.press_freedom = -0.4
 	_draw()
 	var text := _text(_page)
+	var need: int = Government.majority_seats(ns) + 1
+	var margin := int(ns.coalition_seats) - need
 	var expected: Array = [
-		"%d / %d" % [int(ns.coalition_seats), int(ns.assembly_seats)],
-		str(Government.majority_seats(ns)),
-		Strings.t("Military capability %s — a deployment costs %s%% of GDP.") % [
-			Num.f(ns.military_capability, 2), Num.f(Defence.deployment_cost_pct_gdp(ns), 2)],
-		Strings.t("%s delivery %s on baseline.") % [preload("res://src/sim/opinion_constants.gd").ISSUE_LABEL.get(key, key),
+		"%+d" % margin,
+		tr("seats over the majority") if margin >= 0 else tr("seats short of the majority"),
+		Strings.t("Military capability %s") % Num.f(ns.military_capability, 2),
+		Strings.t("a deployment costs %s%% of GDP") % Num.f(Defence.deployment_cost_pct_gdp(ns), 2),
+		Strings.t("%s delivery %s on baseline") % [preload("res://src/sim/opinion_constants.gd").ISSUE_LABEL.get(key, key),
 			Num.fs(Society.quality_deviation(ns, key), 2)],
-		Strings.t("Administration delivers %.0f%% of funding.") % (Society.delivery_factor(ns) * 100.0),
-		Strings.t("Press under state oversight (%s).") % Num.fs(ns.press_freedom, 2),
+		Strings.t("Administration delivers %.0f%% of funding") % (Society.delivery_factor(ns) * 100.0),
+		Strings.t("Press under state oversight (%s)") % Num.fs(ns.press_freedom, 2),
 	]
 	if ns.censure_rule != "none":
 		var censure: Dictionary = Government.resolve_censure(ns, _main._loader.parties.get(ns.id, []), false)
-		expected.append(str(int(censure["threshold"])))
+		expected.append("%d of %d" % [int(censure["for_seats"]), int(censure["threshold"])])
 	if ns.formation_method == "presidential_appointment":
 		expected.append("49.3")
 	if not Defence.allies(_main._state, ns.id).is_empty():
@@ -343,6 +467,10 @@ func _check_the_government_reads() -> void:
 	for want in expected:
 		if not text.contains(String(want)):
 			_fail("the page no longer shows the Overview's government read '%s'" % want)
+	var strips: Array = _page.find_children("*", "Control", true, false).filter(func(c) -> bool:
+		return c.get_script() == SeatStrip and not c.is_queued_for_deletion())
+	if strips.size() != 1 or strips[0].line_label != str(need) or strips[0].line_at() != need:
+		_fail("the majority's strip does not mark the %d seats of a majority" % need)
 	ns.service_quality[key] = quality
 	ns.corruption = corruption
 	ns.press_freedom = press
@@ -423,21 +551,23 @@ func _check_one_build_per_command() -> void:
 		_fail("one command built the page %d times, not once" % (_page.builds - before))
 
 
-## #403 pass 2 T8: the fold's label counts what it holds (the month's booked effects and the past decisions),
-## and "Nothing committed yet" only when it holds neither.
+## #403 pass 2 T8: the decisions head counts what the tile holds (the month's booked effects and the past
+## decisions), and "Nothing committed yet" only when it holds neither.
 func _check_the_fold_counts_what_it_holds() -> void:
 	var recent: Array = _main._state.recent_effects
 	var saved: Array = recent.duplicate(true)
 	recent.clear()
 	_page.set_read({"lines": [], "effects": [{"text": "A booked line.", "tone": "good"}]})
-	_page._fill_decided()
-	if not _page._decided_toggle.text.contains("(1)") or _labels(_page._decided_box).contains("Nothing committed yet"):
-		_fail("a fold holding one booked line reads '%s' / '%s'" % [_page._decided_toggle.text, _labels(_page._decided_box)])
+	_draw()
+	var said := _text(_page._decided_box.get_parent())
+	if not said.contains("· 1") or said.contains("Nothing committed yet") or _page._decided_toggle.visible:
+		_fail("a tile holding one booked line reads '%s'" % said)
 	_page.set_read({"lines": []})
-	_page._fill_decided()
-	if not _page._decided_toggle.text.contains("(0)") or not _labels(_page._decided_box).contains("Nothing committed yet"):
-		_fail("an empty fold does not say so: '%s'" % _page._decided_toggle.text)
-	recent.append_array(saved)
+	_draw()
+	said = _text(_page._decided_box.get_parent())
+	if not said.contains("· 0") or not said.contains("Nothing committed yet"):
+		_fail("an empty decisions tile does not say so: '%s'" % said)
+	recent.assign(saved)
 	ChiefMarkView.refresh(_main)
 
 
@@ -452,8 +582,8 @@ func _check_one_files_count() -> void:
 	ChiefMarkView.refresh(_main)
 	_draw()
 	var want: int = (load("res://src/ui/events_panel.gd").answer_keys(_main) as Array).size()
-	if not String(_page._count_doors["files"].text).begins_with(str(want)):
-		_fail("the files door reads '%s', the Folder lists %d to answer" % [_page._count_doors["files"].text, want])
+	if _page._files_tile == null or not _text(_page._files_tile).begins_with(str(want)):
+		_fail("the files tile does not count the %d the Folder lists to answer" % want)
 	ns.event_queue = queue
 
 
@@ -476,8 +606,8 @@ func _check_also_due_and_the_effects() -> void:
 	var spy := func(i: int) -> void: said.append(i)
 	_page.go_requested.connect(spy)
 	for b in _buttons(_page._lead_box):
-		if not _page._lead_rows.any(func(row): return row.is_ancestor_of(b)) and b != _page._count_doors["files"] \
-				and b != _page._count_doors["requests"]:
+		if not _page._lead_rows.any(func(row): return row.is_ancestor_of(b)) \
+				and not (_page._files_tile != null and _page._files_tile.is_ancestor_of(b)):
 			b.pressed.emit()
 	_page.go_requested.disconnect(spy)
 	if said != [(game.get("lines", []) as Array).size()]:
@@ -489,17 +619,36 @@ func _check_also_due_and_the_effects() -> void:
 		_fail("the page's read no longer carries the month's booked effects (BriefingEffects.lines)")
 
 
-## The hinge: the past year ends at the seam (today), the future half ends at the vote.
-func _check_the_lane_geometry() -> void:
-	var lane := TermLane.new()
-	root.add_child(lane)
-	lane.setup(TermLane.Kind.GOAL, 12, 40, {})
-	lane.size = Vector2(400.0, 40.0)
-	if not is_equal_approx(lane.past_x(11), lane.seam_x()) or not is_equal_approx(lane.seam_x(), 400.0 * TermLane.SEAM) 			or not is_equal_approx(lane.past_x(0), TermLane.LEFT * preload("res://src/ui/ui_theme.gd").text_scale()):
-		_fail("today is not at the seam: past_x(11) %s, seam %s" % [lane.past_x(11), lane.seam_x()])
-	if not is_equal_approx(lane.future_x(40), 400.0 - TermLane.PAD) or not is_equal_approx(lane.future_x(0), lane.seam_x()):
-		_fail("the future half does not run from the seam to the vote: %s .. %s" % [lane.future_x(0), lane.future_x(40)])
-	lane.queue_free()
+## The one axis (C3): the past year ends at the seam the polls end at, the future ends at the vote, the months
+## are named, and no future name crowds TODAY. A term years ahead marks its years.
+func _check_the_axis() -> void:
+	var axis := TermLane.new()
+	root.add_child(axis)
+	var months: Array = []
+	for i in 12:
+		months.append([2026 if i < 11 else 2027, i + 2 if i < 11 else 1])
+	axis.setup(TermLane.Kind.AXIS, 12, 4, {"months": months, "today": [2027, 1], "vote": "MAY 2027"})
+	axis.size = Vector2(1000.0, 24.0)
+	axis.set_seam(400.0)
+	var scale: float = preload("res://src/ui/ui_theme.gd").text_scale()
+	if not is_equal_approx(axis.past_x(11), 400.0) or not is_equal_approx(axis.past_x(0), TermLane.LEFT * scale):
+		_fail("the past half does not run to the seam: %s .. %s" % [axis.past_x(0), axis.past_x(11)])
+	if not is_equal_approx(axis.future_x(0), 400.0) or not is_equal_approx(axis.future_x(4), 1000.0 - TermLane.PAD):
+		_fail("the future half does not run from the seam to the vote: %s .. %s" % [axis.future_x(0), axis.future_x(4)])
+	var said: Array = axis.labels().map(func(l) -> String: return String(l["text"]))
+	for want in [DateText.month_year(4, 2026), DateText.month(7), DateText.month(10), tr("TODAY"), DateText.month(2),
+			DateText.month(3), DateText.month(4), "MAY 2027"]:
+		if not said.has(want):
+			_fail("the four-month axis lacks '%s': %s" % [want, said])
+	axis.setup(TermLane.Kind.AXIS, 12, 58, {"months": months, "today": [2027, 1], "vote": "NOV 2031"})
+	axis.set_seam(400.0)
+	said = axis.labels().map(func(l) -> String: return String(l["text"]))
+	if not said.has("2028") or said.has(DateText.month(2)):
+		_fail("a term 58 months ahead does not mark its years: %s" % [said])
+	for label in axis.labels():
+		if float(label["x"]) > 400.0 and String(label["text"]) != "NOV 2031" and float(label["x"]) - 400.0 < 40.0 * scale:
+			_fail("'%s' crowds TODAY" % label["text"])
+	axis.queue_free()
 
 
 ## Pass 1 (#401): every refresh rebuilds the lanes; nothing it replaces may stay orphaned.
@@ -530,78 +679,55 @@ func _check_the_goal_tip(lane: Dictionary) -> void:
 	if not tip.contains(Num.f(float(lane["goal"]), 2)):
 		_fail("the goal lane's words do not name its goal %s: '%s'" % [Num.f(float(lane["goal"]), 2), tip])
 	var door: Button = _page._goal_doors[0]
-	var gutter: Control = door.get_parent().get_child(0)
-	if gutter.tooltip_text != tip:
-		_fail("the goal lane's gutter does not carry its now / goal / clock words")
+	var name: Control = door.get_parent().get_child(0)
+	if name.tooltip_text != tip:
+		_fail("the goal row's name does not carry its now / goal / clock words")
 
 
-## T2: a lane without a door keeps the door's space, so every plot is one width and the
-## head's TODAY and VOTE sit over the seam and the diamond of the lanes below.
-func _check_every_lane_keeps_its_door_space() -> void:
-	for row in _term_box_rows():
-		var door: Control = row.get_child(2)
-		if not door.visible:
-			_fail("a lane hides its door, so its plot is wider than the others")
-			return
-
-
-func _term_box_rows() -> Array:
-	var out: Array = []
-	for child in _page._term_box.get_children():
-		if child is HBoxContainer and not child.is_queued_for_deletion():
-			out.append(child)
-	return out
-
-
-## T4: the term's heading names which vote it counts to (Society counts the assembly's).
+## The middle names which vote it counts to (Society counts the assembly's). A government that answers to no
+## president says "assembly vote", and one without the appointment says nothing of 49.3.
 func _check_the_vote_is_named() -> void:
 	var ns = _main._state.player()
-	var which := tr("presidential") if bool(ns.has_executive) else tr("assembly")
-	if not _text(_page._term_head).contains(which):
-		_fail("the term's heading does not name the vote: %s" % _text(_page._term_head))
+	var executive: bool = ns.has_executive
+	var method: String = ns.formation_method
+	for staged in [[false, "investiture"], [executive, method]]:
+		ns.has_executive = staged[0]
+		ns.formation_method = staged[1]
+		_draw()
+		var want := tr("Presidential vote") if staged[0] else tr("Assembly vote")
+		if not _text(_page._vote_row).contains(want):
+			_fail("the vote's row reads '%s', expected '%s'" % [_text(_page._vote_row), want])
+		if _text(_page).contains("49.3") != (staged[1] == "presidential_appointment"):
+			_fail("49.3 on the page is wrong for '%s'" % staged[1])
 
 
-## T9: no count door that does nothing; a cut lead title keeps its full text as a tooltip.
-func _check_no_dead_requests_door() -> void:
-	var ns = _main._state.player()
-	var requests: Button = _page._count_doors["requests"]
-	if Audiences.waiting_count(ns) == 0 and not requests.disabled:
-		_fail("'0 requests waiting' is a live button that opens nothing")
-
-
-func _check_lead_tooltips() -> void:
-	for row in _page._lead_rows:
-		for child in row.get_children():
-			if child is Label and child.size_flags_horizontal == Control.SIZE_EXPAND_FILL and child.tooltip_text != child.text:
-				_fail("a lead title that can be cut has no full-text tooltip: '%s'" % child.text)
-
-
-## T6: the censure result and 49.3 are two reads, each with its own tone.
+## T6: the censure result and 49.3 are two reads, the verdict with its own glyph and tone.
 func _check_majority_tones() -> void:
 	var ns = _main._state.player()
-	var parts: Array = PresidencyRows.majority(ns, _main._loader)
-	var censure := ""
-	var article := ""
-	for part in parts:
-		if String(part[0]).contains("49.3"):
-			article = String(part[0])
-			if String(part[0]).contains(Strings.t("A censure motion would fail: %d of %d.").substr(0, 10)):
-				_fail("the censure and 49.3 share one line: '%s'" % part[0])
-		elif String(part[0]).begins_with(Strings.t("A censure motion would fail: %d of %d.").substr(0, 10)):
-			censure = String(part[0])
-			if int(part[1]) != PanelKit.Tone.GOOD and int(part[1]) != PanelKit.Tone.BAD:
-				_fail("the censure verdict carries no tone of its own")
-	if ns.formation_method == "presidential_appointment" and (article == "" or censure == ""):
-		_fail("the majority's censure and 49.3 are not two lines: %s" % [parts])
+	var read: Dictionary = PresidencyRows.majority(ns, _main._loader)
+	if ns.censure_rule != "none":
+		var said := String(read["censure"])
+		var carried: bool = Government.resolve_censure(ns, _main._loader.parties.get(ns.id, []), false)["carried"]
+		if not said.begins_with("✗" if carried else "✓") or int(read["tone"]) != (PanelKit.Tone.BAD if carried else PanelKit.Tone.GOOD):
+			_fail("the censure verdict reads '%s' in tone %s" % [said, read["tone"]])
+		if said.contains("49.3"):
+			_fail("the censure and 49.3 share one line: '%s'" % said)
+	if (String(read["article"]) != "") != (ns.formation_method == "presidential_appointment"):
+		_fail("49.3 reads '%s' for '%s'" % [read["article"], ns.formation_method])
 
 
 ## T5: "nothing moved" sits on one line in its row, never wrapped one letter wide.
 func _check_nothing_moved_one_line() -> void:
 	var row: Control = PresidencyRows.effect_row({"label": "x", "month": 1, "year": 2026, "movements": []})
 	root.add_child(row)
-	for child in row.get_children():
-		if child is Label and child.text == Strings.t("nothing moved") and child.autowrap_mode != TextServer.AUTOWRAP_OFF:
-			_fail("'nothing moved' wraps inside its row")
+	var found := false
+	for child in row.find_children("*", "Label", true, false):
+		if child.text == Strings.t("nothing moved"):
+			found = true
+			if child.get_parent() is HBoxContainer and child.autowrap_mode != TextServer.AUTOWRAP_OFF:
+				_fail("'nothing moved' wraps inside its row")
+	if not found:
+		_fail("a decision that moved nothing does not say so")
 	row.queue_free()
 
 
@@ -669,7 +795,6 @@ func _check_the_chiefs_line_is_the_spoken_one() -> void:
 	var spoken := String(game.get("spoken_line", "")) if String(game.get("spoken_key", "")) == key else ""
 	if spoken != said:
 		_fail("the page's chief line '%s' is not the one he spoke this month '%s'" % [said, spoken])
-	_check_lead_tooltips()
 
 
 ## QA (2) on #401: a goal concluded N months ago keeps the index it was chosen at, however
@@ -727,34 +852,16 @@ func _check_a_clashing_key_is_refused() -> void:
 		_fail("a second window took Q from the page: Q opens '%s'" % _main._windows.id_for_key(KEY_Q))
 
 
-## The outliner's old checks, on its rows here: a release or a right click opens nothing,
-## and a refresh after the state moves redraws (a firm gone leaves the list).
+## A refresh after the state moves redraws the first tile (a firm gone leaves the list).
 func _check_open_now_clicks_and_redraws() -> void:
 	_draw()
 	if _page._open_rows.is_empty():
 		return
-	var asked: Array = []
-	var cb := func(id: String) -> void: asked.append(id)
-	_page.window_requested.connect(cb)
-	var words: Label = (_page._open_rows[0] as Button).get_parent().get_child(0)
-	var release := InputEventMouseButton.new()
-	release.button_index = MOUSE_BUTTON_LEFT
-	release.pressed = false
-	words.gui_input.emit(release)
-	var right := InputEventMouseButton.new()
-	right.button_index = MOUSE_BUTTON_RIGHT
-	right.pressed = true
-	words.gui_input.emit(right)
-	_page.window_requested.disconnect(cb)
-	if not asked.is_empty():
-		_fail("a release or a right click on an open-now row opened %s" % [asked])
-	# A redraw after mark_dirty builds the rows again from the register (a frozen list would keep
-	# showing a firm that is gone): the old row nodes leave the page.
 	var old_row: Button = _page._open_rows[0]
 	_page.mark_dirty()
 	_page._process(0.0)
-	if _page._open_rows.has(old_row) or not old_row.get_parent().get_parent() == null and not old_row.is_queued_for_deletion():
-		_fail("open now did not rebuild its rows after mark_dirty")
+	if _page._open_rows.has(old_row) or (old_row.is_inside_tree() and not old_row.is_queued_for_deletion()):
+		_fail("the first tile did not rebuild its rows after mark_dirty")
 
 
 ## The parent's TAKE on #401 (QA's lead 2): saved at a month end and loaded, the lead carries

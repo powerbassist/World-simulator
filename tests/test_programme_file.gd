@@ -622,8 +622,9 @@ func _check_a_conclusion_pushes_a_card(state, ns, loader) -> void:
 		_fail("the booked page does not read the delivered verdict: %s" % _text(_folder()._page))
 
 
-## T5 (b, c): mid-term with nothing chosen, the Presidency page's programme lane says when the next
-## programme opens and has a door to the campaign.
+## T5 (b, c): mid-term with nothing chosen, the Presidency page's programme row says there is no goal,
+## keeps when the next programme opens in its tooltip (C3 cut the sentence from the page) and has a door
+## to the campaign.
 func _check_mid_term_says_when_the_next_programme_opens(state, ns, loader) -> void:
 	var saved: Array = ns.programme.duplicate(true)
 	var saved_term := int(ns.programme_chosen_term)
@@ -634,13 +635,14 @@ func _check_mid_term_says_when_the_next_programme_opens(state, ns, loader) -> vo
 	_main._windows.open("overview")
 	overview.mark_dirty()
 	overview._process(0.0)
-	var text := ""
+	var tips := ""
 	for n in _walk(overview._term_box):
-		if n.get("_data") is Dictionary:
-			text += String(n.get("_data").get("text", "")) + "
-"
-	if not text.to_lower().contains("next term"):
-		_fail("the mid-term programme lane does not say when the next term starts: %s" % text)
+		if n is Label:
+			tips += String(n.tooltip_text) + "\n"
+	if not _text(overview._term_box).contains("No programme goal this term."):
+		_fail("the mid-term programme row does not say there is no goal: %s" % _text(overview._term_box))
+	if not tips.to_lower().contains("next term"):
+		_fail("the mid-term programme row does not say when the next term starts: %s" % tips)
 	var asked: Array = []
 	var cb := func(id: String) -> void: asked.append(id)
 	overview.window_requested.connect(cb)

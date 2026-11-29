@@ -318,7 +318,6 @@ func _ready() -> void:
 	_overview_panel.setup(_state, _loader)
 	_overview_panel.window_requested.connect(ProgrammeFile.open_window.bind(self))
 	_overview_panel.go_requested.connect(func(i: int): preload("res://src/ui/chief_mark_view.gd").page_go(self, i))
-	_overview_panel.requests_requested.connect(func(): AudienceDriver.open_oldest(self))
 
 	# V4.1's programme is chosen on the term's first file in the Folder since rework 2 S3 (programme_file.gd)
 	# and tracked as the Presidency page's lane: the Agenda tab retired, the Diary stays in its domain.

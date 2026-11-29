@@ -22,6 +22,11 @@ extends RefCounted
 ## A figure that is a price: the text colour at the bold cut (decision 1). Its name lives here, beside the style it
 ## names, because ui_theme.gd sits at the size ratchet's ceiling.
 const STRONG := "Strong"  # i18n: ok a variation name
+## A name that is a door inside a tile's row (the Overview's bottom): no side padding, so it starts at the tile's
+## own inset, and the hover ground is drawn around it without taking room. FLUSH keeps the button's bold cut,
+## FLUSH_PLAIN takes the body's.
+const FLUSH := "Flush"  # i18n: ok a variation name
+const FLUSH_PLAIN := "FlushPlain"  # i18n: ok a variation name
 ## A verb that opens its own section (Poll it, Address the nation): a button at rest, and while its section is
 ## open the CONTROL_HOVER ground with the text label -- never the accent fill, which stays on the armed verb
 ## (G3 S5, Design's T4 on #449).
@@ -35,6 +40,17 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 	theme.set_font("font", STRONG, t["bold"])
 	theme.set_font_size("font_size", STRONG, int(t["base_px"]))
 	theme.set_color("font_color", STRONG, t["text"])
+	var around := (box.call(t["control"]) as StyleBoxFlat).duplicate() as StyleBoxFlat
+	around.set_content_margin_all(0)
+	around.expand_margin_left = 6
+	around.expand_margin_right = 6
+	for flush in [FLUSH, FLUSH_PLAIN]:
+		theme.set_type_variation(flush, "Button")  # i18n: ok
+		theme.set_stylebox("normal", flush, StyleBoxEmpty.new())
+		for state in ["hover", "pressed", "hover_pressed"]:
+			theme.set_stylebox(state, flush, around)
+	if theme.default_font != null:
+		theme.set_font("font", FLUSH_PLAIN, theme.default_font)
 	theme.set_type_variation(OPENER, "Button")  # i18n: ok
 	for state in {"normal": t["control"], "hover": t["hover"], "pressed": t["hover"], "hover_pressed": t["hover"]}:
 		theme.set_stylebox(state, OPENER, box.call({"normal": t["control"], "hover": t["hover"], "pressed": t["hover"], "hover_pressed": t["hover"]}[state]))

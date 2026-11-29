@@ -12,6 +12,27 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Government = preload("res://src/sim/government.gd")
 const SeatStrip = preload("res://src/ui/seat_strip.gd")
+const PartyChip = preload("res://src/ui/party_chip.gd")
+
+
+## The chamber's parts in its order -- the government's parties, then the opposition's -- each in
+## its party's hue. `gov` tells a strip which side to light (this tab's two and the Overview's).
+static func chamber_parts(ns, parties: Array) -> Array:
+	var parts: Array = []
+	for in_government in [true, false]:
+		for party in parties:
+			if ns.coalition_party_ids.has(party.id) == in_government:
+				parts.append({"label": String(party.party_name), "value": int(ns.seats_by_party.get(party.id, 0)),
+					"color": party_colour(parties, party.id), "gov": in_government})
+	return parts
+
+
+## By its place in the nation's list: the colour follows the party, never its side (PartyChip).
+static func party_colour(parties: Array, party_id: String) -> Color:
+	for i in parties.size():
+		if parties[i].id == party_id:
+			return PartyChip.colour_at(i)
+	return PartyChip.colour_at(parties.size())
 
 
 ## `parts`: the chamber's parts in its order, government first: [{value, color, gov}].

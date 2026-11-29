@@ -628,7 +628,7 @@ func _check_a_lapsed_request_says_so() -> void:
 	_clear_desk()
 
 
-## QA's TAKE 2 on #403 (T11): one count. On a new game's day 1 the page's files door counts the Folder's
+## QA's TAKE 2 on #403 (T11): one count. On a new game's day 1 the page's files tile counts the Folder's
 ## "To answer" (the term's programme included), before any month end has pushed a read.
 func _check_one_count_on_day_one() -> void:
 	_clear_desk()
@@ -639,8 +639,9 @@ func _check_one_count_on_day_one() -> void:
 	page.mark_dirty()
 	page._process(0.0)
 	var want: int = _panel().answer_keys(_main).size()
-	if want == 0 or not String(page._count_doors["files"].text).begins_with(str(want)):
-		_fail("on day 1 the page's door reads '%s', the Folder lists %d to answer" % [page._count_doors["files"].text, want])
+	var tile: String = "" if page._files_tile == null else _texts(page._files_tile)
+	if want == 0 or not tile.begins_with("%d file" % want):
+		_fail("on day 1 the page's files tile reads '%s', the Folder lists %d to answer" % [tile, want])
 	_main._windows.close_all()
 	_clear_desk()
 

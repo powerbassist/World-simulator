@@ -71,38 +71,41 @@ func _draw() -> void:
 	draw_circle(Vector2(x, mid), radius, tone)
 
 
-## A Presidency lane's gutter under the goal's name (term_reads.gd's lane): the verdict once there is one; else the
-## ruler with its two ends named, and the status words. With no distance to draw, the words alone.
-static func fill(gutter: VBoxContainer, lane: Dictionary) -> void:
+## An Overview row's ruler with its two ends named (term_reads.gd's lane), in `box`. A concluded goal and one
+## with no distance draw none.
+static func picture(box: VBoxContainer, lane: Dictionary) -> void:
+	var read: Dictionary = lane["read"]
+	if String(lane["status"]) != ProgrammeK.STATUS_ACTIVE or read.is_empty() or read["kind"] == ProgrammeDistance.Kind.NONE:
+		return
+	var ruler := new()
+	box.add_child(ruler)
+	ruler.setup(read)
+	_ends(box, String(lane["start_text"]), String(lane["goal_text"]))
+
+
+## The row's status words: the verdict once there is one, else where the figure stands. A wrong way says only
+## itself: the ruler already shows that nothing is done.
+static func words(parent: Control, lane: Dictionary) -> void:
 	match String(lane["status"]):
 		ProgrammeK.STATUS_ACTIVE:
 			pass
 		ProgrammeK.STATUS_COMPLETE:
-			_word(gutter, "✓ " + Strings.t("Delivered"), PanelKit.Tone.GOOD)
+			_word(parent, "✓ " + Strings.t("Delivered"), PanelKit.Tone.GOOD)
 			return
 		ProgrammeK.STATUS_FAIL:
-			_word(gutter, "✗ " + Strings.t("Missed"), PanelKit.Tone.BAD)
+			_word(parent, "✗ " + Strings.t("Missed"), PanelKit.Tone.BAD)
 			return
 		_:
-			_word(gutter, "— " + Strings.t("Overtaken"), PanelKit.Tone.DIM)
+			_word(parent, "— " + Strings.t("Overtaken"), PanelKit.Tone.DIM)
 			return
 	var read: Dictionary = lane["read"]
 	if read.is_empty():
 		return
 	var parts: Array = ProgrammeDistance.parts(read)
-	if read["kind"] == ProgrammeDistance.Kind.NONE:
-		PanelKit.plain_line(gutter, String(parts[0]["text"]), int(parts[0]["tone"]))
-		return
-	var ruler := new()
-	gutter.add_child(ruler)
-	ruler.setup(read)
-	_ends(gutter, String(lane["start_text"]), String(lane["goal_text"]))
-	var said := HFlowContainer.new()
-	said.add_theme_constant_override("h_separation", 12)
-	said.add_theme_constant_override("v_separation", 0)
-	gutter.add_child(said)
+	if read["kind"] == ProgrammeDistance.Kind.WRONG:
+		parts = [parts[-1]]
 	for part in parts:
-		_word(said, String(part["text"]), int(part["tone"]))
+		_word(parent, String(part["text"]), int(part["tone"]))
 
 
 ## The ruler's two ends named: "start …" begins at the start's tick, past the share kept for the wrong way, and gives

@@ -13,9 +13,9 @@ const Feelings = preload("res://src/ui/feelings.gd")
 
 ## V4.8b. The outliner of pinned things as a REGISTER, the shape strip_readings.gd
 ## gave the strip: SECTIONS is the list, CAPTIONS its words, INPUTS the NationState
-## fields each section reads, and read(section, state, loader) answers one. The
-## outliner window draws whatever this returns and knows no section by name; a new
-## pinned thing is an entry here, never a branch in the panel.
+## fields each section reads, and read(section, state, loader) answers one: its rows
+## capped, and every row ("all") for a surface that unfolds them (overview_bottom.gd).
+## A new pinned thing is an entry here.
 ##
 ## "Pinned" is whatever the machine already marks as waiting on the player or
 ## drifting against them -- nothing here is chosen by the player, so there is no
@@ -67,7 +67,7 @@ static func read(section: String, state, loader) -> Dictionary:
 		"people":
 			rows = _people(ns, loader)
 			title = Strings.t("%s · %d moved") % [title, moved_count(ns)]
-	return {"title": title, "rows": _capped(rows), "visible": not rows.is_empty()}
+	return {"title": title, "rows": _capped(rows), "all": rows, "visible": not rows.is_empty()}
 
 
 ## How many people the term has MOVED (a non-zero grudge or loyalty), not how many
@@ -147,7 +147,8 @@ static func _goods(ns, loader) -> Array:
 
 ## Worried about: a grudge the term has earned, or a loyalty that has turned
 ## against it. A person who merely likes the government is moved (moved_count) but
-## not a worry, so is not a row. Largest grudge first, ties by id.
+## not a worry, so is not a row. A row also carries `who`, the feeling's `word` and its
+## `grade`, the bands it stands from the wordless one; strongest first: grade, weight, id.
 static func _people(ns, loader) -> Array:
 	var rows: Array = []
 	if loader == null:
@@ -156,20 +157,32 @@ static func _people(ns, loader) -> Array:
 	for pid in ns.person_grudges.keys():
 		var grudge := float(ns.person_grudges[pid])
 		if grudge >= MOVED_AT:
-			worried.append({"id": String(pid), "weight": grudge, "text": Feelings.word("grudge", grudge)})
+			worried.append(_worry(String(pid), "grudge", grudge, false))
 	for pid in ns.person_loyalty.keys():
 		var loyalty := float(ns.person_loyalty[pid])
 		if loyalty <= -MOVED_AT and float(ns.person_grudges.get(pid, 0.0)) < MOVED_AT:
-			worried.append({"id": String(pid), "weight": -loyalty, "text": Feelings.word("loyalty", loyalty, String(ns.pm_person_id) == String(pid))})
+			worried.append(_worry(String(pid), "loyalty", loyalty, String(ns.pm_person_id) == String(pid)))
 	worried.sort_custom(func(a, b) -> bool:
+		if int(a["grade"]) != int(b["grade"]):
+			return int(a["grade"]) > int(b["grade"])
 		if not is_equal_approx(float(a["weight"]), float(b["weight"])):
 			return float(a["weight"]) > float(b["weight"])
 		return String(a["id"]) < String(b["id"]))
 	for item in worried:
 		# R11: the feeling, not the figure; a loyalty in the band with no word, (-0.10,
 		# -0.05], is moved but names nothing to worry about.
-		if String(item["text"]) == "":
+		if String(item["word"]) == "":
 			continue
 		var who: String = loader.person_name(String(item["id"]))
-		rows.append(_row("%s — %s" % [who if who != "" else "—", item["text"]], PanelKit.Tone.BAD, "people"))
+		if who == "":
+			who = "—"
+		var row := _row("%s — %s" % [who, item["word"]], PanelKit.Tone.BAD, "people")
+		row.merge({"who": who, "word": item["word"], "grade": item["grade"]})
+		rows.append(row)
 	return rows
+
+
+static func _worry(id: String, register: String, value: float, office: bool) -> Dictionary:
+	var quiet: int = (Feelings.WORDS[register] as Array).find("")
+	return {"id": id, "weight": absf(value), "word": Feelings.word(register, value, office),
+		"grade": absi(Feelings.band(register, value) - quiet)}

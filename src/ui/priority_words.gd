@@ -101,16 +101,24 @@ static func title(entry: Dictionary, state, loader) -> String:
 
 ## The deadline chip: "This month", "In 3 months", "" for a trend; "+N more" after.
 static func chip(entry: Dictionary, state) -> String:
-	var parts: PackedStringArray = []
-	var deadline := int(entry["deadline_month"])
-	if deadline >= 0 and not bool(entry["standing"]):
-		var months := deadline - (int(state.year) * 12 + int(state.month))
-		parts.append(Strings.t("This month") if months <= 0 else Strings.t("In %s") % Trends.months_text(months))
-	elif deadline >= 0:
-		parts.append(Strings.t("In %s") % Trends.months_text(deadline - (int(state.year) * 12 + int(state.month))))
-	if int(entry["more"]) > 0:
-		parts.append(Strings.tn("+%d more", "+%d more", int(entry["more"])) % int(entry["more"]))
-	return " · ".join(parts)
+	return " · ".join(PackedStringArray([deadline(entry, state), more(entry)].filter(func(p) -> bool: return p != "")))
+
+
+## The chip's date half, which the Overview's tile tags: "" for a line with none.
+static func deadline(entry: Dictionary, state) -> String:
+	var month := int(entry["deadline_month"])
+	if month < 0:
+		return ""
+	var months := month - (int(state.year) * 12 + int(state.month))
+	if months <= 0 and not bool(entry["standing"]):
+		return Strings.t("This month")
+	return Strings.t("In %s") % Trends.months_text(months)
+
+
+## The lines folded behind this one.
+static func more(entry: Dictionary) -> String:
+	var folded := int(entry["more"])
+	return Strings.tn("+%d more", "+%d more", folded) % folded if folded > 0 else ""
 
 
 static func _firm_of_closure(ns, loader, closure_id: String) -> String:

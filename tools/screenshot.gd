@@ -491,7 +491,7 @@ var _term := ""
 var _term_card := ""
 var _mood := -1.0
 ## --mid-term: seven months into the term with nothing chosen, the page a loaded
-## game shows (the Presidency page's programme lane, "None this term").
+## game shows (the Overview's programme row, "No programme goal this term.").
 var _mid_term := false
 ## V5.2-0a, --months N: N real months on the clock first, so the charts have a
 ## history to draw.
