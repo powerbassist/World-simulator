@@ -135,7 +135,7 @@ func _check_booking(interval: int) -> void:
 	var travel: int = Diplomacy.travel_days(_loader, "FRA", "DEU")
 	var inside: Dictionary = Calendar.make_entry(CalendarK.KIND_DIPLOMATIC, START_YEAR, 4, 20, VERB, "DEU", "", "", "", "", travel)
 	var reason: String = Calendar.refusal_reason(state, inside)
-	if not reason.contains("01/05/%d" % START_YEAR):
+	if not reason.contains("1 May %d" % START_YEAR):
 		_fail("a visit inside the host's window was not refused with its first day: '%s'" % reason)
 	var first: Dictionary = Calendar.make_entry(CalendarK.KIND_DIPLOMATIC, START_YEAR, 5, 1, VERB, "DEU", "", "", "", "", travel)
 	if not bool(Calendar.book(state, first)["ok"]):
