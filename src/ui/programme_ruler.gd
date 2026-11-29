@@ -63,9 +63,12 @@ func _draw() -> void:
 	draw_rect(Rect2(minf(x, start_x()), mid - TRACK * 0.5, absf(x - start_x()), TRACK), tone)
 	for tick in [start_x(), goal_x()]:
 		draw_line(Vector2(tick, 1.0), Vector2(tick, size.y - 1.0), UiTheme.TEXT, 2.0)
+	var radius := DOT_R
 	if halo.a > 0.0:
 		draw_circle(Vector2(x, mid), DOT_R + 2.0, halo)
-	draw_circle(Vector2(x, mid), DOT_R, tone)
+	else:
+		radius += 1.0  # nothing parts it from the track: a bigger bead still reads as the mark
+	draw_circle(Vector2(x, mid), radius, tone)
 
 
 ## A Presidency lane's gutter under the goal's name (term_reads.gd's lane): the verdict once there is one; else the
