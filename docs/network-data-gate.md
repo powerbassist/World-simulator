@@ -253,12 +253,12 @@ Dummy audio driver and an isolated user dir. Raw output is in `final3/g2_probe.t
 **Verdict: the network costs nothing the run can resolve.** G2 stays well under its 2.0 ms
 gate.
 
-| Row, 1440p, vsync off, 240 frames | Network off, ms | Network on, ms | On − off |
+| Open strips, 2 280 of 2 280 lines meshed | Network off, ms | Network on, ms | On − off |
 |---|---|---|---|
-| N max zoom, pass 1 / pass 2 | 2.43 / 2.85 | 2.05 / 2.69 | −0.38 / −0.16 |
-| N opening fit, pass 1 / pass 2 | 3.73 / 3.48 | 3.55 / 3.55 | −0.18 / +0.07 |
-| N PAN max zoom, pass 1 / pass 2 | 11.82 / 11.97 | 12.80 / 12.42 | +0.98 / +0.45 |
-| N PAN opening fit, pass 1 / pass 2 | 22.00 / 21.58 | 20.65 / 22.59 | −1.35 / +1.01 |
+| N max zoom, run 1 / run 2 | 2.43 / 2.85 | 2.05 / 2.69 | −0.38 / −0.16 |
+| N opening fit, run 1 / run 2 | 3.73 / 3.48 | 3.55 / 3.55 | −0.18 / +0.07 |
+| N PAN max zoom, run 1 / run 2 | 11.82 / 11.97 | 12.80 / 12.42 | +0.98 / +0.45 |
+| N PAN opening fit, run 1 / run 2 | 22.00 / 21.58 | 20.65 / 22.59 | −1.35 / +1.01 |
 
 How to read it:
 
@@ -282,13 +282,22 @@ own (`_open_line_mesh`), so every line is drawn and none is closed. Moved: primi
 100 800 to 96 434, the map's own cost 0.68 to 0.71 ms (base-run noise), the worst at-rest
 network delta +0.50 to +0.07 ms. The verdict does not move.
 
+The first run, kept for the comparison (`final/g2_probe.txt`):
+
+| Ring mesh, 2 073 of 2 291 lines meshed, each closed by a chord | Network off, ms | Network on, ms | On − off |
+|---|---|---|---|
+| N max zoom, run 1 / run 2 | 2.54 / 2.90 | 2.70 / 2.03 | +0.16 / −0.87 |
+| N opening fit, run 1 / run 2 | 4.24 / 3.43 | 4.33 / 3.93 | +0.09 / +0.50 |
+| N PAN max zoom, run 1 / run 2 | 14.25 / 12.42 | 12.10 / 11.67 | −2.15 / −0.75 |
+| N PAN opening fit, run 1 / run 2 | 23.83 / 22.64 | 21.55 / 23.58 | −2.28 / +0.94 |
+
 The test file is `F:/Dev/autoclaw-out/v54a/final3/g2_network.geojson`: the three routed
 unions above (EGM roads + NE rail + NE roads, join 2.0 km), simplified, **2 280 polylines
 and 50 497 points**, 218 of them two-point lines. That is an upper bound on what 5.4b would
 draw for roads and rail. It is drawn as ONE line mesh built once, V4.10c's pattern
 (`map_line.gdshader` over an open-strip mesh), injected from the probe side. The rows are
 "N max", "N fit", "N PAN max" and "N PAN fit", each network-off against network-on, each
-pair twice so the run's spread prints beside the delta.
+pair twice (run 1, run 2) so the run's spread prints beside the delta.
 
 ```bash
 PROBE_ONLY=N APPDATA="$(mktemp -d)" godot --path . --script res://tools/frame_probe.gd -- --network=F:/Dev/autoclaw-out/v54a/final3/g2_network.geojson
