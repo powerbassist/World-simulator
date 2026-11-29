@@ -381,9 +381,13 @@ func _check_a_held_slot_queues_the_budget() -> void:
 	if table.disabled or table.text != Strings.t("Queue for %s") % lands:
 		_fail("held slot: the verb reads '%s' (disabled %s), want a live 'Queue for %s'" % [table.text, table.disabled, lands])
 	var day := BillVerbs.division(_state, 2)
-	var when := DateText.day_month(int(day["day"]), int(day["month"]))
-	if not _panel._foot._text.text.contains(Strings.t("If queued, it divides on %s.") % when):
-		_fail("held slot: the bar does not say, before the press, when it would divide: '%s'" % _panel._foot._text.text)
+	var when := DateText.day_long(int(day["day"]), int(day["month"]))
+	var said: Label = _panel._foot._verdict
+	if not said.visible or not said.text.contains(Strings.t("If queued, it divides on %s.") % when):
+		_fail("held slot: the bar does not say, before the press, when it would divide: '%s'" % said.text)
+	# One tone on the rail and the folded bar (Design R3 on #468).
+	if said.theme_type_variation != Tones.WARN_TEXT:
+		_fail("held slot: the rail's refusal beside a live queue verb is not amber: %s" % said.theme_type_variation)
 	if not _panel._foot._title.text.contains(DateText.month_long(int(day["month"]))):
 		_fail("held slot: the bar's title is not the month the bill lands in: '%s'" % _panel._foot._title.text)
 	# R8 on #464 (Design): amber while the verb can still queue, red only under a greyed one.
@@ -424,12 +428,12 @@ func _check_a_held_slot_queues_the_budget() -> void:
 	if gone != ["legislature"]:
 		_fail("queued: Open the bill goes to %s, want the chamber's page" % [gone])
 	table = _redraft()
-	if not table.disabled or not _panel._foot._text.text.contains(Strings.t("A budget text is already queued.")):
-		_fail("a second budget: the verb is live or the reason is missing: '%s'" % _panel._foot._text.text)
+	if not table.disabled or not _panel._foot._verdict.text.contains(Strings.t("A budget text is already queued.")):
+		_fail("a second budget: the verb is live or the reason is missing: '%s'" % _panel._foot._verdict.text)
 	ns.bill_queue = [{"law_id": "law_a"}, {"law_id": "law_b"}, {"law_id": "law_c"}]
 	table = _redraft()
-	if not table.disabled or not _panel._foot._text.text.contains(Strings.t("The queue holds three bills. Take one out first.")):
-		_fail("full queue: the verb is live or the reason is missing: '%s'" % _panel._foot._text.text)
+	if not table.disabled or not _panel._foot._verdict.text.contains(Strings.t("The queue holds three bills. Take one out first.")):
+		_fail("full queue: the verb is live or the reason is missing: '%s'" % _panel._foot._verdict.text)
 	if _panel._foot._strip._verdict.theme_type_variation != Tones.BAD_SMALL:
 		_fail("full queue: the folded bar's verdict under a greyed verb is not red: %s" % _panel._foot._strip._verdict.theme_type_variation)
 	ns.tabled_bill = {}
@@ -456,8 +460,10 @@ func _check_a_held_slot_refuses_what_the_slot_would_drop() -> void:
 	var table: Button = _panel._foot.find_child("Table", true, false)
 	# R9: the check that greys the verb leads; waiting a month does not lift it.
 	var why := Strings.t("Outside the tax's range.") + " " + Strings.t("Another bill holds this month's slot.")
-	if not table.disabled or not _panel._foot._text.text.begins_with(why):
-		_fail("a rate past its range behind a held slot: the verb reads '%s' (disabled %s), '%s'" % [table.text, table.disabled, _panel._foot._text.text])
+	if not table.disabled or not _panel._foot._verdict.visible or not _panel._foot._verdict.text.begins_with(why):
+		_fail("a rate past its range behind a held slot: the verb reads '%s' (disabled %s), '%s'" % [table.text, table.disabled, _panel._foot._verdict.text])
+	if _panel._foot._verdict.theme_type_variation != Tones.BAD_SMALL:
+		_fail("a rate past its range: the rail's refusal under a greyed verb is not red: %s" % _panel._foot._verdict.theme_type_variation)
 	if _panel._foot._strip._verdict.theme_type_variation != Tones.BAD_SMALL:
 		_fail("a rate past its range: the folded bar's verdict under a greyed verb is not red")
 	FinanceMoves.table(_state, _loader, _panel._draft, false)

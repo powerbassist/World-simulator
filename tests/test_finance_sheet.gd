@@ -28,6 +28,8 @@ const BillVerbs = preload("res://src/ui/bill_verbs.gd")
 const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const Tones = preload("res://src/ui/ui_theme.gd")
+const FinanceSteps = preload("res://src/ui/finance_steps.gd")
+const FinanceWho = preload("res://src/ui/finance_who.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -64,6 +66,7 @@ func _process(_delta: float) -> bool:
 			_check_the_words_are_counted()
 			_check_the_deficit_runs_from_now_to_after()
 			_check_the_chips_follow_the_direction()
+			_check_the_vote_is_said_plainly()
 			_check_a_ticked_force_survives_a_draft_move()
 			_check_a_draft_move_repaints_the_open_sheet()
 			_check_an_abolition_repaints_the_open_sheet()
@@ -83,6 +86,9 @@ func _process(_delta: float) -> bool:
 			_check_a_small_change_reads_in_millions()
 			_check_small_changes_share_a_row_on_the_rail()
 			_check_britain_has_no_forcing()
+			_check_a_total_shows_its_size()
+			_check_a_whole_never_reads_zero()
+			_check_who_hovers_name_every_bloc()
 		5:
 			return _finish()
 	return false
@@ -156,9 +162,9 @@ func _check_the_totals_are_the_footers() -> void:
 	var draft = _panel.shared_draft()
 	var moves: Dictionary = price.moves(draft.pending())
 	var text := _text_of(_sheet())
-	if not text.contains(EffectsStrip.sum_text(float(moves["spending_bn"]))):
-		_fail("the sheet's spending total is not the footer's figure %s" % EffectsStrip.sum_text(float(moves["spending_bn"])))
-	if not text.contains(EffectsStrip.sum_text(float(moves["revenue_bn"]))):
+	if not text.contains(_size(float(moves["spending_bn"]))):
+		_fail("the sheet's spending total is not the footer's figure %s" % _size(float(moves["spending_bn"])))
+	if not text.contains(_size(float(moves["revenue_bn"]))):
 		_fail("the sheet's revenue total is not the footer's figure")
 	# Each row's balance is its own pending's priced balance (the sum is the net up to interaction).
 	for entry in [["health", FinanceDraft.SPENDING], ["vat", FinanceDraft.TAX]]:
@@ -182,22 +188,22 @@ func _check_the_deficit_runs_from_now_to_after() -> void:
 ## A rise in a spending line pleases the blocs that weigh it and a cut angers them, a rise in a tax angers its payers:
 ## one phrase a side, the first three named and the rest counted (c-build.md section 2).
 func _check_the_chips_follow_the_direction() -> void:
-	for entry in [["health", "▲ ", "%s for", Tones.GOOD_SMALL], ["education", "▼ ", "%s against", Tones.BAD_SMALL]]:
+	for entry in [["health", "▲ ", Tones.GOOD_SMALL], ["education", "▼ ", Tones.BAD_SMALL]]:
 		var blocs: Array = FinanceRead.line_blocs(_state, _loader, entry[0])["weights"].map(func(w: Array) -> String: return String(w[0]))
 		var said := _who("SheetRow_spending_pct_gdp_" + entry[0])
-		var want := [[entry[1] + Strings.t(entry[2]) % _named(blocs), entry[3]]]
+		var want := [[entry[1] + _named(blocs), entry[2]]]
 		if blocs.is_empty() or said != want:
 			_fail("the %s row says %s, want %s" % [entry[0], said, want])
 	var payers: Array = _state.player().tax_library["vat"]["who_pays"]
 	if payers.size() <= 3:
 		_fail("premise: VAT has no payer past the third to count")
 	var vat := _who("SheetRow_tax_rates_pct_vat")
-	var angry := [["▼ " + Strings.t("%s against") % _named(payers), Tones.BAD_SMALL]]
+	var angry := [["▼ " + _named(payers), Tones.BAD_SMALL]]
 	if vat != angry:
 		_fail("a tax rise says %s, want %s" % [vat, angry])
 
 
-## A row's for and against lines: [text, variation].
+## A row's arrow lines: [text, variation].
 func _who(row_name: String) -> Array:
 	return _sheet().find_child(row_name, true, false).find_children("*", "Label", true, false) \
 		.filter(func(l) -> bool: return l.text.begins_with("▲") or l.text.begins_with("▼")) \
@@ -207,6 +213,16 @@ func _who(row_name: String) -> Array:
 func _named(blocs: Array) -> String:
 	var names := ", ".join(blocs.slice(0, 3).map(func(b) -> String: return Labels.bloc(String(b))))
 	return names + (", +%d" % (blocs.size() - 3) if blocs.size() > 3 else "")
+
+
+## The bill's date and the vote bar say "vote", on the document and on the rail (the author, on #474's page).
+func _check_the_vote_is_said_plainly() -> void:
+	for page: Node in [_sheet(), _panel._foot]:
+		var said := page.find_children("*", "Label", true, false).map(func(l) -> String: return (l as Label).text)
+		var dated := said.filter(func(t: String) -> bool: return t.begins_with("vote ") or t.begins_with("divides "))
+		var headed := said.has(Strings.t("If the assembly voted today").to_upper())
+		if dated.size() != 1 or not String(dated[0]).begins_with("vote ") or not headed:
+			_fail("%s dates the bill %s and heads the vote bar plainly: %s" % [page.name, dated, headed])
 
 
 func _check_a_ticked_force_survives_a_draft_move() -> void:
@@ -317,7 +333,7 @@ func _check_scope(want: Dictionary, price: FinancePrice, whole: Dictionary, extr
 	var deficit_after := float(after["deficit_pct_gdp"]) * gdp / 100.0 + extra_bn
 	var arrow := "%s → %s" % [Num.f(deficit_now, 0), Num.f(deficit_after, 0)]
 	var sheet := _text_of(_sheet())
-	var money := [EffectsStrip.sum_text(float(want["spending_bn"])), EffectsStrip.sum_text(float(want["revenue_bn"]))]
+	var money := [_size(float(want["spending_bn"])), _size(float(want["revenue_bn"]))]
 	for figure in money:
 		if not sheet.contains(figure):
 			_fail("the sheet lacks the whole bill's %s" % figure)
@@ -392,7 +408,7 @@ func _check_a_refusal_is_amber_beside_a_live_verb() -> void:
 	_panel._sheet._stamp = ""
 	_settle()
 	var lands := BillVerbs.division(_state, 0)
-	var note := Strings.t("If queued, it divides on %s.") % DateText.day_month(int(lands["day"]), int(lands["month"]))
+	var note := Strings.t("If queued, it divides on %s.") % DateText.day_long(int(lands["day"]), int(lands["month"]))
 	var slot := Strings.t("Another bill holds this month's slot.")
 	var said := _lines([slot, note])
 	if said != [[slot, Tones.WARN_TEXT], [note, Tones.CHIP_TEXT]] or _refusals() != ["warn"]:
@@ -624,7 +640,7 @@ func _check_the_waterfall_is_mirrored() -> void:
 	for chart in [_panel._foot._chart, _document_chart()]:
 		chart.size = Vector2(480.0, chart.custom_minimum_size.y)
 		var zero: Rect2 = chart.zero_rect()
-		if zero.position.y != 0.0 or zero.size != Vector2(1.0, chart.row_height() * chart.row_count()) or absf(zero.position.x - chart.x_of(0.0)) > 1.0:
+		if zero.position.y != 0.0 or zero.size != Vector2(1.0, chart.row_top(chart.row_count())) or absf(zero.position.x - chart.x_of(0.0)) > 1.0:
 			_fail("the zero line is not 1 px down the whole chart at zero: %s" % zero)
 		for i in chart.row_count():
 			if chart.bar_rect(i).end.x > zero.position.x + 1.0:
@@ -692,8 +708,10 @@ func _check_a_surplus_says_surplus() -> void:
 		# Pass 2 T7 on #468: the rail's line and its folded line say the same word, with the same sizes, and read
 		# one way, today to the bill, as the caption's arrow does.
 		var rail_line := "%s, a year: %s; %s of GDP." % [words, want[0], want[2]]
-		if _panel._foot._pct.text != rail_line:
-			_fail("%s: the rail says '%s', want '%s'" % [words, _panel._foot._pct.text, rail_line])
+		# No figure parts from its unit at a line's end (Design R1 on #468).
+		var rail: String = _panel._foot._pct.text
+		if rail.replace(" ", " ") != rail_line or rail.contains(" bn") or rail.contains(" %"):
+			_fail("%s: the rail says '%s', want '%s' with its units held to their figures" % [words, rail.c_escape(), rail_line])
 		var folded := "%s, a year: %s" % [words, want[0]]
 		if not _panel._foot._strip.line_text().ends_with(folded):
 			_fail("%s: the folded rail says '%s', want it to end '%s'" % [words, _panel._foot._strip.line_text(), folded])
@@ -752,7 +770,7 @@ func _check_a_small_change_reads_in_millions() -> void:
 	# and keeps its zero.
 	var moved: Dictionary = price.moves(draft.pending())
 	var sides := _node("SheetTotals").get_children().slice(0, 2).map(func(box) -> String: return box.get_child(0).text)
-	var totals := [EffectsStrip.money_text(0.0), EffectsStrip.sum_text(float(moved["revenue_bn"]))]
+	var totals := [EffectsStrip.money_text(0.0), _size(float(moved["revenue_bn"]))]
 	if not String(totals[1]).ends_with(" m"):
 		_fail("premise: a 0.1 point of capital gains moves revenue %s, not millions" % totals[1])
 	if sides != totals:
@@ -816,6 +834,74 @@ func _check_britain_has_no_forcing() -> void:
 		_fail("Britain's sheet offers a forced passage")
 	if _sheet() == null or not _sheet().visible:
 		_fail("Britain's sheet did not open")
+
+
+## A total shows its size and its word carries the sign (the author's rule); a sum too small for millions or even
+## thousands still never reads zero (QA's f5 on #468: the spending total back to money_text).
+func _check_a_total_shows_its_size() -> void:
+	_state = GameState.new_game(_loader, "FRA")
+	_panel.setup(_state, _loader)
+	_panel._dirty = true
+	_panel._process(0.0)
+	_draft_three()
+	_panel._process(0.0)
+	_open_sheet()
+	_settle()
+	var sheet = _panel._sheet
+	for case in [[0.023, -0.0000004, ["23 m", "More spending, a year", "400 €", "Less revenue, a year"]],
+			[-14.6, 5.7, ["14.6 bn", "Less spending, a year", "5.7 bn", "More revenue, a year"]],
+			[0.0, 0.0, ["0.0 bn", "Spending unchanged", "0.0 bn", "Revenue unchanged"]]]:
+		for old in sheet._body.get_children():
+			sheet._body.remove_child(old)
+			old.queue_free()
+		sheet._totals({"spending_bn": case[0], "revenue_bn": case[1], "deficit_now_bn": 147.0, "deficit_after_bn": 150.0, "deficit_after_pct": 5.1})
+		var got := []
+		for box in sheet._body.find_child("SheetTotals", false, false).get_children().slice(0, 2):
+			got.append_array([box.get_child(0).text, box.get_child(1).text])
+		if got != case[2]:
+			_fail("totals of %s and %s bn read %s, want %s" % [case[0], case[1], got, case[2]])
+	_panel.close_sheet()
+
+
+## Call 12 on #468: a deficit that is not zero never reads "0 bn", on the totals, the charts' ends or the page's lead.
+func _check_a_whole_never_reads_zero() -> void:
+	var said := FinanceSteps.sizes_bn({"deficit_now_bn": 0.3, "deficit_after_bn": -0.0000004})
+	if said != "0.3 bn → 400 €":
+		_fail("deficits of 0.3 bn and a 400 € surplus read '%s'" % said)
+	if FinanceSteps.sizes_bn({"deficit_now_bn": 147.2, "deficit_after_bn": 213.6}) != "147 → 214 bn":
+		_fail("two whole deficits read '%s', want one unit" % FinanceSteps.sizes_bn({"deficit_now_bn": 147.2, "deficit_after_bn": 213.6}))
+	var total: Dictionary = FinanceSteps._total("Today", "Surplus today", -0.0003)
+	if total["figure"] != "300 k":
+		_fail("a chart's end for a 300 k deficit reads '%s'" % total["figure"])
+	var book: Dictionary = _panel._book.duplicate()
+	for case in [[0.3, "the deficit is 0.3 bn ("], [-0.0000004, "the surplus is 400 € ("], [147.2, "the deficit is 147 bn ("]]:
+		_panel._book["deficit_bn"] = case[0]
+		_panel._lead.text = _panel._sentence()
+		if not _panel._lead.get_parsed_text().contains(case[1]):
+			_fail("%s bn: the lead says '%s'" % [case[0], _panel._lead.get_parsed_text()])
+	_panel._book = book
+
+
+## The document's "for" and "against" name three and count the rest, as the rail's do: the hover names them all
+## (Design R2 on #468).
+func _check_who_hovers_name_every_bloc() -> void:
+	var box := VBoxContainer.new()
+	_panel.add_child(box)
+	_panel._sheet._who_line(box, FinanceDraft.SPENDING, "health", true)
+	var blocs: Array = _panel._sheet._who.line_blocs(_state, _loader, "health")
+	var line := box.get_child(0) as Label if box.get_child_count() > 0 else null
+	if blocs.size() <= FinanceWho.NAMES_SHOWN or line == null:
+		_fail("premise: health weighs %d blocs" % blocs.size())
+	elif line.mouse_filter != Control.MOUSE_FILTER_PASS or not line.tooltip_text.contains(Labels.bloc(String(blocs[-1]))) \
+			or not line.tooltip_text.begins_with("▲ "):
+		_fail("a rise on health says '%s', its hover '%s'" % [line.text, line.tooltip_text])
+	_panel.remove_child(box)
+	box.queue_free()
+
+
+## A total's size as the document prints it, the word carrying the sign.
+func _size(bn: float) -> String:
+	return EffectsStrip.sum_text(absf(bn)).trim_prefix("+")
 
 
 ## Every label and button text under a node, one string.

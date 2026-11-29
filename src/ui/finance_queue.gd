@@ -45,7 +45,7 @@ static func verb(state, loader, flag: String, bill: Dictionary, force := false) 
 		return {"enabled": false, "text": Strings.t("The queue is full"), "note": Strings.t("The queue holds three bills. Take one out first.")}
 	var lands := BillVerbs.division(state, i)
 	return {"enabled": true, "text": Strings.t("Queue for %s") % BillVerbs.month_name(state, i),
-		"note": Strings.t("If queued, it divides on %s.") % DateText.day_month(int(lands["day"]), int(lands["month"])),
+		"note": Strings.t("If queued, it divides on %s.") % DateText.day_long(int(lands["day"]), int(lands["month"])),
 		"month": int(lands["month"]), "day": int(lands["day"])}
 
 
@@ -65,7 +65,7 @@ static func waiting(state) -> Dictionary:
 		return {}
 	var lands := BillVerbs.division(state, i)
 	return {"month": int(lands["month"]), "day": int(lands["day"]),
-		"text": Strings.t("The finance bill is queued: it divides on %s.") % DateText.day_month(int(lands["day"]), int(lands["month"]))}
+		"text": Strings.t("The finance bill is queued: it divides on %s.") % DateText.day_long(int(lands["day"]), int(lands["month"]))}
 
 
 ## What the bill's rail repaints on: the day, the slot, the queue and the draft.
@@ -86,6 +86,6 @@ static func card(tabling: Dictionary) -> Array:
 	var applied := " " + Strings.tn("%d share move was applied all the same.", "%d share moves were applied all the same.", moves) % moves if moves > 0 else ""
 	if bool(tabling.get("queued", false)):
 		return [Strings.t("Finance bill queued"),
-			Strings.t("Queued, it divides on %s.") % DateText.day_month(int(tabling["day"]), int(tabling["month"])) + applied]
+			Strings.t("Queued, it divides on %s.") % DateText.day_long(int(tabling["day"]), int(tabling["month"])) + applied]
 	return [Strings.t("Finance bill not tabled"),
 		Strings.t("No finance bill is tabled, another bill holds this month's slot, or no line moved.") + applied]

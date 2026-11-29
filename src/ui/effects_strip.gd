@@ -26,8 +26,8 @@ const Labels = preload("res://src/ui/labels.gd")
 ## its tone -- a figure that prints as zero wears no colour.
 const MONEY_PLACES := 1
 
-## sum_text prints a sum no larger than this, 500 €, as zero.
-const SUM_ZERO_BN := 0.0000005
+## Under a euro a sum is a subtraction's float noise, the only thing sum_text prints as zero.
+const SUM_ZERO_BN := 0.000000001
 
 ## The strip's own keys among a panel's per-lever figures: the whole commit and
 ## the other tab's draft. Not words a tax key can be (Statute admits lowercase
@@ -168,17 +168,32 @@ static func money_text(bn: float) -> String:
 ## A sum that may be small, its unit scaling by itself (the author, 2026-11-28):
 ## billions, under a tenth of one millions ("-23 m"; QA's TAKE on #270: a third of
 ## the playable majors' buyer searches cost under 0.05 bn), under half a million
-## thousands ("+10 k"). A sum under SUM_ZERO_BN reads zero, unsigned: in thousands,
-## but an exact zero is no small sum and keeps the zero in billions, as does a
-## sum under a euro: a subtraction's float noise.
+## thousands ("+10 k"), under half a thousand euros. A sum that moved never reads
+## zero; an exact zero, and float noise, read it in billions.
 static func sum_text(bn: float) -> String:
 	var size := absf(bn)
-	if size >= 0.1 or size < 1e-9:
+	if size >= 0.1 or size < SUM_ZERO_BN:
 		return money_text(bn)
 	if size > 0.0005:  # at exactly half a million "%.0f" would round to 0 m
 		return PanelKit.Strings.t("%s m") % PanelKit.Num.fs(bn * 1000.0, 0)
-	var thousands := PanelKit.Num.f(0.0, 0) if size <= SUM_ZERO_BN else PanelKit.Num.fs(bn * 1000000.0, 0)
-	return PanelKit.Strings.t("%s k") % thousands
+	if size > 0.0000005:
+		return PanelKit.Strings.t("%s k") % PanelKit.Num.fs(bn * 1000000.0, 0)
+	return PanelKit.Strings.t("%s €") % PanelKit.Num.fs(bn * 1000000000.0, 0)
+
+
+## A total as its size, the word beside it saying which side: unsigned, in the unit its size calls for.
+static func size_text(bn: float) -> String:
+	return sum_text(absf(bn)).trim_prefix("+")
+
+
+## A total in whole billions, or in the unit its size calls for when whole billions would read "0 bn" for money
+## that is there (call 12 on #468).
+static func whole_text(bn: float) -> String:
+	return PanelKit.Strings.t("%s bn") % PanelKit.Num.f(absf(bn), 0) if reads_whole(bn) else size_text(bn)
+
+
+static func reads_whole(bn: float) -> bool:
+	return absf(bn) > 0.5 or absf(bn) < SUM_ZERO_BN  # "%.0f" of 0.5 is "0"
 
 
 ## A one-off sum to or from the treasury, or the words for none: a verb or an

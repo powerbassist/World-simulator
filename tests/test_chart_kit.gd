@@ -223,6 +223,9 @@ func _check_charts() -> void:
 	_check_waterfall()
 	_check_small_steps_fold()
 	_check_a_long_figure_is_never_cut()
+	_check_the_name_column()
+	_check_long_names_wrap()
+	_check_figures_stay_inside()
 	var empty := _chart(_empty, ChartLine)
 	if empty == null or empty.has_line():
 		_fail("one month drew a line")
@@ -371,8 +374,8 @@ func _check_waterfall() -> void:
 	flat.setup({"label": "a", "value": -3.0}, [{"label": "b", "value": 0.0}, {"label": "c", "value": -0.01}], {"label": "d", "value": -3.01}, {"worse_up": false})
 	if flat.bar_color(1) != UiTheme.NEUTRAL_BAR or flat.bar_color(2) != UiTheme.NEUTRAL_BAR:
 		_fail("steps that read 0.0 are toned %s and %s" % [flat.bar_color(1), flat.bar_color(2)])
-	flat.setup({"label": "a", "value": -3.0}, [{"label": "b", "value": 0.0}, {"label": "c", "value": -0.0000004}, {"label": "d", "value": -0.000001}],
-		{"label": "e", "value": -3.0}, {"worse_up": false, "step_text": EffectsStrip.sum_text, "zero_under": 0.0000005})
+	flat.setup({"label": "a", "value": -3.0}, [{"label": "b", "value": 0.0}, {"label": "c", "value": -1e-12}, {"label": "d", "value": -0.0000004}],
+		{"label": "e", "value": -3.0}, {"worse_up": false, "step_text": EffectsStrip.sum_text, "zero_under": EffectsStrip.SUM_ZERO_BN})
 	if flat.bar_color(1) != UiTheme.NEUTRAL_BAR or flat.bar_color(2) != UiTheme.NEUTRAL_BAR or flat.bar_color(3) != UiTheme.BAD:
 		_fail("in sums, the steps read %s %s %s and are toned %s %s %s" % [flat.figure(1), flat.figure(2), flat.figure(3),
 			flat.bar_color(1), flat.bar_color(2), flat.bar_color(3)])
@@ -470,13 +473,101 @@ func _check_a_long_figure_is_never_cut() -> void:
 	for i in tails:
 		var drawn: String = chart.call("shown", i)
 		var indent := ChartWaterfall.FOLD_INDENT if i > 2 else 0.0
-		var wide := indent + font.get_string_size(drawn, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		if not drawn.ends_with(tails[i]) or not drawn.begins_with(String(names[i]).left(4)):
-			_fail("step %d is drawn '%s', want its name's start and '%s' whole" % [i, drawn, tails[i]])
-		if wide > column - 4.0:
-			_fail("step %d's name and figure take %s px of a column ending at %s, before the bars" % [i, wide, column])
+		var last: String = drawn.split("
+")[-1]
+		if not last.ends_with(String(tails[i]).trim_prefix(", ")) or not drawn.begins_with(String(names[i]).left(4)) or "…" in drawn:
+			_fail("step %d is drawn '%s', want its name and '%s' whole" % [i, drawn, tails[i]])
+		for line in drawn.split("
+"):
+			var wide := indent + font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			if wide > column - 4.0:
+				_fail("step %d's line '%s' takes %s px of a column ending at %s, before the bars" % [i, line, wide, column])
 		if String(chart.label(i)) != String(names[i]) + String(tails[i]):
 			_fail("step %d's whole text, said on a hover, is '%s'" % [i, chart.label(i)])
+	chart.queue_free()
+
+
+## The name column is label_w, or what a tail alone needs: a long name never takes the bars' room (a RECORD kept from
+## #468, the bars a fifth shorter). It is measured again on a new theme and on a new setup (QA's survivors w1, w2).
+func _check_the_name_column() -> void:
+	var chart := ChartWaterfall.new()
+	_box.add_child(chart)
+	var start := {"label": "Today", "value": -147.0}
+	var end := {"label": "With the bill", "value": -147.0}
+	var opts := {"label_w": 190.0, "step_text": EffectsStrip.sum_text}
+	chart.setup(start, [{"label": "Creation of Plastic packaging tax", "tail": ", 7.4 → 7.5 € a passenger", "value": 0.4}], end, opts)
+	chart.size = Vector2(430.0, chart.custom_minimum_size.y)
+	var column: float = (chart.call("_area") as Vector2).x
+	if column != 190.0:
+		_fail("a long name widens the name column to %s, want its 190" % column)
+	var long := ", 123 456 → 234 567 € a passenger a year"
+	chart.setup(start, [{"label": "Air passenger tax", "tail": long, "value": 0.4}], end, opts)
+	var wider: float = (chart.call("_area") as Vector2).x
+	var font := chart.get_theme_default_font()
+	var needs := font.get_string_size(long.trim_prefix(", "), HORIZONTAL_ALIGNMENT_LEFT, -1, chart.call("_fs")).x
+	if wider < needs + 4.0 or wider > ceilf(needs) + 9.0:
+		_fail("a tail needing %s px gets a column of %s" % [needs, wider])
+	UiTheme.set_text_scale(0.9)
+	chart.notification(Control.NOTIFICATION_THEME_CHANGED)
+	var smaller: float = (chart.call("_area") as Vector2).x
+	UiTheme.set_text_scale(1.0)
+	chart.notification(Control.NOTIFICATION_THEME_CHANGED)
+	if smaller >= wider:
+		_fail("at text 90 the column stays %s px (%s at text 100)" % [smaller, wider])
+	chart.queue_free()
+
+
+## A name too long for its row wraps onto a second line, its figures under it, and the rows below make room: never cut
+## ("Creation of Plasti...", a RECORD kept from #468).
+func _check_long_names_wrap() -> void:
+	var chart := ChartWaterfall.new()
+	_box.add_child(chart)
+	var opts := {"label_w": 190.0, "step_text": EffectsStrip.sum_text}
+	chart.setup({"label": "Today", "value": -147.0}, [
+		{"label": "Creation of Plastic packaging tax", "tail": ", 0.0 → 0.6 €/kg", "value": 0.4},
+		{"label": "Together, and what the rows alone miss", "value": -0.4}], {"label": "With the bill", "value": -147.0}, opts)
+	chart.size = Vector2(430.0, chart.custom_minimum_size.y)
+	if not chart.has_method("row_top"):
+		_fail("a waterfall row has one line only: a long name is cut")
+		chart.queue_free()
+		return
+	var h := chart.row_height()
+	var names := {1: "Creation of Plastic packaging tax", 2: "Together, and what the rows alone miss"}
+	for i in names:
+		var drawn: String = chart.call("shown", i)
+		if "…" in drawn or not " ".join(drawn.split("
+")).begins_with(names[i]):
+			_fail("row %d is drawn '%s', want '%s' whole" % [i, drawn, names[i]])
+		var next: float = chart.call("row_top", i + 1)
+		if drawn.split("
+").size() < 2 or next - float(chart.call("row_top", i)) <= h:
+			_fail("row %d does not make room for its lines: '%s', %s px" % [i, drawn, next - float(chart.call("row_top", i))])
+		if chart.bar_rect(i).position.y < chart.call("row_top", i) or chart.bar_rect(i).end.y > float(chart.call("row_top", i)) + h:
+			_fail("row %d's bar is off its first line: %s" % [i, chart.bar_rect(i)])
+		var hover: String = chart._get_tooltip(Vector2(10.0, next - 2.0))
+		if not hover.begins_with(chart.label(i)):
+			_fail("the hover on row %d's last line says '%s'" % [i, hover])
+	var foot: float = chart.call("row_top", chart.row_count())
+	if chart.custom_minimum_size.y != foot or chart.zero_rect().size.y != foot:
+		_fail("the chart asks %s px, draws zero to %s, its rows end at %s" % [chart.custom_minimum_size.y, chart.zero_rect().size.y, foot])
+	chart.queue_free()
+
+
+## A bar at the chart's far end keeps its figure inside the chart ("+232.8 bn" ran 3 px past it, QA on #468).
+func _check_figures_stay_inside() -> void:
+	var chart := ChartWaterfall.new()
+	_box.add_child(chart)
+	for scale in [1.0, 0.9]:
+		UiTheme.set_text_scale(scale)
+		chart.setup({"label": "Today", "value": -147.0}, [{"label": "Pensions", "value": 232.8}],
+			{"label": "Surplus with the bill", "value": 85.8, "figure": "85 800 000 000 €"}, {"worse_up": false, "step_text": EffectsStrip.sum_text})
+		chart.size = Vector2(430.0, chart.custom_minimum_size.y)
+		var font := chart.get_theme_default_font()
+		for i in chart.row_count():
+			var ends: float = chart.bar_rect(i).end.x + 6.0 + font.get_string_size(chart.figure(i), HORIZONTAL_ALIGNMENT_LEFT, -1, chart.call("_fs")).x
+			if ends > chart.size.x:
+				_fail("text %s: '%s' ends %.1f px past the chart" % [scale, chart.figure(i), ends - chart.size.x])
+	UiTheme.set_text_scale(1.0)
 	chart.queue_free()
 
 
