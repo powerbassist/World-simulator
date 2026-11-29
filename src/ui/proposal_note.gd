@@ -35,7 +35,7 @@ static var _told := {}
 static func body(result: Dictionary, parties: Array = []) -> String:
 	# V5.2 b+ R2 (Systems): the sim tables a bill and divides it at the month's close.
 	if bool(result.get("tabled", false)):
-		return Strings.t("Tabled: the Assembly votes on %s.") % DateText.day_month(int(result["vote_day"]), int(result["vote_month"]))
+		return Strings.t("Tabled: the Assembly votes on %s.") % DateText.day_long(int(result["vote_day"]), int(result["vote_month"]))
 	if bool(result.get("refused", false)):
 		if bool(result.get("already_tabled", false)):
 			return Strings.t("A bill is already before the Assembly.")

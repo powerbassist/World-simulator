@@ -181,4 +181,4 @@ static func unset_line(ns) -> String:
 	var when := Trends.vote_date(ns)
 	if Programme.is_term_start(ns) or when.y < 1 or when.y > DateText.SHORT.size():
 		return unset_rule(ns)
-	return Strings.t("The next term starts after the vote in %s %d.") % [DateText.month(when.y), when.x]
+	return Strings.t("The next term starts after the vote in %s %d.") % [DateText.month_long(when.y), when.x]

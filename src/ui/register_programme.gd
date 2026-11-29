@@ -101,7 +101,7 @@ static func _in_bill(panel, body: Control, ns) -> void:
 	if held.is_empty():
 		return
 	PanelKit.heading(body, Strings.t("In the finance bill"))
-	var when := DateText.day_month(int(ns.tabled_bill.get("vote_day", 1)), int(ns.tabled_bill.get("vote_month", 1)))
+	var when := DateText.day_long(int(ns.tabled_bill.get("vote_day", 1)), int(ns.tabled_bill.get("vote_month", 1)))
 	var forced := bool(ns.tabled_bill.get("forced", false))
 	for p in held:
 		var n := 0

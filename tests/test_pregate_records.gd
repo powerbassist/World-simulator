@@ -157,8 +157,8 @@ func _check_promise_row() -> void:
 	var said := Words.when(_given)
 	if due == null or due.text != said:
 		_fail("RECORD 7: the greyed promise row reads '%s', not the date given, %s" % [due.text if due != null else "", said])
-	if not _text(_verbs).contains(said):
-		_fail("RECORD 7: the promise row's cost line does not name %s" % said)
+	if not _text(_verbs).contains(Words.when_long(_given)):
+		_fail("RECORD 7: the promise row's cost line does not name %s" % Words.when_long(_given))
 
 
 ## The inbox draws a card's answers as SubrowButtons: a refused one must differ

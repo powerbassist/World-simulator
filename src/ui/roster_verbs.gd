@@ -37,7 +37,7 @@ static func for_person(state, loader, row: Dictionary, see: Callable, call: Call
 		if day.is_empty():
 			item["reason"] = Strings.t("No day in your diary is free before their last day.")
 		else:
-			item["text"] = Strings.t("See them on %s") % DateText.day_month(int(day["day"]), int(day["month"]))
+			item["text"] = Strings.t("See them on %s") % DateText.day_long(int(day["day"]), int(day["month"]))
 			item["enabled"] = true
 			# Read again at the press: days pass and fill with the tab open (pass 2 on #388).
 			item["call"] = func() -> void:

@@ -80,14 +80,14 @@ static func odds_text(lo: float, hi: float) -> String:
 	return Strings.t("%s–%s %%") % [Num.f(lo * 100.0, 0), Num.f(hi * 100.0, 0)]
 
 
-## An absolute month (year x 12 + month) as the Diary writes one.
+## An absolute month (year x 12 + month) in its short form.
 static func when(absolute: int) -> String:
 	var year := floori((absolute - 1) / 12.0)
 	return DateText.month_year(absolute - year * 12, year)
 
 
-## The same month inside a sentence: "January 2027", no capitals (decision 4; `when` is the slot's and
-## the tag's short form).
+## The same month inside a sentence: "January 2027", no capitals (decision 4; `when` is for a dropdown
+## item, a tag or a dated line's prefix).
 static func when_long(absolute: int) -> String:
 	var year := floori((absolute - 1) / 12.0)
 	return DateText.month_long_year(absolute - year * 12, year)
@@ -102,7 +102,7 @@ static func spends_text(spends: Dictionary, feel: Dictionary, due := -1) -> Stri
 	if spends.has("iou"):
 		parts.append(Strings.tn("an IOU: their vote, owed back in %d month", "an IOU: their vote, owed back in %d months", LK.IOU_MONTHS) % LK.IOU_MONTHS)
 	if spends.has("promise"):
-		parts.append(Strings.t("your word, due %s; it binds even if they doubt it") % when(due) if due > 0 else Strings.t("your word, at a date; it binds even if they doubt it"))
+		parts.append(Strings.t("your word, due %s; it binds even if they doubt it") % when_long(due) if due > 0 else Strings.t("your word, at a date; it binds even if they doubt it"))
 	if spends.has("bond"):
 		parts.append(Strings.t("your bond, a step looser"))
 	# V5.2c: a corrupt currency is paid in evidence -- nothing now, a scandal if found.
@@ -127,9 +127,9 @@ static func paid_text(spent: Dictionary, effects: Dictionary, name_of: Callable,
 		moved[register] = a if absf(a) >= absf(b) else b
 	var parts := Feelings.stands(feel, moved)
 	if spent.has("iou"):
-		parts.append(Strings.t("you owe them a vote by %s") % when(int(spent["iou"])))
+		parts.append(Strings.t("you owe them a vote by %s") % when_long(int(spent["iou"])))
 	if spent.has("promise"):
-		parts.append(Strings.t("your word given, due %s") % when(int(spent["promise"])))
+		parts.append(Strings.t("your word given, due %s") % when_long(int(spent["promise"])))
 	if spent.has("bond"):
 		parts.append(Strings.t("your bond is looser"))
 	if spent.has("evidence"):
@@ -189,15 +189,15 @@ static func outcome(id: String) -> String:
 ## A commitment in the Diary: to whom, by when, on which of their wants.
 static func commitment_text(kind: String, person: String, want: String, due: int) -> String:
 	if kind == "iou":
-		return Strings.t("You owe %s a vote by %s (their want: %s).") % [person, when(due), want]
+		return Strings.t("You owe %s a vote by %s (their want: %s).") % [person, when_long(due), want]
 	# A pledge runs the other way: the deputy's word to the president (the review on #298).
 	if kind == "pledge":
-		return Strings.t("%s has pledged a vote on %s, until %s.") % [person, want, when(due)]
+		return Strings.t("%s has pledged a vote on %s, until %s.") % [person, want, when_long(due)]
 	# A delegated request is a minister's word, not the president's: broken, it is
 	# a betrayal and never a lie (commitment_judge.gd; bands-v5.2.md).
 	if kind == "delegated":
-		return Strings.t("Delegated to a minister for %s, due %s (their want: %s).") % [person, when(due), want]
-	return Strings.t("Your word to %s, due %s (their want: %s).") % [person, when(due), want]
+		return Strings.t("Delegated to a minister for %s, due %s (their want: %s).") % [person, when_long(due), want]
+	return Strings.t("Your word to %s, due %s (their want: %s).") % [person, when_long(due), want]
 
 
 ## The Delegate answer's hover (V5.3-0 gate): the sim's {chance, why} for this

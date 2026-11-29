@@ -564,4 +564,4 @@ func armed_line() -> String:
 		return ""
 	var last: Dictionary = _armed_dates[_armed_dates.size() - 1]
 	return tr("Click a free day to see %s: any free day until %s.") % [String(armed["person"]),
-		DateText.day_month_year(int(last["day"]), int(last["month"]), int(last["year"]))]
+		DateText.date_long(int(last["day"]), int(last["month"]), int(last["year"]))]

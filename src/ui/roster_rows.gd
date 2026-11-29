@@ -161,7 +161,7 @@ static func _row(state, loader, ns, pid: String) -> Dictionary:
 		if String(request["status"]) == AK.STATUS_BOOKED and not (request["date"] as Dictionary).is_empty():
 			var d: Dictionary = request["date"]
 			row["booked"] = true
-			row["wants"] = Strings.t("Sees you on %s about %s") % [DateText.day_month(int(d["day"]), int(d["month"])), about]
+			row["wants"] = Strings.t("Sees you on %s about %s") % [DateText.day_long(int(d["day"]), int(d["month"])), about]
 		else:
 			# The inbox card's own date (Audiences.answer_by), never a second reading of it.
 			# Short: the row sits under "Needs you" in the waiting tone, so the ask goes unsaid

@@ -293,7 +293,7 @@ func _refresh_next_up(rows: Array) -> void:
 
 	var row: Dictionary = soonest[0]
 	var what := _booking_text(row) if row.has("status") else _fixed_text(row)
-	_next_up.text = tr("Next: %s — %s.") % [what, DateText.day_month_year(int(row.get("day", 1)), int(row["month"]), int(row["year"]))]
+	_next_up.text = tr("Next: %s — %s.") % [what, DateText.date_long(int(row.get("day", 1)), int(row["month"]), int(row["year"]))]
 
 
 ## The footer. Without it a new game's diary opens completely blank -- France's
@@ -541,7 +541,7 @@ func _on_book() -> void:
 	var result: Dictionary = preload("res://src/ui/cabinet_verbs.gd").book(_state, entry)
 	if bool(result["ok"]):
 		_booked = entry
-		ResultTone.say(_status, tr("Booked: %s, %s.") % [_booking_text(entry), DateText.day_month_year(int(entry["day"]), int(entry["month"]), int(entry["year"]))])
+		ResultTone.say(_status, tr("Booked: %s, %s.") % [_booking_text(entry), DateText.date_long(int(entry["day"]), int(entry["month"]), int(entry["year"]))])
 		mark_dirty()
 		diary_changed.emit()
 	else:

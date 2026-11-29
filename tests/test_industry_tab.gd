@@ -490,7 +490,7 @@ func _check_closed_lines() -> void:
 ## A walk's whole line, by side (QA's W2 on #281): a purchase's seller, a sale's buyers.
 func _check_walk_words(row: Dictionary, now: int, line: Label) -> void:
 	var last: int = now + Negotiation.K.NEGOTIATE_WALK_COOLDOWN_MONTHS - 1
-	var until := DateText.month_year((last - 1) % 12 + 1, floori((last - 1) / 12.0))
+	var until := DateText.month_long_year((last - 1) % 12 + 1, floori((last - 1) / 12.0))
 	var firm: String = _main._loader.firm_name(_main._state.player().id, String(row["company_id"]))
 	var stake := "%s, %s" % [Strings.row_name("company-actions", _action("minority_stake")), firm]
 	var seller := Strings.t("%s: the seller walked away, no talks until %s.") % [stake, until]
