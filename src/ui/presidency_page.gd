@@ -33,11 +33,11 @@ const DateText = preload("res://src/ui/date_text.gd")
 const Num = preload("res://src/ui/num.gd")
 const TermReads = preload("res://src/ui/term_reads.gd")
 const TermLane = preload("res://src/ui/term_lane.gd")
+const ProgrammeRuler = preload("res://src/ui/programme_ruler.gd")
 const PriorityWords = preload("res://src/ui/priority_words.gd")
 const OutlinerReadings = preload("res://src/ui/outliner_readings.gd")
 const PresidencyRows = preload("res://src/ui/presidency_rows.gd")
 const Programme = preload("res://src/sim/programme.gd")
-const ProgrammeK = preload("res://src/sim/programme_constants.gd")
 const Opinion = preload("res://src/sim/opinion.gd")
 const Audiences = preload("res://src/sim/audiences.gd")
 const MoodBadge = preload("res://src/ui/mood_badge.gd")
@@ -325,38 +325,13 @@ func _fill_approval(past: Array, ahead: int) -> void:
 
 
 func _fill_goal(lane: Dictionary, past: int, ahead: int) -> void:
-	var status := String(lane["status"])
-	var word := "%s%%" % Num.f(float(lane["fraction"]) * 100.0, 0)
-	var tone := PanelKit.Tone.PLAIN
-	match status:
-		ProgrammeK.STATUS_COMPLETE:
-			word = tr("Delivered")
-			tone = PanelKit.Tone.GOOD
-		ProgrammeK.STATUS_FAIL:
-			word = tr("Missed")
-			tone = PanelKit.Tone.BAD
-		ProgrammeK.STATUS_ACTIVE:
-			pass
-		_:
-			word = tr("Overtaken")
-			tone = PanelKit.Tone.DIM
 	var gutter := VBoxContainer.new()
 	gutter.add_theme_constant_override("separation", 0)
 	var name := _one_line(PanelKit.plain_line(gutter, String(lane["name"]), PanelKit.Tone.PLAIN), true)  # i18n: row-ok term_reads routes it through Strings.row
 	name.tooltip_text = String(lane["tip"])
 	gutter.tooltip_text = String(lane["tip"])
 	gutter.mouse_filter = Control.MOUSE_FILTER_PASS
-	var bar_row := HBoxContainer.new()
-	gutter.add_child(bar_row)
-	var bar := ProgressBar.new()
-	bar.custom_minimum_size = Vector2(64.0, 6.0)
-	bar.max_value = 1.0
-	bar.step = 0.0  # Range's 0.01 snap would round the fraction away from the printed pair
-	bar.value = float(lane["fraction"])
-	bar.show_percentage = false
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar_row.add_child(bar)
-	_one_line(PanelKit.plain_line(bar_row, word, tone))
+	ProgrammeRuler.fill(gutter, lane)
 	var row := _lane_row(gutter, _lane(TermLane.Kind.GOAL, past, ahead, lane), String(lane["tab"]))
 	_goal_doors.append(row.get_child(2))
 	# S3: the programme's Go lands here, on the entry's own door (the Agenda's "Work on it" retired).

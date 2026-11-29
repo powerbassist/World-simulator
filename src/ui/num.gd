@@ -22,6 +22,12 @@ static func fs(value: float, places: int) -> String:
 	return _local(("%+." + str(places) + "f") % value, places)
 
 
+## Whether a deficit (spending minus revenue) prints as a surplus at `places` decimals: under half the last printed
+## digit it is a zero, and a zero is no surplus. The one threshold for every surface that words the sign.
+static func reads_surplus(deficit: float, places := 2) -> bool:
+	return deficit <= -0.5 * pow(10.0, -places)
+
+
 static func _local(text: String, places: int) -> String:
 	var separator := Strings.decimal()
 	if places <= 0 or separator == ".":

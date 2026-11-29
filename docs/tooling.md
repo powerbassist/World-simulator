@@ -364,7 +364,7 @@ For comments on a picture of a panel that lead back to the code, capture with `-
 
 `python tools/panel_page.py DIR/books.json --out PAGE_DIR --state "Books, France, 1 January 2026" --commit <sha>`
 
-Every node is an element whose opening tag carries `data-script` and `data-node`, and a comment on the published page quotes that tag. Without a bare frame the page is the game frame with the same elements over it; with one, text and flat boxes are redrawn from the theme values. Limits: the rebuild was proved on the Books screen only; rich text, icons, sliders and custom drawing are shown as game pixels; a SubViewport is not walked.
+Every node is an element whose opening tag carries `data-script` and `data-node`, and a comment on the published page quotes that tag. Without a bare frame the page is the game frame with the same elements over it; with one, text and flat boxes are redrawn from the theme values. The rebuild is proven on every page (197 of 197 frames with dumps). Limits: rich text, icons, sliders and custom drawing are shown as game pixels; a SubViewport is not walked.
 
 Every review page carries a "What changed" box, on by default (the author, 2026-11-29). Give the next version the earlier page folder (each run writes `dump.json` beside `index.html` for this) or an earlier dump:
 

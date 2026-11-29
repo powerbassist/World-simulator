@@ -623,19 +623,16 @@ func _check_concluded_goals() -> void:
 	lanes = TermReads.goal_lanes(_main._state, _main._loader)
 	if before >= 0 and int(lanes[0]["chosen"]) > before:
 		_fail("a concluded goal's chosen mark slid from %d to %d as the months passed" % [before, lanes[0]["chosen"]])
-	_draw()
-	for bar in _page._term_box.find_children("*", "ProgressBar", true, false):
-		if bar.is_queued_for_deletion():
-			continue
-		if not is_zero_approx(float(bar.value)):
-			_fail("a missed goal's bar shows %.2f, not empty" % float(bar.value))
+	# A concluded goal has a verdict and no distance (test_programme_ruler.gd draws it).
+	if not (lanes[0]["read"] as Dictionary).is_empty():
+		_fail("a missed goal's lane still carries a distance: %s" % lanes[0]["read"])
 	_main._state.history.pop_back()
 	ns.months_in_term = int(ns.months_in_term) - 1
 	ns.programme[0] = saved
 	_draw()
 
 
-## T8: an approval goal reads the polls in its bar and its words, never the true approval.
+## T8: an approval goal reads the polls in its ruler and its words, never the true approval.
 func _check_approval_goal_is_polled() -> void:
 	var state = _main._state
 	var ns = state.player()
@@ -653,6 +650,9 @@ func _check_approval_goal_is_polled() -> void:
 	var polled := Num.f(TermReads.approval_now(state), 2)
 	if not String(lane["tip"]).contains(polled):
 		_fail("an approval goal's words read '%s', not the poll %s" % [lane["tip"], polled])
+	var read: Dictionary = lane["read"]
+	if not is_equal_approx(float(read.get("now", NAN)), TermReads.approval_now(state)):
+		_fail("an approval goal's ruler reads %s, the poll says %s" % [read.get("now"), TermReads.approval_now(state)])
 	ns.programme.pop_back()
 
 

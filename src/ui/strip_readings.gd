@@ -26,7 +26,6 @@ const Trends = preload("res://src/ui/trends.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
 const PollingPanel = preload("res://src/ui/polling_panel.gd")
 const SectorGoods = preload("res://src/ui/sector_goods.gd")
-const PanelKit = preload("res://src/ui/panel_kit.gd")
 const ProgrammeDistance = preload("res://src/ui/programme_distance.gd")
 const Elections = preload("res://src/sim/elections.gd")
 const Inflation = preload("res://src/sim/inflation.gd")
@@ -321,36 +320,39 @@ static func _election_tooltip(ns, loader, months: int) -> String:
 	return Strings.t("The vote that ends your term -- %s. Win it.") % Trends.months_text(months)
 
 
-## V4.1. The chosen programme's nearest-deadline entry's progress, its name in the
+## V4.1. The chosen programme's nearest-deadline entry's distance, its name in the
 ## tip (V5.1-d1b: as the caption the strip cut it, "THE THREE PER ..."). Hidden
 ## while nothing runs, the defence-allies rule: a permanent "no programme" slot
 ## says nothing in every game that never opens the Agenda, which is most of them.
 ## Derived off the same read the Agenda window draws, so the panel and the strip
 ## cannot print two answers to one question.
 static func _programme(state, ns, loader) -> Dictionary:
-	var programme := _nearest_programme(ns, loader)
+	var programme := _tile_programme(state, loader)
 	if programme.is_empty():
 		return _reading(NOTHING, "", false)
 	var terms: Dictionary = programme["terms"]
 	var live: Dictionary = programme["entry"]
 	var name_text := Strings.row("programme", String(live["entry_id"]), "name", String(terms.get("name", String(live["entry_id"]))))
-	var progress: Dictionary = Programme.progress_of(ns, terms)
-	var fraction := PanelKit.progress_fraction(
-		float(progress["current_value"]), float(progress["goal_value"]), String(progress["progressbar"]))
-	var tip := "%s -- %s" % [name_text, ProgrammeDistance.of(state, terms)]
+	var read: Dictionary = ProgrammeDistance.read(state, terms)
+	var said: Dictionary = ProgrammeDistance.parts(read)[-1]
+	var tip := "%s -- %s" % [name_text, ProgrammeDistance.words(terms, read["start"], read["now"])]
 	var clock_text := programme_clock_text(terms, live)
 	if not clock_text.is_empty():
 		tip += " · %s" % clock_text
-	var out := _reading_lines("%.0f%%" % (fraction * 100.0), [_line(tip, "entries")])
+	var out := _reading_lines(String(said["text"]), [_line(tip, "entries")])
+	out["sub"] = said  # the words go under the tile's picture, in their tone
+	if read["kind"] != ProgrammeDistance.Kind.NONE:
+		out["ruler"] = read
 	return out
 
 
-## The register entry the strip prices: the live one with the nearest deadline,
-## or the first live one when none carries a clock.
-static func _nearest_programme(ns, loader) -> Dictionary:
+## The register entry the strip prices: a live one going the wrong way before any other (Design T1 on #473: the tile
+## read good while another goal went backwards); then the one with the nearest deadline, or the first live one when
+## none carries a clock.
+static func _tile_programme(state, loader) -> Dictionary:
 	var best := {}
-	var best_left := 1 << 30
-	for entry in ns.programme:
+	var best_score := 0
+	for entry in state.player().programme:
 		if String(entry["status"]) != ProgrammeK.STATUS_ACTIVE:
 			continue
 		var terms: Dictionary = Programme.terms_of(loader, String(entry["entry_id"]))
@@ -361,9 +363,11 @@ static func _nearest_programme(ns, loader) -> Dictionary:
 		# register order, which is the order the player chose them in.
 		var left := timeout - int(entry["months_live"])
 		var score := left if timeout > 0 else (1 << 30) - 1
-		if best.is_empty() or score < best_left:
+		if ProgrammeDistance.read(state, terms)["kind"] != ProgrammeDistance.Kind.WRONG:
+			score += 1 << 32  # behind every goal going the wrong way
+		if best.is_empty() or score < best_score:
 			best = {"terms": terms, "entry": entry}
-			best_left = score
+			best_score = score
 	return best
 
 
