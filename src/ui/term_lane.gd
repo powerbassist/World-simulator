@@ -3,7 +3,7 @@ extends Control
 ## The two drawn parts of the Overview's middle (the author's C3, "open on the sheet, one axis"):
 ## the polls over the past year, and the one month axis under the whole middle. The past runs from
 ## the left to the seam at today, the term from the seam to the vote, each on its own linear scale;
-## the axis takes its seam from the width the polls were given, so TODAY sits under their last point.
+## the axis takes its seam from the width the polls were given, so TODAY sits where the polls end.
 ## Everything else judged is a row of Controls (overview_term.gd).
 ##
 ## Drawn in ChartKit's grammar (chart_line.gd): a 2px line in the first categorical slot, text in
@@ -28,6 +28,8 @@ const HEIGHTS := {Kind.APPROVAL: 68.0, Kind.AXIS: 30.0}
 const LINE_Y := 8.0
 ## No month is named closer than this to TODAY, px at text size 100 %.
 const LABEL_GAP := 40.0
+## The clear space between two names ahead, px at text size 100 %.
+const NAME_GAP := 16.0
 ## The past half's width in snapshots, the reader's own (term_reads.gd).
 const PAST_MONTHS: int = preload("res://src/ui/term_reads.gd").PAST_MONTHS
 
@@ -70,10 +72,12 @@ func seam_x() -> float:
 	return _seam if _seam >= 0.0 else size.x * 0.4
 
 
-## The x of the past snapshot `i` (0 the oldest of a full year, PAST_MONTHS - 1 today).
+## The x of the past snapshot `i` (0 the oldest of a full year, PAST_MONTHS - 1 today). Today stops
+## short of the seam so the last point's halo stays whole; the axis' seam is 1 px past the polls' edge.
 func past_x(i: int) -> float:
 	var left := LEFT * UiTheme.text_scale()
-	return left + (seam_x() - left) * float(i) / float(PAST_MONTHS - 1)
+	var end := seam_x() - DOT_R - 2.0 - (1.0 if kind == Kind.AXIS else 0.0)
+	return left + (end - left) * float(i) / float(PAST_MONTHS - 1)
 
 
 ## The x of `m` months after today.
@@ -110,19 +114,26 @@ func labels() -> Array:
 	var month_px := (size.x - PAD - seam_x()) / float(_ahead)
 	var stride := 1 if month_px >= gap else (3 if month_px * 3.0 >= gap else 12)
 	var today: Array = _data.get("today", [2000, 1])
-	for m in range(1, _ahead):
-		var index := int(today[1]) - 1 + m
-		var month := index % 12 + 1
-		if (month - 1) % stride != 0:
-			continue
-		var year := int(today[0]) + index / 12
-		var named := str(year) if stride == 12 else (DateText.month_year(month, year) if month == 1 else DateText.month(month))
-		var x := future_x(m)
-		var half := _width(named) / 2.0
-		# Clear of TODAY, of the name before it and of the vote's date.
-		if x - seam_x() < gap or x - half < seam_x() + _width(today_word) / 2.0 + 4.0 or x + half > size.x - _width(vote) - 6.0:
-			continue
-		out.append({"text": named, "x": x, "color": UiTheme.TEXT_DIM, "tick": true})
+	var space := NAME_GAP * UiTheme.text_scale()
+	var today_half := _width(today_word) / 2.0
+	# The spans no other name comes within `space` of: TODAY, the vote's date, then each name placed.
+	var taken: Array[Vector2] = [Vector2(seam_x() - today_half, seam_x() + today_half),
+		Vector2(size.x - _width(vote), size.x)]
+	# The years first: they say which year the months between them belong to.
+	for years in [true, false]:
+		for m in range(1, _ahead):
+			var index := int(today[1]) - 1 + m
+			var month := index % 12 + 1
+			if (month - 1) % stride != 0 or (month == 1) != years:
+				continue
+			var year := int(today[0]) + index / 12
+			var named := str(year) if stride == 12 else (DateText.month_year(month, year) if month == 1 else DateText.month(month))
+			var x := future_x(m)
+			var span := Vector2(x - _width(named) / 2.0, x + _width(named) / 2.0)
+			if x - seam_x() < gap or taken.any(func(t: Vector2) -> bool: return span.x < t.y + space and span.y > t.x - space):
+				continue
+			taken.append(span)
+			out.append({"text": named, "x": x, "color": UiTheme.TEXT_DIM, "tick": true})
 	out.append({"text": vote, "x": vote_x, "color": UiTheme.TEXT, "tick": false})
 	return out
 
@@ -177,7 +188,7 @@ func _get_tooltip(at_position: Vector2) -> String:
 	if values.size() < 2 or months.size() < values.size():
 		return ""
 	var left := LEFT * UiTheme.text_scale()
-	var slot := roundi((at_position.x - left) / maxf(seam_x() - left, 1.0) * float(PAST_MONTHS - 1))
+	var slot := roundi((at_position.x - left) / maxf(past_x(PAST_MONTHS - 1) - left, 1.0) * float(PAST_MONTHS - 1))
 	var i := clampi(slot - (PAST_MONTHS - values.size()), 0, values.size() - 1)
 	var ym: Array = months[months.size() - values.size() + i]
 	return "%s · %s%%" % [DateText.month_year(int(ym[1]), int(ym[0])), Num.f(values[i], 0)]

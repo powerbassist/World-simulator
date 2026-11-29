@@ -59,15 +59,13 @@ static func _open_now(box: Control, state, loader, unfolded: bool, unfold: Calla
 	var column := PanelKit.headed_tile(box, String(reads[0]["title"]) if reads.size() == 1 else Strings.t("Open now"))
 	var door: Button = null
 	var one_tab: bool = windows.size() == 1
-	if total > 0 and (one_tab or total > OPEN_SHOWN):
-		door = _head_door(column, Strings.t("All %d ›") % total)
-		if one_tab:
-			var window := String(windows.keys()[0])
-			door.pressed.connect(func() -> void: open.call(window))
-		else:
-			if unfolded:
-				door.text = Strings.t("All %d ▾") % total
-			door.pressed.connect(unfold)
+	if total > 0 and one_tab:
+		var window := String(windows.keys()[0])
+		door = _head_door(column, Strings.t("All %d ›") % total)  # "›" opens a tab
+		door.pressed.connect(func() -> void: open.call(window))
+	elif total > OPEN_SHOWN:
+		door = _head_door(column, (Strings.t("All %d ▾") if unfolded else Strings.t("All %d ▸")) % total)
+		door.pressed.connect(unfold)
 	var shown: Array = []
 	var left := total if unfolded and not one_tab else OPEN_SHOWN
 	for r in reads:
@@ -163,7 +161,7 @@ static func _decided(box: Control, state, read: Dictionary) -> Dictionary:
 	var past: Array = state.recent_effects.slice(0, DECISIONS_SHOWN)
 	var held := effects.size() + past.size()
 	var column := PanelKit.headed_tile(box, Strings.t("What your decisions did · %d") % held)
-	var toggle := _head_door(column, Strings.t("All %d ›") % held)
+	var toggle := _head_door(column, Strings.t("All %d ▸") % held)
 	toggle.visible = held > DECISIONS_AT_REST
 	var rows: Array = []
 	for effect in effects:
@@ -180,7 +178,7 @@ static func _decided(box: Control, state, read: Dictionary) -> Dictionary:
 	column.add_child(rest)
 	toggle.pressed.connect(func() -> void:
 		rest.visible = not rest.visible
-		toggle.text = (Strings.t("All %d ▾") if rest.visible else Strings.t("All %d ›")) % held)
+		toggle.text = (Strings.t("All %d ▾") if rest.visible else Strings.t("All %d ▸")) % held)
 	return {"decided_toggle": toggle, "decided_box": rest}
 
 

@@ -54,14 +54,24 @@ static func _majority(box: Control, ns, loader, open: Callable) -> Button:
 	var foot := HFlowContainer.new()
 	foot.add_theme_constant_override("h_separation", 12)
 	right.add_child(foot)
+	# The margin above is the government's: in cohabitation that government is not the president's.
+	if bool(ns.is_cohabitation):
+		_tag(foot, Strings.t("Cohabitation"), UiTheme.CHIP_WARN).tooltip_text = \
+			Strings.t("Cohabitation — the assembly majority is against you")
 	var verdict := PanelKit.plain_line(foot, String(read["censure"]), int(read["tone"]))
 	verdict.autowrap_mode = TextServer.AUTOWRAP_OFF
 	verdict.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if String(read["article"]) != "":
-		var tag := PanelKit.chip(foot, String(read["article"]))
-		tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		(tag.get_child(0).get_child(-1) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
+		_tag(foot, String(read["article"]))
 	return door
+
+
+## A chip that holds its one line in a flow.
+static func _tag(parent: Control, text: String, variation := UiTheme.CHIP) -> Control:
+	var tag := PanelKit.chip(parent, text, variation)
+	tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	(tag.get_child(0).get_child(-1) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
+	return tag
 
 
 ## One line per read, each its own door (defence and services open different tabs); a bad one says

@@ -36,6 +36,7 @@ const BriefingDriver = preload("res://src/ui/briefing_driver.gd")
 const TermReads = preload("res://src/ui/term_reads.gd")
 const Domains = preload("res://src/ui/domains.gd")
 const TermLane = preload("res://src/ui/term_lane.gd")
+const OverviewTerm = preload("res://src/ui/overview_term.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Government = preload("res://src/sim/government.gd")
 const Defence = preload("res://src/sim/defence.gd")
@@ -386,10 +387,12 @@ func _check_the_people_tile() -> void:
 			_draw()
 			if _page._open_rows.size() != 4:
 				_fail("two sections show %d rows at rest" % _page._open_rows.size())
+			if not _page._open_door.text.ends_with("▸"):
+				_fail("a door that unfolds in place reads '%s', not a fold glyph" % _page._open_door.text)
 			_page._open_door.pressed.emit()
 			_page._process(0.0)
-			if _page._open_rows.size() != 7:
-				_fail("'All 7' over two sections shows %d rows" % _page._open_rows.size())
+			if _page._open_rows.size() != 7 or not _page._open_door.text.ends_with("▾"):
+				_fail("'All 7' over two sections shows %d rows under '%s'" % [_page._open_rows.size(), _page._open_door.text])
 			_page._open_door.pressed.emit()
 			_page._process(0.0)
 			if _page._open_rows.size() != 4:
@@ -423,8 +426,9 @@ func _check_the_fold() -> void:
 	var shown := _text(tile)
 	if not shown.contains("Decision 0") or not shown.contains("Decision 1") or shown.contains("Decision 2"):
 		_fail("the decisions tile does not show the two latest at rest: %s" % shown)
-	if not _page._decided_toggle.visible or not _page._decided_toggle.text.contains("4"):
-		_fail("four decisions and no 'All 4' door: '%s'" % _page._decided_toggle.text)
+	if not _page._decided_toggle.visible or not _page._decided_toggle.text.contains("4") \
+			or not _page._decided_toggle.text.ends_with("▸"):
+		_fail("four decisions and no folded 'All 4' door: '%s'" % _page._decided_toggle.text)
 	_page._decided_toggle.pressed.emit()
 	if not _page._decided_box.visible or not _text(tile).contains("Decision 3"):
 		_fail("'All 4' does not unfold the rest in place")
@@ -490,6 +494,13 @@ func _check_the_government_reads() -> void:
 		if not words.has(String(one[1])):
 			_fail("one seat from the line does not read '%s': %s" % [one[1], words])
 	ns.coalition_seats = held
+	var cohabiting: bool = ns.is_cohabitation
+	for on in [true, false]:
+		ns.is_cohabitation = on
+		_draw()
+		if _text(_page._under_box).split("\n").has("Cohabitation") != on:
+			_fail("with cohabitation %s the majority tile reads: %s" % [on, _text(_page._under_box)])
+	ns.is_cohabitation = cohabiting
 	ns.service_quality[key] = quality
 	ns.corruption = corruption
 	ns.press_freedom = press
@@ -650,8 +661,14 @@ func _check_the_axis() -> void:
 	axis.size = Vector2(1000.0, 24.0)
 	axis.set_seam(400.0)
 	var scale: float = preload("res://src/ui/ui_theme.gd").text_scale()
-	if not is_equal_approx(axis.past_x(11), 400.0) or not is_equal_approx(axis.past_x(0), TermLane.LEFT * scale):
-		_fail("the past half does not run to the seam: %s .. %s" % [axis.past_x(0), axis.past_x(11)])
+	var polls := TermLane.new()  # the polls' lane, as wide as the axis' seam less its 1 px
+	polls.setup(TermLane.Kind.APPROVAL, 12, 4)
+	polls.size = Vector2(399.0, 68.0)
+	var today_x: float = polls.past_x(11)
+	if today_x > 399.0 - TermLane.DOT_R - 2.0 or not is_equal_approx(axis.past_x(11), today_x) \
+			or not is_equal_approx(axis.past_x(0), TermLane.LEFT * scale):
+		_fail("today's poll is cut at the seam or off its axis tick: %s, %s .. %s" % [today_x, axis.past_x(0), axis.past_x(11)])
+	polls.free()
 	if not is_equal_approx(axis.future_x(0), 400.0) or not is_equal_approx(axis.future_x(4), 1000.0 - TermLane.PAD):
 		_fail("the future half does not run from the seam to the vote: %s .. %s" % [axis.future_x(0), axis.future_x(4)])
 	var said: Array = axis.labels().map(func(l) -> String: return String(l["text"]))
@@ -667,6 +684,20 @@ func _check_the_axis() -> void:
 	for label in axis.labels():
 		if float(label["x"]) > 400.0 and String(label["text"]) != "NOV 2031" and float(label["x"]) - 400.0 < 40.0 * scale:
 			_fail("'%s' crowds TODAY" % label["text"])
+	# T3: wide enough for quarters, no two names from TODAY on come closer than the gap, and every year is named.
+	for width in [760.0, 1000.0, 1220.0, 1500.0, 2000.0]:
+		axis.size = Vector2(width, 24.0)
+		var spans: Array = axis.labels().filter(func(l) -> bool: return float(l["x"]) >= 400.0).map(func(l) -> Vector2:
+			var half: float = axis._width(String(l["text"])) / 2.0
+			return Vector2(float(l["x"]) - half, float(l["x"]) + half))
+		spans.sort()
+		for i in range(1, spans.size()):
+			if spans[i].x - spans[i - 1].y < TermLane.NAME_GAP * scale - 0.01:
+				_fail("at %.0f px two axis names stand %.1f px apart" % [width, spans[i].x - spans[i - 1].y])
+		said = axis.labels().map(func(l) -> String: return String(l["text"]))
+		for year in ["2028", "2029", "2030"]:  # 2031 may give way to the vote's date, which says it
+			if not said.any(func(s: String) -> bool: return s.ends_with(year)):
+				_fail("at %.0f px the axis does not name %s: %s" % [width, year, said])
 	axis.queue_free()
 
 
@@ -931,6 +962,31 @@ func _check_three_held_lines_fit() -> void:
 		_fail("the three held lines and the files tile were not staged")
 	elif _page.size.x > dock.size.x:
 		_fail("three held lines make the page %.0f px wide in a %.0f px workspace" % [_page.size.x, dock.size.x])
+	_check_the_rows_line_up()
+
+
+## T1/T2 (the design gate): the approval read sits level with the vote's row; every name column has one
+## width, no wider than its cap, and the spare width goes before the door.
+func _check_the_rows_line_up() -> void:
+	var scale: float = preload("res://src/ui/ui_theme.gd").text_scale()
+	var vote: Control = _page._vote_row
+	var read: Control = _page._approval_figure.get_parent()
+	var off: float = read.get_global_rect().get_center().y - vote.get_global_rect().get_center().y
+	if read.size.y <= vote.size.y and absf(off) > 2.0:
+		_fail("the approval read sits %.0f px off the vote's row" % off)
+	var first: Control = vote.get_child(0)
+	var cap: float = OverviewTerm.NAME_MAX_W * scale
+	# This window leaves little width to spare, so the flag is read: an expanding name takes it all when wide.
+	if first.size_flags_horizontal & Control.SIZE_EXPAND or first.custom_minimum_size.x > cap + 1.0:
+		_fail("the name column does not hug its longest name (%.0f px, cap %.0f)" % [first.custom_minimum_size.x, cap])
+	for door in _page._goal_doors:
+		var row: Control = door.get_parent()
+		var other: Control = row.get_child(0)
+		if other.visible and row.get_child(1).visible and not is_equal_approx(other.size.x, first.size.x):
+			_fail("two name columns of %.0f and %.0f px" % [first.size.x, other.size.x])
+	var spare: Control = vote.get_child(4)
+	if spare.size.x < 1.0 or spare.size_flags_horizontal != Control.SIZE_EXPAND_FILL:
+		_fail("no spare width before the vote row's door (%.0f px)" % spare.size.x)
 
 
 # --- helpers ----------------------------------------------------------------
