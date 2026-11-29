@@ -156,6 +156,12 @@ python tools/element_catalogue.py --selftest
 The element catalogue (`build` and `diff` over `screenshot.gd` frames and their dumps; needs Pillow). No Godot. CI runs it.
 
 ```bash
+python tools/panel_page.py --selftest
+```
+
+The panel-critique page and its "What changed" marks (`--base`, an earlier run). No Godot; Pillow for the drawn-content compare (those cases skip without it). CI runs it.
+
+```bash
 bash tools/run_tests.sh --print-tests | python tools/ci_shards.py --check
 ```
 
