@@ -11,7 +11,6 @@ extends SceneTree
 ## the keyboard stays inside it.
 
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
-const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
 const Strings = preload("res://src/ui/strings.gd")
@@ -43,7 +42,7 @@ func _run() -> void:
 	await _check_the_folded_bar_wraps_a_refusal()
 	await _check_the_open_rail_wraps()
 	await _check_the_rail_ends_between_rows()
-	await _check_a_surplus_caption_is_one_line()
+	await _check_a_surplus_document_keeps_its_width()
 	await _check_a_pending_decision_keeps_the_hold()
 	await _check_it_hugs_and_a_long_draft_scrolls()
 	await _check_the_keyboard_stays_inside()
@@ -470,28 +469,37 @@ func _check_the_rails_foot(leg: String, rail: Control, scroll: ScrollContainer) 
 			_fail("%s: the rail's list ends %s px into a row of %s" % [leg, foot - rect.position.y, rect.size.y])
 
 
-## "Deficit -> surplus, a year" is the longest caption: it keeps one line under its figure, as the two totals'
-## captions do in English.
-func _check_a_surplus_caption_is_one_line() -> void:
+## A surplus is named on the scale, both sides' names apart and inside the chart, and the unit a list's head says
+## gives way to the room: a long language's words never widen the document.
+func _check_a_surplus_document_keeps_its_width() -> void:
 	await _draft([[FinanceDraft.SPENDING, "pensions", -8.0]])
 	await _open(true)
-	var captions: Array = _doc().find_child("SheetTotals", true, false).get_children().map(
-		func(box) -> Label: return box.get_child(1))
-	if not (captions[2] as Label).text.begins_with("Deficit → surplus"):
-		_fail("premise: the bill does not end in surplus (%s)" % (captions[2] as Label).text)
-	for caption in captions:
-		if (caption as Label).get_line_count() != 1:
-			_fail("'%s' runs on %d lines" % [(caption as Label).text, (caption as Label).get_line_count()])
-	# The two other captions wrap, so a long language's words never widen the document (pass 2 T2 on #474).
-	var wide := _doc().get_combined_minimum_size().x
-	for box in _doc().find_child("SheetTotals", true, false).get_children().slice(0, 2):
-		var caption := box.get_child(1) as Label
-		var said := caption.text
-		caption.text = "%s %s %s %s %s %s" % [said, said, said, said, said, said]
-		await _frames(2)
-		if _doc().get_combined_minimum_size().x > wide + 0.5:
-			_fail("'%s' does not wrap: said at length the document asks %s px, was %s" % [said, _doc().get_combined_minimum_size().x, wide])
-		caption.text = said
+	var chart := _chart()
+	var names: Array = chart.side_names()
+	if not names.any(func(n: Array) -> bool: return String(n[0]).begins_with("Surplus")):
+		_fail("premise: the bill does not end in surplus (%s)" % [names])
+	var font := chart.get_theme_font("font", UiTheme.MICRO)
+	var fs := chart.get_theme_font_size("font_size", UiTheme.MICRO)
+	var from := 0.0
+	for side in names:
+		var wide := font.get_string_size(String(side[0]).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if float(side[1]) < from - 0.5 or float(side[1]) + wide > chart.size.x + 0.5:
+			_fail("the scale's side name '%s' at %s runs into its neighbour or off the chart (%s)" % [side[0], side[1], chart.size.x])
+		from = float(side[1]) + wide
+	var unit := _doc().find_child("SheetUnit", true, false) as Label
+	if unit == null:
+		_fail("the spending list's head says no unit")
+		return
+	var asked := _doc().get_combined_minimum_size().x
+	var said := unit.text
+	unit.text = said.repeat(12)
+	await _frames(2)
+	if _doc().get_combined_minimum_size().x > asked + 0.5:
+		_fail("a long unit widens the document: it asks %s px, was %s" % [_doc().get_combined_minimum_size().x, asked])
+	unit.text = said
+	await _frames(2)
+	if unit.size.x + 0.5 < font.get_string_size(said, HORIZONTAL_ALIGNMENT_LEFT, -1, unit.get_theme_font_size("font_size")).x * 0.8:
+		_fail("premise: the unit is cut in English (%s px)" % unit.size.x)
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
 
@@ -515,18 +523,15 @@ func _check_it_hugs_and_a_long_draft_scrolls() -> void:
 	var short := _doc().size.y
 	if not is_equal_approx(_doc().size.x, minf(1080.0, view.x - 48.0)):
 		_fail("the document is %s wide, want 1080" % _doc().size.x)
-	if absf(short - _doc().get_combined_minimum_size().y) > 0.5 or short > 620.0:
+	if absf(short - _doc().get_combined_minimum_size().y) > 0.5 or short > 700.0:
 		_fail("the document does not hug two changes: %s tall" % short)
 	_check_the_list_whole("two changes")
-	var short_chart := _chart()
-	if (short_chart.get_parent() as Control).size.y + 0.5 < short_chart.get_combined_minimum_size().y:
-		_fail("two changes: the chart is cut (%s of %s)" % [(short_chart.get_parent() as Control).size.y, short_chart.get_combined_minimum_size().y])
-	# Pass 2 T6 on #468: sections are told apart by space; the only lines are between the list's rows.
-	var body: Node = _doc().get_child(0).get_child(0)
-	var lines: Array = body.get_children().filter(func(c) -> bool: return c is ColorRect)
-	var row_lines: Array = _doc().find_child("SheetList", true, false).get_child(0).get_children().filter(func(c) -> bool: return c is ColorRect)
-	if not lines.is_empty() or row_lines.size() != 1:
-		_fail("two changes: %d lines between the sections and %d between the rows, want 0 and 1" % [lines.size(), row_lines.size()])
+	if _chart().size.y + 0.5 < _chart().get_combined_minimum_size().y:
+		_fail("two changes: the balance is cut (%s of %s)" % [_chart().size.y, _chart().get_combined_minimum_size().y])
+	# Pass 2 T6 on #468: sections and rows are told apart by space, never by a line.
+	var lines: Array = _doc().find_children("*", "ColorRect", true, false)
+	if not lines.is_empty():
+		_fail("two changes: %d lines in the document, want none" % lines.size())
 	print("two changes: %s in %s" % [_doc().size, view])
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
@@ -549,37 +554,45 @@ func _check_it_hugs_and_a_long_draft_scrolls() -> void:
 		_fail("%d changes: the document runs %s in a %s screen" % [rows.size(), box, view])
 	if verb == null or not box.encloses(verb.get_global_rect()):
 		_fail("a long draft: the filled verb is not on the document")
-	var list := _doc().find_child("SheetList", true, false) as ScrollContainer
-	if list == null or list.get_v_scroll_bar().max_value <= list.size.y or list.size.y < 200.0:
-		_fail("%d changes: the list does not scroll in place (%s)" % [rows.size(), list.size if list else Vector2.ZERO])
-	# A taller screen gives the room back to the list.
+	# Six lines and a dozen taxes: the revenue list, its small changes unfolded, is the one longer than its cap.
+	if _fold() != null and not _fold_is_open():
+		_fold().pressed.emit()
+		await _frames(3)
+	var list := _list("SheetRevenue")
+	var tallest := 420.0 * UiTheme.text_scale()
+	if list.get_v_scroll_bar().max_value <= list.size.y or list.size.y < 200.0 or list.size.y > tallest + 0.5:
+		_fail("%d changes: the revenue list does not scroll in place under its cap (%s)" % [rows.size(), list.size])
+	# The scrollbar takes width from the rows: the head's sum still stands over their money.
+	var side := _doc().find_child("SheetRevenue", true, false)
+	var head := (side.find_child("SideSum", true, false) as Label).get_global_rect().end.x
+	var first := (side.find_child("Money", true, false) as Label).get_global_rect().end.x
+	if absf(head - first) > 1.0:
+		_fail("a scrolling list: the head's sum ends at %s, the rows' money at %s" % [head, first])
+	# A taller balance takes its room from the lists: the verbs stay on the screen.
 	var capped := list.size.y
-	root.size = Vector2i(1920, 1400)
-	await _frames(4)
-	if list.size.y <= capped:
-		_fail("a taller screen does not give the list more room (%s then %s)" % [capped, list.size.y])
-	root.size = Vector2i(1920, 1080)
-	await _frames(4)
-	if not is_equal_approx(list.size.y, capped):
-		_fail("the list does not come back to its cap (%s, was %s)" % [list.size.y, capped])
-	# Pass 2 T3 on #468: the chart grows a row a change; taller than its room it scrolls in place, the verbs on screen.
-	var chart := _chart()
-	chart.custom_minimum_size.y = 3000.0
+	_chart().custom_minimum_size.y += 300.0
 	await _frames(4)
 	box = _doc().get_global_rect()
-	if box.end.y > view.y - 39.5 or not box.encloses(_named("SheetTable").get_global_rect()):
-		_fail("a tall chart: the document runs %s in a %s screen" % [box, view])
-	var scroll := chart.get_parent() as ScrollContainer
-	if scroll == null or scroll.get_v_scroll_bar().max_value <= scroll.size.y or scroll.size.y < 200.0:
-		_fail("a tall chart does not scroll in place (%s)" % [scroll.size if scroll else Vector2.ZERO])
+	if list.size.y >= capped or box.end.y > view.y - 39.5 or not box.encloses(_named("SheetTable").get_global_rect()):
+		_fail("a taller balance: the list is %s (was %s) and the document runs %s in a %s screen" % [list.size.y, capped, box, view])
+	_fold().pressed.emit()  # the document keeps a fold as the reader left it: shut again for the next leg
+	await _frames(2)
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
 
 
-## The document's chart as it stands now.
+## The document's balance as it stands now.
 func _chart() -> Control:
-	return _doc().find_children("*", "Control", true, false).filter(
-		func(c) -> bool: return c is ChartWaterfall and not c.is_queued_for_deletion())[0]
+	return _doc().find_child("SheetBalance", true, false) as Control
+
+
+## A side's scrolling list, by the side's node name.
+func _list(side: String) -> ScrollContainer:
+	return _doc().find_child(side, true, false).find_child("SheetList", true, false) as ScrollContainer
+
+
+func _fold() -> LinkButton:
+	return _doc().find_child("FoldRow", true, false) as LinkButton
 
 
 ## Pass 2 T4 on #468: the folded row the reader opened stays open when a change is taken out.
@@ -588,7 +601,7 @@ func _check_an_open_fold_survives_a_remove() -> void:
 		[FinanceDraft.TAX, "capital_gains", 0.1], [FinanceDraft.TAX, "alcohol_duty", 0.1]])
 	await _open(true)
 	if not _fold_is_open():
-		(_chart().find_child("FoldRow", true, false) as BaseButton).pressed.emit()
+		_fold().pressed.emit()
 		await _frames(2)
 	if not _fold_is_open():
 		_fail("premise: the document's folded row does not open")
@@ -597,29 +610,34 @@ func _check_an_open_fold_survives_a_remove() -> void:
 	if not _fold_is_open():
 		_fail("taking a change out folded the open row again")
 	else:
-		(_chart().find_child("FoldRow", true, false) as BaseButton).pressed.emit()
+		_fold().pressed.emit()
 		await _frames(2)
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
 
 
+## Open reads ▾ and shows every remove mark.
 func _fold_is_open() -> bool:
-	var chart := _chart()
-	return range(chart.row_count()).any(func(i) -> bool: return String(chart.label(i)).begins_with("▾"))
+	return _fold() != null and _fold().text.begins_with("▾") and _shown_crosses().size() == _crosses().size()
 
 
-## With room to spare, the list shows every row: no bar, nothing cut.
+func _shown_crosses() -> Array:
+	return _crosses().filter(func(b: Control) -> bool: return b.is_visible_in_tree())
+
+
+## With room to spare, each list shows every row: no bar, nothing cut.
 func _check_the_list_whole(leg: String) -> void:
-	var list := _doc().find_child("SheetList", true, false) as ScrollContainer
-	var rows: Control = list.get_child(0) if list != null else null
-	if rows == null or list.size.y + 0.5 < rows.get_combined_minimum_size().y:
-		_fail("%s: the list is cut (%s of %s)" % [leg, list.size.y if list else -1.0, rows.get_combined_minimum_size().y if rows else -1.0])
+	for side in ["SheetSpending", "SheetRevenue"]:
+		var list := _list(side)
+		var rows: Control = list.get_child(0)
+		if list.size.y + 0.5 < rows.get_combined_minimum_size().y:
+			_fail("%s: %s is cut (%s of %s)" % [leg, side, list.size.y, rows.get_combined_minimum_size().y])
 
 
 ## Every arrow, from every button of the document, lands in the document: Godot gives an unpinned one to the closest
 ## control in that direction, which may be one under the dim.
 func _check_the_arrows_stay_inside(leg: String) -> void:
-	for start in _doc().find_children("*", "BaseButton", true, false):
+	for start in _doc().find_children("*", "BaseButton", true, false).filter(func(b) -> bool: return b.is_visible_in_tree()):
 		for key in [KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT]:
 			(start as Control).grab_focus()
 			for down in [true, false]:
@@ -635,48 +653,53 @@ func _check_the_arrows_stay_inside(leg: String) -> void:
 				return
 
 
-## Tab walks every remove mark, the box and the verbs, and never leaves the document.
+## Tab walks every remove mark on show, the fold, the box and the verbs, and never leaves the document.
 func _check_the_keyboard_stays_inside() -> void:
-	# Two big changes and two under 50 m: the chart folds the small two into a row the keyboard reaches.
+	# Two big changes and two under 50 m: the revenue list folds the small two into a row the keyboard reaches.
 	await _draft([[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.TAX, "vat", 2.0],
 		[FinanceDraft.TAX, "capital_gains", 0.1], [FinanceDraft.TAX, "alcohol_duty", 0.1]])
 	await _open(true)
-	var fold := _doc().find_child("FoldRow", true, false) as BaseButton
+	var fold := _fold()
 	if fold == null or not fold.is_visible_in_tree():
-		_fail("two changes under 50 m made no folded row on the document's chart")
+		_fail("two changes under 50 m made no folded row in the document's list")
 		return
-	if _crosses().size() != 4:
-		_fail("the list lost rows to the chart's fold (%d remove marks for 4 changes)" % _crosses().size())
-	var start := _main.get_viewport().gui_get_focus_owner() as Control
-	if start != _named("SheetTable"):
+	if _crosses().size() != 4 or _shown_crosses().size() != 2:
+		_fail("shut: %d remove marks, %d on show, want 4 and 2" % [_crosses().size(), _shown_crosses().size()])
+	if _main.get_viewport().gui_get_focus_owner() != _named("SheetTable"):
 		_fail("the document opens with the keyboard off its filled verb")
 		return
-	var seen: Array = [start]
-	var at: Control = start
-	for i in 20:
-		at = at.find_next_valid_focus()
-		if at == null or seen.has(at):
-			break
-		seen.append(at)
-		if not _doc().is_ancestor_of(at):
-			_fail("Tab leaves the document for %s" % at.name)
-			break
-	var wanted: Array = _crosses() + [_named("SheetCross"), _named("SheetDiscard"), _named("SheetClose"), _doc().find_child("Force", true, false), fold]
-	for node in wanted:
-		if not seen.has(node):
-			_fail("Tab does not reach %s" % (node.name if node != null else "<missing>"))
+	var others: Array = [_named("SheetCross"), _named("SheetDiscard"), _named("SheetClose"), _doc().find_child("Force", true, false), fold]
+	_check_tab_reaches("shut", _shown_crosses() + others)
 	_check_the_arrows_stay_inside("as opened")
+	fold.grab_focus()
 	fold.pressed.emit()
 	await _frames(3)
 	var view: Vector2 = _main.get_viewport().get_visible_rect().size
-	if fold.get_parent().row_count() != 7 or _doc().get_global_rect().end.y > view.y - 39.5:
-		_fail("unfolded in the document: %d rows, the document ends at %s" % [fold.get_parent().row_count(), _doc().get_global_rect().end.y])
+	if _shown_crosses().size() != 4 or _doc().get_global_rect().end.y > view.y - 39.5:
+		_fail("unfolded in the document: %d marks on show, the document ends at %s" % [_shown_crosses().size(), _doc().get_global_rect().end.y])
+	_check_tab_reaches("unfolded", _crosses() + others)
 	_check_the_arrows_stay_inside("with the small changes unfolded")
 	(_doc().find_child("Force", true, false) as CheckBox).button_pressed = true  # rebuilds the verbs
 	await _frames(2)
 	_check_the_arrows_stay_inside("with the force box ticked")
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
+
+
+func _check_tab_reaches(leg: String, wanted: Array) -> void:
+	var at := _named("SheetTable") as Control
+	var seen: Array = [at]
+	for i in 20:
+		at = at.find_next_valid_focus()
+		if at == null or seen.has(at):
+			break
+		seen.append(at)
+		if not _doc().is_ancestor_of(at):
+			_fail("%s: Tab leaves the document for %s" % [leg, at.name])
+			break
+	for node in wanted:
+		if not seen.has(node):
+			_fail("%s: Tab does not reach %s" % [leg, node.name if node != null else "<missing>"])
 
 
 ## The focus ring is drawn 2 px outside a link button: no scroll area round a remove mark or the chart's folded row
@@ -699,14 +722,18 @@ func _check_the_focus_rings_are_whole() -> void:
 		await _open(true)
 		await _frames(3)
 		await _check_the_rings_of("the document, %s draft" % leg[0], _doc())
+		_fold().pressed.emit()
+		await _frames(3)
+		await _check_the_rings_of("the document unfolded, %s draft" % leg[0], _doc())
 		_named("SheetClose").pressed.emit()
 		await _frames(2)
 
 
 func _check_the_rings_of(leg: String, host: Node) -> void:
-	var links: Array = host.find_children("*", "LinkButton", true, false).filter(func(b) -> bool: return b.is_visible_in_tree())
+	var links: Array = host.find_children("*", "BaseButton", true, false).filter(
+		func(b) -> bool: return b.is_visible_in_tree() and (b.name == &"FoldRow" or b.has_meta("drop")))
 	if links.size() < 2 or not links.any(func(b) -> bool: return b.name == &"FoldRow"):
-		_fail("premise: %s has %d link buttons and no folded row among them" % [leg, links.size()])
+		_fail("premise: %s has %d marks and folds and no folded row among them" % [leg, links.size()])
 		return
 	var back: Array = links.duplicate()
 	back.reverse()

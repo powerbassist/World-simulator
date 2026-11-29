@@ -22,6 +22,9 @@ extends RefCounted
 ## A figure that is a price: the text colour at the bold cut (decision 1). Its name lives here, beside the style it
 ## names, because ui_theme.gd sits at the size ratchet's ceiling.
 const STRONG := "Strong"  # i18n: ok a variation name
+## A verdict said first: the lead size in the state's tone, its glyph and its words saying it too.
+const VERDICT_GOOD := "VerdictGood"  # i18n: ok a variation name
+const VERDICT_BAD := "VerdictBad"  # i18n: ok a variation name
 ## A name that is a door inside a tile's row (the Overview's bottom): no side padding, so it starts at the tile's
 ## own inset, and the hover ground is drawn around it without taking room. FLUSH keeps the button's bold cut,
 ## FLUSH_PLAIN takes the body's.
@@ -43,6 +46,11 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 	theme.set_font("font", STRONG, t["bold"])
 	theme.set_font_size("font_size", STRONG, int(t["base_px"]))
 	theme.set_color("font_color", STRONG, t["text"])
+	for verdict in [[VERDICT_GOOD, "good"], [VERDICT_BAD, "bad"]]:
+		theme.set_type_variation(verdict[0], "Label")  # i18n: ok
+		theme.set_font("font", verdict[0], t["bold"])
+		theme.set_font_size("font_size", verdict[0], int(t["lead_px"]))
+		theme.set_color("font_color", verdict[0], t[verdict[1]])
 	var around := (box.call(t["control"]) as StyleBoxFlat).duplicate() as StyleBoxFlat
 	around.set_content_margin_all(0)
 	around.expand_margin_left = 6

@@ -226,6 +226,7 @@ func _check_charts() -> void:
 	_check_the_name_column()
 	_check_long_names_wrap()
 	_check_figures_stay_inside()
+	_check_balance()
 	var empty := _chart(_empty, ChartLine)
 	if empty == null or empty.has_line():
 		_fail("one month drew a line")
@@ -569,6 +570,103 @@ func _check_figures_stay_inside() -> void:
 				_fail("text %s: '%s' ends %.1f px past the chart" % [scale, chart.figure(i), ends - chart.size.x])
 	UiTheme.set_text_scale(1.0)
 	chart.queue_free()
+
+
+## The bill document's balance (Design's option C): a drawn scale in round steps, each figure at the end its bar
+## reaches, and a side's bar cut into its changes only when they all pull its way, add up to it and each shows.
+func _check_balance() -> void:
+	var five := []
+	for i in 5:
+		five.append({"name": "Line %d" % i, "value": -14.56})
+	var chart := _balance(-147.0, [[-72.8, five], [5.7, [{"name": "Big", "value": 5.695}, {"name": "Tiny", "value": 0.005}]]], -214.1)
+	if chart.ticks() != PackedFloat64Array([-250.0, -200.0, -150.0, -100.0, -50.0, 0.0]):
+		_fail("a deficit to 219 bn is scaled %s, want every 50 down to 250" % chart.ticks())
+	if absf(chart.zero_rect().position.x - chart.x_of(0.0)) > 1.0:
+		_fail("the zero line is not at zero")
+	for i in chart.row_count():
+		if not chart.accessibility_name.contains("%s: %s" % [chart.label(i), chart.figure(i)]):
+			_fail("a screen reader is not told row %d: '%s'" % [i, chart.accessibility_name])
+	_expect_figure_side(chart, "a deficit today", 0, true)
+	_expect_figure_side(chart, "a widening step", 1, true)
+	_expect_figure_side(chart, "a narrowing step", 2, false)
+	_expect_figure_side(chart, "a deficit with the bill", 3, true)
+	if chart.bar_color(0) != UiTheme.NEUTRAL_BAR or chart.bar_color(1) != UiTheme.BAD or chart.bar_color(2) != UiTheme.GOOD:
+		_fail("the balance's tones are wrong")
+	var cuts: Array = chart.cut_rects(1)
+	if cuts.size() != 5:
+		_fail("five changes the same way, each wide enough, cut the bar into %d" % cuts.size())
+	else:
+		var whole: Rect2 = chart.bar_rect(1)
+		for i in 4:
+			if absf((cuts[i] as Rect2).position.x - (cuts[i + 1] as Rect2).end.x - 2.0) > 0.5:
+				_fail("cuts %d and %d are not 2 px apart: %s %s" % [i, i + 1, cuts[i], cuts[i + 1]])
+		# In data order from today's end: the first change is the rightmost cut of a widening bar.
+		if absf((cuts[0] as Rect2).end.x - whole.end.x) > 1.5 or absf((cuts[4] as Rect2).position.x - whole.position.x) > 1.5:
+			_fail("the cuts do not fill the bar from today's end: %s in %s" % [cuts, whole])
+	if not chart.cut_rects(2).is_empty():
+		_fail("a change too thin to see cut the bar")
+	_expect_figures_clear(chart, "a deficit")
+	chart.queue_free()
+	# Through zero: the surplus side is drawn and named, and a surplus's figure stands at its right end.
+	chart = _balance(-147.0, [[203.7, []], [22.4, [{"name": "VAT", "value": 22.4}]]], 79.1)
+	_expect_figure_side(chart, "through zero, today", 0, true)
+	_expect_figure_side(chart, "through zero, less spending", 1, false)
+	_expect_figure_side(chart, "a surplus with the bill", 3, false)
+	var names: Array = chart.side_names()
+	if names.map(func(n: Array) -> String: return n[0]) != ["Deficit side", "Surplus side"] \
+			or (names[1][1] as float) < chart.x_of(0.0) or (names[0][1] as float) > chart.x_of(0.0):
+		_fail("the sides are named %s round zero at %s" % [names, chart.x_of(0.0)])
+	if chart.cut_rects(2).size() != 1:
+		_fail("a side of one change is not drawn as its one cut")
+	_expect_figures_clear(chart, "through zero")
+	chart.queue_free()
+	# Changes that pull apart, and changes that do not add up to the bar (an amendment's tabled rows), draw the net.
+	chart = _balance(-11.6, [[-10.0, [{"name": "a", "value": -20.0}, {"name": "b", "value": 10.0}]],
+		[12.7, [{"name": "c", "value": 5.0}, {"name": "d", "value": 4.0}]]], -8.9)
+	if not chart.cut_rects(1).is_empty() or not chart.cut_rects(2).is_empty():
+		_fail("mixed or short changes cut a bar: %s %s" % [chart.cut_rects(1), chart.cut_rects(2)])
+	_expect_figures_clear(chart, "the net bars")
+	chart.queue_free()
+	# A side that moves nothing: a mark at the running balance, neutral, its figure to the right; a surplus alone
+	# names its side with the unit.
+	chart = _balance(4.0, [[0.0, [{"name": "a", "value": -2.9}, {"name": "b", "value": 2.9}]], [1.0, []]], 5.0)
+	var mark: Rect2 = chart.bar_rect(1)
+	if mark.size.x > 2.0 or absf(mark.get_center().x - chart.x_of(4.0)) > 1.0 or chart.bar_color(1) != UiTheme.NEUTRAL_BAR \
+			or not chart.cut_rects(1).is_empty():
+		_fail("a side that moves nothing draws %s" % mark)
+	_expect_figure_side(chart, "a side that moves nothing", 1, false)
+	if chart.side_names().map(func(n: Array) -> String: return n[0]) != ["Surplus unit"]:
+		_fail("a surplus alone names its sides %s" % [chart.side_names()])
+	_expect_figures_clear(chart, "a surplus")
+	chart.queue_free()
+	# A bar that ends by the zero line, with no surplus side: its figure still stays on the chart.
+	chart = _balance(-5.0, [[4.9, []]], -0.1)
+	_expect_figures_clear(chart, "ending by zero")
+	chart.queue_free()
+
+
+func _balance(start: float, steps: Array, end: float) -> Control:
+	var built := steps.map(func(s: Array) -> Dictionary: return {"label": "Side", "sub": "changes", "value": s[0], "parts": s[1]})
+	var chart: Control = ChartKit.balance(_box, {"label": "Today", "sub": "", "value": start, "figure": "%d bn" % absf(start)}, built,
+		{"label": "With the bill", "sub": "", "value": end, "figure": "%d bn" % absf(end)}, {"title": "The balance",
+			"deficit": "Deficit side", "surplus": "Surplus side", "surplus_only": "Surplus unit", "step_text": EffectsStrip.sum_text})
+	chart.size = Vector2(1008.0, chart.custom_minimum_size.y)
+	return chart
+
+
+func _expect_figure_side(chart: Control, leg: String, row: int, left: bool) -> void:
+	var bar: Rect2 = chart.bar_rect(row)
+	var figure: Rect2 = chart.figure_rect(row)
+	if left != (figure.end.x <= bar.position.x) or (not left) != (figure.position.x >= bar.end.x):
+		_fail("%s: the figure '%s' at %s is not %s of its bar %s" % [leg, chart.figure(row), figure, "left" if left else "right", bar])
+
+
+## No figure runs off the chart or into the names at its left.
+func _expect_figures_clear(chart: Control, leg: String) -> void:
+	for i in chart.row_count():
+		var figure: Rect2 = chart.figure_rect(i)
+		if figure.position.x < chart.name_width() - 0.5 or figure.end.x > chart.size.x + 0.5:
+			_fail("%s: '%s' at %s leaves the plot (%s to %s)" % [leg, chart.figure(i), figure, chart.name_width(), chart.size.x])
 
 
 func _expect_rows(chart: ChartWaterfall, leg: String, want: Array) -> void:

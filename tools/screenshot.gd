@@ -157,7 +157,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-range --books-document   (refused for the range alone)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-autumn --books tax_rates_pct:vat --books-document   (an open tax editor on the page behind the document)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-document   (every line and tax drafted: the list scrolls)
-##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-unfold --books-document   (the chart's row of small changes opened)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-unfold --books-document   (the row of small changes opened)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --inbox-away   (the same draft on the bill's rail)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-long --books-unfold --inbox-away   (that row opened on the rail)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-sheet --books-surplus   (a deep pension cut: the bill ends in surplus, the chart crosses zero)
@@ -621,9 +621,9 @@ var _books_move := false
 var _books_autumn := false
 ## --books-document: the bill's document open on whatever the other --books flags drafted; --books-force: its force box
 ## ticked; --books-range: VAT past its range; --books-long: every spending line and tax in force drafted;
-## --books-surplus: pensions 8 points of GDP lower drafted, enough to leave a surplus; --books-unfold: the deficit
-## chart's row of small changes pressed open, on the rail and in the document; --books-ring: the keyboard on that row,
-## or on the first remove mark when the chart has none (in the document when it is open, on the rail otherwise).
+## --books-surplus: pensions 8 points of GDP lower drafted, enough to leave a surplus; --books-unfold: the row of
+## small changes pressed open, on the rail's chart and in the document's list; --books-ring: the keyboard on that row,
+## or on the first remove mark when there is none (in the document when it is open, on the rail otherwise).
 var _books_document := false
 var _books_force := false
 var _books_range := false
@@ -2614,12 +2614,12 @@ func _stage_the_books() -> void:
 func _ring_a_link() -> void:
 	var page = _main._windows.content("finances")
 	var host: Node = page._sheet if _books_sheet or _books_document else _main  # the rail is not under the page
-	var links: Array = host.find_children("*", "LinkButton", true, false).filter(
+	var links: Array = host.find_children("*", "BaseButton", true, false).filter(
 		func(b) -> bool: return b.is_visible_in_tree() and not b.is_queued_for_deletion())
 	var found: Array = links.filter(func(b) -> bool: return b.name == &"FoldRow") + links.filter(
 		func(b) -> bool: return b.has_meta("drop"))
 	if found.is_empty():
-		push_error("screenshot: --books-ring found no link button to focus")
+		push_error("screenshot: --books-ring found no fold or remove mark to focus")
 	else:
 		found[0].grab_focus()
 

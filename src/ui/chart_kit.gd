@@ -21,6 +21,7 @@ const ChartStyle = preload("res://src/ui/chart_style.gd")
 const ChartHemicycle = preload("res://src/ui/chart_hemicycle.gd")
 const ChartDiverge = preload("res://src/ui/chart_diverge.gd")
 const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
+const ChartBalance = preload("res://src/ui/chart_balance.gd")
 
 ## A line over time under a MICRO title. `series` is [{label, values}] with
 ## `values` a PackedFloat64Array aligned with `months` ([[year, month], ...]).
@@ -151,6 +152,16 @@ static func waterfall(parent: Control, title: String, start: Dictionary, steps: 
 	chart.setup(start, steps, end, opts)
 	box.set_meta("chart", chart)
 	return box
+
+
+## A balance on one drawn scale (chart_balance.gd): today, each side's move, the balance after. The chart itself comes
+## back: its title sits on its axis row, so it has no box.
+static func balance(parent: Control, start: Dictionary, steps: Array, end: Dictionary, opts := {}) -> Control:
+	var chart := ChartBalance.new()
+	chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(chart)
+	chart.setup(start, steps, end, opts)
+	return chart
 
 
 static func _titled(parent: Control, title: String) -> VBoxContainer:
