@@ -834,7 +834,7 @@ func _wire_hud() -> void:
 			_hud.sidebar.select("")
 			_hud.show_map_furniture(true)
 	)
-	_hud.title_bar.follow(_windows, _loader.nations[_state.player_nation_id].nation_name)
+	_hud.title_bar.follow(_windows)
 	# A slid inbox is a layer: Escape slides it back, and the keys still work.
 	_stack.follow_mode(ScreenStack.INBOX, _hud.inbox.slid, _hud.inbox.slide_out)
 

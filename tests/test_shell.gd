@@ -20,6 +20,7 @@ extends SceneTree
 
 const Pending = preload("res://src/ui/pending.gd")
 const Budget = preload("res://src/sim/budget.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -91,7 +92,8 @@ func _run() -> void:
 	_check_the_pause_menu_still_opens_and_closes()
 	_check_map_is_the_background()
 	_check_hud_lets_the_map_through()
-	_check_breadcrumb_follows_the_tab()
+	_check_the_header_has_a_cross_and_no_breadcrumb()
+	_check_the_requests_mark_is_a_ghost_with_a_count()
 	_check_title_bar_walks_the_history()
 	_check_chrome_is_inert_under_a_scene()
 	_check_no_dev_preload()
@@ -191,19 +193,72 @@ func _check_map_is_the_background() -> void:
 		_fail("floating windows draw over the HUD furniture")
 
 
-## V5.1-c2.3. Where the player is, said in the title bar: the nation, the domain
-## and the tab, or the nation and the map.
-func _check_breadcrumb_follows_the_tab() -> void:
-	var bar = _main._hud.title_bar
+## The author, 2026-11-29: no breadcrumb anywhere (the domain's title and the picked tab say where the
+## player is), and "Back to the map" is a cross, its words in the tooltip.
+func _check_the_header_has_a_cross_and_no_breadcrumb() -> void:
 	_main._windows.open("finances")
-	var crumb: String = bar.crumb()
-	for part in [_main._loader.nations[_main._state.player_nation_id].nation_name, _main.tr("Finances"), _main._windows.title("finances")]:
-		if not crumb.contains(part):
-			_fail("with the books tab open the breadcrumb reads '%s', missing '%s'" % [crumb, part])
-	_main._windows.close_all()
-	crumb = bar.crumb()
-	if not crumb.ends_with(_main.tr("Map")) or crumb.contains(_main.tr("Finances")):
-		_fail("back on the map the breadcrumb still reads '%s'" % crumb)
+	var nation: String = _main._loader.nations[_main._state.player_nation_id].nation_name
+	for label in _main.find_children("*", "Label", true, false):
+		var said: String = (label as Label).text
+		if (label as Label).is_visible_in_tree() and said.contains(" › ") and said.contains(nation):
+			_fail("a breadcrumb still shows: '%s'" % said)
+	var header: Control = _main._windows.dock().get_child(0)
+	var cross := header.find_child("BackToMap", true, false) as Button
+	if cross == null:
+		_fail("the workspace header has no cross")
+		_main._windows.close_all()
+		return
+	if cross.text != "" or cross.icon == null:
+		_fail("the way out is not a bare icon (text '%s')" % cross.text)
+	if cross.tooltip_text != _main.tr("Back to the map"):
+		_fail("the cross's tooltip reads '%s'" % cross.tooltip_text)
+	if cross.accessibility_name != cross.tooltip_text:
+		_fail("a screen reader is given no name for the cross ('%s')" % cross.accessibility_name)
+	if cross.focus_mode != Control.FOCUS_NONE:
+		_fail("the cross takes the focus, so it would take Space, the pause key")
+	cross.pressed.emit()
+	if not _main._windows.open_ids().is_empty():
+		_fail("the cross left %s open" % str(_main._windows.open_ids()))
+
+
+## The requests mark is a ghost verb with its count in the amber pill (the Overview's buttons C).
+func _check_the_requests_mark_is_a_ghost_with_a_count() -> void:
+	var bar = _main._hud.title_bar
+	bar.set_requests(3)
+	if bar._requests.theme_type_variation != UiTheme.GHOST or bar._requests.text != _main.tr("Requests"):
+		_fail("the requests mark is '%s' in '%s'" % [bar._requests.text, bar._requests.theme_type_variation])
+	if bar._requests_count.theme_type_variation != UiTheme.COUNT_PILL or bar._requests_count.text != "3" or not bar._requests_count.is_visible_in_tree():
+		_fail("the requests count is not 3 in the count pill ('%s')" % bar._requests_count.text)
+	if bar._requests.accessibility_name != bar.tr_n("%d request waiting", "%d requests waiting", 3) % 3:
+		_fail("a screen reader hears '%s', without the count" % bar._requests.accessibility_name)
+	var pressed := [0]
+	var heard := func(): pressed[0] += 1
+	bar.requests_pressed.connect(heard)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = false
+	bar._requests_count.size = Vector2(24, 20)  # not sorted yet in this frame
+	click.position = Vector2(2, 2)
+	bar._requests_count.gui_input.emit(click)
+	if pressed[0] != 1:
+		_fail("a click on the count does not open the oldest request")
+	click.position = Vector2(-40, 2)
+	bar._requests_count.gui_input.emit(click)
+	if pressed[0] != 1:
+		_fail("a release dragged off the count still opens a request")
+	bar.requests_pressed.disconnect(heard)
+	if bar._requests_count.mouse_default_cursor_shape != Control.CURSOR_POINTING_HAND:
+		_fail("the count pill gives no pointer, so nothing says it can be clicked")
+	var rest: Color = bar._requests_count.self_modulate
+	bar._requests_count.mouse_entered.emit()
+	if bar._requests_count.self_modulate == rest:
+		_fail("the count pill does not light up under the pointer")
+	bar._requests_count.mouse_exited.emit()
+	if bar._requests_count.self_modulate != rest:
+		_fail("the count pill stays lit after the pointer left")
+	bar.set_requests(0)
+	if bar._requests.is_visible_in_tree() or bar._requests_count.is_visible_in_tree() or bar.requests_text() != "":
+		_fail("with nothing waiting the mark still shows")
 
 
 ## Back and forward are the title bar's, and they walk the window manager's path.

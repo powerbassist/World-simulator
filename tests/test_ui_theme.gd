@@ -114,7 +114,7 @@ func _check_theme_contents() -> void:
 		_fail("a focused LinkButton does not wear the theme's focus ring")
 
 	var button_variations := [
-		UiTheme.CLUSTER_BUTTON, UiTheme.SUBROW_BUTTON, UiTheme.REQUESTS_BUTTON,
+		UiTheme.CLUSTER_BUTTON, UiTheme.SUBROW_BUTTON,
 	]
 	for variation in button_variations:
 		if theme.get_type_variation_base(variation) != &"Button":
