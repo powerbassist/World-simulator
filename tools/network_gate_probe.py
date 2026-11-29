@@ -700,7 +700,8 @@ def selftest():
     # A second region 0.8 km beyond the port, also within 1 km: the NEAREST edge wins.
     far = {"type": "Feature", "properties": {"id": "R2", "nation": "N2"}, "geometry": {"type": "Polygon",
            "coordinates": [[[off + 0.8 * deg, 45.0], [0.3, 45.0], [0.3, 45.1], [off + 0.8 * deg, 45.1], [off + 0.8 * deg, 45.0]]]}}
-    loc = Locator([sq, far])
+    # R2 listed first: the nearer R1 must still win over the first region in range.
+    loc = Locator([far, sq])
     assert loc.find(off, 45.05) is None and loc.nearest(off, 45.05, 1.0) == "R1"
     assert loc.nearest(off, 45.05, 0.3) is None
     coast = lambda x, y: loc.find(x, y) or loc.nearest(x, y, 1.0)
