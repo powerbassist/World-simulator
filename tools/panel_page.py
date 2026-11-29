@@ -233,7 +233,7 @@ def summary(numbered, marks, removed, base_commit):
 def page(dump, prefix, state, commit, frame, bare=None, font="", base=None):
     """base: the earlier dump to mark changes against, None for a first version."""
     nodes = dump["nodes"] if bare else [dict(node, rebuilt=False) for node in dump["nodes"]]
-    marks, removed = changes(base["nodes"], nodes) if base else ({}, [])
+    marks, removed = changes(base["nodes"], nodes) if base is not None else ({}, [])
     numbered = [("%s%d" % (prefix, i + 1), node) for i, node in enumerate(nodes)]
     # Godot draws by canvas layer, then z, then tree order; sorted() keeps the tree order.
     numbered = sorted(numbered, key=lambda pair: (pair[1]["layer"], pair[1]["z"]))
@@ -248,7 +248,8 @@ def page(dump, prefix, state, commit, frame, bare=None, font="", base=None):
                    % (z, " checked" if z == 75 else "", z, z) for z in (50, 75, 100)),
            "<header>%s · commit %s · hover shows the id, a comment quotes the node and its script</header>"
            % (html.escape(state), html.escape(commit)),
-           '<header class="changes">%s</header>' % summary(listed, marks, removed, base and base.get("commit", "unknown")),
+           '<header class="changes">%s</header>' % summary(listed, marks, removed,
+                                                         None if base is None else base.get("commit", "unknown")),
            '<div class="scroll"><div id="stage">']
     out += [element(ident, node, i in cut, frame, (node["path"], node["script"]) in marks)
             for i, (ident, node) in enumerate(numbered)]
@@ -308,8 +309,10 @@ def selftest():
     assert "(8 outlined, 0 removed)" in many and "B8 new" in many
     global LISTED
     LISTED, kept = 2, LISTED
-    assert "B1 new, B2 new, 6 more outlined." in page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": []})
-    LISTED = kept
+    try:
+        assert "B1 new, B2 new, 6 more outlined." in page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": []})
+    finally:
+        LISTED = kept
     again = page(new, "B", "s", "c", "f.png", "b.png", base=dict(new, commit="c"))
     assert "Nothing changed since commit c." in again and " chg" not in again
     print("panel_page selftest ok")
@@ -337,6 +340,10 @@ def main():
         if not base_file.exists():
             sys.exit("no dump to compare against: %s (a page folder written before --base has none)" % base_file)
         base = json.loads(base_file.read_text(encoding="utf-8"))
+        if any("variation" not in n or "index_path" not in n for n in base["nodes"]):
+            sys.exit("%s predates the dumps' variation and index_path: re-capture it to compare" % base_file)
+        # A raw frame dump carries no commit: name the file it came from instead.
+        base.setdefault("commit", base_file.name)
     # Found by name, not read from the dump: a frame set renames its files.
     frame, bare = (args.dump.with_name(args.dump.stem + end) for end in (".png", "_bare.png"))
     if not frame.exists():
