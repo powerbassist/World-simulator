@@ -210,10 +210,12 @@ func _check_the_verdict_comes_first() -> void:
 	var counted := (tile.find_child("SheetCounts", true, false) as Label).text
 	if counted != counts:
 		_fail("the counts read '%s', want '%s'" % [counted, counts])
-	var half := floori(int(vote["seats_total"]) / 2.0) + 1
+	# The mark is where the verdict's own rule needs the green to reach, on votes cast: one past the seats against. So
+	# "It carries" never stands over a mark the green stops short of, however many are undecided.
+	var need := int(vote["no_seats"]) + 1
 	var strip = tile.find_child("SheetSeats", true, false)
-	if strip.line_at() != half or strip.line_label != str(half):
-		_fail("the seat strip marks %d ('%s'), want half the house plus one, %d" % [strip.line_at(), strip.line_label, half])
+	if strip.line_at() != need or strip.line_label != str(need) or passed != (int(vote["yes_seats"]) >= strip.line_at()):
+		_fail("the seat strip marks %d ('%s') with %d for under '%s', want the %d that carry" % [strip.line_at(), strip.line_label, int(vote["yes_seats"]), verdict.text, need])
 
 
 ## The two lists' sums, each its side's move of the balance; an empty list nothing moves has none.

@@ -139,8 +139,8 @@ func _censure(ns) -> void:
 	PanelKit.plain_line(_lines, Strings.t("Forcing costs standing with every bloc and with your own majority.")).theme_type_variation = UiTheme.CAPTION
 
 
-## The division as the sim's own rule reads it now: its result, its count, its seats against half the house and the
-## player's own members who would break ranks.
+## The division as the sim's own rule reads it now: its result, its count, its seats against the mark the green must
+## reach to carry (the same rule: never "It carries" short of it) and the player's own members who would break ranks.
 func _assembly(vote: Dictionary) -> void:
 	PanelKit.plain_line(_lines, Strings.t("If the assembly voted today").to_upper()).theme_type_variation = UiTheme.MICRO
 	var passed := bool(vote["passed"])
@@ -157,13 +157,13 @@ func _assembly(vote: Dictionary) -> void:
 	counted.name = "SheetCounts"  # i18n: ok a node name, found by tests
 	counted.theme_type_variation = UiTheme.CAPTION
 	var seats := int(vote["seats_total"])
-	var half := floori(seats / 2.0) + 1
+	var need := int(vote["yes_needed"])
 	var strip := SeatStrip.new()
 	strip.name = "SheetSeats"  # i18n: ok a node name, found by tests
 	_lines.add_child(strip)
 	strip.setup([{"value": yes, "color": UiTheme.GOOD}, {"value": no, "color": UiTheme.BAD}, {"value": unsure, "color": UiTheme.NEUTRAL_BAR}],
-		seats, half, 0, 0)
-	strip.line_label = str(half)
+		seats, need, 0, 0)
+	strip.line_label = str(need) if need <= seats else ""  # past the house: no count of seats would carry it
 	var rebels := 0
 	for party in vote.get("party_rebels", {}):
 		rebels += int(vote["party_rebels"][party])

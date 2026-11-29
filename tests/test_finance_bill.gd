@@ -13,6 +13,7 @@ const Legislature = preload("res://src/sim/legislature.gd")
 const Government = preload("res://src/sim/government.gd")
 const Discipline = preload("res://src/sim/discipline.gd")
 const Division = preload("res://src/sim/division.gd")
+const DivisionTerms = preload("res://src/sim/division_terms.gd")
 const Bills = preload("res://src/sim/bills.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const FinanceBillLaw = preload("res://src/sim/finance_bill_law.gd")
@@ -52,6 +53,7 @@ func _init() -> void:
 	_check_the_deltas_ride_on_a_rate_moved_after_tabling()
 	_check_a_progressivity_step_lands_inside_its_band()
 	_check_the_reading_whips_partners_and_not_the_opposition()
+	_check_the_seats_needed_are_the_rules_own()
 	_check_the_rebels_are_charged_to_discipline()
 	_check_a_failed_bill_leaves_the_books_and_no_cooldown()
 	_check_forcing_waits_for_the_close_and_ignores_the_cooldown()
@@ -242,6 +244,21 @@ func _check_the_reading_whips_partners_and_not_the_opposition() -> void:
 		_fail("reading: no partner whose own read is no follows the whip on MANAGED (the measured case)")
 	if int(r["party_rebels"].values().reduce(func(a, b): return a + b, 0)) <= 0:
 		_fail("reading: MANAGED in France sheds no rebel seats (measured 16): %s" % [r["party_rebels"]])
+
+
+## What the document's vote tile marks: the seats for that carry the division as it stands, by the rule that decides
+## it. A finance bill passes on votes cast, so with seats undecided that is fewer than half the house.
+func _check_the_seats_needed_are_the_rules_own() -> void:
+	var state = _new_state()
+	var ns = state.player()
+	for bill in [MANAGED, TINKERING]:
+		var law = FinanceBillLaw.law(ns, {"law_id": "finance:1", "finance": bill})
+		var r := FinanceBill.resolve(ns, _loader.parties["FRA"], law)
+		if int(r.get("yes_needed", -1)) != int(r["no_seats"]) + 1 or bool(r["passed"]) != (int(r["yes_seats"]) >= int(r.get("yes_needed", -1))):
+			_fail("needed: %s for, %s against reads passed %s with %s needed" % [r["yes_seats"], r["no_seats"], r["passed"], r.get("yes_needed")])
+		var need := DivisionTerms.needed(ns, law, 192, false)
+		if need != 193 or DivisionTerms.passed(ns, law, 192, 192, false) or not DivisionTerms.passed(ns, law, need, 192, false):
+			_fail("needed: against 192 the rule reads %d needed, want 193" % need)
 
 
 func _check_the_rebels_are_charged_to_discipline() -> void:

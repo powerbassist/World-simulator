@@ -166,6 +166,15 @@ static func _delivers(ns, row: Dictionary) -> bool:
 	return String(ns.person_party_override.get(String(row["person_id"]), row["party_id"])) == String(row["party_id"])
 
 
+## The fewest seats for that would carry the law with `no_seats` against, asked of passed() itself so the two cannot
+## disagree; one past the house when none would.
+static func needed(ns, law, no_seats: int, referendum: bool) -> int:
+	for yes in ns.assembly_seats + 1:
+		if passed(ns, law, yes, no_seats, referendum):
+			return yes
+	return ns.assembly_seats + 1
+
+
 ## Whether the yes and no seats carry the law, by its majority. `referendum` is route B.
 static func passed(ns, law, yes_seats: int, no_seats: int, referendum: bool) -> bool:
 	var seats_total: int = ns.assembly_seats

@@ -195,7 +195,7 @@ static func withdraw(state) -> Dictionary:
 
 
 ## The division as it would fall on `ns` now: pure, the forecast and the division both
-## read it. resolve_vote()'s shape, plus `finance`.
+## read it. resolve_vote()'s shape, plus `finance` and `yes_needed` (the seats for that carry it).
 static func resolve(ns, party_list: Array, law) -> Dictionary:
 	var yes := 0
 	var no := 0
@@ -234,7 +234,7 @@ static func resolve(ns, party_list: Array, law) -> Dictionary:
 		"law_id": law.id, "passed": DivisionTerms.passed(ns, law, yes, no, false), "finance": true,
 		"majority": law.majority, "referendum_route": false,
 		"yes_seats": yes, "no_seats": no, "abstain_seats": abstain, "seats_total": ns.assembly_seats,
-		"party_votes": votes, "party_support": support, "party_rebels": rebels_by,
+		"yes_needed": DivisionTerms.needed(ns, law, no, false), "party_votes": votes, "party_support": support, "party_rebels": rebels_by,
 	}
 	if not pledged_by.is_empty():
 		result["party_pledged"] = pledged_by
