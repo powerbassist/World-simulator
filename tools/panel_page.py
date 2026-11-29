@@ -226,19 +226,23 @@ def frame_compare(old_png, new_png):
 def drawn_changes(numbered, marks, removed, pairs, pixels):
     """Marks 'drawn' on a paired node the game draws itself (a chart, a slider, an image, or any node
     on a page without a bare frame) whose pixels changed where nothing drawn later lies over it:
-    its text, style and rect can all stay while its picture moves. numbered is in draw order."""
+    its text, style and rect can all stay while its picture moves. numbered is in draw order.
+    Returns the keys of the nodes compared by picture."""
     key = (lambda n: (n["path"], n["script"]))
     paired = {key(node) for _, node in pairs}
     # What the other marks already explain: a removed or new node, or a moved one's old place.
     explained = [n["clip"] for n in removed] + [was["clip"] for was, node in pairs if key(node) in marks]
     explained += [node["clip"] for _, node in numbered if marks.get(key(node)) == ["new"]]
     painters = [redrawn(n) or game_drawn(n) or n["custom_draw"] for _, n in numbered]
+    compared = set()
     for i, (_, node) in enumerate(numbered):
         if key(node) in marks or key(node) not in paired or node["behind"] or not (game_drawn(node) or node["custom_draw"]):
             continue
+        compared.add(key(node))
         covers = [n["clip"] for j, (_, n) in enumerate(numbered) if j > i and painters[j]] + explained
         if pixels(node["clip"], covers):
             marks[key(node)] = ["drawn"]
+    return compared
 
 
 def element(ident, node, crop, frame, changed=False):
@@ -336,9 +340,11 @@ def page(dump, prefix, state, commit, frame, bare=None, font="", base=None, pixe
     numbered = [("%s%d" % (prefix, i + 1), node) for i, node in enumerate(nodes)]
     # Godot draws by canvas layer, then z, then tree order; sorted() keeps the tree order.
     numbered = sorted(numbered, key=lambda pair: (pair[1]["layer"], pair[1]["z"]))
-    note = ""
+    note, compared = "", set()
     if base is not None and callable(pixels):
-        drawn_changes(numbered, marks, removed, pairs, pixels)
+        compared = drawn_changes(numbered, marks, removed, pairs, pixels)
+        # Which ones: the table's last column says "by picture" on each.
+        note = " %d drawn node%s compared by picture (marked in the table)." % (len(compared), "" if len(compared) == 1 else "s")
     elif base is not None:
         # Never an unqualified "Nothing changed": a chart can be redrawn with every field the same.
         note = " Drawn content (charts, sliders, images) was not compared: %s." % pixels
@@ -360,8 +366,9 @@ def page(dump, prefix, state, commit, frame, bare=None, font="", base=None, pixe
             for i, (ident, node) in enumerate(numbered)]
     out.append("</div></div><table>")
     for ident, node in listed:
-        out.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (ident, *(
-            html.escape(v) for v in (node["class"], node["script"], node["text"], node["path"]))))
+        out.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (ident, *(
+            html.escape(v) for v in (node["class"], node["script"], node["text"], node["path"])),
+            "by picture" if (node["path"], node["script"]) in compared else ""))
     out.append("</table>")
     return "\n".join(out)
 
@@ -465,7 +472,9 @@ def selftest():
             plain = frame("a.png")
             # The slider B4 redrawn where nothing lies over it: outlined. Under the badge B6 drawn later: not.
             slid = page(dump, "B", "s", "c", "f.png", "b.png", base=same, pixels=frame_compare(plain, frame("b.png", (30, 55))))
-            assert "Changed since commit c (1 outlined, 0 removed): B4 drawn." in slid and "not compared" not in slid
+            assert "Changed since commit c (1 outlined, 0 removed): B4 drawn. 2 drawn nodes compared by picture" in slid
+            assert "not compared" not in slid and slid.count("<td>by picture</td>") == 2, "the map B1 and the slider B4"
+            assert "<td>/root/Slider</td><td>by picture</td>" in slid and "<td>/root/Next</td><td></td>" in slid
             under = page(dump, "B", "s", "c", "f.png", "b.png", base=same, pixels=frame_compare(plain, frame("c.png", (11, 51))))
             assert "Nothing changed since commit c." in under and " chg" not in under
             assert "B1 drawn" in page(dump, "B", "s", "c", "f.png", "b.png", base=same,
