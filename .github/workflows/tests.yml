@@ -191,6 +191,10 @@ jobs:
         run: python tools/screenshot_all.py --selftest
       - name: Voice pipeline selftest (no network)
         run: python tools/voice_pipeline.py --selftest
+      - name: Element catalogue selftest (synthetic frames, no Godot)
+        run: |
+          pip install --quiet pillow==10.4.0
+          python tools/element_catalogue.py --selftest
       - name: Size ratchet (code lines; tools/size_baseline.json)
         run: |
           python tools/check_size.py --selftest

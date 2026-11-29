@@ -150,6 +150,12 @@ python tools/voice_pipeline.py --selftest
 No network, no credits spent. CI runs it.
 
 ```bash
+python tools/element_catalogue.py --selftest
+```
+
+The element catalogue (`build` and `diff` over `screenshot.gd` frames and their dumps; needs Pillow). No Godot. CI runs it.
+
+```bash
 bash tools/run_tests.sh --print-tests | python tools/ci_shards.py --check
 ```
 
