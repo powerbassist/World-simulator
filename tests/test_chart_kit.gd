@@ -17,37 +17,6 @@ const ChartStyle = preload("res://src/ui/chart_style.gd")
 const ChartLine = preload("res://src/ui/chart_line.gd")
 const ChartBars = preload("res://src/ui/chart_bars.gd")
 const ChartStack = preload("res://src/ui/chart_stack.gd")
-## T11 on #468: a step's figure is never cut; its name takes the rest of the column and is cut alone.
-func _check_a_long_figure_is_never_cut() -> void:
-	var chart := ChartWaterfall.new()
-	_box.add_child(chart)
-	var tails := {1: ", 11.0 → 11.5 % of GDP", 3: ", 7.4 → 7.5 € a passenger", 4: ", 4.0 → 4.1 pt"}
-	var names := {1: "Health", 3: "Air passenger tax", 4: "High-income surcharge"}
-	chart.unfolded = true
-	chart.setup({"label": "Today", "value": 147.0}, [{"label": names[1], "tail": tails[1], "value": -14.6},
-		{"label": names[3], "tail": tails[3], "value": 0.005}, {"label": names[4], "tail": tails[4], "value": 0.025}],
-		{"label": "With the bill", "value": 132.4}, {"step_text": EffectsStrip.sum_text, "fold_under": 0.05})
-	chart.size = Vector2(430.0, chart.custom_minimum_size.y)
-	if not chart.has_method("shown"):
-		_fail("the chart cuts a step's name and figure as one string")
-		chart.queue_free()
-		return
-	var font := chart.get_theme_default_font()
-	var fs: int = chart.call("_fs")
-	var column: float = (chart.call("_area") as Vector2).x
-	for i in tails:
-		var drawn: String = chart.call("shown", i)
-		var indent := ChartWaterfall.FOLD_INDENT if i > 2 else 0.0
-		var wide := indent + font.get_string_size(drawn, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		if not drawn.ends_with(tails[i]) or not drawn.begins_with(String(names[i]).left(4)):
-			_fail("step %d is drawn '%s', want its name's start and '%s' whole" % [i, drawn, tails[i]])
-		if wide > column - 4.0:
-			_fail("step %d's name and figure take %s px of a column ending at %s, before the bars" % [i, wide, column])
-		if String(chart.label(i)) != String(names[i]) + String(tails[i]):
-			_fail("step %d's whole text, said on a hover, is '%s'" % [i, chart.label(i)])
-	chart.queue_free()
-
-
 const ChartHemicycle = preload("res://src/ui/chart_hemicycle.gd")
 const ChartDots = preload("res://src/ui/chart_dots.gd")
 const ChartRange = preload("res://src/ui/chart_range.gd")
@@ -477,6 +446,37 @@ func _check_small_steps_fold() -> void:
 	chart.setup(start, steps, end, {"step_text": EffectsStrip.sum_text})
 	if chart.row_count() != 7:
 		_fail("a chart with no fold_under folded its steps (%d rows)" % chart.row_count())
+	chart.queue_free()
+
+
+## T11 on #468: a step's figure is never cut; its name takes the rest of the column and is cut alone.
+func _check_a_long_figure_is_never_cut() -> void:
+	var chart := ChartWaterfall.new()
+	_box.add_child(chart)
+	var tails := {1: ", 11.0 → 11.5 % of GDP", 3: ", 7.4 → 7.5 € a passenger", 4: ", 4.0 → 4.1 pt"}
+	var names := {1: "Health", 3: "Air passenger tax", 4: "High-income surcharge"}
+	chart.unfolded = true
+	chart.setup({"label": "Today", "value": 147.0}, [{"label": names[1], "tail": tails[1], "value": -14.6},
+		{"label": names[3], "tail": tails[3], "value": 0.005}, {"label": names[4], "tail": tails[4], "value": 0.025}],
+		{"label": "With the bill", "value": 132.4}, {"step_text": EffectsStrip.sum_text, "fold_under": 0.05})
+	chart.size = Vector2(430.0, chart.custom_minimum_size.y)
+	if not chart.has_method("shown"):
+		_fail("the chart cuts a step's name and figure as one string")
+		chart.queue_free()
+		return
+	var font := chart.get_theme_default_font()
+	var fs: int = chart.call("_fs")
+	var column: float = (chart.call("_area") as Vector2).x
+	for i in tails:
+		var drawn: String = chart.call("shown", i)
+		var indent := ChartWaterfall.FOLD_INDENT if i > 2 else 0.0
+		var wide := indent + font.get_string_size(drawn, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if not drawn.ends_with(tails[i]) or not drawn.begins_with(String(names[i]).left(4)):
+			_fail("step %d is drawn '%s', want its name's start and '%s' whole" % [i, drawn, tails[i]])
+		if wide > column - 4.0:
+			_fail("step %d's name and figure take %s px of a column ending at %s, before the bars" % [i, wide, column])
+		if String(chart.label(i)) != String(names[i]) + String(tails[i]):
+			_fail("step %d's whole text, said on a hover, is '%s'" % [i, chart.label(i)])
 	chart.queue_free()
 
 
