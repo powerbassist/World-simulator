@@ -57,7 +57,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from panel_page import COVER_LIMIT, STYLE, game_drawn, match, overlap, redrawn
+from panel_page import COVER_LIMIT, STYLE, game_drawn, match, overlap, redrawn, style_changes
 
 KINDS = ("added", "removed", "moved", "resized", "restyled", "retexted", "pixels", "covered-pixels")
 CSS = """body{margin:16px;background:#111;color:#ddd;font:13px sans-serif}
@@ -223,14 +223,6 @@ def repainted(old, new, folders):
         return False
     a, b = (Image.open(folder / row["crop"]) for folder, row in zip(folders, (old, new)))
     return a.size != b.size or max(high for _, high in ImageChops.difference(a, b).getextrema()) > 1
-
-
-def style_changes(old, new):
-    """The style keys that differ. A dump holds the text keys only for a node with text, so when one
-    side has none, a text key missing there says nothing; a box or an icon that comes or goes does."""
-    emptied = bool(old["text"]) != bool(new["text"])
-    return [k for k in STYLE if old["style"].get(k) != new["style"].get(k)
-            and not (emptied and k not in ("box", "icon") and not (k in old["style"] and k in new["style"]))]
 
 
 def changed(old, new, folders):

@@ -13,10 +13,11 @@ without them). What Godot draws itself (custom draw, shader, image, slider, rich
 pixels: a window cut out of the full frame where nothing redrawn lies on top of it, and the
 bare frame underneath otherwise. The "Game frame" box swaps the rebuild for the real capture.
 The "What changed" box, on by default, outlines in dashed amber what differs from `--base` (an
-earlier run's PAGE_DIR, whose dump.json this tool writes, or a dump .json). Nodes are paired by
-path and script, then, since an auto name is a counter that drifts, by look and by index path
-(match()); a node changed when it is new, its text or theme variation differs, or its rect moved by
-more than MOVE_PX. The header lists them, removed nodes included.
+earlier run's PAGE_DIR, whose dump.json this tool writes, or a dump .json). A named path pairs on
+path, class and script; the rest, since an auto name is a counter that drifts, by match(). A node
+changed when it is new, its text, theme variation or own style differs, or it moved or resized by
+more than MOVE_PX. The header lists them, removed nodes included, and asks when the base looks
+like another screen.
 Without a `_bare.png` (a capture taken without --bare) nothing is redrawn: the page is the game
 frame with the same commentable elements over it.
 
@@ -44,6 +45,9 @@ STYLE = ("color", "font_px", "weight", "width_axis", "spacing_px", "tabular", "b
 MOVE_PX = 2
 # Changed (and removed) nodes the header names before it only counts the rest.
 LISTED = 20
+# Under this share of nodes paired, the base is probably another screen (a rework of one panel
+# keeps the shell's few hundred nodes, so it stays well above).
+SAME_SCREEN = 0.5
 
 CSS = """@font-face{font-family:Archivo;src:url(data:font/ttf;base64,%(font)s);font-weight:100 900;font-stretch:62%% 125%%}
 :root{color-scheme:dark}body{margin:0;background:#111;color:#ddd;font:14px Archivo,sans-serif}
@@ -140,23 +144,46 @@ def match(old, new):
     return pairs, old, new
 
 
+def style_changes(old, new):
+    """The style keys that differ. A dump holds the text keys only for a node with text, so when one
+    side has none, a text key missing there says nothing; a box or an icon that comes or goes does."""
+    emptied = bool(old["text"]) != bool(new["text"])
+    return [k for k in STYLE if old["style"].get(k) != new["style"].get(k)
+            and not (emptied and k not in ("box", "icon") and not (k in old["style"] and k in new["style"]))]
+
+
+def predates(nodes):
+    """True for a dump taken before the dumps carried what match() pairs on."""
+    return any("variation" not in n or "index_path" not in n for n in nodes)
+
+
 def changes(old_nodes, nodes):
-    """{(path, script): [kinds]} for the new dump's changed nodes, and the old nodes that went.
-    Paired by match(), not by path alone: an auto name (@Label@932) is a counter, and one node
-    created earlier renames every later one (measured on two Books dumps: 233 new, 233 removed)."""
+    """{(path, script): [kinds]} for the new dump's changed nodes, the old nodes that went, and how
+    many pairs were found. A named path (no '@') is a stable identity, so it pairs on path, class and
+    script first, whatever its text; the rest go to match(), not to path alone: an auto name
+    (@Label@932) is a counter, and one node created earlier renames every later one (measured on two
+    Books dumps: 233 new, 233 removed)."""
     def rows(dump_nodes):
         return [dict(n, style={k: n[k] for k in STYLE if n.get(k) not in (None, "")}) for n in dump_nodes]
 
-    pairs, removed, added = match(rows(old_nodes), rows(nodes))
+    def named(row):
+        return (row["path"], row["class"], row["script"]) if "@" not in row["path"] else None
+
+    old, new = rows(old_nodes), rows(nodes)
+    by_name = {named(r): r for r in old if named(r)}
+    pairs = [(by_name.pop(named(r)), r) for r in new if named(r) in by_name]
+    taken = {id(r) for pair in pairs for r in pair}
+    more, removed, added = match([r for r in old if id(r) not in taken], [r for r in new if id(r) not in taken])
     marks = {(n["path"], n["script"]): ["new"] for n in added}
-    for was, node in pairs:
+    for was, node in pairs + more:
         kinds = [kind for kind, differs in (
             ("text", was["text"] != node["text"]),
-            ("variation", was["variation"] != node["variation"]),
-            ("moved", any(abs(a - b) > MOVE_PX for a, b in zip(was["rect"], node["rect"])))) if differs]
+            ("restyled", was["variation"] != node["variation"] or bool(style_changes(was, node))),
+            ("moved", any(abs(a - b) > MOVE_PX for a, b in zip(was["rect"][:2], node["rect"][:2]))),
+            ("resized", any(abs(a - b) > MOVE_PX for a, b in zip(was["rect"][2:], node["rect"][2:])))) if differs]
         if kinds:
             marks[node["path"], node["script"]] = kinds
-    return marks, removed
+    return marks, removed, len(pairs) + len(more)
 
 
 def element(ident, node, crop, frame, changed=False):
@@ -212,11 +239,18 @@ def text_span(node, pad, widths):
         ";".join(outer), html.escape(";".join(style)), html.escape(node["text"]))
 
 
-def summary(numbered, marks, removed, base_commit):
-    if base_commit is None:
+def base_label(base):
+    """'commit abc' when the base knows its commit, else the file or folder it was read from."""
+    commit = base.get("commit")
+    return "commit %s" % commit if commit not in (None, "", "unknown") else base.get("source", "an earlier dump")
+
+
+def summary(numbered, marks, removed, since):
+    if since is None:
         return "First version, nothing to compare."
+    since = html.escape(since)
     if not marks and not removed:
-        return "Nothing changed since commit %s." % html.escape(base_commit)
+        return "Nothing changed since %s." % since
     def few(items, what):
         # A moved container moves every node in it: the outlines show them all, the header a few.
         return items[:LISTED] + (["%d more %s" % (len(items) - LISTED, what)] if len(items) > LISTED else [])
@@ -226,14 +260,22 @@ def summary(numbered, marks, removed, base_commit):
     # An auto name (@Label@1779) tells a reader nothing; the text it showed does.
     parts += few(["removed %s (%s)" % ('"%s"' % " ".join(n["text"].split())[:40] if n["text"] else n["path"].rsplit("/", 1)[-1],
                                        n["script"].rsplit("/", 1)[-1] or n["class"]) for n in removed], "removed")
-    return "Changed since commit %s (%d outlined, %d removed): %s." % (
-        html.escape(base_commit), len(marks), len(removed), html.escape(", ".join(parts)))
+    return "Changed since %s (%d outlined, %d removed): %s." % (
+        since, len(marks), len(removed), html.escape(", ".join(parts)))
 
 
 def page(dump, prefix, state, commit, frame, bare=None, font="", base=None):
     """base: the earlier dump to mark changes against, None for a first version."""
     nodes = dump["nodes"] if bare else [dict(node, rebuilt=False) for node in dump["nodes"]]
-    marks, removed = changes(base["nodes"], nodes) if base is not None else ({}, [])
+    marks, removed, paired = changes(base["nodes"], nodes) if base is not None else ({}, [], 0)
+    since = None if base is None else base_label(base)
+    warning = ""
+    # The wrong folder as --base outlines everything: say so rather than look like a rework.
+    if base is not None and nodes and base["nodes"] and (
+            (base.get("width"), base.get("height")) != (dump["width"], dump["height"])
+            or paired < SAME_SCREEN * min(len(nodes), len(base["nodes"]))):
+        warning = "Is %s the same screen? %d of %d nodes pair, %sx%s against %sx%s. " % (
+            since, paired, len(nodes), base.get("width"), base.get("height"), dump["width"], dump["height"])
     numbered = [("%s%d" % (prefix, i + 1), node) for i, node in enumerate(nodes)]
     # Godot draws by canvas layer, then z, then tree order; sorted() keeps the tree order.
     numbered = sorted(numbered, key=lambda pair: (pair[1]["layer"], pair[1]["z"]))
@@ -248,8 +290,7 @@ def page(dump, prefix, state, commit, frame, bare=None, font="", base=None):
                    % (z, " checked" if z == 75 else "", z, z) for z in (50, 75, 100)),
            "<header>%s · commit %s · hover shows the id, a comment quotes the node and its script</header>"
            % (html.escape(state), html.escape(commit)),
-           '<header class="changes">%s</header>' % summary(listed, marks, removed,
-                                                         None if base is None else base.get("commit", "unknown")),
+           '<header class="changes">%s%s</header>' % (html.escape(warning), summary(listed, marks, removed, since)),
            '<div class="scroll"><div id="stage">']
     out += [element(ident, node, i in cut, frame, (node["path"], node["script"]) in marks)
             for i, (ident, node) in enumerate(numbered)]
@@ -296,7 +337,7 @@ def selftest():
     # The fixture pair: one label retexted, one box moved, one node new, one removed, one nudged by rounding,
     # one restyled, and one whose auto name drifted (@Label@5 -> @Label@6) with nothing else changed.
     gone = node("/root/Gone", "Label", [0, 90, 9, 9], text="bye", index_path=[9], **label)
-    old = {"commit": "abc", "nodes": [nodes[0], nodes[1], dict(nodes[2], text="old"), dict(nodes[3], rect=[10, 40, 30, 10]),
+    old = {"commit": "abc", "width": 100, "height": 100, "nodes": [nodes[0], nodes[1], dict(nodes[2], text="old"), dict(nodes[3], rect=[10, 40, 30, 10]),
                                       dict(nodes[4], rect=[0, 2, 100, 100]), dict(nodes[5], variation="Title"), gone,
                                       node("/root/@Label@5", "Label", [80, 80, 9, 9], text="same", index_path=[7], **label)]}
     new = dict(dump, nodes=nodes + [node("/root/Fresh", "Label", [60, 60, 9, 9], text="hi", index_path=[8], **label),
@@ -304,13 +345,30 @@ def selftest():
     diff = page(new, "B", "s", "c", "f.png", "b.png", base=old)
     tags = {line.split('"')[1]: line for line in diff.splitlines() if line.startswith("<div id=")}
     assert [i for i, tag in tags.items() if " chg" in tag] == ["B3", "B4", "B6", "B7"], "B5 moved 2 px, B8 renamed: no change"
-    assert 'Changed since commit abc (4 outlined, 1 removed): B3 text, B4 moved, B6 variation, B7 new, removed &quot;bye&quot; (a.gd).' in diff
-    many = page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": []})
-    assert "(8 outlined, 0 removed)" in many and "B8 new" in many
+    assert 'Changed since commit abc (4 outlined, 1 removed): B3 text, B4 moved, B6 restyled, B7 new, removed &quot;bye&quot; (a.gd).' in diff
+    assert "same screen" not in diff
+    assert predates([{"path": "/a"}]) and not predates(new["nodes"]), "an old dump on either side is refused"
+    # A named node retexted and restyled after a sibling went in before it: still the same node, not new +
+    # removed. A box filled another colour and a label resized in place, both with the variation unchanged.
+    shifted = [dict(n, index_path=[n["index_path"][0] + 1]) for n in nodes]
+    shifted[5] = dict(shifted[5], text="2", variation="Title")
+    shifted[1] = dict(shifted[1], rect=[10, 10, 50, 20])
+    shifted[2] = dict(shifted[2], color="rgba(9,9,9,1.000)")
+    moved = page(dict(dump, nodes=[node("/root/First", "Label", [0, 0, 5, 5], text="x", index_path=[0], **label)] + shifted),
+                 "B", "s", "c", "f.png", "b.png", base={"nodes": nodes, "width": 100, "height": 100})
+    assert "Changed since an earlier dump (4 outlined, 0 removed): B1 new, B3 resized, B4 restyled, B7 text/restyled." in moved
+    many = page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": [], "commit": "unknown", "source": "PAGE_DIR"})
+    assert "Changed since PAGE_DIR (8 outlined, 0 removed)" in many and "B8 new" in many
+    other = [node("/root/@X@%d" % i, "Label", [0, 0, 1, 1], text="t%d" % i, index_path=[50 + i], **label) for i in range(8)]
+    assert "Is commit z the same screen? 2 of 8 nodes pair, 100x100 against 100x100." in page(
+        new, "B", "s", "c", "f.png", "b.png", base={"nodes": other[:6] + nodes[:2], "commit": "z", "width": 100, "height": 100})
+    assert "Is commit z the same screen? 8 of 8 nodes pair, 50x100 against 100x100." in page(
+        new, "B", "s", "c", "f.png", "b.png", base=dict(new, commit="z", width=50))
     global LISTED
     LISTED, kept = 2, LISTED
     try:
         assert "B1 new, B2 new, 6 more outlined." in page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": []})
+        assert "Changed since an earlier dump" in page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": []})
     finally:
         LISTED = kept
     again = page(new, "B", "s", "c", "f.png", "b.png", base=dict(new, commit="c"))
@@ -340,10 +398,11 @@ def main():
         if not base_file.exists():
             sys.exit("no dump to compare against: %s (a page folder written before --base has none)" % base_file)
         base = json.loads(base_file.read_text(encoding="utf-8"))
-        if any("variation" not in n or "index_path" not in n for n in base["nodes"]):
-            sys.exit("%s predates the dumps' variation and index_path: re-capture it to compare" % base_file)
-        # A raw frame dump carries no commit: name the file it came from instead.
-        base.setdefault("commit", base_file.name)
+        for name, one in ((base_file, base), (args.dump, dump)):
+            if predates(one["nodes"]):
+                sys.exit("%s predates the dumps' variation and index_path: re-capture it to compare" % name)
+        # The header names this when the base knows no commit (a raw frame dump, a run without --commit).
+        base["source"] = args.base.name
     # Found by name, not read from the dump: a frame set renames its files.
     frame, bare = (args.dump.with_name(args.dump.stem + end) for end in (".png", "_bare.png"))
     if not frame.exists():
