@@ -156,9 +156,9 @@ func _check_the_totals_are_the_footers() -> void:
 	var draft = _panel.shared_draft()
 	var moves: Dictionary = price.moves(draft.pending())
 	var text := _text_of(_sheet())
-	if not text.contains(EffectsStrip.money_text(float(moves["spending_bn"]))):
-		_fail("the sheet's spending total is not the footer's figure %s" % EffectsStrip.money_text(float(moves["spending_bn"])))
-	if not text.contains(EffectsStrip.money_text(float(moves["revenue_bn"]))):
+	if not text.contains(EffectsStrip.sum_text(float(moves["spending_bn"]))):
+		_fail("the sheet's spending total is not the footer's figure %s" % EffectsStrip.sum_text(float(moves["spending_bn"])))
+	if not text.contains(EffectsStrip.sum_text(float(moves["revenue_bn"]))):
 		_fail("the sheet's revenue total is not the footer's figure")
 	# Each row's balance is its own pending's priced balance (the sum is the net up to interaction).
 	for entry in [["health", FinanceDraft.SPENDING], ["vat", FinanceDraft.TAX]]:
@@ -317,7 +317,7 @@ func _check_scope(want: Dictionary, price: FinancePrice, whole: Dictionary, extr
 	var deficit_after := float(after["deficit_pct_gdp"]) * gdp / 100.0 + extra_bn
 	var arrow := "%s → %s" % [Num.f(deficit_now, 0), Num.f(deficit_after, 0)]
 	var sheet := _text_of(_sheet())
-	var money := [EffectsStrip.money_text(float(want["spending_bn"])), EffectsStrip.money_text(float(want["revenue_bn"]))]
+	var money := [EffectsStrip.sum_text(float(want["spending_bn"])), EffectsStrip.sum_text(float(want["revenue_bn"]))]
 	for figure in money:
 		if not sheet.contains(figure):
 			_fail("the sheet lacks the whole bill's %s" % figure)
@@ -748,6 +748,15 @@ func _check_a_small_change_reads_in_millions() -> void:
 	var got := [column, rail.text, listed.text, _panel._foot._chart.figure(1), _document_chart().figure(1)]
 	if got != [said, said, said, said, said]:
 		_fail("a small change reads %s on the Books column, the rail's list, the document's list and the two charts, want %s" % [got, said])
+	# The same on the document's totals (parent ruling on #468): revenue moved reads in millions; spending did not move
+	# and keeps its zero.
+	var moved: Dictionary = price.moves(draft.pending())
+	var sides := _node("SheetTotals").get_children().slice(0, 2).map(func(box) -> String: return box.get_child(0).text)
+	var totals := [EffectsStrip.money_text(0.0), EffectsStrip.sum_text(float(moved["revenue_bn"]))]
+	if not String(totals[1]).ends_with(" m"):
+		_fail("premise: a 0.1 point of capital gains moves revenue %s, not millions" % totals[1])
+	if sides != totals:
+		_fail("the document's spending and revenue read %s, want %s" % [sides, totals])
 	_panel.close_sheet()
 
 

@@ -281,6 +281,9 @@ func _check_the_verbs_are_on(strip: Control, leg: String) -> void:
 func _check_the_folded_bar_wraps_a_refusal() -> void:
 	var ns = _main._state.player()
 	var held: Dictionary = ns.tabled_bill
+	var month: int = _main._state.month
+	# An abolition stays in the draft in the autumn month only.
+	_main._state.month = int(_main._loader.nations[ns.id].finance_autumn_month)
 	ns.tabled_bill = {"law_id": "workplace_safety_act", "vote_year": _main._state.year, "vote_month": _main._state.month, "vote_day": 28}
 	var draft = _page().shared_draft()
 	draft.revert()
@@ -303,6 +306,7 @@ func _check_the_folded_bar_wraps_a_refusal() -> void:
 	if bar.size.y > 80.0 * UiTheme.text_scale() or page.position.y < bar.end.y:
 		_fail("a wrapped refusal leaves the bar %s px tall and the page at %s under %s" % [bar.size.y, page.position.y, bar.end.y])
 	ns.tabled_bill = held
+	_main._state.month = month
 	draft.revert()
 	_page()._on_structure_changed()
 	await _frames(2)

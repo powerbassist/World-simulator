@@ -4,7 +4,7 @@ Added: Take a change out, or discard them all, from the finance bill's review.
 Changed: The finance bill's chart is titled "The balance, a year" and marks zero with a line: a deficit reaches left of it, a change that widens it steps left, and each step is signed as in the list of changes.
 Changed: When the books are in surplus, the finance bill says surplus instead of showing a negative deficit: on its review, beside the page, by name in its balance charts, and in the sentence at the top of the books.
 Fixed: The page's scroll bar no longer draws across the finance bill's review.
-Changed: A small sum now reads in millions or thousands instead of zero, in the finance bill's changes and balance chart, on a failing industry's card, in the yearly sums of the sectors timeline, and in a law's balance and the treasury line of a poll.
+Changed: A small sum now reads in millions or thousands instead of zero, in the finance bill's changes, totals and balance chart, on a failing industry's card, in the yearly sums of the sectors timeline, and in a law's balance and the treasury line of a poll.
 Changed: In the finance bill's balance chart, changes under 50 million share one row; open it to see each one.
 Fixed: A remove mark picked with the keyboard has the same focus ring as every other button.
 Fixed: The books' balance column and an open row's balance show a small sum in millions or thousands instead of zero.

@@ -250,8 +250,8 @@ func _totals(whole: Dictionary) -> void:
 	_body.add_child(line)
 	var spending := float(whole["spending_bn"])
 	var revenue := float(whole["revenue_bn"])
-	PanelKit.figure(line, EffectsStrip.money_text(spending), Strings.t("Spending"), EffectsStrip.money_tone(-spending))
-	PanelKit.figure(line, EffectsStrip.money_text(revenue), Strings.t("Revenue"), EffectsStrip.money_tone(revenue))
+	PanelKit.figure(line, EffectsStrip.sum_text(spending), Strings.t("Spending"), EffectsStrip.money_tone(-spending))
+	PanelKit.figure(line, EffectsStrip.sum_text(revenue), Strings.t("Revenue"), EffectsStrip.money_tone(revenue))
 	# The author's rule (2026-11-28): a size, and the caption's word carries the sign, a word a side. One signed
 	# figure picks it for both captions, so a rounding cannot make them disagree.
 	var was := float(whole["deficit_now_bn"])

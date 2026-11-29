@@ -291,10 +291,11 @@ func _check_the_effect_line_is_the_strips_figure() -> void:
 
 ## T10 on #468: a small sum reads in millions on the open row too, as the Books column over it does.
 func _check_the_editor_never_reads_zero_for_a_sum() -> void:
+	# A folded kind has no row, so no editor, until its group opens.
+	for gid in FinanceRows.GROUP_NAME:
+		_panel._open_groups[gid] = true
 	_open(FinanceRows.row_id(FinanceDraft.TAX, "capital_gains"))
-	_panel._draft.set_value(FinanceDraft.TAX, "capital_gains", _panel._draft.live(FinanceDraft.TAX, "capital_gains") + 0.1)
-	_panel._on_moved()
-	_panel._process(0.0)
+	_editor()._write(FinanceDraft.TAX, "capital_gains", _panel._draft.live(FinanceDraft.TAX, "capital_gains") + 0.1)
 	var said := EffectsStrip.sum_text(_panel._price.balance_bn(_panel._draft.pending()))
 	if not said.ends_with(" m") or not _editor().get_node("Effect").text.contains(said):
 		_fail("a small change's effect line says '%s', want %s in millions" % [_editor().get_node("Effect").text, said])
