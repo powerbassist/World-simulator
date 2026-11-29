@@ -23,17 +23,17 @@ cities. This page prices that, for every candidate source.
 ## Recommendation per layer
 
 **Parent ruling 2026-11-29: accepted as written.** Roads take two files of one source each,
-EGM, and Natural Earth for the six nations EGM lacks. The Europe-wide OSM extract is not
+EGM, and Natural Earth for the five nations EGM's road layer lacks. The Europe-wide OSM extract is not
 fetched now: France, Germany and Poland answer the gate, and the Europe extract goes with
 V5.4b's import if that import needs it.
 
 | Layer | Source | Why | Its own file in `data/` |
 |---|---|---|---|
-| Roads | **EuroGlobalMap `RoadL` + `FerryL`**; Natural Earth roads for the six nations EGM's road layer lacks | EGM routes 554 of 640 with a median detour of 1.19. Adding Natural Earth for BLR, TUR, ALB, MNE, XKX and BIH brings it to **602 of 640** | EGM roads (EGM licence); NE roads for the six (public domain) |
+| Roads | **EuroGlobalMap `RoadL` + `FerryL`**; Natural Earth roads for the five nations EGM's road layer lacks | EGM routes 554 of 640 with a median detour of 1.19. Adding Natural Earth for BLR, TUR, ALB, MNE and BIH brings it to **598 of 640**, each file routed alone (604 if the two were one graph). Kosovo's roads come inside EGM (9 741 km), so NE would draw them twice; whether NE still takes Kosovo is the parent's call, and the count is 598 either way | EGM roads (EGM licence); NE roads for the five (public domain) |
 | Rail | **Natural Earth railroads** | Routes 504 of 640, more than EGM's 433, and is public domain. EGM adds 19 edges NE misses (523 together) | NE rail (public domain); EGM rail only if 5.4c needs those 19 edges |
 | Rail speed / electrification | **OpenStreetMap**, as per-edge attributes, not geometry | Measured on FRA, DEU and POL: maxspeed on 84–97 % of running km, and the high-speed lines show. Neither NE nor EGM has a speed. NE's `electric` is unfilled in Europe. EGM's `RRA` is real in DEU and POL but a default in France (L1) | ODbL file, alone (L2, L6) |
-| Ports | **Natural Earth ports** | 234 in the roster, public domain. EGM has no port layer (only 579 ferry stations) | NE (public domain) |
-| Airports | **Natural Earth airports** | 137 in the roster, all 41 nations. EGM has 1 001 airfields but none in 7 nations (incl. TUR, BLR), and its airfields include small fields | NE (public domain) |
+| Ports | **Natural Earth ports** | 307 in the roster with a point snapped to the coast within 1 km (341 at 5 km), public domain. EGM has no port layer (only 769 ferry stations) | NE (public domain) |
+| Airports | **Natural Earth airports** | 141 in the roster, all 41 nations. EGM has 1 012 airfields but none in 7 nations (incl. TUR, BLR), and its airfields include small fields | NE (public domain) |
 | Rivers (drawn) | **Natural Earth 1:10m rivers + lake centrelines** | Public domain, 166 features, 38 of 41 nations; the 3 without (CYP, DNK, MLT) have no river at this scale | NE (public domain) |
 | Navigable waterways | **EuroGlobalMap `WatrcrsL` where `NVS = 3`** | The only source that says which water carries boats: 12 322 features in 30 nations, DEU 7 088 km, FRA 6 056, NLD 5 044 | EGM (EGM licence) |
 | Lakes | **Natural Earth 1:10m lakes** | 170 in the roster, public domain. EGM's 98 323 lake polygons weigh 55.75 MB raw | NE (public domain) |
@@ -66,8 +66,9 @@ possible, je ne veux pas etre embeté plus tard"). The parent decided the rules 
   "erroneous, misleading, scientifically incorrect" clause and its no-endorsement clause.
 - **L5.** Versions are pinned: EGM 2026, Natural Earth v5.1.2, the OSM extract date
   (the three country extracts measured here: replication timestamp 2026-11-27T21:21:21Z). The
-  archives and a text copy of each licence page as read (with its URL and date) are
-  kept in `F:/Dev/autoclaw-out/v54a/licences/` (`READ_LOG.txt` lists them), so the terms
+  archives are kept in `F:/Dev/autoclaw-out/v54a/` (`egm/`, `ne/`, `osm/`; the NE roads
+  file is the main checkout's `sources/`), and a text copy of each licence page as read
+  (with its URL and date) in its `licences/` (`READ_LOG.txt` lists them), so the terms
   of the version used stay provable if a licensor changes them.
 - **L6.** ODbL: the derived rail file sits in the public repo, so the database is
   offered, and the `tools/` script that made it is committed, so the method is
@@ -88,10 +89,10 @@ orderings ([[network-model]] §1, [[data-sources]]).
 |---|---|---|---|---|---|
 | Natural Earth roads 1:10m v5.1.2 | Public domain. https://www.naturalearthdata.com/about/terms-of-use/: "in the public domain" | None ("Crediting the authors is unnecessary"); "Made with Natural Earth" offered | None | `LicenseRef-PublicDomain` (already in `LICENSES/`) | 41/41, 276/277 regions, 7 691 features |
 | Natural Earth railroads 1:10m | same | same | None | same | 38/41: CYP, ISL, MLT have no railway; 265/277 regions |
-| Natural Earth ports, airports | same | same | None | same | ports 26/41 (the 15 without are the landlocked ones); airports 41/41 |
+| Natural Earth ports, airports | same | same | None | same | ports 27/41 (of the 14 without, BIH, MNE and SVN have a coast but no NE port even at 5 km); airports 41/41 |
 | Natural Earth rivers + lake centrelines, lakes | same | same | None | same | rivers 38/41 (no CYP, DNK, MLT); lakes 24/41 |
 | NE rivers/lakes *Europe supplements* | NE: "public domain", but the CCM source "is available for non-commercial use" (the rivers page) | EC credit optional | n/a | **refused** (L8) | rivers 38/41 |
-| EuroGlobalMap 2026 (GeoPackage, 585 393 998 B zip) | EuroGeographics Open Data Licence, https://www.mapsforeurope.org/licence: "any act for any legal purpose, including commercial exploitation" | "within every use": the long statement, or "© EuroGeographics 2026."; per-agency credits in the Attribution Document (GB is Ordnance Survey OpenData under OGL) | None. But sub-licences may add no condition, so the file stays out of CC-BY-NC (L2) | `LicenseRef-EuroGeographics-OpenData` (new) | Portal lists 40 of our 41; **no Belarus**. Measured per layer: roads lack BLR, TUR, ALB, MNE, XKX, BIH; rail lacks ALB, CYP, ISL, MLT, MNE and has ~0 in TUR, BIH, BLR; watercourses 41/41 but TUR 85 km |
+| EuroGlobalMap 2026 (GeoPackage, 585 393 998 B zip) | EuroGeographics Open Data Licence, https://www.mapsforeurope.org/licence: "any act for any legal purpose, including commercial exploitation" | "within every use": the long statement, or "© EuroGeographics 2026." only where the long one cannot be used; per-agency credits in the Attribution Document (GB is Ordnance Survey OpenData under OGL) | None. But sub-licences may add no condition, so the file stays out of CC-BY-NC (L2) | `LicenseRef-EuroGeographics-OpenData` (new) | Portal lists 40 of our 41; **no Belarus**. Measured per layer: roads lack BLR, TUR, ALB, MNE, BIH (Kosovo's 9 741 km come inside the coverage); rail lacks ALB, CYP, ISL, MLT, MNE and has ~0 in TUR, BIH, BLR; watercourses 41/41 but TUR 85 km |
 | OpenStreetMap rail | ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/ §4.4: a Derivative Database that is Publicly Used must be offered under ODbL; https://www.openstreetmap.org/copyright: credit OpenStreetMap and say the data is under ODbL | "© OpenStreetMap contributors" in the credits and on the legend (L3) | The derived **file** is ODbL (L6). The game is a Produced Work (ODbL §4.5(b)) and needs a notice (§4.3). The rest of `data/` is not reached if the file stays alone (L2) | `ODbL-1.0` (new) | Measured on FRA, DEU, POL (below); the Europe extract was not fetched |
 
 The EuroGlobalMap zip carries **no licence file**, only `DOCUMENTS/` (user guide, data
@@ -136,6 +137,20 @@ How the graph is built:
       This page cites their features, nations and regions only, which do not move.
   - The third-region count now covers land edges only: **220 of all 640 edges, or
     203 of the 623 land edges** (the 208 printed earlier was stale).
+- **QA corrections (2026-11-29), and how far each moved its numbers.**
+  - The recommended road set routes **598**, not 602: 602 is the union with ALL of
+    Natural Earth, and four of those edges (ES51–ES52, FRE–FRF, NO09–NO0A, UKM–UKN) are
+    NE-only outside the five nations. **Moved: 602 to 598** (604 as one graph).
+  - EGM's road layer covers Kosovo, so the "lacks" list is five nations, not six.
+    **Moved: 0 edges**: AL01–XK00 and ME00–XK00, the two Kosovo edges only NE routes,
+    touch ALB and MNE anyway.
+  - A point was located by parity alone and lost a port that sits on the coastline. A
+    Point now falls back to the nearest region edge within 1 km. **Moved:** NE ports 234
+    to 307 and 26 to 27 nations (ALB gains Durres), NE airports 137 to 141, EGM
+    airfields 1 001 to 1 012, EGM ferry stations 579 to 769 (raw runs in `final4/`).
+  - OSM's internal edges were counted as "a path exists", not by the four conditions.
+    **Moved:** DEU 29 to 28, FRA 23 to 20, POL 35 to 31 for OSM, and NE and EGM likewise;
+    the verdict (NE geometry, OSM attributes) does not move.
 - **Out of service.** EGM features flagged `EXS` 5 (under construction) or 6 (abandoned)
   are dropped.
 
@@ -148,6 +163,7 @@ How the graph is built:
 | EGM roads + ferries | **554** | 542 | 12 | 1.19 / 1.31 | 92 | no snap 67, corridor 14, no path 3, detour 2 |
 | EGM rail + ferries | **433** | 428 | 5 | 1.28 / 1.60 | 335 | no snap 90, corridor 55, detour 31, no path 31 |
 | EGM roads ∪ NE roads, per edge | **602** | 589 | 13 | | | |
+| EGM roads + NE roads for the five, as recommended, per edge | **598** | 586 | 12 | | | |
 | NE rail ∪ EGM rail, per edge | **523** | 517 | 6 | | | |
 | any of the four | **617** | 603 | 14 | | | |
 
@@ -190,7 +206,7 @@ degree), so nothing visible is lost. The committed map holds **50 003 points**
 | EGM roads | 130 850 / 2.33 | 22 085 (44.2 %) | 0.39 | 0.46 | 0.46 |
 | EGM rail | 81 870 / 1.45 | 14 495 (29.0 %) | 0.26 | 0.31 | 0.34 |
 
-The recommended set (EGM roads + NE roads for the six + NE rail) is **under 1.1 MB** as
+The recommended set (EGM roads + NE roads for the five + NE rail) is **under 1.1 MB** as
 GeoJSON, in three files. The full layers are far heavier and are not the routed network:
 
 | Full layer, inside the roster | Vertices | Raw coordinate text |
@@ -236,12 +252,16 @@ Two flaws to carry into 5.4c:
 
 ## Ports and airports
 
-- **Ports.** NE has 234 points in 26 nations; the 15 without are landlocked. Neither
+- **Ports.** A port sits on the coastline, where a region's simplified ring can pass
+  inland of it, so a point outside every region goes to the nearest region edge within
+  1 km (`--coast-km`, lines and polygons never). NE then has **307 points in 27 nations**
+  (341 at 5 km, where a port near a border could go to the wrong nation). Of the 14
+  without, 11 are landlocked; **BIH, MNE and SVN have a coast but no NE port** even at
+  5 km (no Koper, no Bar), so 5.4c authors them. Neither
   source has **inland** ports, so Duisburg or Vienna's river port, where the existing
   `river_flood` and freight would sit, has to be authored or derived from the navigable
   layer.
-- **Airports.** NE has 137 points in all 41 nations (`type` major 95, mid 36, military
-  6). EGM has 1 001 in 34 nations, none in ALB, BGR, BIH, BLR, MKD, MNE or TUR.
+- **Airports.** NE has 141 points in all 41 nations (143 at 5 km). EGM has 1 012 in 34 nations, none in ALB, BGR, BIH, BLR, MKD, MNE or TUR.
 
 ## G2 — the drawn cost
 
@@ -331,16 +351,20 @@ Natural Earth and EGM draw one line per route. So OSM's km run well above the re
 lengths (approx. DEU 33 000, FRA 28 000, POL 19 000), and its shares are weighted toward
 the multi-track main lines. Km are counted inside each nation's regions.
 
-**Connectivity: OSM adds no edge.** On the edges internal to the three nations, it
-routes the same edges as Natural Earth. The one edge both miss, FRL–FRM (Provence to
-Corsica), only EGM's ferry line carries.
+**Connectivity: OSM routes one edge fewer than Natural Earth in each nation.** On the
+edges internal to the three nations, under the page's four conditions, Natural Earth routes DED–DEE, FRB–FRD, PL61–PL92 and
+PL81–PL84 where OSM does not, and OSM routes PL22–PL72 where Natural Earth does not. Each
+of these misses is the corridor test, at 0.59 to 0.80 (DED–DEE 0.797), not a missing line;
+FRD–FRH fails every source on detour (2.4). OSM has a path on every edge but one. The one edge both miss for want of a line, FRL–FRM (Provence to Corsica),
+only EGM's ferry line carries.
 
 | | DEU | FRA | POL |
 |---|---|---|---|
 | OSM running lines, track-km | 57 445 | 48 145 | 28 612 |
 | Natural Earth rail, km | 31 780 | 22 133 | 24 429 |
 | EGM rail, km | 31 798 | 28 740 | 17 363 |
-| Internal edges routed: OSM / NE / EGM | 29 / 29 / 29 of 29 | 23 / 23 / 24 of 24 | 35 / 35 / 35 of 35 |
+| Internal edges routed: OSM / NE / EGM | 28 / 29 / 29 of 29 | 20 / 21 / 21 of 24 | 31 / 32 / 32 of 35 |
+| Internal edges with a path: OSM / NE / EGM | 29 / 29 / 29 | 23 / 23 / 24 | 35 / 35 / 35 |
 | Median detour: OSM / NE / EGM | 1.23 / 1.26 / 1.20 | 1.23 / 1.25 / 1.23 | 1.24 / 1.20 / 1.23 |
 | Routed union simplified (vertices; GeoJSON MB) | 1 363; 0.03 | 1 236; 0.02 | 882; 0.02 |
 

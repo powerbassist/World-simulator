@@ -32,7 +32,7 @@ hosts' hole rings) has now bitten two probes here by both orderings
 
 Run (each line under ~5 minutes; sources live outside the repo):
   python tools/network_gate_probe.py route PATH [--table T] [--join-km 0.5] [--json OUT] [--out-geojson OUT]
-  python tools/network_gate_probe.py inventory PATH [--table T] [--field NAME ...] [--json OUT]
+  python tools/network_gate_probe.py inventory PATH [--table T] [--field NAME ...] [--coast-km 1] [--json OUT]
   python tools/network_gate_probe.py selftest
 """
 
@@ -62,6 +62,11 @@ SNAP_SWEEP = (5.0, 10.0, 20.0)
 DETOUR_SWEEP = (1.5, 2.0, 3.0)
 CORRIDOR_SWEEP = (0.5, 0.8, 0.95)
 CELL = 0.5  # degrees, the region locator's grid
+# A port or a ferry stop sits ON the coastline, where the simplified region ring may pass a
+# few hundred metres inland: a point outside every region goes to the nearest region edge
+# within this distance (Marseille 0.1 km, Durres 0.5 km). Wider (5 km) takes more ports and
+# can give one to the nation across a border; lines and polygons never use it.
+COAST_KM = 1.0
 # Half a screen pixel at MAX_ZOOM (src/ui/map_view.gd: BASE_SCALE 12 x MAX_ZOOM 8 = 96 px per
 # degree), so the simplified figure is what a drawn layer could ship with nothing visible lost.
 SIMPLIFY_DEG = 0.005
@@ -191,11 +196,20 @@ def in_ring(x, y, ring):
     return inside
 
 
+def seg_km(p, a, b):
+    """Distance from p to the segment a-b, in km, on a plane local to p (short spans only)."""
+    kx = 111.32 * math.cos(math.radians(p[1]))
+    ax, ay, bx, by = (a[0] - p[0]) * kx, (a[1] - p[1]) * 111.32, (b[0] - p[0]) * kx, (b[1] - p[1]) * 111.32
+    dx, dy = bx - ax, by - ay
+    t = 0.0 if dx == dy == 0 else max(0.0, min(1.0, -(ax * dx + ay * dy) / (dx * dx + dy * dy)))
+    return math.hypot(ax + t * dx, ay + t * dy)
+
+
 class Locator:
-    def __init__(self):
+    def __init__(self, regions=None):
         self.ids, self.nation, self.rings, self.grid = [], {}, [], defaultdict(list)
         self.box = [999, 999, -999, -999]
-        for f in load_json(REGIONS)["features"]:
+        for f in (regions or load_json(REGIONS)["features"]):
             rid = f["properties"]["id"]
             rings = [(r, min(p[0] for p in r), min(p[1] for p in r), max(p[0] for p in r), max(p[1] for p in r))
                      for r in rings_of(f["geometry"])]
@@ -216,6 +230,24 @@ class Locator:
             if hits % 2:
                 return self.ids[i]
         return None
+
+    def nearest(self, x, y, max_km):
+        """The region whose edge is nearest to a point outside every region, within max_km."""
+        dy = max_km / 111.32
+        dx = dy / max(math.cos(math.radians(y)), 0.01)
+        cand = set()
+        for cx in range(math.floor((x - dx) / CELL), math.floor((x + dx) / CELL) + 1):
+            for cy in range(math.floor((y - dy) / CELL), math.floor((y + dy) / CELL) + 1):
+                cand.update(self.grid.get((cx, cy), ()))
+        best, best_km = None, max_km
+        for i in sorted(cand):
+            for r, a, b, c, d in self.rings[i]:
+                if a - dx <= x <= c + dx and b - dy <= y <= d + dy:
+                    for k in range(len(r) - 1):
+                        e = seg_km((x, y), r[k], r[k + 1])
+                        if e <= best_km:
+                            best, best_km = self.ids[i], e
+        return best
 
     def in_box(self, line):
         return any(self.box[0] <= p[0] <= self.box[2] and self.box[1] <= p[1] <= self.box[3] for p in line)
@@ -550,13 +582,16 @@ def route_cmd(args):
                        "geojson_mb": len(union_file) / 1e6, "per_edge_mb": len(per_edge) / 1e6, "edges": rows}, f, indent=1)
 
 
-def tally(geom, find, nation):
+def tally(geom, find, nation, find_point=None):
     """One feature's share per nation, and the regions any of its vertices lands in.
 
     A line counts km, each segment by its MIDPOINT's region (as route does) and only
     within one part: a MultiLineString's parts are separate lines, never joined by the
-    jump between them. A point counts 1, and so does each vertex of a polygon."""
+    jump between them. A point counts 1, and so does each vertex of a polygon; a Point
+    or MultiPoint is located by find_point (the coast fallback) where one is given."""
     per, regions = Counter(), set()
+    if find_point and geom["type"] in ("Point", "MultiPoint"):
+        find = find_point
     lines = lines_of(geom)
     if lines:
         pts = [p for line in lines for p in line]
@@ -589,8 +624,9 @@ def inventory_cmd(args):
     text = 0
     fields = {f: Counter() for f in args.field}
     kinds = Counter()
+    coast = lambda x, y: loc.find(x, y) or loc.nearest(x, y, args.coast_km)
     for props, geom in features(args.path, args.table, args.where):
-        per, regions, pts = tally(geom, loc.find, loc.nation)
+        per, regions, pts = tally(geom, loc.find, loc.nation, coast if args.coast_km > 0 else None)
         if not regions:
             continue
         per_nation.update(per)
@@ -652,6 +688,27 @@ def selftest():
     assert abs(per["N1"] - half) < 1e-6 and abs(per["N2"] - half) < 1e-6 and regions == {"A", "B"}
     across = {"type": "LineString", "coordinates": [[0.9, 45.0], [1.5, 45.0]]}
     assert set(tally(across, find, {"A": "N1", "B": "N2"})[0]) == {"N2"}
+    # The same segment reversed: its end vertex is in A, its midpoint still in B.
+    back = {"type": "LineString", "coordinates": [[1.5, 45.0], [0.9, 45.0]]}
+    assert set(tally(back, find, {"A": "N1", "B": "N2"})[0]) == {"N2"}
+    # A port 0.5 km off a region's edge: outside by parity, found by the coast fallback within
+    # 1 km and not within 0.3 km; a line is never given the fallback.
+    sq = {"type": "Feature", "properties": {"id": "R1", "nation": "N1"},
+          "geometry": {"type": "Polygon", "coordinates": [[[0.0, 45.0], [0.1, 45.0], [0.1, 45.1], [0.0, 45.1], [0.0, 45.0]]]}}
+    deg = 1 / (111.32 * math.cos(math.radians(45.05)))  # one km of longitude here
+    off = 0.1 + 0.5 * deg
+    # A second region 0.8 km beyond the port, also within 1 km: the NEAREST edge wins.
+    far = {"type": "Feature", "properties": {"id": "R2", "nation": "N2"}, "geometry": {"type": "Polygon",
+           "coordinates": [[[off + 0.8 * deg, 45.0], [0.3, 45.0], [0.3, 45.1], [off + 0.8 * deg, 45.1], [off + 0.8 * deg, 45.0]]]}}
+    loc = Locator([sq, far])
+    assert loc.find(off, 45.05) is None and loc.nearest(off, 45.05, 1.0) == "R1"
+    assert loc.nearest(off, 45.05, 0.3) is None
+    coast = lambda x, y: loc.find(x, y) or loc.nearest(x, y, 1.0)
+    port = {"type": "Point", "coordinates": [off, 45.05]}
+    assert tally(port, loc.find, loc.nation, coast)[0] == {"N1": 1}
+    assert tally(port, loc.find, loc.nation)[0] == {}
+    wire = {"type": "LineString", "coordinates": [[off, 45.05], [off, 45.06]]}
+    assert tally(wire, loc.find, loc.nation, coast)[0] == {}
     print("selftest ok")
 
 
@@ -670,6 +727,7 @@ def main():
     i.add_argument("--field", action="append", default=[])
     i.add_argument("--where")
     i.add_argument("--json")
+    i.add_argument("--coast-km", type=float, default=COAST_KM, help="0 turns the point fallback off")
     sub.add_parser("selftest")
     args = ap.parse_args()
     if args.cmd == "route":

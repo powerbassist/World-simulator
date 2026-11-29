@@ -119,7 +119,7 @@ reason anyone predicted.
   reopening it means measuring a route, not re-reading these keys.
   **Measured at V5.4a** ([[network-data-gate]]): routed over the linework,
   Natural Earth roads carry 412 of 640 edges and EuroGlobalMap roads 554; the
-  network takes EGM roads with Natural Earth for the six nations EGM lacks.
+  network takes EGM roads with Natural Earth for the five nations EGM lacks.
 
 > [!note] `road-generator` is not the road layer either
 > AGENTS.md records the addon as parked ahead of a planned use. It generates 3D
