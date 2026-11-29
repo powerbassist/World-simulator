@@ -366,6 +366,12 @@ For comments on a picture of a panel that lead back to the code, capture with `-
 
 Every node is an element whose opening tag carries `data-script` and `data-node`, and a comment on the published page quotes that tag. Without a bare frame the page is the game frame with the same elements over it; with one, text and flat boxes are redrawn from the theme values. Limits: the rebuild was proved on the Books screen only; rich text, icons, sliders and custom drawing are shown as game pixels; a SubViewport is not walked.
 
+Every review page carries a "What changed" box, on by default (the author, 2026-11-29). Give the next version the earlier page folder (each run writes `dump.json` beside `index.html` for this) or an earlier dump:
+
+`python tools/panel_page.py DIR/books.json --out PAGE_DIR2 --base PAGE_DIR --commit <sha2>`
+
+Each node that is new, retexted, restyled (another theme variation) or moved by more than 2 px wears a dashed amber outline, and a header line names them, removed nodes included (the first 20 of each, then a count). Unticked, the page plays as before; the hover outline works either way. Without `--base` the header says "First version, nothing to compare". Nodes are paired as `element_catalogue.py diff` pairs them (the four passes below): an auto name such as `@Label@932` is a counter, so pairing by node path alone marked 233 nodes new and 233 removed on two Books dumps that differ in a few. A page folder written before this has no `dump.json`: pass the dump of that capture instead.
+
 To see every element on its own, across screens or across two heads (needs Pillow; it captures nothing, it reads frame folders):
 
 `python tools/element_catalogue.py build DIR/t100 --out CAT_DIR`

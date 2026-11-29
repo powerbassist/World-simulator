@@ -1,6 +1,7 @@
 """A screenshot.gd frame and its tree dump as a static HTML page where a comment leads to the code.
 
     python tools/panel_page.py DIR/books.json --out PAGE_DIR --state "Books, France, January" --commit <sha>
+    python tools/panel_page.py DIR/books.json --out PAGE_DIR2 --base PAGE_DIR --commit <sha2>
     python tools/panel_page.py --selftest
 
 Every Control is one absolutely positioned element, in draw order, whose opening tag carries
@@ -11,6 +12,11 @@ Text and flat boxes are redrawn from the dump's theme values over the bare frame
 without them). What Godot draws itself (custom draw, shader, image, slider, rich text) is game
 pixels: a window cut out of the full frame where nothing redrawn lies on top of it, and the
 bare frame underneath otherwise. The "Game frame" box swaps the rebuild for the real capture.
+The "What changed" box, on by default, outlines in dashed amber what differs from `--base` (an
+earlier run's PAGE_DIR, whose dump.json this tool writes, or a dump .json). Nodes are paired by
+path and script, then, since an auto name is a counter that drifts, by look and by index path
+(match()); a node changed when it is new, its text or theme variation differs, or its rect moved by
+more than MOVE_PX. The header lists them, removed nodes included.
 Without a `_bare.png` (a capture taken without --bare) nothing is redrawn: the page is the game
 frame with the same commentable elements over it.
 
@@ -23,6 +29,7 @@ import html
 import json
 import shutil
 import sys
+from collections import Counter, defaultdict
 from pathlib import Path
 
 FONT = Path(__file__).resolve().parent.parent / "assets" / "fonts" / "Archivo-Variable.ttf"
@@ -31,6 +38,12 @@ VALIGN = ["flex-start", "center", "flex-end", "flex-start"]
 # The share of a game-drawn node that redrawn nodes may cover and it still be cut from the frame:
 # a sidebar row's badge is 8 %, the top strip's figures about 30 %.
 COVER_LIMIT = 0.1
+# The theme values that tell textless siblings apart in match() (element_catalogue.py reads them too).
+STYLE = ("color", "font_px", "weight", "width_axis", "spacing_px", "tabular", "box", "icon")
+# Rect drift, in window px, under which a node did not move: layout rounding shifts a pixel or two.
+MOVE_PX = 2
+# Changed (and removed) nodes the header names before it only counts the rest.
+LISTED = 20
 
 CSS = """@font-face{font-family:Archivo;src:url(data:font/ttf;base64,%(font)s);font-weight:100 900;font-stretch:62%% 125%%}
 :root{color-scheme:dark}body{margin:0;background:#111;color:#ddd;font:14px Archivo,sans-serif}
@@ -38,6 +51,8 @@ header,table{margin:8px 16px}#game{margin-left:16px}label{margin-right:12px}.scr
 #stage{position:relative;overflow:hidden;width:%(w)dpx;height:%(h)dpx;background:url(%(bare)s) no-repeat;text-align:left}
 .n{position:absolute;box-sizing:border-box;margin:0;border:0 solid transparent;font-kerning:normal}
 .n:hover{outline:2px solid #f0f;outline-offset:-1px}.pass{pointer-events:none}
+#what:checked~.scroll .chg::after{content:"";position:absolute;inset:0;border:2px dashed #f5a623;pointer-events:none}
+#what:not(:checked)~.changes{display:none}
 .t{position:absolute;display:flex;flex-direction:column}
 #z50:checked~.scroll #stage{zoom:.5}#z75:checked~.scroll #stage{zoom:.75}
 #game:checked~.scroll #stage{background-image:url(%(frame)s)}
@@ -90,7 +105,61 @@ def crops(ordered):
             <= COVER_LIMIT * node["clip"][2] * node["clip"][3]}
 
 
-def element(ident, node, crop, frame):
+def match(old, new):
+    """Pairs of (old row, new row) for one frame, then what is left on each side. The four passes
+    are listed in element_catalogue.py's header; siblings without text that share one look cannot
+    be told apart, so an insert among them reads as moves."""
+    def same(row):
+        return row["class"], row["script"], row["text"], row["variation"]
+
+    def look(row):
+        """Same, plus the style of a node without text: nothing else tells textless siblings apart."""
+        return (*same(row), "" if row["text"] else json.dumps(row["style"], sort_keys=True))
+
+    pairs = []
+    # An auto name (@ColorRect@10) is a counter: after an insert, another node holds it.
+    for key, unique in ((lambda r: (r["path"], *(look(r) if "@" in r["path"] else same(r))), False),
+                        (look, True),
+                        (lambda r: (tuple(r["index_path"]), *same(r)), False),
+                        (lambda r: (tuple(r["index_path"]), r["class"], r["script"]), False)):
+        table = defaultdict(list)
+        for row in old:
+            table[key(row)].append(row)
+        counts = Counter(key(row) for row in new)
+        used, left = set(), []
+        for row in new:
+            k = key(row)
+            hits = table.get(k)
+            if not hits or unique and (len(hits) != 1 or counts[k] != 1):
+                left.append(row)
+                continue
+            hit = hits.pop(0)
+            used.add(id(hit))
+            pairs.append((hit, row))
+        old, new = [row for row in old if id(row) not in used], left
+    return pairs, old, new
+
+
+def changes(old_nodes, nodes):
+    """{(path, script): [kinds]} for the new dump's changed nodes, and the old nodes that went.
+    Paired by match(), not by path alone: an auto name (@Label@932) is a counter, and one node
+    created earlier renames every later one (measured on two Books dumps: 233 new, 233 removed)."""
+    def rows(dump_nodes):
+        return [dict(n, style={k: n[k] for k in STYLE if n.get(k) not in (None, "")}) for n in dump_nodes]
+
+    pairs, removed, added = match(rows(old_nodes), rows(nodes))
+    marks = {(n["path"], n["script"]): ["new"] for n in added}
+    for was, node in pairs:
+        kinds = [kind for kind, differs in (
+            ("text", was["text"] != node["text"]),
+            ("variation", was["variation"] != node["variation"]),
+            ("moved", any(abs(a - b) > MOVE_PX for a, b in zip(was["rect"], node["rect"])))) if differs]
+        if kinds:
+            marks[node["path"], node["script"]] = kinds
+    return marks, removed
+
+
+def element(ident, node, crop, frame, changed=False):
     x, y, w, h = node["rect"]
     style = ["left:" + px(x), "top:" + px(y), "width:" + px(w), "height:" + px(h)]
     cx, cy, cw, ch = node["clip"]
@@ -121,7 +190,7 @@ def element(ident, node, crop, frame):
     title = " · ".join(p for p in (ident, node["script"].rsplit("/", 1)[-1] or node["class"], node["text"][:80]) if p)
     # The four attributes come first: a comment thread quotes the opening tag, and paths run long.
     return '<div id="%s" data-comment-target data-script="%s" data-node="%s" class="n%s" title="%s" style="%s">%s</div>' % (
-        ident, html.escape(node["script"]), html.escape(node["path"]), "" if hit else " pass",
+        ident, html.escape(node["script"]), html.escape(node["path"]), ("" if hit else " pass") + (" chg" if changed else ""),
         html.escape(" ".join(title.split())), html.escape(";".join(style)), inner)
 
 
@@ -143,24 +212,48 @@ def text_span(node, pad, widths):
         ";".join(outer), html.escape(";".join(style)), html.escape(node["text"]))
 
 
-def page(dump, prefix, state, commit, frame, bare=None, font=""):
+def summary(numbered, marks, removed, base_commit):
+    if base_commit is None:
+        return "First version, nothing to compare."
+    if not marks and not removed:
+        return "Nothing changed since commit %s." % html.escape(base_commit)
+    def few(items, what):
+        # A moved container moves every node in it: the outlines show them all, the header a few.
+        return items[:LISTED] + (["%d more %s" % (len(items) - LISTED, what)] if len(items) > LISTED else [])
+
+    parts = few(["%s %s" % (ident, "/".join(marks[node["path"], node["script"]])) for ident, node in numbered
+                 if (node["path"], node["script"]) in marks], "outlined")
+    # An auto name (@Label@1779) tells a reader nothing; the text it showed does.
+    parts += few(["removed %s (%s)" % ('"%s"' % " ".join(n["text"].split())[:40] if n["text"] else n["path"].rsplit("/", 1)[-1],
+                                       n["script"].rsplit("/", 1)[-1] or n["class"]) for n in removed], "removed")
+    return "Changed since commit %s (%d outlined, %d removed): %s." % (
+        html.escape(base_commit), len(marks), len(removed), html.escape(", ".join(parts)))
+
+
+def page(dump, prefix, state, commit, frame, bare=None, font="", base=None):
+    """base: the earlier dump to mark changes against, None for a first version."""
     nodes = dump["nodes"] if bare else [dict(node, rebuilt=False) for node in dump["nodes"]]
+    marks, removed = changes(base["nodes"], nodes) if base else ({}, [])
     numbered = [("%s%d" % (prefix, i + 1), node) for i, node in enumerate(nodes)]
     # Godot draws by canvas layer, then z, then tree order; sorted() keeps the tree order.
     numbered = sorted(numbered, key=lambda pair: (pair[1]["layer"], pair[1]["z"]))
     cut = crops([node for _, node in numbered])
+    listed = sorted(numbered, key=lambda pair: int(pair[0][len(prefix):]))
     frame, bare = html.escape(frame), html.escape(bare or frame)
     out = ['<meta charset="utf-8"><title>%s critique</title>' % html.escape(state.split(",")[0]),
            "<style>%s</style>" % (CSS % {"w": dump["width"], "h": dump["height"], "frame": frame, "bare": bare, "font": font}),
+           '<input type="checkbox" id="what" checked><label for="what">What changed</label>',
            '<input type="checkbox" id="game"><label for="game">Game frame</label>',
            "".join('<input type="radio" name="zoom" id="z%s"%s><label for="z%s">%s%%</label>'
                    % (z, " checked" if z == 75 else "", z, z) for z in (50, 75, 100)),
            "<header>%s · commit %s · hover shows the id, a comment quotes the node and its script</header>"
            % (html.escape(state), html.escape(commit)),
+           '<header class="changes">%s</header>' % summary(listed, marks, removed, base and base.get("commit", "unknown")),
            '<div class="scroll"><div id="stage">']
-    out += [element(ident, node, i in cut, frame) for i, (ident, node) in enumerate(numbered)]
+    out += [element(ident, node, i in cut, frame, (node["path"], node["script"]) in marks)
+            for i, (ident, node) in enumerate(numbered)]
     out.append("</div></div><table>")
-    for ident, node in sorted(numbered, key=lambda pair: int(pair[0][len(prefix):])):
+    for ident, node in listed:
         out.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (ident, *(
             html.escape(v) for v in (node["class"], node["script"], node["text"], node["path"]))))
     out.append("</table>")
@@ -170,7 +263,8 @@ def page(dump, prefix, state, commit, frame, bare=None, font=""):
 def selftest():
     def node(path, cls, rect, **more):
         base = {"path": path, "class": cls, "script": "res://a.gd", "rect": rect, "clip": rect, "alpha": 1, "layer": 0,
-                "z": 0, "text": "", "custom_draw": False, "material": False, "image": False, "behind": False, "rebuilt": True}
+                "z": 0, "text": "", "custom_draw": False, "material": False, "image": False, "behind": False, "rebuilt": True,
+                "variation": "", "index_path": []}
         return {**base, **more}
 
     label = {"color": "rgba(1,2,3,1.000)", "font_px": 15, "line_px": 18, "align": 1}
@@ -182,6 +276,8 @@ def selftest():
         node("/root/Box", "HBoxContainer", [0, 0, 100, 100], rebuilt=False),
         node("/root/Badge", "Label", [10, 50, 5, 4], text="1", **label),
     ]
+    for i, one in enumerate(nodes):
+        one["index_path"] = [i]
     dump = {"width": 100, "height": 100, "nodes": nodes}
     out = page(dump, "B", "s", "c", "f.png", "b.png")
     tags = {line.split('"')[1]: line for line in out.splitlines() if line.startswith("<div id=")}
@@ -194,6 +290,28 @@ def selftest():
     only = page(dump, "B", "s", "c", "f.png")
     assert "b.png" not in only and "&lt;</span>" not in only, "without a bare frame nothing is redrawn"
     assert 'id="B2" data-comment-target' in only and "url(f.png) -10px -10px" in only
+    assert "First version, nothing to compare." in out and " chg" not in out
+    assert '<input type="checkbox" id="what" checked>' in out, "the What changed box is on by default"
+    # The fixture pair: one label retexted, one box moved, one node new, one removed, one nudged by rounding,
+    # one restyled, and one whose auto name drifted (@Label@5 -> @Label@6) with nothing else changed.
+    gone = node("/root/Gone", "Label", [0, 90, 9, 9], text="bye", index_path=[9], **label)
+    old = {"commit": "abc", "nodes": [nodes[0], nodes[1], dict(nodes[2], text="old"), dict(nodes[3], rect=[10, 40, 30, 10]),
+                                      dict(nodes[4], rect=[0, 2, 100, 100]), dict(nodes[5], variation="Title"), gone,
+                                      node("/root/@Label@5", "Label", [80, 80, 9, 9], text="same", index_path=[7], **label)]}
+    new = dict(dump, nodes=nodes + [node("/root/Fresh", "Label", [60, 60, 9, 9], text="hi", index_path=[8], **label),
+                                    node("/root/@Label@6", "Label", [80, 80, 9, 9], text="same", index_path=[7], **label)])
+    diff = page(new, "B", "s", "c", "f.png", "b.png", base=old)
+    tags = {line.split('"')[1]: line for line in diff.splitlines() if line.startswith("<div id=")}
+    assert [i for i, tag in tags.items() if " chg" in tag] == ["B3", "B4", "B6", "B7"], "B5 moved 2 px, B8 renamed: no change"
+    assert 'Changed since commit abc (4 outlined, 1 removed): B3 text, B4 moved, B6 variation, B7 new, removed &quot;bye&quot; (a.gd).' in diff
+    many = page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": []})
+    assert "(8 outlined, 0 removed)" in many and "B8 new" in many
+    global LISTED
+    LISTED, kept = 2, LISTED
+    assert "B1 new, B2 new, 6 more outlined." in page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": []})
+    LISTED = kept
+    again = page(new, "B", "s", "c", "f.png", "b.png", base=dict(new, commit="c"))
+    assert "Nothing changed since commit c." in again and " chg" not in again
     print("panel_page selftest ok")
 
 
@@ -203,6 +321,7 @@ def main():
     parser.add_argument("--out", type=Path, help="page folder, created")
     parser.add_argument("--state", default="", help="what is on screen, shown in the header")
     parser.add_argument("--commit", default="unknown", help="the commit the capture was taken from")
+    parser.add_argument("--base", type=Path, help="an earlier run's PAGE_DIR (or a dump .json) to mark changes against")
     parser.add_argument("--prefix", help="id prefix, default the dump name's first letter (frame sets start with digits)")
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()
@@ -212,6 +331,12 @@ def main():
     if not args.dump or not args.out:
         parser.error("a dump and --out are needed")
     dump = json.loads(args.dump.read_text(encoding="utf-8"))
+    base = None
+    if args.base:
+        base_file = args.base / "dump.json" if args.base.is_dir() else args.base
+        if not base_file.exists():
+            sys.exit("no dump to compare against: %s (a page folder written before --base has none)" % base_file)
+        base = json.loads(base_file.read_text(encoding="utf-8"))
     # Found by name, not read from the dump: a frame set renames its files.
     frame, bare = (args.dump.with_name(args.dump.stem + end) for end in (".png", "_bare.png"))
     if not frame.exists():
@@ -222,8 +347,10 @@ def main():
         shutil.copyfile(source, args.out / source.name)
     letter = next((c for c in args.dump.stem if c.isalpha()), "n").upper()
     text = page(dump, args.prefix or letter, args.state or args.dump.stem, args.commit,
-                frame.name, bare and bare.name, base64.b64encode(FONT.read_bytes()).decode("ascii"))
+                frame.name, bare and bare.name, base64.b64encode(FONT.read_bytes()).decode("ascii"), base)
     (args.out / "index.html").write_text(text, encoding="utf-8", newline="\n")
+    # The next version's --base: this dump, stamped with the commit it was captured from.
+    (args.out / "dump.json").write_text(json.dumps(dict(dump, commit=args.commit)), encoding="utf-8", newline="\n")
     print("wrote %s: %d nodes" % (args.out / "index.html", len(dump["nodes"])))
 
 
