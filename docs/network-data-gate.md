@@ -245,44 +245,53 @@ Two flaws to carry into 5.4c:
 
 ## G2 — the drawn cost
 
-Measured on 2026-11-29. The probe ran alone, windowed, with no other Godot running (AGENTS
-"One Godot at a time"), using a no-focus `override.cfg` with the Dummy audio driver and
-an isolated user dir. Raw output is in `final/g2_probe.txt` and `final/g2_baseline.txt`.
+Measured on 2026-11-29, re-run after pass 2. The probe ran alone, windowed, with no other
+Godot running (AGENTS "One Godot at a time"), using a no-focus `override.cfg` with the
+Dummy audio driver and an isolated user dir. Raw output is in `final3/g2_probe.txt` and
+`final3/g2_baseline.txt`.
 
 **Verdict: the network costs nothing the run can resolve.** G2 stays well under its 2.0 ms
 gate.
 
 | Row, 1440p, vsync off, 240 frames | Network off, ms | Network on, ms | On − off |
 |---|---|---|---|
-| N max zoom, pass 1 / pass 2 | 2.54 / 2.90 | 2.70 / 2.03 | +0.16 / −0.87 |
-| N opening fit, pass 1 / pass 2 | 4.24 / 3.43 | 4.33 / 3.93 | +0.09 / +0.50 |
-| N PAN max zoom, pass 1 / pass 2 | 14.25 / 12.42 | 12.10 / 11.67 | −2.15 / −0.75 |
-| N PAN opening fit, pass 1 / pass 2 | 23.83 / 22.64 | 21.55 / 23.58 | −2.28 / +0.94 |
+| N max zoom, pass 1 / pass 2 | 2.43 / 2.85 | 2.05 / 2.69 | −0.38 / −0.16 |
+| N opening fit, pass 1 / pass 2 | 3.73 / 3.48 | 3.55 / 3.55 | −0.18 / +0.07 |
+| N PAN max zoom, pass 1 / pass 2 | 11.82 / 11.97 | 12.80 / 12.42 | +0.98 / +0.45 |
+| N PAN opening fit, pass 1 / pass 2 | 22.00 / 21.58 | 20.65 / 22.59 | −1.35 / +1.01 |
 
 How to read it:
 
-- **The layer is drawn.** Network on adds one draw call and about 100 800 primitives (two
-  triangles per segment).
+- **The layer is drawn whole.** All 2 280 lines and 50 497 points are meshed (the probe
+  prints both counts). Network on adds one draw call and 96 434 primitives: two triangles
+  per segment, 50 497 − 2 280 segments.
 - **Every on − off delta lies inside the run's own spread.** The two network-off samples
-  of one row differ by 0.36 ms at rest (max zoom) and 1.8 ms while panning.
-- **The base.** The G2 rows of the same build read 1440 max_zoom 2.08 ms against no map
-  1.40 ms, so **the map costs 0.68 ms**.
-- **With the network.** Even the worst single at-rest delta (+0.50 ms, at the opening
-  fit) leaves G2 near 1.2 ms against its 2.0 gate.
+  of one row differ by 0.42 ms at rest (max zoom) and 0.42 ms while panning; two
+  network-on samples of the same pan row differ by 1.94 ms.
+- **The base.** The G2 rows of the same build read 1440 max_zoom 2.21 ms against no map
+  1.50 ms, so **the map costs 0.71 ms**.
+- **With the network.** The worst at-rest delta (+0.07 ms, at the opening fit) leaves G2
+  near 0.8 ms against its 2.0 gate.
 - **Why it is cheap.** One mesh built once and moved by its transform (V4.10c's lever)
   does not re-record on a pan.
 
-The test file is `F:/Dev/autoclaw-out/v54a/final/g2_network.geojson`: the three routed
-unions above (EGM roads + NE rail + NE roads), simplified, **2 291 polylines and 50 843
-points**, built before the snap fix above (the corrected unions differ by under 1 % in
-vertices). That is an upper bound on what 5.4b would draw for roads and rail. It is drawn
-as ONE line mesh built once, V4.10c's pattern (`map_line_mesh.gd` + `map_line.gdshader`),
-injected from the probe side. The rows are "N max", "N fit", "N PAN max" and "N PAN fit",
-each network-off against network-on, each pair twice so the run's spread prints beside
-the delta.
+**How far pass 2 moved G2.** The first run meshed the layer with the map's ring builder,
+which closes every line into a loop and skips a line under three points: it drew 2 073 of
+2 291 lines, each with a chord back to its start. The probe now builds open strips of its
+own (`_open_line_mesh`), so every line is drawn and none is closed. Moved: primitives
+100 800 to 96 434, the map's own cost 0.68 to 0.71 ms (base-run noise), the worst at-rest
+network delta +0.50 to +0.07 ms. The verdict does not move.
+
+The test file is `F:/Dev/autoclaw-out/v54a/final3/g2_network.geojson`: the three routed
+unions above (EGM roads + NE rail + NE roads, join 2.0 km), simplified, **2 280 polylines
+and 50 497 points**, 218 of them two-point lines. That is an upper bound on what 5.4b would
+draw for roads and rail. It is drawn as ONE line mesh built once, V4.10c's pattern
+(`map_line.gdshader` over an open-strip mesh), injected from the probe side. The rows are
+"N max", "N fit", "N PAN max" and "N PAN fit", each network-off against network-on, each
+pair twice so the run's spread prints beside the delta.
 
 ```bash
-PROBE_ONLY=N APPDATA="$(mktemp -d)" godot --path . --script res://tools/frame_probe.gd -- --network=F:/Dev/autoclaw-out/v54a/final/g2_network.geojson
+PROBE_ONLY=N APPDATA="$(mktemp -d)" godot --path . --script res://tools/frame_probe.gd -- --network=F:/Dev/autoclaw-out/v54a/final3/g2_network.geojson
 PROBE_ONLY="1440 max" APPDATA="$(mktemp -d)" godot --path . --script res://tools/frame_probe.gd
 ```
 
