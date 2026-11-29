@@ -215,9 +215,15 @@ func _fill_lead(ns) -> void:
 
 ## The lead's tiles: one per line of the chief's, then the files waiting in the Folder.
 func _fill_tiles(lines: Array, files: int) -> void:
+	# A plain Control, so no child's width pushes it: it reads the room the sheet gives. The row alone
+	# cannot, being never narrower than the minimums _fit_feet puts in it.
+	var room := Control.new()
+	room.mouse_filter = Control.MOUSE_FILTER_PASS
+	_rows_box.add_child(room)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	_rows_box.add_child(row)
+	row.set_anchors_preset(Control.PRESET_TOP_WIDE)  # while empty: its bottom offset stays 0
+	room.add_child(row)
 	var opens: Array = []
 	var feet: Array = []
 	for i in lines.size():
@@ -246,19 +252,24 @@ func _fill_tiles(lines: Array, files: int) -> void:
 		empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(empty)
 	PanelKit.same_class(opens, PanelKit.BTN_H_ROW)
-	row.resized.connect(_fit_feet.bind(row, feet))
+	room.resized.connect(_fit_feet.bind(room, row, feet))
+	row.minimum_size_changed.connect(func() -> void:
+		room.custom_minimum_size.y = row.get_combined_minimum_size().y)
 
 
-## Every foot keeps one line while the tiles fit the row side by side; else the buttons drop a line, so
+## Every foot keeps one line while the tiles fit the room side by side; else the buttons drop a line, so
 ## the page never runs wider than its sheet, nor taller than it must.
-func _fit_feet(row: HBoxContainer, feet: Array) -> void:
+func _fit_feet(room: Control, row: HBoxContainer, feet: Array) -> void:
+	for foot: HFlowContainer in feet:
+		foot.custom_minimum_size.x = 0.0
+	room.custom_minimum_size.x = row.get_combined_minimum_size().x  # wrapped: all the page asks for
 	for foot: HFlowContainer in feet:
 		var gap := foot.get_theme_constant("h_separation")
 		var wide := -gap
 		for child: Control in foot.get_children():
 			wide += int(ceilf(child.get_combined_minimum_size().x)) + gap
 		foot.custom_minimum_size.x = wide
-	if row.get_combined_minimum_size().x > row.size.x:
+	if row.get_combined_minimum_size().x > room.size.x:
 		for foot: HFlowContainer in feet:
 			foot.custom_minimum_size.x = 0.0
 

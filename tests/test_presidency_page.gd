@@ -83,8 +83,13 @@ func _process(_delta: float) -> bool:
 			if _wide_frame == 0:
 				_check_no_leak()
 				_stage_three_held_lines()
-			elif _usual_frame == 0 and _frame >= _wide_frame + 6:  # containers sort over a few frames
+			elif _away_frame == 0 and _frame >= _wide_frame + 6:  # containers sort over a few frames
 				_check_three_held_lines_fit()
+				_put_the_inbox_away()
+			elif _back_frame == 0 and _away_frame > 0 and _frame >= _away_frame + 6:
+				_bring_the_inbox_back()
+			elif _usual_frame == 0 and _back_frame > 0 and _frame >= _back_frame + 6:
+				_check_the_lead_gave_the_width_back()
 				_stage_a_usual_month()
 			elif _usual_frame > 0 and _frame >= _usual_frame + 6:
 				_check_the_feet_share_a_line()
@@ -708,6 +713,9 @@ func _check_the_axis() -> void:
 var _leak_frame := 0
 var _wide_frame := 0
 var _usual_frame := 0
+var _away_frame := 0
+var _back_frame := 0
+var _narrow_dock := 0.0
 
 
 func _start_leak_check() -> void:
@@ -991,6 +999,42 @@ func _check_the_rows_line_up() -> void:
 	var spare: Control = vote.get_child(4)
 	if spare.size.x < 1.0 or spare.size_flags_horizontal != Control.SIZE_EXPAND_FILL:
 		_fail("no spare width before the vote row's door (%.0f px)" % spare.size.x)
+
+
+## The workspace widens with the inbox away and narrows when it returns, under an open page.
+func _put_the_inbox_away() -> void:
+	_narrow_dock = (_page.get_parent() as Control).size.x
+	_main._hud.inbox.slide_out()
+	_away_frame = _frame
+
+
+func _bring_the_inbox_back() -> void:
+	if (_page.get_parent() as Control).size.x <= _narrow_dock:
+		_fail("putting the inbox away did not widen the workspace")
+	_check_the_feet_share_a_line()
+	_check_the_lead_box_fits()
+	_main._hud.inbox.slide_in()
+	_back_frame = _frame
+
+
+func _check_the_lead_gave_the_width_back() -> void:
+	var dock: Control = _page.get_parent()
+	if not is_equal_approx(dock.size.x, _narrow_dock):
+		_fail("the workspace is %.0f px with the inbox back, was %.0f" % [dock.size.x, _narrow_dock])
+	elif _page.size.x > dock.size.x:
+		_fail("the lead keeps the wide workspace's width: a %.0f px page in %.0f px" % [_page.size.x, dock.size.x])
+	var row: Control = _page._files_tile.get_parent()
+	if (row.get_parent() as Control).get_combined_minimum_size().x < row.get_combined_minimum_size().x:
+		_fail("the lead's box does not ask the page for its wrapped tiles' width")
+	_check_the_lead_box_fits()
+
+
+## The box under the chief is as tall as its tiles, no taller and no shorter.
+func _check_the_lead_box_fits() -> void:
+	var tile: Control = _page._files_tile
+	var off: float = _page._rows_box.get_global_rect().end.y - tile.get_global_rect().end.y
+	if absf(off) > 1.0:
+		_fail("the lead's box ends %.0f px off its tiles' foot" % off)
 
 
 ## One held line beside two others and the files (frame 204's lead): they fit side by side, so every
