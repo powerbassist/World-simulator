@@ -198,7 +198,6 @@ const PICKED_ROW := "PickedRow"           # i18n: ok
 ## row's ground is the one; hover and focus stay (Design's T1 on #451).
 const PICKED_NAME := "PickedName"         # i18n: ok
 const SIDEBAR_ROW := "SidebarRow"         ## a domain's row in the sidebar pane (G3 spec section 2)
-const REQUESTS_BUTTON := "RequestsButton" ## the title bar's "requests waiting" mark (V5.2 pre-gate)
 const CHIEF_MARK := "ChiefMark"           ## the chief's mark beside it (G1): a raised plate, no tone of its own
 ## V5.3 c' (the bureau audit's items 1, 2, 5; control_style.gd says why each looks as it does).
 const PRIMARY := "Primary"                ## the one action a screen exists for  # i18n: ok
@@ -617,14 +616,6 @@ static func _buttons(theme: Theme) -> void:
 	theme.set_color("font_color", SIDEBAR_ROW, TEXT_DIM_CHROME)
 	for state in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
 		theme.set_color(state, SIDEBAR_ROW, TEXT)
-
-	# The requests mark: something waits on the player, the one place WARN outlines a
-	# control (the author: "clearly visible"). The words stay TEXT; the outline is the tone.
-	theme.set_type_variation(REQUESTS_BUTTON, "Button")  # i18n: ok
-	theme.set_stylebox("normal", REQUESTS_BUTTON, _button_box(CONTROL, WARN))
-	theme.set_stylebox("hover", REQUESTS_BUTTON, _button_box(CONTROL_HOVER, WARN))
-	theme.set_stylebox("pressed", REQUESTS_BUTTON, _button_box(CONTROL_PRESSED, WARN))
-	theme.set_stylebox("focus", REQUESTS_BUTTON, _ring())
 
 	# G1: the chief's mark is neither identity nor status -- a control's surface; its chip
 	# carries the tone when a line is due now.

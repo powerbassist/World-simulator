@@ -5,8 +5,8 @@ extends Control
 ##
 ## **One tab is open at a time, in a workspace of sheets beside the sidebar, under its
 ## domain's title and beside its domain's other tabs.** G3 S1: the workspace has no pane --
-## its header is the first sheet (the domain, the tabs as a segmented control, the
-## breadcrumb, "Back to the map"), the tab's page the second, GAP_PANE apart, and it always
+## its header is the first sheet (the domain, the tabs as a segmented control, the cross
+## that closes back to the map), the tab's page the second, GAP_PANE apart, and it always
 ## fills the band between the panes (the author's decision 9, 2026-11-21). The author took the board's call
 ## 3 (2026-10-21): the pin goes, and back and forward replace a second window --
 ## the floating windows' cascade, drag and pin were the tidying a dock removes.
@@ -81,7 +81,6 @@ var _glyph: TextureRect
 var _domain_label: Label
 var _tab_row: HBoxContainer
 var _tab_slot: HBoxContainer   # holds the segmented control, rebuilt per domain
-var _crumb_slot: HBoxContainer # the title bar's breadcrumb, docked here (dock_crumb)
 var _domain := ""       # the open domain's id (a window in no row is its own)
 var _tab_counts := {}   # tab id -> items waiting on the player (V5.3 screen 5)
 ## G3 S4: a domain's ASIDE -- one sheet at the workspace's right that stays beside every tab of that domain (the
@@ -125,7 +124,8 @@ func _ready() -> void:
 
 
 func _build_header() -> Control:
-	# The first sheet: the domain's glyph and title, its tabs, where you are, and the way out.
+	# The first sheet: the domain's glyph and title, its tabs, and the way out (no breadcrumb:
+	# the title and the picked tab say where the player is -- the author, 2026-11-29).
 	var bar := PanelContainer.new()
 	bar.theme_type_variation = UiTheme.PLATE
 	var row := HBoxContainer.new()
@@ -150,26 +150,19 @@ func _build_header() -> Control:
 	_tab_row = HBoxContainer.new()  # replaced by the segmented row on the first domain
 	_tab_slot.add_child(_tab_row)   # in the slot, so the first rebuild frees it
 
-	_crumb_slot = HBoxContainer.new()
-	_crumb_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(_crumb_slot)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
 
-	var back_to_map := Button.new()
-	back_to_map.text = tr("Back to the map")
-	back_to_map.theme_type_variation = UiTheme.GHOST
+	var cross := PanelKit.icon_button("close", tr("Back to the map"))  # i18n: ok a glyph name
+	cross.name = "BackToMap"  # i18n: ok a node name, found by tests
+	cross.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	# No focus, as on every piece of chrome: a focused button takes Space, the
-	# game's pause key, for itself (V5.1-0c's forfeited Agenda).
-	back_to_map.focus_mode = Control.FOCUS_NONE
-	back_to_map.pressed.connect(close_all)
-	row.add_child(back_to_map)
+	# game's pause key, for itself (V5.1-0c's forfeited Agenda). Escape closes too.
+	cross.focus_mode = Control.FOCUS_NONE
+	cross.pressed.connect(close_all)
+	row.add_child(cross)
 	return bar
-
-
-## The title bar's breadcrumb, placed in the header sheet beside the tabs (title_bar.follow()).
-func dock_crumb(label: Label) -> void:
-	if label.get_parent() != null:
-		label.get_parent().remove_child(label)
-	_crumb_slot.add_child(label)
 
 
 ## The tab buttons of the open domain's segmented control, for the tests.

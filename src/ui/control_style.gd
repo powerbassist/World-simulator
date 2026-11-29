@@ -7,7 +7,7 @@ extends RefCounted
 ##            its label (white, or dark where white fails), a soft glow of the fill under it.
 ##            No other button is filled;
 ##   Small    a verb at the caption size with a tight plate, beside a line it acts on;
-##   Ghost    a quiet action ("Back to the map", "Menu"): no fill until hovered, a dim label.
+##   Ghost    a quiet action ("Menu", the header's cross): no fill until hovered, a dim label.
 ##            Two looks for a click, a button and a ghost, never bare text;
 ##   Segment  one choice among a few, side by side on a tile ground (PanelKit.segmented):
 ##            the open one is a raised control, the others a dim label;

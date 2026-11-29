@@ -96,7 +96,7 @@ func _check_cards() -> void:
 	for id in [_first, _second]:
 		if lane.card_of(id) == "":
 			_fail("request %s has no card" % id)
-	if not String(_main._hud.title_bar.requests_text()).contains("2 requests waiting"):
+	if not String(_main._hud.title_bar.requests_text()).contains("Requests 2"):
 		_fail("the title bar does not count two waiting: '%s'" % _main._hud.title_bar.requests_text())
 	if _main._clock.paused:
 		_fail("a request's arrival held the clock")

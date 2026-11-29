@@ -91,7 +91,7 @@ func _check_cards() -> void:
 			_fail("request %s has no card in the REQUESTS lane" % id)
 	if _main._clock.paused:
 		_fail("a request card held the clock")
-	if not String(_main._hud.title_bar.requests_text()).contains("2 requests waiting"):
+	if not String(_main._hud.title_bar.requests_text()).contains("Requests 2"):
 		_fail("the title bar does not say two requests wait: '%s'" % _main._hud.title_bar.requests_text())
 	var book := _answer_button("req_1", 0)
 	if book == null or not book.disabled or not book.tooltip_text.contains("taken"):

@@ -171,10 +171,10 @@ func _picker_button(how: String) -> Control:
 		_fail("Go did not turn the Diary to the request's days")
 		return null
 	if how == "book_close":
-		for b in _main._windows.find_children("*", "Button", true, false):
-			if (b as Button).text == "Back to the map":
-				return b
-		_fail("the workspace has no Back to the map")
+		var cross := _main._windows.find_child("BackToMap", true, false) as Button
+		if cross != null:
+			return cross
+		_fail("the workspace has no cross back to the map")
 		return null
 	# The month page: the picked day is the request's first free one, and its click books it.
 	var grid = _main._calendar_panel._grid
