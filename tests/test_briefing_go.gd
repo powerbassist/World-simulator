@@ -419,7 +419,8 @@ func _check_footer() -> void:
 	_put_on_the_page(lines, also)
 	var page = _main._overview_panel
 	var footer: Array = page._rows_box.find_children("*", "Button", true, false).filter(
-		func(b): return not page._lead_rows.any(func(row): return row.is_ancestor_of(b)))
+		func(b): return not page._lead_rows.any(func(row): return row.is_ancestor_of(b)) \
+			and (page._files_tile == null or not page._files_tile.is_ancestor_of(b)))
 	if footer.size() != 1 or not String(footer[0].text).contains("2"):
 		_fail("two crowded-out requests are not one footer group '2 requests': %s" % str(footer.map(func(b): return b.text)))
 		return

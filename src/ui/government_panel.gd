@@ -44,7 +44,6 @@ const ChartKit = preload("res://src/ui/chart_kit.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
 const Num = preload("res://src/ui/num.gd")
 const MajorityMargins = preload("res://src/ui/majority_margins.gd")
-const PartyChip = preload("res://src/ui/party_chip.gd")
 
 ## Longest human label for each formation method. The panel names the rule the
 ## player is actually governing under rather than the enum, so a Frenchman is
@@ -239,7 +238,7 @@ func _refresh() -> void:
 	# G3 S5: the chamber large on its own sheet; the margins beside it, each a figure with its strip
 	# (majority_margins.gd: the live arithmetic V5.2-0b set, in the same sentences); the constitution
 	# folds into its plate (the author's "Une plaque repliée"); the parties' table under them.
-	var parts := _parts(ns)
+	var parts := MajorityMargins.chamber_parts(ns, _loader.parties.get(ns.id, []))
 	_seat_chart(ns, parts)
 	MajorityMargins.build(_margins, ns, _loader.parties.get(ns.id, []), parts, _worst_case_rebels(ns))
 	if ns.governments_fallen > 0:
@@ -271,7 +270,7 @@ func _refresh() -> void:
 	for party in _loader.parties.get(ns.id, []):
 		if not ns.coalition_party_ids.has(party.id) and int(ns.seats_by_party.get(party.id, 0)) > 0:
 			var item := HBoxContainer.new()
-			item.add_child(_swatch(_party_color(ns, party.id)))
+			item.add_child(_swatch(MajorityMargins.party_colour(_loader.parties.get(ns.id, []), party.id)))
 			PanelKit.plain_line(item, "%s  %d" % [party.party_name, int(ns.seats_by_party.get(party.id, 0))], PanelKit.Tone.PLAIN).autowrap_mode = TextServer.AUTOWRAP_OFF
 			outside.add_child(item)
 	if outside.get_child_count() > 0:
@@ -279,28 +278,6 @@ func _refresh() -> void:
 		_body.add_child(outside)
 	else:
 		outside.free()
-
-
-## The chamber's parts in its order -- the government's parties, then the opposition's -- each in
-## its party's hue (PartyChip.colour_at, by its place in the nation's list: the colour follows the
-## party, never its side). `gov` tells the margins' strips which side to light.
-func _parts(ns) -> Array:
-	var parties: Array = _loader.parties.get(ns.id, [])
-	var parts: Array = []
-	for in_government in [true, false]:
-		for party in parties:
-			if ns.coalition_party_ids.has(party.id) == in_government:
-				parts.append({"label": String(party.party_name), "value": int(ns.seats_by_party.get(party.id, 0)),
-					"color": _party_color(ns, party.id), "gov": in_government})
-	return parts
-
-
-func _party_color(ns, party_id: String) -> Color:
-	var parties: Array = _loader.parties.get(ns.id, [])
-	for i in parties.size():
-		if parties[i].id == party_id:
-			return PartyChip.colour_at(i)
-	return PartyChip.colour_at(parties.size())
 
 
 ## The assembly as a hemicycle (V5.2 b+ R6), the page's large chart since S5: the majority's line
@@ -386,7 +363,7 @@ func _build_partner_table(ns) -> Control:
 			continue
 		var party = by_id[pid]
 
-		grid.add_child(_swatch(_party_color(ns, pid)))
+		grid.add_child(_swatch(MajorityMargins.party_colour(_loader.parties.get(ns.id, []), pid)))
 		var name_label := Button.new()
 		name_label.theme_type_variation = UiTheme.SUBROW_BUTTON
 		name_label.alignment = HORIZONTAL_ALIGNMENT_LEFT

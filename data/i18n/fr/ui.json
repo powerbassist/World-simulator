@@ -67,11 +67,9 @@
   "Speed %d (%d)": "Vitesse %d (%d)",
   "Save and load (S)": "Enregistrer et charger (S)",
   "Pause menu (Esc)": "Menu pause (Échap)",
-  "OVERVIEW": "APERÇU",
   "ECONOMY — %s": "ÉCONOMIE — %s",
   "BILLS — %s": "PROJETS DE LOI — %s",
   "POLLING — %s": "SONDAGES — %s",
-  "OVERVIEW — %s%s": "APERÇU — %s%s",
   "BILL BRIEFING — %s": "NOTE SUR LE PROJET DE LOI — %s",
   "Propose the bill": "Proposer le projet de loi",
   "Force (49.3)": "Recourir au 49.3",
@@ -326,15 +324,8 @@
   "This organisation has no withdrawal process.": "Cette organisation n'a pas de procédure de retrait.",
   "A referendum is already before the country.": "Un référendum est déjà en cours dans le pays.",
   "Puts the question to the country by referendum first; the negotiation that follows runs %d months.": "Pose d'abord la question au pays par référendum ; la négociation qui suit dure %d mois.",
-  "seats held": "sièges détenus",
-  "%s — a majority needs more than %d.": "%s — la majorité exige plus de %d.",
   "No censure procedure.": "Pas de procédure de censure.",
-  "A censure motion would carry: %d of %d.": "Une motion de censure serait adoptée : %d sur %d.",
-  "A censure motion would fail: %d of %d.": "Une motion de censure échouerait : %d sur %d.",
-  "Article 49.3 available.": "Article 49.3 disponible.",
-  "Article 49.3 in %s.": "Article 49.3 dans %s.",
   "%.0f%% of what people weigh": "%.0f %% de ce qui compte pour les gens",
-  "Allied with %s.": "Allié : %s.",
   "Nothing committed yet this game.": "Rien d'engagé pour l'instant dans cette partie.",
   "nothing moved": "rien n'a bougé",
   "Polls carry a margin of error of about %.0f points.": "Les sondages comportent une marge d'erreur d'environ %.0f points.",
@@ -386,9 +377,6 @@
   "All organisations, total: %s%% of GDP": "Toutes organisations, total : %s %% du PIB",
   "%s: %s, severity %s": "%s : %s, gravité %s",
   "%d of %d members levying, worst severity %s.": "%d membres sur %d appliquent des mesures, gravité maximale %s.",
-  "Military capability %s — a deployment costs %s%% of GDP.": "Capacité militaire %s — un déploiement coûte %s %% du PIB.",
-  "Press under state oversight (%s).": "Presse sous tutelle de l'État (%s).",
-  "Press independence guaranteed (%s).": "Indépendance de la presse garantie (%s).",
   "%d month on the clock": [
     "%d mois au compteur",
     "%d mois au compteur"
@@ -479,10 +467,6 @@
   "%s  You have %d month to answer.": [
     "%s  Vous avez %d mois pour répondre.",
     "%s  Vous avez %d mois pour répondre."
-  ],
-  "Allied with %s; %d deployment running.": [
-    "Allié : %s ; %d déploiement en cours.",
-    "Allié : %s ; %d déploiements en cours."
   ],
   "%d month to its deadline": [
     "%d mois avant l'échéance",

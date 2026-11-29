@@ -39,6 +39,7 @@ const TermText = preload("res://src/ui/term_text.gd")
 const MeterBar = preload("res://src/ui/meter_bar.gd")
 const Icon = preload("res://src/ui/icon.gd")
 const Frost = preload("res://src/ui/frost.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
 
 ## What a panel prints when it does not know. An em dash is not a small number:
 ## it says the figure is absent, where `0.00` says the figure is zero, and the
@@ -239,11 +240,11 @@ static func button(text: String, size := Size.M, height := BTN_H) -> Button:
 ## words in the tooltip. `glyph` names a Material Symbol under assets/icons/material/.
 static func icon_button(glyph: String, tip: String, px := 20) -> Button:
 	var b := Button.new()
-	b.icon = Icon.load_icon("res://assets/icons/material/%s.svg" % glyph, UiTheme.TEXT_DIM, roundi(px * UiTheme.text_scale()))
+	b.icon = Icon.load_icon("res://assets/icons/material/%s.svg" % glyph, Color.WHITE, roundi(px * UiTheme.text_scale()))
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.tooltip_text = tip  # i18n: row-ok the caller passes shown text
 	b.accessibility_name = tip  # i18n: row-ok the same words, read out
-	b.theme_type_variation = UiTheme.GHOST
+	b.theme_type_variation = ControlStyle.GHOST_ICON
 	b.custom_minimum_size = Vector2(BTN_W_ICON, BTN_H) * UiTheme.text_scale()
 	return sized(b)
 
@@ -451,6 +452,30 @@ static func figure_tile(parent: Control, value: String, caption: String) -> Pane
 	parent.add_child(plate)
 	(figure(tile_body(plate), value, caption).get_child(1) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
 	return plate
+
+
+## A tile of a row, `share` of its width: the micro heading in a head row, then the column returned
+## for the tile's rows. A head door goes in `get_child(0)`, after the title.
+static func headed_tile(parent: Control, title: String, share := 1.0) -> VBoxContainer:
+	var plate := padded_tile()
+	plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	plate.size_flags_stretch_ratio = share
+	parent.add_child(plate)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	tile_body(plate).add_child(column)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	head.custom_minimum_size.y = BTN_H_ROW * UiTheme.text_scale()  # with a door or without, titles stand level
+	column.add_child(head)
+	var name := heading(head, title)
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name.clip_text = true
+	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name.tooltip_text = title
+	name.mouse_filter = Control.MOUSE_FILTER_PASS
+	return column
 
 
 ## A large number with its caption underneath. The caption goes below rather

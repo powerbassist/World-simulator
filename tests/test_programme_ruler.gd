@@ -15,7 +15,6 @@ const StripReadings = preload("res://src/ui/strip_readings.gd")
 const StripChildren = preload("res://src/ui/strip_children.gd")
 const PriorityWords = preload("res://src/ui/priority_words.gd")
 const TermReads = preload("res://src/ui/term_reads.gd")
-const TermLane = preload("res://src/ui/term_lane.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
 const PollingPanel = preload("res://src/ui/polling_panel.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
@@ -44,7 +43,6 @@ func _process(_delta: float) -> bool:
 		_fail("main scene did not build a GameState")
 	else:
 		_check_the_lane()
-		_check_the_start_label()
 		_check_the_end_labels()
 		_check_the_strip()
 		_check_the_pick()
@@ -212,15 +210,18 @@ func _check_the_lane() -> void:
 	_draw_page()
 	var box = _main._overview_panel._term_box
 	var said := _text(box)
-	for want in ["start %.2f" % (goal + 0.4), "goal %.2f" % goal, "0.00 of 0.40 done", "▲ 0.05 wrong way"]:
+	for want in ["start %.2f" % (goal + 0.4), "goal %.2f" % goal, "▲ 0.05 wrong way"]:
 		if not said.contains(want):
 			_fail("the lane does not say '%s': %s" % [want, said])
+	# The wrong way says only itself (C3's cut list): the ruler already shows that nothing is done.
+	if said.contains("0.00 of 0.40 done"):
+		_fail("a goal going the wrong way still says what is done: %s" % said)
 	if _live(box, ProgrammeRuler).size() != 1:
 		_fail("a running goal with a start draws %d rulers, expected 1" % _live(box, ProgrammeRuler).size())
 	for bar in box.find_children("*", "ProgressBar", true, false):
 		if not bar.is_queued_for_deletion():
 			_fail("the lane still draws a progress bar")
-	_no_percent(box.get_child(0).get_parent(), "the lane", jobs)
+	_no_percent(box, "the lane", jobs)
 	for drawn in _live(box, ProgrammeRuler):
 		if str(drawn.get("halo")) != str(UiTheme.SHEET):
 			_fail("the lane's dot has no sheet halo: %s" % drawn.get("halo"))
@@ -259,45 +260,13 @@ func _check_the_lane() -> void:
 	ns.unemployment_pct = truth
 
 
-## The start's words stand clear of the past line and of the due words.
-func _check_the_start_label() -> void:
-	var lane := TermLane.new()
-	root.add_child(lane)
-	var year := PackedFloat64Array()
-	for i in 12:
-		year.append(7.2 + 0.03 * i)
-	var data := {"values": year, "goal": 7.0, "start": 7.4, "chosen": 8, "due": 12}
-	lane.setup(TermLane.Kind.GOAL, 12, 12, data)
-	lane.size = Vector2(900.0, 84.0)
-	var line_y: float = lane._y(7.4, 19.0, lane.size.y - 19.0)
-	var at: Vector2 = lane.start_label_at(60.0, 11, 850.0)
-	if not is_equal_approx(at.x, lane.seam_x() + 6.0) or at.y >= line_y:
-		_fail("with the past line left of the start the words stand at %s (seam %s, line %s)" % [at, lane.seam_x(), line_y])
-	at = lane.start_label_at(60.0, 11, lane.seam_x() + 20.0)
-	if at.y <= line_y:
-		_fail("with the due words in the way the start's words stay above their line: %s" % at)
-	data["goal"] = 8.0
-	lane.setup(TermLane.Kind.GOAL, 12, 12, data)
-	line_y = lane._y(7.4, 19.0, lane.size.y - 19.0)
-	at = lane.start_label_at(60.0, 11, 850.0)
-	if at.y <= line_y:
-		_fail("a rising goal's start words stand between the start and the goal: %s" % at)
-	# A short history: nothing runs left of the start, so the words stand there (the picture).
-	data = {"values": PackedFloat64Array([7.4, 7.42, 7.45]), "goal": 7.0, "start": 7.4, "chosen": -1, "due": 12}
-	lane.setup(TermLane.Kind.GOAL, 3, 12, data)
-	at = lane.start_label_at(60.0, 11, 850.0)
-	if not is_equal_approx(at.x, lane.past_x(9) - 66.0):
-		_fail("with nothing left of the start the words stand at x %.1f, not %.1f" % [at.x, lane.past_x(9) - 66.0])
-	lane.queue_free()
-
-
 ## Each end's words stand at its tick (#473 pass 2): "start" begins at the start tick, clear of the wrong-way zone, and
 ## "goal" ends at the goal's.
 func _check_the_end_labels() -> void:
 	for start_text in ["start 7.40", "start surplus 0.50"]:
 		var gutter := VBoxContainer.new()
 		root.add_child(gutter)
-		ProgrammeRuler.fill(gutter, {"status": ProgrammeK.STATUS_ACTIVE, "start_text": start_text, "goal_text": "goal 7.00",
+		ProgrammeRuler.picture(gutter, {"status": ProgrammeK.STATUS_ACTIVE, "start_text": start_text, "goal_text": "goal 7.00",
 			"read": ProgrammeDistance.split(DOWN, 7.4, 7.45)})
 		gutter.size = Vector2(224.0, 120.0)
 		_sort(gutter)

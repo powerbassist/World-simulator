@@ -39,6 +39,7 @@ func _process(_delta: float) -> bool:
 	_check_scenes_carry_it()
 	_check_no_panel_overrides()
 	_check_glass_off()
+	_check_icon_button()
 	_check_text_scale()
 	_check_type_steps()
 	_finish()
@@ -323,6 +324,37 @@ func _distinct(a: StyleBoxFlat, b: StyleBoxFlat) -> bool:
 	var ga := UiTheme.SHEET.lerp(Color(a.bg_color, 1.0), a.bg_color.a)
 	var gb := UiTheme.SHEET.lerp(Color(b.bg_color, 1.0), b.bg_color.a)
 	return AccentRule.contrast(ga, gb) >= 1.3
+
+
+## Design's T1 on #476: a glyph-only button is BTN_W_ICON square, and its glyph lights as a ghost's label does --
+## a Button multiplies its icon by the state's colour, so the glyph must be baked white for those colours to show.
+func _check_icon_button() -> void:
+	var holder := Control.new()
+	root.add_child(holder)
+	UiTheme.apply(holder)
+	var b := PanelKit.icon_button("close", "x")
+	holder.add_child(b)
+	var square := Vector2(PanelKit.BTN_W_ICON, PanelKit.BTN_H) * UiTheme.text_scale()
+	if not b.get_combined_minimum_size().is_equal_approx(square):
+		_fail("an icon button is %s, not %s" % [b.get_combined_minimum_size(), square])
+	var image := b.icon.get_image()
+	var lit := Color(0, 0, 0, 0)
+	for x in image.get_width():
+		for y in image.get_height():
+			if image.get_pixel(x, y).a > lit.a:
+				lit = image.get_pixel(x, y)
+	if not Color(lit, 1.0).is_equal_approx(Color.WHITE):
+		_fail("the glyph is baked %s, so the state colours multiply a tone" % lit.to_html(false))
+	var tones := {"icon_normal_color": UiTheme.TEXT_DIM, "icon_focus_color": UiTheme.TEXT_DIM, "icon_hover_color": UiTheme.TEXT,
+		"icon_pressed_color": UiTheme.TEXT, "icon_hover_pressed_color": UiTheme.TEXT}
+	for item in tones:
+		if b.get_theme_color(item) != tones[item]:
+			_fail("an icon button's %s is %s" % [item, b.get_theme_color(item).to_html()])
+	var rest := b.get_theme_stylebox("normal") as StyleBoxFlat
+	var hover := b.get_theme_stylebox("hover") as StyleBoxFlat
+	if rest.bg_color.a > 0.0 or hover.bg_color.a <= 0.0:
+		_fail("an icon button is not a ghost: filled at rest or empty on hover")
+	holder.queue_free()
 
 
 ## G3 (Glass off): every pane is PANE_SOLID and nothing reads the screen -- the frost under

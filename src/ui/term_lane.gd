@@ -1,85 +1,83 @@
 extends Control
 
-## One lane of the Presidency page's term (term_reads.gd says what): the plot slice of a
-## row whose gutter and door are the page's own Controls, so a lane lines up with its
-## words by sitting in the same HBox. Every lane shares one geometry: the past year on
-## the left, a seam at today (the accent: "you are here"), the term to the vote on the
-## right, each half on its own linear scale (the author's "Coupure en deux").
+## The two drawn parts of the Overview's middle (the author's C3, "open on the sheet, one axis"):
+## the polls over the past year, and the one month axis under the whole middle. The past runs from
+## the left to the seam at today, the term from the seam to the vote, each on its own linear scale;
+## the axis takes its seam from the width the polls were given, so TODAY sits where the polls end.
+## Everything else judged is a row of Controls (overview_term.gd).
 ##
-## Drawn in ChartKit's grammar (chart_line.gd): hairline grid, 2px lines, text in the
-## text tokens, the single series in the first categorical slot, never a number on every
-## point. The gutter prints every value the lane draws (the kit's table rule).
+## Drawn in ChartKit's grammar (chart_line.gd): a 2px line in the first categorical slot, text in
+## the text tokens, never a number on every point -- the figure beside the chart prints today's.
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
 const DateText = preload("res://src/ui/date_text.gd")
+const Num = preload("res://src/ui/num.gd")
 
-enum Kind { HEAD, APPROVAL, GOAL, NOTE }
+enum Kind { APPROVAL, AXIS }
 
-## The past half's share of the plot: a year of polls against up to five years ahead.
-const SEAM := 0.4
-const PAD := 6.0
+const PAD := 8.0
 const DOT_R := 4.0
+## The past half's left margin, px at text size 100 %: the 50 of the gridline sits in it.
+const LEFT := 26.0
+## The approval scale holds at least these, so poll noise is never drawn as a story.
+const APPROVAL_RANGE := Vector2(40.0, 70.0)
 ## Heights at text size 100 %.
-const HEIGHTS := {Kind.HEAD: 18.0, Kind.APPROVAL: 96.0, Kind.GOAL: 84.0, Kind.NOTE: 32.0}
-## The narrowest approval range drawn, in points (panel_charts.gd's POLL_SPAN: a tighter
-## scale draws the poll noise as a story).
-const POLL_SPAN := 20.0
-## The past half's left margin, px at text size 100 %: the approval ticks sit in it, clear of the line.
-const LEFT := 24.0
+const HEIGHTS := {Kind.APPROVAL: 68.0, Kind.AXIS: 30.0}
+## The axis line's y from its top, at text size 100 %: the tall tick of a date fits above it.
+const LINE_Y := 8.0
+## No month is named closer than this to TODAY, px at text size 100 %.
+const LABEL_GAP := 40.0
+## The clear space between two names ahead, px at text size 100 %.
+const NAME_GAP := 16.0
 ## The past half's width in snapshots, the reader's own (term_reads.gd).
 const PAST_MONTHS: int = preload("res://src/ui/term_reads.gd").PAST_MONTHS
 
-var kind := Kind.NOTE
+var kind := Kind.AXIS
 var _past := 0            # how many months the past half holds (PAST_MONTHS once a year is in)
 var _ahead := 1           # months to the vote
 var _data := {}
-var _range := Vector2(0.0, 1.0)
+var _seam := -1.0         # the axis only: the polls' width, -1 until it is laid out
 
 
-## `past_months` is the number of history snapshots (the last is today), `ahead` the months
-## to the vote; `data` per kind: HEAD {months: [[y, m], ...], today: [y, m]}, APPROVAL
-## {values}, GOAL a term_reads lane, NOTE {text}.
+## `past_months` is the number of history snapshots (the last is today), `ahead` the months to the
+## vote; `data` per kind: APPROVAL {values, months: [[y, m], ...]}, AXIS {months, today: [y, m],
+## vote: its date's words, dues: [months ahead of each goal with its own date]}.
 func setup(lane_kind: Kind, past_months: int, ahead: int, data := {}) -> void:
 	kind = lane_kind
 	_past = past_months
 	_ahead = maxi(ahead, 1)
 	_data = data
-	match kind:
-		Kind.APPROVAL:
-			_range = _span(data.get("values", PackedFloat64Array()), POLL_SPAN)
-		Kind.GOAL:
-			var values: PackedFloat64Array = data.get("values", PackedFloat64Array())
-			var with_goal := values.duplicate()
-			with_goal.append(float(data.get("goal", 0.0)))
-			if not is_nan(float(data.get("start", NAN))):
-				with_goal.append(float(data["start"]))
-			_range = _span(with_goal, 0.5)
 	custom_minimum_size = Vector2(0.0, float(HEIGHTS[kind]) * UiTheme.text_scale())
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_PASS if kind == Kind.APPROVAL else Control.MOUSE_FILTER_IGNORE
+	if kind == Kind.APPROVAL and (data.get("values", PackedFloat64Array()) as PackedFloat64Array).size() >= 2:
+		tooltip_text = " "  # any text, so _get_tooltip is asked
 	queue_redraw()
 
 
-static func _span(values: PackedFloat64Array, min_span: float) -> Vector2:
-	if values.is_empty():
-		return Vector2(0.0, 100.0)
-	var lo := INF
-	var hi := -INF
-	for v in values:
-		lo = minf(lo, v)
-		hi = maxf(hi, v)
-	return ChartStyle.nice_range(lo, hi, false, min_span)
+func set_seam(x: float) -> void:
+	_seam = x
+	queue_redraw()
+
+
+## The axis' marks for goals with their own date, months ahead.
+func dues() -> Array:
+	return _data.get("dues", [])
 
 
 func seam_x() -> float:
-	return size.x * SEAM
+	if kind == Kind.APPROVAL:
+		return size.x
+	return _seam if _seam >= 0.0 else size.x * 0.4
 
 
-## The x of the past snapshot `i` (0 the oldest of a full year, PAST_MONTHS - 1 today).
+## The x of the past snapshot `i` (0 the oldest of a full year, PAST_MONTHS - 1 today). Today stops
+## short of the seam so the last point's halo stays whole; the axis' seam is 1 px past the polls' edge.
 func past_x(i: int) -> float:
 	var left := LEFT * UiTheme.text_scale()
-	return left + (seam_x() - left) * float(i) / float(PAST_MONTHS - 1)
+	var end := seam_x() - DOT_R - 2.0 - (1.0 if kind == Kind.AXIS else 0.0)
+	return left + (end - left) * float(i) / float(PAST_MONTHS - 1)
 
 
 ## The x of `m` months after today.
@@ -87,151 +85,134 @@ func future_x(m: int) -> float:
 	return seam_x() + (size.x - seam_x() - PAD) * clampf(float(m) / float(_ahead), 0.0, 1.0)
 
 
-func _y(v: float, top: float, bottom: float) -> float:
-	return bottom - (bottom - top) * (v - _range.x) / maxf(_range.y - _range.x, 1e-9)
-
-
 func _fs() -> int:
 	return roundi(UiTheme.SIZE_MICRO * UiTheme.text_scale())
 
 
-## The values laid on the past half, newest at the seam: a short history (a field history did not
-## always carry starts late) sits at its right end.
-func _past_points(values: PackedFloat64Array, top: float, bottom: float) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	var n := values.size()
-	var start := PAST_MONTHS - n
-	for i in n:
-		out.append(Vector2(past_x(start + i), _y(values[i], top, bottom)))
+func _width(text: String) -> float:
+	return get_theme_default_font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, _fs()).x
+
+
+## The axis' names, each {text, x (its centre), color, tick}: every third month back, TODAY, the
+## months or years ahead as far as they have room, and the vote's date at the end.
+func labels() -> Array:
+	var out: Array = []
+	var months: Array = _data.get("months", [])
+	for i in months.size():
+		var back := months.size() - 1 - i
+		if back % 3 != 0 or back == 0:
+			continue
+		var ym: Array = months[i]
+		var named := DateText.month_year(int(ym[1]), int(ym[0])) if out.is_empty() or int(ym[1]) == 1 \
+			else DateText.month(int(ym[1]))
+		out.append({"text": named, "x": past_x(PAST_MONTHS - months.size() + i), "color": UiTheme.TEXT_DIM, "tick": true})
+	var today_word := tr("TODAY")
+	out.append({"text": today_word, "x": seam_x(), "color": UiTheme.accent(), "tick": false})
+	var vote := String(_data.get("vote", ""))
+	var vote_x := size.x - _width(vote) / 2.0
+	var gap := LABEL_GAP * UiTheme.text_scale()
+	var month_px := (size.x - PAD - seam_x()) / float(_ahead)
+	var stride := 1 if month_px >= gap else (3 if month_px * 3.0 >= gap else 12)
+	var today: Array = _data.get("today", [2000, 1])
+	var space := NAME_GAP * UiTheme.text_scale()
+	var today_half := _width(today_word) / 2.0
+	# The spans no other name comes within `space` of: TODAY, the vote's date, then each name placed.
+	var taken: Array[Vector2] = [Vector2(seam_x() - today_half, seam_x() + today_half),
+		Vector2(size.x - _width(vote), size.x)]
+	# The years first: they say which year the months between them belong to.
+	for years in [true, false]:
+		for m in range(1, _ahead):
+			var index := int(today[1]) - 1 + m
+			var month := index % 12 + 1
+			if (month - 1) % stride != 0 or (month == 1) != years:
+				continue
+			var year := int(today[0]) + index / 12
+			var named := str(year) if stride == 12 else (DateText.month_year(month, year) if month == 1 else DateText.month(month))
+			var x := future_x(m)
+			var span := Vector2(x - _width(named) / 2.0, x + _width(named) / 2.0)
+			if x - seam_x() < gap or taken.any(func(t: Vector2) -> bool: return span.x < t.y + space and span.y > t.x - space):
+				continue
+			taken.append(span)
+			out.append({"text": named, "x": x, "color": UiTheme.TEXT_DIM, "tick": true})
+	out.append({"text": vote, "x": vote_x, "color": UiTheme.TEXT, "tick": false})
 	return out
 
 
 func _draw() -> void:
-	var font := get_theme_default_font()
-	var fs := _fs()
 	match kind:
-		Kind.HEAD:
-			_draw_head(font, fs)
 		Kind.APPROVAL:
-			_draw_approval(font, fs)
-		Kind.GOAL:
-			_draw_goal(font, fs)
-		Kind.NOTE:
-			draw_string(font, Vector2(seam_x() + PAD * 2.0, size.y * 0.5 + fs * 0.35), String(_data.get("text", "")),
-				HORIZONTAL_ALIGNMENT_LEFT, size.x - seam_x() - PAD * 3.0, fs, UiTheme.TEXT_DIM)
-	if kind != Kind.HEAD:
-		draw_line(Vector2(seam_x(), 0.0), Vector2(seam_x(), size.y), UiTheme.accent(), 1.5)
+			_draw_approval()
+		Kind.AXIS:
+			_draw_axis()
 
 
-## Every third month in the past half, each January ahead, "today" at the seam, the vote at the end.
-func _draw_head(font: Font, fs: int) -> void:
-	var months: Array = _data.get("months", [])
-	var base := font.get_ascent(fs)
-	for i in months.size():
-		if (months.size() - 1 - i) % 3 != 0 or i == months.size() - 1:
-			continue
-		var ym: Array = months[i]
-		draw_string(font, Vector2(past_x(PAST_MONTHS - months.size() + i), base),
-			DateText.month_year(int(ym[1]), int(ym[0])).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
-	draw_string(font, Vector2(seam_x() + 4.0, base), tr("TODAY"), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.accent())
-	var today: Array = _data.get("today", [2000, 1])
-	var first_jan := 13 - int(today[1])
-	var m := first_jan
-	while m < _ahead:
-		var x := future_x(m)
-		if x > seam_x() + 60.0 and x < size.x - 70.0:
-			draw_string(font, Vector2(x, base), str(int(today[0]) + (m + int(today[1]) - 1) / 12),
-				HORIZONTAL_ALIGNMENT_CENTER, -1, fs, UiTheme.TEXT_DIM)
-		m += 12
-	var vote := tr("VOTE")
-	var w := font.get_string_size(vote, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	draw_string(font, Vector2(size.x - w - PAD, base), vote, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+func _range() -> Vector2:
+	var out := APPROVAL_RANGE
+	for v in (_data.get("values", PackedFloat64Array()) as PackedFloat64Array):
+		out = Vector2(minf(out.x, floorf(v / 10.0) * 10.0), maxf(out.y, ceilf(v / 10.0) * 10.0))
+	return out
 
 
-func _draw_approval(font: Font, fs: int) -> void:
+func _y(v: float) -> float:
+	var span := _range()
 	var top := DOT_R + 2.0
 	var bottom := size.y - DOT_R - 2.0
+	return bottom - (bottom - top) * (v - span.x) / (span.y - span.x)
+
+
+func _draw_approval() -> void:
 	var values: PackedFloat64Array = _data.get("values", PackedFloat64Array())
-	_draw_vote(size.y * 0.5)
 	# No line, no grid: an empty scale with invented ticks reads as data (chart_line.gd's rule);
-	# the gutter says the line fills in.
+	# the column says the line fills in.
 	if values.size() < 2:
 		return
-	for t in ChartStyle.ticks(_range):
-		var y := _y(t, top, bottom)
-		draw_line(Vector2(0.0, y), Vector2(size.x - PAD, y), UiTheme.EDGE, 1.0)
-		draw_string(font, Vector2(2.0, y - 2.0), ChartStyle.tick_text(t, _range), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+	var font := get_theme_default_font()
+	var half := _y(50.0)
+	draw_line(Vector2(LEFT * UiTheme.text_scale(), half), Vector2(size.x, half), UiTheme.LINE_STRONG, 1.0)
+	draw_string(font, Vector2(0.0, half + _fs() * 0.35), "50", HORIZONTAL_ALIGNMENT_LEFT, -1, _fs(), UiTheme.TEXT_DIM)
+	var points := PackedVector2Array()
+	for i in values.size():
+		points.append(Vector2(past_x(PAST_MONTHS - values.size() + i), _y(values[i])))
 	var color: Color = ChartStyle.SERIES[0]
-	draw_polyline(_past_points(values, top, bottom), color, 2.0, true)
-	var end := Vector2(seam_x(), _y(values[-1], top, bottom))
-	draw_circle(end, DOT_R + 2.0, UiTheme.HULL)
-	draw_circle(end, DOT_R, color)
+	draw_polyline(points, color, 2.0, true)
+	draw_circle(points[-1], DOT_R + 2.0, UiTheme.SHEET)
+	draw_circle(points[-1], DOT_R, color)
 
 
-## The vote at the far end: a diamond, the term's last mark.
-func _draw_vote(y: float) -> void:
-	var x := size.x - PAD - 6.0
-	draw_colored_polygon(PackedVector2Array([Vector2(x, y - 6.0), Vector2(x + 6.0, y), Vector2(x, y + 6.0), Vector2(x - 6.0, y)]), UiTheme.TEXT)
-
-
-## Where the line from the start begins: the choosing month, else the oldest figure the past half holds.
-func _start_x(values: PackedFloat64Array) -> float:
-	var chosen := int(_data.get("chosen", -1))
-	var from := PAST_MONTHS - _past + chosen if chosen >= 0 else maxi(PAST_MONTHS - values.size(), 0)
-	return minf(past_x(from), seam_x())
-
-
-## Where the start's words go: left of the point it started at (the picture), unless the past line runs there; then
-## right of today, above their line, and under it when the goal is above or the due words (at `words_x`) are in the way.
-func start_label_at(width: float, fs: int, words_x: float) -> Vector2:
+## The month under the pointer and its poll.
+func _get_tooltip(at_position: Vector2) -> String:
+	if kind != Kind.APPROVAL:
+		return ""
 	var values: PackedFloat64Array = _data.get("values", PackedFloat64Array())
-	var start := float(_data["start"])
-	var y := _y(start, fs + 8.0, size.y - fs - 8.0)
-	var from := _start_x(values)
-	var line_left := values.size() >= 2 and past_x(PAST_MONTHS - values.size()) < from - 0.5
-	if not line_left and from - width - 6.0 >= 2.0:
-		return Vector2(from - width - 6.0, y + fs * 0.35)
-	var dx := future_x(int(_data.get("due", 0)))
-	var x := seam_x() + 6.0 if dx - seam_x() > width + 12.0 else dx + 6.0
-	var under := start < float(_data.get("goal", 0.0)) or x + width + 6.0 > words_x
-	return Vector2(x, y + fs + 1.0 if under else y - 4.0)
+	var months: Array = _data.get("months", [])
+	if values.size() < 2 or months.size() < values.size():
+		return ""
+	var left := LEFT * UiTheme.text_scale()
+	var slot := roundi((at_position.x - left) / maxf(past_x(PAST_MONTHS - 1) - left, 1.0) * float(PAST_MONTHS - 1))
+	var i := clampi(slot - (PAST_MONTHS - values.size()), 0, values.size() - 1)
+	var ym: Array = months[months.size() - values.size() + i]
+	return "%s · %s%%" % [DateText.month_year(int(ym[1]), int(ym[0])), Num.f(values[i], 0)]
 
 
-## The figure over the past year, the goal dashed to the deadline's mark and the start dotted beside it, each named
-## (the author's pick A). The goal's name sits on the far side from the start, clear of the gap between them.
-func _draw_goal(font: Font, fs: int) -> void:
-	var top := fs + 8.0
-	var bottom := size.y - fs - 8.0
-	var goal := float(_data.get("goal", 0.0))
-	var start := float(_data.get("start", NAN))
-	var goal_y := _y(goal, top, bottom)
-	var start_y := goal_y if is_nan(start) else _y(start, top, bottom)
-	var due := int(_data.get("due", -1))
-	var dx := seam_x() if due < 0 else future_x(due)
-	var values: PackedFloat64Array = _data.get("values", PackedFloat64Array())
-	var chosen := int(_data.get("chosen", -1))
-	# Wider than a pixel: at interface size 0.75 a 1 px dash drops out of the frame.
-	draw_dashed_line(Vector2(0.0, goal_y), Vector2(dx, goal_y), UiTheme.TEXT, 1.5, 5.0)
-	var under := is_nan(start) or start > goal
-	draw_string(font, Vector2(4.0, goal_y + fs + 1.0 if under else goal_y - 4.0), String(_data.get("goal_text", "")),
-		HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
-	var words := String(_data.get("due_text", ""))
-	var w := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	var tx := dx - w - PAD if dx - w - PAD > seam_x() + PAD else dx + PAD
-	var said := String(_data.get("start_text", ""))
-	var width := font.get_string_size(said, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	if not is_nan(start):
-		draw_dashed_line(Vector2(_start_x(values), start_y), Vector2(dx, start_y), UiTheme.TEXT_DIM, 1.5, 2.0)
-	if values.size() >= 2:
-		draw_polyline(_past_points(values, top, bottom), UiTheme.TEXT, 2.0, true)
-		draw_circle(Vector2(seam_x(), _y(values[-1], top, bottom)), DOT_R, UiTheme.TEXT)
-	if not is_nan(start):
-		draw_string(font, start_label_at(width, fs, tx), said, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
-	if chosen >= 0:
-		var cx := past_x(PAST_MONTHS - _past + chosen)
-		draw_line(Vector2(cx, 2.0), Vector2(cx, size.y - 2.0), UiTheme.TEXT_DIM, 1.0)
-	if due < 0:
-		return
-	var high := minf(goal_y, start_y)
-	draw_line(Vector2(dx, high - 4.0), Vector2(dx, maxf(goal_y, start_y) + 4.0), UiTheme.TEXT, 2.0)
-	draw_string(font, Vector2(tx, high - 6.0), words, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+func _draw_axis() -> void:
+	var font := get_theme_default_font()
+	var fs := _fs()
+	var y := LINE_Y * UiTheme.text_scale()
+	var said := labels()
+	var end := size.x - PAD
+	var months: Array = _data.get("months", [])
+	var start := past_x(PAST_MONTHS - months.size()) if months.size() > 1 else seam_x()
+	draw_line(Vector2(start, y), Vector2(end, y), UiTheme.TEXT_OFF, 1.5)
+	for label in said:
+		var x := float(label["x"])
+		if label["tick"]:
+			draw_line(Vector2(x, y - 4.0), Vector2(x, y), UiTheme.TEXT_OFF, 1.5)
+		var half := _width(String(label["text"])) / 2.0
+		draw_string(font, Vector2(clampf(x - half, 0.0, maxf(size.x - half * 2.0, 0.0)), y + 6.0 + font.get_ascent(fs)),
+			String(label["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, label["color"])
+	for due in dues():
+		var x := future_x(int(due))
+		draw_line(Vector2(x, y - 7.0), Vector2(x, y + 7.0), UiTheme.TEXT, 2.0)
+	# The vote: the term's last mark.
+	draw_colored_polygon(PackedVector2Array([Vector2(end, y - 6.0), Vector2(end + 6.0, y), Vector2(end, y + 6.0),
+		Vector2(end - 6.0, y)]), UiTheme.TEXT)
