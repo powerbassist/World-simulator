@@ -224,6 +224,9 @@ func _check_an_event_file() -> void:
 	var month := (last - 1) % 12 + 1
 	if String(page["by_text"]) != preload("res://src/ui/date_text.gd").date_long(_days(month, year), month, year):
 		_fail("the deadline reads '%s', not the last day of %d/%d" % [page["by_text"], month, year])
+	# A December deadline stays in its own year (QA on #470).
+	if FileRead._by(2027 * 12 + 12) != "31 December 2027":
+		_fail("a December 2027 deadline reads '%s'" % FileRead._by(2027 * 12 + 12))
 	# The docked panel shows it, and the button's index IS the choice's index.
 	FilesDriver.activated(_main, card)
 	var view = FilesDriver.view_of(_main)

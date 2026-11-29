@@ -237,6 +237,10 @@ func _check_a_word_is_judged_on_day_one() -> void:
 	var struck_texts: Array = struck.map(func(l: Dictionary) -> String: return String(l["text"]))
 	if not struck_texts.any(func(t: String) -> bool: return t.contains("on 1 October 2026")) or struck_texts.any(func(t: String) -> bool: return t.contains("end of")):
 		_fail("the struck band does not say the word is judged on 1 October 2026: %s" % [struck_texts])
+	# A December word stays in its own year (QA on #470).
+	var december := AudienceWords.judged_on(2027 * 12 + 12)
+	if not december.contains("on 1 December 2027"):
+		_fail("a December word is judged on 1 December of its own year, got '%s'" % december)
 
 
 func _card(ask: Dictionary, offer: Dictionary) -> Dictionary:

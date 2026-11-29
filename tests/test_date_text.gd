@@ -12,6 +12,14 @@ const DateText = preload("res://src/ui/date_text.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const LeverWords = preload("res://src/ui/lever_words.gd")
 
+## The short-form date calls each src/ui file may still hold: labels, columns, axes, dropdowns, dated
+## prefixes. A sentence reads its date in full (G3 decision 4), so a new short label raises its row here.
+const SHORT_CALLS := {"audience_driver.gd": 2, "audience_verbs.gd": 2, "calendar_panel.gd": 2, "chart_line.gd": 1,
+	"diary_grid.gd": 6, "events_panel.gd": 3, "file_read.gd": 1, "finance_foot.gd": 3, "finance_queue.gd": 3,
+	"finance_sheet.gd": 2, "front_page.gd": 1, "lever_words.gd": 1, "order_paper.gd": 3, "person_card.gd": 4,
+	"register_lanes.gd": 1, "sectors_timeline.gd": 2, "term_lane.gd": 1, "term_reads.gd": 1, "timeline_bar.gd": 2,
+	"visit_booking.gd": 2, "works_bill.gd": 1, "works_lane.gd": 1, "works_sheet.gd": 1}
+
 var _failures: Array[String] = []
 
 
@@ -22,8 +30,8 @@ func _init() -> void:
 	# G3's forms (g3-spec.md decision 4): "3 Mar" short, "March 2026" for a month's title.
 	if DateText.day_mon(3, 3) != "3 Mar" or DateText.day_mon(1, 1) != "1 Jan" or DateText.day_mon(31, 12) != "31 Dec":
 		_fail("day_mon: %s, %s, %s" % [DateText.day_mon(3, 3), DateText.day_mon(1, 1), DateText.day_mon(31, 12)])
-	if DateText.day_long(31, 1) != "31 January" or DateText.date_long(1, 1, 2026) != "1 January 2026":
-		_fail("day_long / date_long: %s, %s" % [DateText.day_long(31, 1), DateText.date_long(1, 1, 2026)])
+	if DateText.day_long(31, 1) != "31 January" or DateText.day_long(3, 3) != "3 March" or DateText.date_long(1, 1, 2026) != "1 January 2026":
+		_fail("day_long / date_long: %s, %s, %s" % [DateText.day_long(31, 1), DateText.day_long(3, 3), DateText.date_long(1, 1, 2026)])
 	if DateText.month_long_year(3, 2026) != "March 2026":
 		_fail("month_long_year: %s" % DateText.month_long_year(3, 2026))
 	if DateText.month_year(5, 2027) != "MAY 2027" or DateText.day_month(3, 12) != "03 DEC":
@@ -49,6 +57,7 @@ func _init() -> void:
 			_fail("when: %s / %s around the turn of %d" % [LeverWords.when(year * 12 + 12), LeverWords.when(year * 12 + 1), year])
 	_check_promise_sentences()
 	_check_no_private_month_tables()
+	_check_short_dates_stay_labels()
 	_check_local_stamp()
 	_finish()
 	quit(1 if not _failures.is_empty() else 0)
@@ -97,6 +106,25 @@ func _check_no_private_month_tables() -> void:
 			if line.contains("MONTH_NAMES[") or line.contains("MONTH_NAMES.size") or line.contains("MONTHS[") \
 					or line.to_lower().contains("\"jan\", \"feb\""):
 				_fail("%s reads a month table directly instead of DateText: %s" % [name, line.strip_edges()])
+
+
+## QA on #470: 18 changed sentences could go back to "31 JAN" with every test green. One count per file
+## catches a sentence returning to the short form without staging each screen.
+func _check_short_dates_stay_labels() -> void:
+	var short := RegEx.create_from_string("\\b(DateText\\.(month|day_month|month_year|day_month_year|day_mon|mon_year)|(Lever)?Words\\.when)\\(")
+	var seen := 0
+	for name in DirAccess.get_files_at("res://src/ui"):
+		if not String(name).ends_with(".gd"):
+			continue
+		var calls := 0
+		for line in FileAccess.get_file_as_string("res://src/ui/%s" % name).split("\n"):
+			if not line.strip_edges().begins_with("#"):
+				calls += short.search_all(line).size()
+		seen += calls
+		if calls > int(SHORT_CALLS.get(name, 0)):
+			_fail("%s holds %d short-form date calls, %d allowed: a sentence takes date_long, day_long, month_long_year or when_long; a new short label raises SHORT_CALLS" % [name, calls, int(SHORT_CALLS.get(name, 0))])
+	if seen == 0:
+		_fail("the short-form scan found no call at all: its pattern no longer matches the source")
 
 
 func _fail(message: String) -> void:
