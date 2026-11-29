@@ -83,8 +83,11 @@ func _process(_delta: float) -> bool:
 			if _wide_frame == 0:
 				_check_no_leak()
 				_stage_three_held_lines()
-			elif _frame >= _wide_frame + 6:  # containers sort over a few frames
+			elif _usual_frame == 0 and _frame >= _wide_frame + 6:  # containers sort over a few frames
 				_check_three_held_lines_fit()
+				_stage_a_usual_month()
+			elif _usual_frame > 0 and _frame >= _usual_frame + 6:
+				_check_the_feet_share_a_line()
 				_finish()
 		return false
 	_page = _main._overview_panel
@@ -704,6 +707,7 @@ func _check_the_axis() -> void:
 ## Pass 1 (#401): every refresh rebuilds the lanes; nothing it replaces may stay orphaned.
 var _leak_frame := 0
 var _wide_frame := 0
+var _usual_frame := 0
 
 
 func _start_leak_check() -> void:
@@ -987,6 +991,32 @@ func _check_the_rows_line_up() -> void:
 	var spare: Control = vote.get_child(4)
 	if spare.size.x < 1.0 or spare.size_flags_horizontal != Control.SIZE_EXPAND_FILL:
 		_fail("no spare width before the vote row's door (%.0f px)" % spare.size.x)
+
+
+## One held line beside two others and the files (frame 204's lead): they fit side by side, so every
+## Open stays on its tag's line and the page scrolls no further for them.
+func _stage_a_usual_month() -> void:
+	var due: int = int(_main._state.year) * 12 + int(_main._state.month) + 1
+	var line := {"kind": "commitment", "subject": "x|y|meter:balance", "standing": false, "held": true, "more": 2,
+		"deadline_month": due, "go": {"tab": "calendar"}}
+	var other: Dictionary = line.duplicate()
+	other.merge({"held": false, "more": 0}, true)
+	_page.set_read({"lines": [line, other, other.duplicate()]})
+	_usual_frame = _frame
+
+
+func _check_the_feet_share_a_line() -> void:
+	var tiles: Array = _page._lead_rows + [_page._files_tile]
+	if tiles.size() != 4 or tiles.has(null):
+		_fail("the usual month drew %d tiles" % tiles.size())
+		return
+	for tile: Control in tiles:
+		var door: Button = _buttons(tile)[0]
+		var tops: Array = door.get_parent().get_children().map(func(c: Control) -> float: return c.get_rect().get_center().y)
+		if tops.max() - tops.min() > 2.0:
+			_fail("a lead tile's foot takes two lines in a month that fits: %s px apart" % (tops.max() - tops.min()))
+	if _page.size.x > (_page.get_parent() as Control).size.x:
+		_fail("the usual month's page is wider than its workspace")
 
 
 # --- helpers ----------------------------------------------------------------

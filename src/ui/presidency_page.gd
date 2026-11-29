@@ -219,6 +219,7 @@ func _fill_tiles(lines: Array, files: int) -> void:
 	row.add_theme_constant_override("separation", 12)
 	_rows_box.add_child(row)
 	var opens: Array = []
+	var feet: Array = []
 	for i in lines.size():
 		var line: Dictionary = lines[i]
 		var tile := _lead_tile(row, PriorityWords.icon_path(String(line["kind"])), PriorityWords.title(line, _state, _loader))
@@ -232,17 +233,34 @@ func _fill_tiles(lines: Array, files: int) -> void:
 			(plate.get_child(0).get_child(-1) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
 		_foot_words(tile[1], PriorityWords.more(line))
 		opens.append(_open_button(tile[1], func() -> void: go_requested.emit(i)))
+		feet.append(tile[1])
 		_lead_rows.append(tile[0])
 	if files > 0:
 		var tile := _lead_tile(row, FOLDER, tr_n("%d file to answer", "%d files to answer", files) % files)
 		_foot_words(tile[1], tr("in the Folder"))
 		opens.append(_open_button(tile[1], _open.bind("events")))
+		feet.append(tile[1])
 		_files_tile = tile[0]
 	for _slot in range(row.get_child_count(), TILE_SLOTS):
 		var empty := Control.new()
 		empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(empty)
 	PanelKit.same_class(opens, PanelKit.BTN_H_ROW)
+	row.resized.connect(_fit_feet.bind(row, feet))
+
+
+## Every foot keeps one line while the tiles fit the row side by side; else the buttons drop a line, so
+## the page never runs wider than its sheet, nor taller than it must.
+func _fit_feet(row: HBoxContainer, feet: Array) -> void:
+	for foot: HFlowContainer in feet:
+		var gap := foot.get_theme_constant("h_separation")
+		var wide := -gap
+		for child: Control in foot.get_children():
+			wide += int(ceilf(child.get_combined_minimum_size().x)) + gap
+		foot.custom_minimum_size.x = wide
+	if row.get_combined_minimum_size().x > row.size.x:
+		for foot: HFlowContainer in feet:
+			foot.custom_minimum_size.x = 0.0
 
 
 ## A tile: its glyph and title, over a foot for the date and the one button. Returns [tile, foot].
@@ -266,7 +284,7 @@ func _lead_tile(parent: Control, glyph: String, title: String) -> Array:
 	name.theme_type_variation = ControlStyle.STRONG
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var foot := HFlowContainer.new()  # three held lines are wider than the page: the button drops a line
+	var foot := HFlowContainer.new()  # one line unless the row is too narrow (_fit_feet)
 	foot.add_theme_constant_override("h_separation", 8)
 	foot.add_theme_constant_override("v_separation", 8)
 	column.add_child(foot)
