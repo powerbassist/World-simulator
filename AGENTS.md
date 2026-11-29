@@ -159,7 +159,7 @@ The element catalogue (`build` and `diff` over `screenshot.gd` frames and their 
 python tools/panel_page.py --selftest
 ```
 
-The panel-critique page and its "What changed" marks (`--base`, an earlier run). Stdlib, no Godot. CI runs it.
+The panel-critique page and its "What changed" marks (`--base`, an earlier run). No Godot; Pillow for the drawn-content compare (those cases skip without it). CI runs it.
 
 ```bash
 bash tools/run_tests.sh --print-tests | python tools/ci_shards.py --check

@@ -16,8 +16,10 @@ The "What changed" box, on by default, outlines in dashed amber what differs fro
 earlier run's PAGE_DIR, whose dump.json this tool writes, or a dump .json). A named path pairs on
 path, class and script; the rest, since an auto name is a counter that drifts, by match(). A node
 changed when it is new, its text, theme variation or own style differs, or it moved or resized by
-more than MOVE_PX. The header lists them, removed nodes included, and asks when the base looks
-like another screen.
+more than MOVE_PX; a node the game draws itself (a chart, a slider) changed when the two frames'
+pixels differ where nothing drawn later lies over it (Pillow; without it, or without the base's
+frame, the header says drawn content was not compared). The header lists them, removed nodes
+included, and asks when the base looks like another screen.
 Without a `_bare.png` (a capture taken without --bare) nothing is redrawn: the page is the game
 frame with the same commentable elements over it.
 
@@ -30,6 +32,7 @@ import html
 import json
 import shutil
 import sys
+import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -48,6 +51,9 @@ LISTED = 20
 # Under this share of nodes paired, the base is probably another screen (a rework of one panel
 # keeps the shell's few hundred nodes, so it stays well above).
 SAME_SCREEN = 0.5
+# Px a node drawn later covers beyond its rect when the pixels under it are compared: its
+# antialiased edge and a sheet's contact shadow spill a few px out.
+COVER_GROW = 4
 
 CSS = """@font-face{font-family:Archivo;src:url(data:font/ttf;base64,%(font)s);font-weight:100 900;font-stretch:62%% 125%%}
 :root{color-scheme:dark}body{margin:0;background:#111;color:#ddd;font:14px Archivo,sans-serif}
@@ -183,7 +189,56 @@ def changes(old_nodes, nodes):
             ("resized", any(abs(a - b) > MOVE_PX for a, b in zip(was["rect"][2:], node["rect"][2:])))) if differs]
         if kinds:
             marks[node["path"], node["script"]] = kinds
-    return marks, removed, len(pairs) + len(more)
+    return marks, removed, pairs + more
+
+
+def frame_compare(old_png, new_png):
+    """pixels(clip, covers): whether the two captures differ inside clip outside the covers, or, when
+    they cannot be compared, the reason as a string. Pillow is imported here so the page builds without it."""
+    try:
+        from PIL import Image, ImageChops, ImageDraw
+    except ImportError:
+        return "Pillow is not installed"
+    if not old_png or not Path(old_png).exists():
+        return "no frame beside the base"
+    a, b = (Image.open(p).convert("RGB") for p in (old_png, new_png))
+    if a.size != b.size:
+        return "the two frames differ in size"
+
+    def pixels(clip, covers):
+        x, y, w, h = clip
+        box = (max(0, int(x)), max(0, int(y)), min(a.width, int(x + w + 0.999)), min(a.height, int(y + h + 0.999)))
+        if box[2] <= box[0] or box[3] <= box[1]:
+            return False
+        red, green, blue = ImageChops.difference(a.crop(box), b.crop(box)).split()
+        level = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+        # One level per channel is render noise, as in element_catalogue.repainted().
+        changed = level.point(lambda v: 255 if v > 1 else 0)
+        mask = Image.new("L", changed.size, 255)
+        draw = ImageDraw.Draw(mask)
+        for cx, cy, cw, ch in covers:
+            g = COVER_GROW
+            draw.rectangle((cx - g - box[0], cy - g - box[1], cx + cw + g - box[0], cy + ch + g - box[1]), fill=0)
+        return ImageChops.multiply(changed, mask).getbbox() is not None
+    return pixels
+
+
+def drawn_changes(numbered, marks, removed, pairs, pixels):
+    """Marks 'drawn' on a paired node the game draws itself (a chart, a slider, an image, or any node
+    on a page without a bare frame) whose pixels changed where nothing drawn later lies over it:
+    its text, style and rect can all stay while its picture moves. numbered is in draw order."""
+    key = (lambda n: (n["path"], n["script"]))
+    paired = {key(node) for _, node in pairs}
+    # What the other marks already explain: a removed or new node, or a moved one's old place.
+    explained = [n["clip"] for n in removed] + [was["clip"] for was, node in pairs if key(node) in marks]
+    explained += [node["clip"] for _, node in numbered if marks.get(key(node)) == ["new"]]
+    painters = [redrawn(n) or game_drawn(n) or n["custom_draw"] for _, n in numbered]
+    for i, (_, node) in enumerate(numbered):
+        if key(node) in marks or key(node) not in paired or node["behind"] or not (game_drawn(node) or node["custom_draw"]):
+            continue
+        covers = [n["clip"] for j, (_, n) in enumerate(numbered) if j > i and painters[j]] + explained
+        if pixels(node["clip"], covers):
+            marks[key(node)] = ["drawn"]
 
 
 def element(ident, node, crop, frame, changed=False):
@@ -264,10 +319,12 @@ def summary(numbered, marks, removed, since):
         since, len(marks), len(removed), html.escape(", ".join(parts)))
 
 
-def page(dump, prefix, state, commit, frame, bare=None, font="", base=None):
-    """base: the earlier dump to mark changes against, None for a first version."""
+def page(dump, prefix, state, commit, frame, bare=None, font="", base=None, pixels="no frames given"):
+    """base: the earlier dump to mark changes against, None for a first version. pixels: frame_compare()'s
+    test over the two captures, or the reason drawn content was not compared (said in the header)."""
     nodes = dump["nodes"] if bare else [dict(node, rebuilt=False) for node in dump["nodes"]]
-    marks, removed, paired = changes(base["nodes"], nodes) if base is not None else ({}, [], 0)
+    marks, removed, pairs = changes(base["nodes"], nodes) if base is not None else ({}, [], [])
+    paired = len(pairs)
     since = None if base is None else base_label(base)
     warning = ""
     # The wrong folder as --base outlines everything: say so rather than look like a rework.
@@ -279,6 +336,12 @@ def page(dump, prefix, state, commit, frame, bare=None, font="", base=None):
     numbered = [("%s%d" % (prefix, i + 1), node) for i, node in enumerate(nodes)]
     # Godot draws by canvas layer, then z, then tree order; sorted() keeps the tree order.
     numbered = sorted(numbered, key=lambda pair: (pair[1]["layer"], pair[1]["z"]))
+    note = ""
+    if base is not None and callable(pixels):
+        drawn_changes(numbered, marks, removed, pairs, pixels)
+    elif base is not None:
+        # Never an unqualified "Nothing changed": a chart can be redrawn with every field the same.
+        note = " Drawn content (charts, sliders, images) was not compared: %s." % pixels
     cut = crops([node for _, node in numbered])
     listed = sorted(numbered, key=lambda pair: int(pair[0][len(prefix):]))
     frame, bare = html.escape(frame), html.escape(bare or frame)
@@ -290,7 +353,8 @@ def page(dump, prefix, state, commit, frame, bare=None, font="", base=None):
                    % (z, " checked" if z == 75 else "", z, z) for z in (50, 75, 100)),
            "<header>%s · commit %s · hover shows the id, a comment quotes the node and its script</header>"
            % (html.escape(state), html.escape(commit)),
-           '<header class="changes">%s%s</header>' % (html.escape(warning), summary(listed, marks, removed, since)),
+           '<header class="changes">%s%s%s</header>' % (html.escape(warning), summary(listed, marks, removed, since),
+                                                       html.escape(note)),
            '<div class="scroll"><div id="stage">']
     out += [element(ident, node, i in cut, frame, (node["path"], node["script"]) in marks)
             for i, (ident, node) in enumerate(numbered)]
@@ -373,10 +437,59 @@ def selftest():
         LISTED = kept
     again = page(new, "B", "s", "c", "f.png", "b.png", base=dict(new, commit="c"))
     assert "Nothing changed since commit c." in again and " chg" not in again
+    assert "Drawn content (charts, sliders, images) was not compared: Pillow is not installed." in page(
+        new, "B", "s", "c", "f.png", "b.png", base=dict(new, commit="c"), pixels="Pillow is not installed")
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        # Through main(): an old-format MAIN dump is refused even when the base is current.
+        (tmp / "old.json").write_text(json.dumps({"width": 100, "height": 100, "nodes": [{"path": "/a", "script": ""}]}))
+        (tmp / "base.json").write_text(json.dumps(dump))
+        try:
+            main([str(tmp / "old.json"), "--out", str(tmp / "o"), "--base", str(tmp / "base.json")])
+            raise AssertionError("an old main dump went through")
+        except SystemExit as stop:
+            assert "old.json predates" in str(stop.code), stop.code
+        try:
+            from PIL import Image
+        except ImportError:
+            print("panel_page selftest: Pillow missing, drawn-content cases skipped")
+        else:
+            def frame(name, *dots):
+                image = Image.new("RGB", (100, 100), (20, 20, 20))
+                for dot in dots:
+                    image.putpixel(dot, (200, 120, 0))
+                image.save(tmp / name)
+                return tmp / name
+
+            same = dict(dump, commit="c")
+            plain = frame("a.png")
+            # The slider B4 redrawn where nothing lies over it: outlined. Under the badge B6 drawn later: not.
+            slid = page(dump, "B", "s", "c", "f.png", "b.png", base=same, pixels=frame_compare(plain, frame("b.png", (30, 55))))
+            assert "Changed since commit c (1 outlined, 0 removed): B4 drawn." in slid and "not compared" not in slid
+            under = page(dump, "B", "s", "c", "f.png", "b.png", base=same, pixels=frame_compare(plain, frame("c.png", (11, 51))))
+            assert "Nothing changed since commit c." in under and " chg" not in under
+            assert "B1 drawn" in page(dump, "B", "s", "c", "f.png", "b.png", base=same,
+                                      pixels=frame_compare(plain, frame("d.png", (90, 90)))), "the map where it shows"
+            noise = Image.open(plain)
+            noise.putpixel((90, 90), (21, 21, 21))
+            noise.save(tmp / "e.png")
+            assert "Nothing changed" in page(dump, "B", "s", "c", "f.png", "b.png", base=same,
+                                             pixels=frame_compare(plain, tmp / "e.png")), "one level is render noise"
+            assert frame_compare(tmp / "none.png", plain) == "no frame beside the base"
+            Image.new("RGB", (50, 50)).save(tmp / "small.png")
+            assert frame_compare(tmp / "small.png", plain) == "the two frames differ in size"
+            # Through main(): the first run's folder, with its frame, is the second run's base.
+            for name, image in (("one", plain), ("two", tmp / "b.png")):
+                (tmp / (name + ".json")).write_text(json.dumps(dump))
+                shutil.copyfile(image, tmp / (name + ".png"))
+            main([str(tmp / "one.json"), "--out", str(tmp / "p1"), "--commit", "abc"])
+            main([str(tmp / "two.json"), "--out", str(tmp / "p2"), "--base", str(tmp / "p1")])
+            second = (tmp / "p2" / "index.html").read_text(encoding="utf-8")
+            assert "Changed since commit abc (1 outlined, 0 removed): T4 drawn." in second, second[-600:]
     print("panel_page selftest ok")
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("dump", nargs="?", type=Path, help="the .json beside a screenshot.gd frame")
     parser.add_argument("--out", type=Path, help="page folder, created")
@@ -385,7 +498,7 @@ def main():
     parser.add_argument("--base", type=Path, help="an earlier run's PAGE_DIR (or a dump .json) to mark changes against")
     parser.add_argument("--prefix", help="id prefix, default the dump name's first letter (frame sets start with digits)")
     parser.add_argument("--selftest", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.selftest:
         selftest()
         return
@@ -402,21 +515,26 @@ def main():
             if predates(one["nodes"]):
                 sys.exit("%s predates the dumps' variation and index_path: re-capture it to compare" % name)
         # The header names this when the base knows no commit (a raw frame dump, a run without --commit).
-        base["source"] = args.base.name
+        base["source"] = args.base.resolve().name
     # Found by name, not read from the dump: a frame set renames its files.
     frame, bare = (args.dump.with_name(args.dump.stem + end) for end in (".png", "_bare.png"))
     if not frame.exists():
         sys.exit("no frame beside the dump: %s" % frame)
+    pixels = "no base"
+    if base is not None:
+        # Read before the copy below: --out may be the --base folder itself.
+        pixels = frame_compare(args.base / base["frame"] if args.base.is_dir() and base.get("frame")
+                               else None if args.base.is_dir() else args.base.with_suffix(".png"), frame)
     args.out.mkdir(parents=True, exist_ok=True)
     bare = bare if bare.exists() else None
     for source in filter(None, (frame, bare)):
         shutil.copyfile(source, args.out / source.name)
     letter = next((c for c in args.dump.stem if c.isalpha()), "n").upper()
     text = page(dump, args.prefix or letter, args.state or args.dump.stem, args.commit,
-                frame.name, bare and bare.name, base64.b64encode(FONT.read_bytes()).decode("ascii"), base)
+                frame.name, bare and bare.name, base64.b64encode(FONT.read_bytes()).decode("ascii"), base, pixels)
     (args.out / "index.html").write_text(text, encoding="utf-8", newline="\n")
     # The next version's --base: this dump, stamped with the commit it was captured from.
-    (args.out / "dump.json").write_text(json.dumps(dict(dump, commit=args.commit)), encoding="utf-8", newline="\n")
+    (args.out / "dump.json").write_text(json.dumps(dict(dump, commit=args.commit, frame=frame.name)), encoding="utf-8", newline="\n")
     print("wrote %s: %d nodes" % (args.out / "index.html", len(dump["nodes"])))
 
 

@@ -195,7 +195,7 @@ jobs:
         run: |
           pip install --quiet pillow==10.4.0
           python tools/element_catalogue.py --selftest
-      - name: Panel page selftest (synthetic dumps, the What changed marks)
+      - name: Panel page selftest (synthetic dumps and frames, the What changed marks; Pillow from the step above)
         run: python tools/panel_page.py --selftest
       - name: Size ratchet (code lines; tools/size_baseline.json)
         run: |
