@@ -222,7 +222,7 @@ func _check_a_hosted_visit_says_until_when() -> void:
 		return
 	host.diplo_hosted_months[String(visit.id)] = 4
 	var at: int = int(state.year) * 12 + int(state.month) - 1 + 4
-	var expected: String = "Italy receives another from %s." % DateText.day_month_year(1, at % 12 + 1, at / 12)
+	var expected: String = "Italy receives another from %s." % DateText.date_long(1, at % 12 + 1, at / 12)
 	_main._windows.close_all()
 	_main._on_nation_clicked("ITA")
 	panel.mark_dirty()

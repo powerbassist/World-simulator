@@ -204,12 +204,29 @@ func _run() -> void:
 	# The horizon draws the booking as a chip on its meeting day, named by the act, from
 	# the register (horizon_items.gd), not from its own memory.
 	ribbon._process(0.0)
-	var named := false
+	var named := ""
 	for chip in ribbon._chips:
 		if String(chip.tooltip_text).contains("State Visit"):
-			named = true
-	if not named:
+			named = String(chip.tooltip_text)
+	if named == "":
 		_fail("the booked state visit has no chip on the horizon -- it cannot name what occupies the day")
+	# The tip is a phrase beside "By 31 March": the day reads the same way.
+	elif not named.begins_with(DateText.day_long(16, int(state.month)) + " — "):
+		_fail("the booking chip's tip does not date the day in full: '%s'" % named)
+
+	# A due's tip names its month's last day: read on a 31-day month, or "30" passes unseen (QA on #470).
+	var now := int(state.year) * 12 + int(state.month)
+	for abs_month in range(now, now + ribbon.SHARES.size()):
+		var month := (abs_month - 1) % 12 + 1
+		if DateText.days_in(month, floori((abs_month - 1) / 12.0)) != 31:
+			continue
+		ribbon._items = {"bookings": [], "vote": {},
+			"dues": [{"abs_month": abs_month, "kind": "decision", "count": 2, "who": "", "person_id": ""}]}
+		ribbon._rebuild_chips()
+		var tips: Array = ribbon._chips.map(func(c: Control) -> String: return c.tooltip_text)
+		if not tips.has("By %s" % DateText.day_long(31, month)):
+			_fail("a due's tip does not name its month's last day: %s" % [tips])
+		break
 
 	# And a booking paints TWO kinds of day: the meeting solid, the legs
 	# travel. The drawn pixels are the screenshot pass's; the CELLS the draw

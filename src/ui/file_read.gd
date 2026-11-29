@@ -217,9 +217,9 @@ static func _who(main, person_id: String, quote: String) -> Dictionary:
 		"colour": party.get("colour", null), "quote": quote, "feel": Feelings.of(ns, person_id)}
 
 
-## "30/04/2026": the last day of the last month the answer is taken (`last` = year * 12 + month).
+## "30 April 2026" (`short`: the list's column, "30 APR"): the last day of the last month the answer is taken (`last` = year * 12 + month).
 static func _by(last: int, short := false) -> String:
 	var year := floori((last - 1) / 12.0)
 	var month := (last - 1) % 12 + 1
 	var day := DateText.days_in(month, year)
-	return DateText.day_month(day, month) if short else DateText.day_month_year(day, month, year)
+	return DateText.day_month(day, month) if short else DateText.date_long(day, month, year)

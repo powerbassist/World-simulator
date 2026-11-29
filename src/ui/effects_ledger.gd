@@ -82,7 +82,7 @@ static func restore_card(state, inbox) -> void:
 		return
 	var effect: Dictionary = state.recent_effects[0]
 	var decided := decided_in(effect)
-	inbox.push(Strings.t("Decided in %s: %s") % [DateText.month_year(decided.x, decided.y),
+	inbox.push(Strings.t("Decided in %s: %s") % [DateText.month_long_year(decided.x, decided.y),
 		String(effect.get("label", ""))], card_body(effect))  # i18n: row-ok an effect's label, routed when queued
 
 

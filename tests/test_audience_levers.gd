@@ -166,7 +166,7 @@ func _check_promise() -> void:
 		return
 	if not found:
 		_fail("the promise made in the scene is not a commitment in the register: %s" % [ns.commitments])
-	if not _diary_has(_main._loader.person_name(_person), Words.when(_promised_due)):
+	if not _diary_has(_main._loader.person_name(_person), Words.when_long(_promised_due)):
 		_fail("the Diary does not show the promise with its date: %s" % [_diary()])
 
 
@@ -192,7 +192,7 @@ func _check_left() -> void:
 		_fail("Leave left the audience open")
 	if _main._clock.paused and not _main._decision_holds_clock():
 		_fail("leaving the audience did not let the clock go")
-	if _promised_due > 0 and _won_promise and not _diary_has(_main._loader.person_name(_person), Words.when(_promised_due)):
+	if _promised_due > 0 and _won_promise and not _diary_has(_main._loader.person_name(_person), Words.when_long(_promised_due)):
 		_fail("a promise binds whatever the outcome, and the Diary dropped it")
 
 
@@ -214,7 +214,7 @@ func _run_a_month_with_a_promise_due() -> void:
 	AudienceDriver.refresh(_main)
 	if _delegated_person == "" or not _diary_has(_main._loader.person_name(_delegated_person), "minister"):
 		_fail("premise: no delegation staged due next month, or the Diary does not list it as a minister's")
-	if _due_person == "" or not _diary_has(_main._loader.person_name(_due_person), Words.when(next)):
+	if _due_person == "" or not _diary_has(_main._loader.person_name(_due_person), Words.when_long(next)):
 		_fail("premise: no promise staged due next month, or the Diary does not list it")
 	var year := floori((next - 1) / 12.0)
 	_main._on_month_elapsed(year, next - year * 12)

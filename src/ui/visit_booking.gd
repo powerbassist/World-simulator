@@ -144,11 +144,15 @@ static func form_note(state, entry: Dictionary) -> Dictionary:
 	if travel > 0:
 		var depart: Dictionary = Calendar.departure(entry)
 		var home: Dictionary = Calendar.arrival_home(entry)
-		note["travel"] = Strings.t("Away %d %s – %d %s (%d days' travel each way).") % [
-			int(depart["day"]), DateText.month(int(depart["month"])),
-			int(home["day"]), DateText.month(int(home["month"])),
-			travel,
-		]
+		var out := DateText.month_long(int(depart["month"]))
+		var back := DateText.month_long(int(home["month"]))
+		# One month prints once, as in the diary's tag below it.
+		if int(depart["month"]) == int(home["month"]):
+			note["travel"] = Strings.t("Away %d–%d %s (%d days' travel each way).") % [
+				int(depart["day"]), int(home["day"]), back, travel]
+		else:
+			note["travel"] = Strings.t("Away %d %s – %d %s (%d days' travel each way).") % [
+				int(depart["day"]), out, int(home["day"]), back, travel]
 	if not Calendar.can_book(state, entry):
 		note["refusal"] = Strings.t("This day cannot be booked: %s.") % Calendar.refusal_reason(state, entry)
 	return note

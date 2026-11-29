@@ -146,8 +146,8 @@ func _check_the_month_decided() -> void:
 		state.recent_effects.append(effect)
 		EffectsLedger.restore_card(state, _inbox)
 		var card := _last_card_text()
-		if not card.contains(DateText.month_year(pair[2], pair[3])):
-			_fail("the restored card does not say %s: '%s'" % [DateText.month_year(pair[2], pair[3]), card])
+		if not card.contains(DateText.month_long_year(pair[2], pair[3]).to_upper()):  # a card's title is capitals
+			_fail("the restored card does not say %s: '%s'" % [DateText.month_long_year(pair[2], pair[3]), card])
 
 
 func _check_the_bound() -> void:

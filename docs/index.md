@@ -79,6 +79,7 @@ Design vault for a single-player geopolitics and nation-management game. You rul
 - [[network-model]] — the 112 regions on a transport graph: adjacency derived, eight authored sea links, an output-weighted accessibility index, and the beta sweep whose band turned out to have one edge
 - [[migration-model]] — the two population partitions made live: a zero-sum flow on expected income and named employers, the rate measured from Europe's own regional drift, and the two nations that structurally cannot move
 - [[data-sources]] — which open datasets seed the content, under which licenses
+- [[network-data-gate]] — V5.4a: which source carries roads, rail, ports and water, the eight licence rules, and the 640 edges routed over each linework
 - [[fictionalization]] — real nations, invented people, companies and parties
 - [[portrait-attribution]] — the Wikimedia Commons photographs behind the generated portraits, credited as their licences require
 - [[localisation]] — English as the msgid, the French tables, the key scheme for text in data/, the lint and the fit sweep

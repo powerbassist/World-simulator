@@ -589,7 +589,7 @@ func _check_overrun_arrivals() -> void:
 	# (read before its Open, which takes the card away).
 	var last := _last(p)
 	var asked := _text_under(_main._hud.inbox)
-	if not asked.contains(DateText.month_year((last - 1) % 12 + 1, (last - 1) / 12)):
+	if not asked.contains(DateText.month_long_year((last - 1) % 12 + 1, (last - 1) / 12)):
 		_fail("the overrun card does not say the last month to answer: '%s'" % asked.left(400))
 	var card := false
 	for b in _main._hud.inbox.find_children("*", "Button", true, false):
