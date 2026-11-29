@@ -395,8 +395,8 @@ workspace of sheets beside the sidebar, `GAP_PANE` from every pane, that shows o
 a time under its domain and fills the band between the panes (the author's decision 9;
 Regions alone docks narrow, its place being the map it tints; while the inbox shows, the
 workspace ends `GAP_PANE` short of it, so nothing sits under it); the tabs are
-a segmented control in the workspace's first sheet, beside the breadcrumb
-(`src/ui/domains.gd` is the table of domains and their tabs; back and forward walk the
+a segmented control in the workspace's first sheet, beside the domain's title, with a cross
+at the right that closes back to the map (`src/ui/domains.gd` is the table of domains and their tabs; back and forward walk the
 player's path); `hud` on top -- the three glass panes: the sidebar, the top strip with
 the figures (it folds its lowest-priority figures into "+N" when its slot is short) and
 the title bar's tools in one row, the time bar -- then the legend, the inbox (a column
