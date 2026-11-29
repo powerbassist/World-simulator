@@ -229,16 +229,23 @@ func _check_the_requests_mark_is_a_ghost_with_a_count() -> void:
 		_fail("the requests mark is '%s' in '%s'" % [bar._requests.text, bar._requests.theme_type_variation])
 	if bar._requests_count.theme_type_variation != UiTheme.COUNT_PILL or bar._requests_count.text != "3" or not bar._requests_count.is_visible_in_tree():
 		_fail("the requests count is not 3 in the count pill ('%s')" % bar._requests_count.text)
+	if bar._requests.accessibility_name != bar.tr_n("%d request waiting", "%d requests waiting", 3) % 3:
+		_fail("a screen reader hears '%s', without the count" % bar._requests.accessibility_name)
 	var pressed := [0]
 	var heard := func(): pressed[0] += 1
 	bar.requests_pressed.connect(heard)
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	click.pressed = false
+	bar._requests_count.size = Vector2(24, 20)  # not sorted yet in this frame
 	click.position = Vector2(2, 2)
 	bar._requests_count.gui_input.emit(click)
 	if pressed[0] != 1:
 		_fail("a click on the count does not open the oldest request")
+	click.position = Vector2(-40, 2)
+	bar._requests_count.gui_input.emit(click)
+	if pressed[0] != 1:
+		_fail("a release dragged off the count still opens a request")
 	bar.requests_pressed.disconnect(heard)
 	bar.set_requests(0)
 	if bar._requests.is_visible_in_tree() or bar._requests_count.is_visible_in_tree() or bar.requests_text() != "":

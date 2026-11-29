@@ -117,6 +117,8 @@ func set_history(can_back: bool, can_forward: bool) -> void:
 ## How many audience requests wait for an answer; none hides the mark.
 func set_requests(count: int) -> void:
 	_requests_count.text = str(count)
+	# Read out as one sentence: the pill is a second node, so the button's own name carries the count.
+	_requests.accessibility_name = tr_n("%d request waiting", "%d requests waiting", count) % count
 	_requests_box.visible = count > 0
 
 
@@ -131,10 +133,13 @@ func pulse_requests() -> void:
 		Motion.pulse(_requests_box)
 
 
-## The count is part of the mark: a click on the pill opens the oldest, as on the word.
+## The count is part of the mark: a click on the pill opens the oldest, as on the word -- and, as
+## on a button, a release dragged off it cancels.
 func _on_count_input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
-	if click != null and click.button_index == MOUSE_BUTTON_LEFT and not click.pressed:
+	if click == null or click.button_index != MOUSE_BUTTON_LEFT or click.pressed:
+		return
+	if Rect2(Vector2.ZERO, _requests_count.size).has_point(click.position):
 		requests_pressed.emit()
 
 
