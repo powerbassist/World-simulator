@@ -651,6 +651,11 @@ func _check_the_arrows_stay_inside(leg: String) -> void:
 				_fail("%s: %s from '%s' leaves the document for %s" % [leg, OS.get_keycode_string(key), start.get("text"),
 					at.name if at != null else "nothing"])
 				return
+			# Nor does it stand still, or land on what a shut fold hides.
+			if at == start or not at.is_visible_in_tree():
+				_fail("%s: %s from '%s' %s" % [leg, OS.get_keycode_string(key), start.get("text"),
+					"goes nowhere" if at == start else "lands on a hidden %s" % at.name])
+				return
 
 
 ## Tab walks every remove mark on show, the fold, the box and the verbs, and never leaves the document.
@@ -669,6 +674,8 @@ func _check_the_keyboard_stays_inside() -> void:
 		_fail("the document opens with the keyboard off its filled verb")
 		return
 	var others: Array = [_named("SheetCross"), _named("SheetDiscard"), _named("SheetClose"), _doc().find_child("Force", true, false), fold]
+	if (fold.get_node(fold.focus_next) as Control).is_visible_in_tree():
+		_fail("premise: no hidden mark stands in the keyboard's ring after the shut fold")
 	_check_tab_reaches("shut", _shown_crosses() + others)
 	_check_the_arrows_stay_inside("as opened")
 	fold.grab_focus()
@@ -694,8 +701,8 @@ func _check_tab_reaches(leg: String, wanted: Array) -> void:
 		if at == null or seen.has(at):
 			break
 		seen.append(at)
-		if not _doc().is_ancestor_of(at):
-			_fail("%s: Tab leaves the document for %s" % [leg, at.name])
+		if not _doc().is_ancestor_of(at) or not at.is_visible_in_tree():
+			_fail("%s: Tab leaves the document, or what shows of it, for %s" % [leg, at.name])
 			break
 	for node in wanted:
 		if not seen.has(node):
