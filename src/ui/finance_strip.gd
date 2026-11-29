@@ -34,8 +34,7 @@ func _ready() -> void:
 	_line = Label.new()
 	words.add_child(_line)
 	_verdict = Label.new()
-	_verdict.clip_text = true
-	_verdict.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_verdict.autowrap_mode = TextServer.AUTOWRAP_WORD  # a long refusal takes a second line: a hover alone fails the keyboard
 	_verdict.mouse_filter = Control.MOUSE_FILTER_PASS  # a Label ignores the mouse, so its hover would never show
 	words.add_child(_verdict)
 	_slot = HBoxContainer.new()

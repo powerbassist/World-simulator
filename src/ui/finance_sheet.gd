@@ -38,7 +38,6 @@ const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const Labels = preload("res://src/ui/labels.gd")
 const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 
@@ -51,8 +50,6 @@ const SIDE := 24.0
 const EDGE := 40.0
 ## The list of changes never closes below this, however short the screen.
 const LIST_MIN := 40.0
-## The names a for or against phrase says before "+N".
-const NAMES_SHOWN := 3
 
 var _state
 var _loader
@@ -384,10 +381,7 @@ func _who_line(box: Control, channel: String, key: String, rise: bool) -> void:
 		var blocs: Array = side[0]
 		if blocs.is_empty():
 			continue
-		var names := ", ".join(blocs.slice(0, NAMES_SHOWN).map(func(b) -> String: return Labels.bloc(String(b))))
-		if blocs.size() > NAMES_SHOWN:
-			names += ", +%d" % (blocs.size() - NAMES_SHOWN)
-		var phrase := PanelKit.plain_line(box, String(side[1]) + String(side[2]) % names)
+		var phrase := PanelKit.plain_line(box, String(side[1]) + String(side[2]) % FinanceWho.named(blocs))
 		phrase.name = "Who"  # i18n: ok a node name, found by tests
 		phrase.theme_type_variation = String(side[3])
 

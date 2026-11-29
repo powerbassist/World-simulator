@@ -9,7 +9,8 @@ extends Control
 ## Tones (dataviz: status colours carry state, never identity): the two totals are the neutral bar, and so is a step
 ## that reads as zero; a step that makes the total WORSE is BAD and one that makes it better GOOD (worse_up says which
 ## way is worse: the finance balance passes false). A dashed connector joins each bar's end to the next bar's start.
-## The colour is never alone: every other step prints its sign.
+## The colour is never alone: every other step prints its sign. A step may carry a `tail`, the end of its name that is
+## never cut (a change's figures): the name before it takes what is left of the column, which widens to keep both.
 ##
 ## With a fold_under, two or more steps smaller than it are ONE row, their sum (the author, 2026-11-28); pressed, it
 ## shows each of them under it, and pressed again folds. The reader's choice lasts as long as the chart (`unfolded`,
@@ -25,6 +26,8 @@ const BAR_H := 12.0
 const ROW_GAP := 1.7
 ## How far the folded steps' names stand in under their row (at text 100).
 const FOLD_INDENT := 14.0
+## What a name with a tail keeps before it is cut shorter: the column widens instead (at text 100).
+const NAME_MIN := 80.0
 
 var _rows: Array = []   # [{label, from, to, kind}] kind: "total" or "step"
 var _given: Array = []  # setup's own [start, steps, end], laid out again by a press on the fold
@@ -35,6 +38,7 @@ var _fold: LinkButton
 var _lo := 0.0
 var _hi := 1.0
 var _label_w := LABEL_W
+var _col := 0.0  # the name column, measured once a layout (0: not yet)
 var _worse_up := true
 var _total_places := 0
 var _step_places := 1
@@ -43,7 +47,7 @@ var _zero_under := 0.0
 
 
 ## `start` and `end` {label, value, figure?} (`figure` is the total's shown text, its value otherwise);
-## `steps` [{label, value, keep?}] each a signed change (`keep`: never folded). opts: label_w (at text 100),
+## `steps` [{label, value, tail?, keep?}] each a signed change (`keep`: never folded). opts: label_w (at text 100),
 ## worse_up (true when a rise is bad news, the default; false for a balance), total_places, step_places, and
 ## step_text (a signed change as the caller words it, unit included; step_places otherwise), zero_under (a step no
 ## larger than this reads as zero and wears no tone; half the last printed place by default, nothing with step_text),
@@ -67,11 +71,12 @@ func _lay() -> void:
 	var end: Dictionary = _given[2]
 	var small: Array = _given[1].filter(_is_small)
 	_fold_row = -1
+	_col = 0.0
 	_rows = [{"label": String(start["label"]), "from": 0.0, "to": float(start["value"]), "kind": "total", "figure": String(start.get("figure", ""))}]  # i18n: row-ok chart data, the caller's shown text
 	var at := float(start["value"])
 	for step in _given[1]:
 		if small.size() < 2 or not _is_small(step):
-			at = _add_step(String(step["label"]), at, float(step["value"]))  # i18n: row-ok chart data, the caller's shown text
+			at = _add_step(step, at)
 		elif _fold_row < 0:
 			at = _add_fold(small, at)
 	_rows.append({"label": String(end["label"]), "from": 0.0, "to": float(end["value"]), "kind": "total", "figure": String(end.get("figure", ""))})  # i18n: row-ok chart data, the caller's shown text
@@ -92,8 +97,9 @@ func _is_small(step: Dictionary) -> bool:
 
 
 ## One step's row from `at`; returns where it takes the running total.
-func _add_step(named: String, at: float, delta: float, indent := 0.0) -> float:
-	_rows.append({"label": named, "from": at, "to": at + delta, "kind": "step", "delta": delta, "indent": indent})
+func _add_step(step: Dictionary, at: float, indent := 0.0) -> float:
+	var delta := float(step["value"])
+	_rows.append({"label": String(step["label"]), "tail": String(step.get("tail", "")), "from": at, "to": at + delta, "kind": "step", "delta": delta, "indent": indent})  # i18n: row-ok chart data, the caller's shown text
 	return at + delta
 
 
@@ -104,10 +110,10 @@ func _add_fold(small: Array, at: float) -> float:
 		sum += float(step["value"])
 	var named := Strings.tn("%d small change", "%d small changes", small.size()) % small.size()
 	_fold_row = _rows.size()
-	var after := _add_step(("▾ " if unfolded else "▸ ") + named, at, sum)
+	var after := _add_step({"label": ("▾ " if unfolded else "▸ ") + named, "value": sum}, at)
 	if unfolded:
 		for step in small:
-			at = _add_step(String(step["label"]), at, float(step["value"]), FOLD_INDENT)  # i18n: row-ok chart data, the caller's shown text
+			at = _add_step(step, at, FOLD_INDENT)
 	return after
 
 
@@ -143,7 +149,7 @@ func row_height() -> float:
 
 
 func _area() -> Vector2:
-	var left := _label_w * UiTheme.text_scale()
+	var left := _column()
 	return Vector2(left, maxf(size.x - FIGURE_W * UiTheme.text_scale() - left, 1.0))
 
 
@@ -178,7 +184,44 @@ func row_count() -> int:
 
 
 func label(i: int) -> String:
-	return String(_rows[i]["label"])  # i18n: row-ok chart data, the caller's shown text
+	return String(_rows[i]["label"]) + String(_rows[i].get("tail", ""))  # i18n: row-ok chart data, the caller's shown text
+
+
+## Row i's name as drawn: cut to the column, its tail whole.
+func shown(i: int) -> String:
+	var row: Dictionary = _rows[i]
+	var font := get_theme_default_font()
+	var tail := String(row.get("tail", ""))
+	var room := _column() - 8.0 - float(row.get("indent", 0.0)) * UiTheme.text_scale() - (_wide(font, tail) if tail != "" else 0.0)
+	return fit(font, String(row["label"]), room, _fs()) + tail  # i18n: row-ok chart data, the caller's shown text
+
+
+## The name column's width: label_w, or what the longest tail needs beside the start of its name. Asked of every step
+## given, folded ones too, so a press on the fold does not move the bars.
+func _column() -> float:
+	if _col > 0.0:
+		return _col
+	var scale := UiTheme.text_scale()
+	var wide := _label_w * scale
+	var font := get_theme_default_font()
+	for step in (_given[1] if not _given.is_empty() else []):
+		var tail := String(step.get("tail", ""))
+		if tail == "":
+			continue
+		var named := minf(_wide(font, String(step["label"])), NAME_MIN * scale)  # i18n: row-ok chart data, the caller's shown text
+		var indent := FOLD_INDENT * scale if _is_small(step) else 0.0
+		wide = maxf(wide, ceilf(indent + named + _wide(font, tail)) + 8.0)
+	_col = wide
+	return _col
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED:
+		_col = 0.0
+
+
+func _wide(font: Font, text: String) -> float:
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, _fs()).x
 
 
 func figure(i: int) -> String:
@@ -198,7 +241,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var fs := _fs()
 	var h := row_height()
-	var label_w := _label_w * UiTheme.text_scale() - 8.0
+	var label_w := _column() - 8.0
 	draw_rect(zero_rect(), UiTheme.TEXT_DIM)  # first, so every bar draws over it
 	for i in _rows.size():
 		var row: Dictionary = _rows[i]
@@ -206,7 +249,7 @@ func _draw() -> void:
 		var base := i * h + (h + fs * 0.7) * 0.5
 		var total := String(row["kind"]) == "total"
 		var indent := float(row.get("indent", 0.0)) * UiTheme.text_scale()
-		draw_string(font, Vector2(indent, base), fit(font, String(row["label"]), label_w - indent, fs), HORIZONTAL_ALIGNMENT_LEFT, label_w - indent, fs,  # i18n: row-ok chart data, the caller's shown text
+		draw_string(font, Vector2(indent, base), shown(i), HORIZONTAL_ALIGNMENT_LEFT, label_w - indent, fs,
 			UiTheme.TEXT if total else UiTheme.TEXT_DIM, TextServer.JUSTIFICATION_NONE)
 		draw_rect(bar, bar_color(i))
 		draw_string(font, Vector2(bar.end.x + 6.0, base), figure(i), HORIZONTAL_ALIGNMENT_LEFT, FIGURE_W * UiTheme.text_scale(), fs, UiTheme.TEXT)
@@ -229,4 +272,4 @@ static func fit(font: Font, text: String, width: float, fs: int) -> String:
 
 func _get_tooltip(at: Vector2) -> String:
 	var i := clampi(int(at.y / row_height()), 0, _rows.size() - 1)
-	return "%s: %s" % [String(_rows[i]["label"]), figure(i)]  # i18n: row-ok chart data
+	return "%s: %s" % [label(i), figure(i)]

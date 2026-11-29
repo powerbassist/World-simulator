@@ -461,7 +461,7 @@ static func _paint_levers(ctx: Dictionary) -> void:
 			continue
 		var moved: bool = drafted.has(id) and price != null
 		var gain: float = price.row_balance_bn(drafted[id]) if moved else 0.0
-		label.text = EffectsStrip.money_text(gain) if moved else ""
+		label.text = EffectsStrip.sum_text(gain) if moved else ""
 		label.theme_type_variation = ControlStyle.STRONG if moved else ""
 
 

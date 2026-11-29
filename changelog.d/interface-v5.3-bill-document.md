@@ -7,3 +7,6 @@ Fixed: The page's scroll bar no longer draws across the finance bill's review.
 Changed: A small sum now reads in millions or thousands instead of zero, in the finance bill's changes and balance chart and wherever a one-off or yearly cost is priced.
 Changed: In the finance bill's balance chart, changes under 50 million share one row; open it to see each one.
 Fixed: A remove mark picked with the keyboard has the same focus ring as every other button.
+Fixed: The books' balance column and an open row's balance show a small sum in millions or thousands instead of zero.
+Fixed: The finance bill's balance chart no longer cuts a change's figures short.
+Fixed: Beside the books, who a change is for or who pays it names the first three and counts the rest, and a long refusal on the folded bill takes a second line instead of being cut.

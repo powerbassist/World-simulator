@@ -685,7 +685,7 @@ func _check_a_surplus_says_surplus() -> void:
 		# T9 on #468: the page's lead says the same of today's books, with an unsigned figure.
 		var lead: String = _panel._lead.get_parsed_text()
 		# A figure and its unit never part at a line's end.
-		var side := "the %s is %s bn (%s %% of GDP)" % ["surplus" if was < 0.0 else "deficit",
+		var side := "the %s is %s\u00a0bn (%s\u00a0%% of GDP)" % ["surplus" if was < 0.0 else "deficit",
 			Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(was), 2)]
 		if not lead.contains(side):
 			_fail("%s: the lead says '%s', want '%s'" % [words, lead, side])

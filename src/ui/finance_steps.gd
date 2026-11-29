@@ -36,7 +36,7 @@ static func setup(chart: ChartWaterfall, state, loader, draft, price, whole: Dic
 		steps.append({"label": Strings.t("The bill before the Assembly"), "value": walked, "keep": true})
 	for row in draft.rows():
 		var gain: float = price.row_balance_bn(row)
-		steps.append({"label": "%s, %s" % [FinanceRows.change_label(ns, row), FinanceRows.change_figures(ns, row)], "value": gain})
+		steps.append({"label": FinanceRows.change_label(ns, row), "tail": ", " + FinanceRows.change_figures(ns, row), "value": gain})  # the figures are never cut
 		walked += gain
 	var now := -float(whole["deficit_now_bn"])
 	var after := -float(whole["deficit_after_bn"])

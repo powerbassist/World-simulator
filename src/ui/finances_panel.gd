@@ -294,9 +294,11 @@ func _sentence() -> String:
 	var words := Strings.t("Revenue is %s bn and spending %s bn: the deficit is %s bn (%s %% of GDP). Debt stands at %s %% of GDP.")
 	if float(_book["deficit_bn"]) < 0.0:
 		words = Strings.t("Revenue is %s bn and spending %s bn: the surplus is %s bn (%s %% of GDP). Debt stands at %s %% of GDP.")
-	return "[font_size=%d]%s[/font_size]" % [lead, words % [
+	var said := words % [
 		f.call(Num.f(float(_book["revenue_bn"]), 0)), f.call(Num.f(float(_book["spending_bn"]), 0)),
-		f.call(Num.f(absf(float(_book["deficit_bn"])), 0)), Num.f(absf(float(_book["deficit_pct"])), 2), f.call(Num.f(float(_book["debt_pct"]), 0))]]
+		f.call(Num.f(absf(float(_book["deficit_bn"])), 0)), Num.f(absf(float(_book["deficit_pct"])), 2), f.call(Num.f(float(_book["debt_pct"]), 0))]
+	# No break between a figure and its unit.
+	return "[font_size=%d]%s[/font_size]" % [lead, said.replace("[/font_size] ", "[/font_size]\u00a0").replace(" %", "\u00a0%")]
 
 
 ## The table's one money scale: the largest row today (a line, a kind, a part no rate sets), with SCALE_ROOM over it.

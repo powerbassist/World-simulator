@@ -422,11 +422,9 @@ func _change(ns, row: Dictionary) -> void:
 	name.autowrap_mode = TextServer.AUTOWRAP_OFF
 	name.custom_minimum_size.x = 110.0 * UiTheme.text_scale()
 	var who := PanelKit.plain_line(line, _who.say(_state, _loader, row), PanelKit.Tone.DIM)
-	who.autowrap_mode = TextServer.AUTOWRAP_OFF
-	who.clip_text = true
-	who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	who.autowrap_mode = TextServer.AUTOWRAP_WORD  # a second line, never a name cut mid-word
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	who.tooltip_text = who.text
+	who.tooltip_text = _who.say(_state, _loader, row, true)
 	who.mouse_filter = Control.MOUSE_FILTER_PASS
 	var money := Label.new()
 	money.name = "Money_" + id.replace(":", "_")  # i18n: ok a node name, found by tests
