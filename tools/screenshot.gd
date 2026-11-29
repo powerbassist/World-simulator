@@ -976,7 +976,7 @@ func _stage_goals() -> void:
 	for spec in _goals:
 		var parts := spec.split(":")
 		var terms: Dictionary = Programme.terms_of(_main._loader, parts[0])
-		if terms.is_empty() or parts.size() != 2 or parts[1] == "1":  # 1 would leave no distance to start from
+		if terms.is_empty() or parts.size() != 2 or is_equal_approx(parts[1].to_float(), 1.0):  # 1 leaves no distance
 			printerr("--goal: '%s' is not ENTRY:SHARE" % spec)
 			continue
 		var row := {"entry_id": parts[0], "chosen_term": int(ns.terms_served), "months_live": 3,

@@ -88,8 +88,10 @@ static func split(terms: Dictionary, start: float, now: float) -> Dictionary:
 ## A figure of a split() read as the player reads it.
 static func figure(seen: Dictionary, value: float) -> String:
 	var places := int(seen["places"])
-	if bool(seen["signed"]) and value <= -0.5 * pow(10.0, -places):
-		return Strings.t("surplus %s") % Num.f(-value, places)
+	if bool(seen["signed"]):
+		if Num.reads_surplus(value, places):
+			return Strings.t("surplus %s") % Num.f(-value, places)
+		value = maxf(value, 0.0)  # never "-0.00"
 	return Num.f(value, places)
 
 

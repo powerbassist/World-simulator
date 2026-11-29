@@ -650,6 +650,9 @@ func _check_approval_goal_is_polled() -> void:
 	var polled := Num.f(TermReads.approval_now(state), 2)
 	if not String(lane["tip"]).contains(polled):
 		_fail("an approval goal's words read '%s', not the poll %s" % [lane["tip"], polled])
+	var read: Dictionary = lane["read"]
+	if not is_equal_approx(float(read.get("now", NAN)), TermReads.approval_now(state)):
+		_fail("an approval goal's ruler reads %s, the poll says %s" % [read.get("now"), TermReads.approval_now(state)])
 	ns.programme.pop_back()
 
 

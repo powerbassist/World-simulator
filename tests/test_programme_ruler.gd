@@ -45,6 +45,7 @@ func _process(_delta: float) -> bool:
 	else:
 		_check_the_lane()
 		_check_the_start_label()
+		_check_the_end_labels()
 		_check_the_strip()
 	_finish()
 	return false
@@ -89,18 +90,39 @@ func _check_the_surplus_words() -> void:
 	holder.history = state["history"]
 	holder.ns = ns
 	var standing := PriorityWords.title({"kind": "budget", "subject": "balance", "standing": true}, holder, null)
-	if standing != "Surplus: 1.2% of GDP":
+	if standing != "Surplus: 1.20% of GDP":
 		_fail("the briefing's standing line reads a surplus as '%s'" % standing)
 	var shrinking := PriorityWords.title({"kind": "budget", "subject": "deficit", "standing": false}, holder, null)
 	if shrinking != "The surplus is shrinking":
 		_fail("a shrinking surplus reads '%s'" % shrinking)
 	holder.history = [{"deficit_pct_gdp": 2.5}]
 	standing = PriorityWords.title({"kind": "budget", "subject": "balance", "standing": true}, holder, null)
-	if standing != "Deficit: 2.5% of GDP":
+	if standing != "Deficit: 2.50% of GDP":
 		_fail("the briefing's standing line reads a deficit as '%s'" % standing)
 	shrinking = PriorityWords.title({"kind": "budget", "subject": "deficit", "standing": false}, holder, null)
 	if shrinking != "The deficit is widening":
 		_fail("a widening deficit reads '%s'" % shrinking)
+	# One threshold for every surface, at the printed precision (#473 pass 2): a surplus of 0.03 is one everywhere,
+	# one under half the last printed digit is nowhere.
+	for edge in [[-0.03, "Surplus: 0.03% of GDP", "Surplus 0.03% of GDP now", "surplus 0.03"],
+			[-0.003, "Deficit: 0.00% of GDP", "Deficit 0.00% of GDP now", "0.00"]]:
+		holder.history = [{"deficit_pct_gdp": edge[0]}]
+		standing = PriorityWords.title({"kind": "budget", "subject": "balance", "standing": true}, holder, null)
+		if standing != edge[1]:
+			_fail("at %s the briefing reads '%s', expected '%s'" % [edge[0], standing, edge[1]])
+		var figured: String = ProgrammeDistance.figure(ProgrammeDistance.split(DEFICIT, NAN, edge[0]), edge[0])
+		if figured != edge[3]:
+			_fail("at %s the programme figure reads '%s', expected '%s'" % [edge[0], figured, edge[3]])
+		if _main._state != null:
+			var own = _main._state.player()
+			var held: Array = [own.deficit_pct_gdp, own.start_deficit_pct_gdp]
+			own.deficit_pct_gdp = edge[0]
+			own.start_deficit_pct_gdp = 5.2
+			var said := StripChildren._issue_operands(own, "public_finances")
+			if not said.begins_with(edge[2]):
+				_fail("at %s the strip's line reads '%s', expected '%s…'" % [edge[0], said, edge[2]])
+			own.deficit_pct_gdp = held[0]
+			own.start_deficit_pct_gdp = held[1]
 	ns.free()
 	if _main._state == null:
 		return
@@ -198,6 +220,9 @@ func _check_the_lane() -> void:
 		if not bar.is_queued_for_deletion():
 			_fail("the lane still draws a progress bar")
 	_no_percent(box.get_child(0).get_parent(), "the lane", jobs)
+	for drawn in _live(box, ProgrammeRuler):
+		if str(drawn.get("halo")) != str(UiTheme.SHEET):
+			_fail("the lane's dot has no sheet halo: %s" % drawn.get("halo"))
 	var lane: Dictionary = TermReads.goal_lanes(_main._state, _main._loader)[0]
 	if String(lane.get("start_text", "")) != "start %.2f" % (goal + 0.4) or String(lane.get("goal_text", "")) != "goal %.2f" % goal:
 		_fail("the chart's labels read '%s' and '%s'" % [lane.get("start_text"), lane.get("goal_text")])
@@ -265,6 +290,45 @@ func _check_the_start_label() -> void:
 	lane.queue_free()
 
 
+## Each end's words stand at its tick (#473 pass 2): "start" begins at the start tick, clear of the wrong-way zone, and
+## "goal" ends at the goal's.
+func _check_the_end_labels() -> void:
+	for start_text in ["start 7.40", "start surplus 0.50"]:
+		var gutter := VBoxContainer.new()
+		root.add_child(gutter)
+		ProgrammeRuler.fill(gutter, {"status": ProgrammeK.STATUS_ACTIVE, "start_text": start_text, "goal_text": "goal 7.00",
+			"read": ProgrammeDistance.split(DOWN, 7.4, 7.45)})
+		gutter.size = Vector2(224.0, 120.0)
+		_sort(gutter)
+		var ruler = _live(gutter, ProgrammeRuler)[0]
+		var from := _label(gutter, start_text)
+		var to := _label(gutter, "goal 7.00")
+		var tick: float = ruler.global_position.x + ruler.start_x()
+		if absf(from.global_position.x - tick) > 2.0:
+			_fail("'%s' begins at x %.0f, its tick at %.0f" % [start_text, from.global_position.x, tick])
+		if absf(to.get_global_rect().end.x - ruler.get_global_rect().end.x) > 2.0 or from.get_global_rect().intersects(to.get_global_rect()):
+			_fail("'goal 7.00' is not at the goal's end, clear of '%s': %s and %s" % [start_text, to.get_global_rect(), from.get_global_rect()])
+		if gutter.get_combined_minimum_size().x > 224.0:
+			_fail("the ends widen the lane's gutter to %.0f px" % gutter.get_combined_minimum_size().x)
+		gutter.free()
+
+
+## Containers sort a frame later; a check reads positions now.
+func _sort(node: Node) -> void:
+	if node is Container:
+		node.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	for child in node.get_children():
+		_sort(child)
+
+
+func _label(under: Node, text: String) -> Label:
+	for node in under.find_children("*", "Label", true, false):
+		if (node as Label).text == text:
+			return node
+	_fail("no label reads '%s'" % text)
+	return Label.new()
+
+
 ## No progress percentage: nothing in the programme rows ends a figure with "%".
 func _no_percent(box: Node, where: String, terms: Dictionary) -> void:
 	for ruler in _live(box, ProgrammeRuler):
@@ -296,8 +360,18 @@ func _check_the_strip() -> void:
 		_fail("the strip's cell draws %d rulers" % _live(box, ProgrammeRuler).size())
 	if bar._figure_values["programme"].text.contains("%"):
 		_fail("the strip's cell still prints '%s'" % bar._figure_values["programme"].text)
+	for drawn in _live(box, ProgrammeRuler):
+		if drawn.get("halo") == null or (drawn.get("halo") as Color).a > 0.0:
+			_fail("the strip's dot paints a disc on the glass (halo %s)" % drawn.get("halo"))
+	_check_the_tile(bar, "with a ruler")
 	ns.programme = [_row(jobs)]
 	_main._update_top_bar()
+	_check_the_tile(bar, "with no ruler")
+	_sort(box)
+	var caption: Label = bar._figure_captions["programme"]
+	var gap: float = change.global_position.y - caption.get_global_rect().end.y
+	if gap > 2.0:
+		_fail("with no start a blank line of %.0f px stands between the caption and the words" % gap)
 	if _live(box, ProgrammeRuler).size() != 0 or change.text != "now %.2f · goal %.2f" % [goal + 0.45, goal]:
 		_fail("with no start the cell says '%s' with %d rulers" % [change.text, _live(box, ProgrammeRuler).size()])
 
@@ -307,6 +381,11 @@ func _check_the_strip() -> void:
 		if String(e["current_value"]) == TermReads.APPROVAL_FIELD and String(e["progressbar"]) == "up":
 			polled = e
 			break
+	if polled.is_empty():
+		_fail("no approval goal rises, so the strip's poll check has nothing to read")
+		ns.programme = kept
+		ns.unemployment_pct = truth
+		return
 	var start := float(polled["goal_value"]) - 10.0
 	ns.overall_approval_pct = start + 4.0
 	ns.programme = [_row(polled, start)]
@@ -320,9 +399,25 @@ func _check_the_strip() -> void:
 	reading = StripReadings.read("programme", state, _main._loader)
 	if String(reading["text"]) != want:
 		_fail("an approval goal's cell reads '%s', the polls say '%s'" % [reading["text"], want])
+	# A start again, after the cell with none: the words go back under the ruler.
+	_main._update_top_bar()
+	_sort(box)
+	var drawn: Array = _live(box, ProgrammeRuler)
+	if drawn.size() != 1 or drawn[0].global_position.y >= change.global_position.y:
+		_fail("after a cell with no start the words do not return under the ruler")
 	ns.programme = kept
 	ns.unemployment_pct = truth
 	ns.overall_approval_pct = approval_truth
+
+
+## The cell draws no blank figure beside its picture, and stands level with the money's tile (#473 pass 2).
+func _check_the_tile(bar, label: String) -> void:
+	if bar._figure_values["programme"].visible:
+		_fail("%s the cell keeps its empty figure" % label)
+	var mine: float = bar.figure_box("programme").get_combined_minimum_size().y
+	var money: float = bar.figure_box("deficit").get_combined_minimum_size().y
+	if not is_equal_approx(mine, money):
+		_fail("%s the cell stands %.0f px tall, the money's tile %.0f" % [label, mine, money])
 
 
 func _fail(message: String) -> void:

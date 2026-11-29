@@ -111,13 +111,15 @@ static func _issue(ns, issue: String) -> Dictionary:
 
 
 static func _issue_operands(ns, issue: String) -> String:
-	if issue == "public_finances" and minf(ns.deficit_pct_gdp, ns.start_deficit_pct_gdp) <= -0.005:
+	if issue == "public_finances" and Num.reads_surplus(minf(ns.deficit_pct_gdp, ns.start_deficit_pct_gdp)):
 		return _surplus_operands(ns.deficit_pct_gdp, ns.start_deficit_pct_gdp)
 	if ISSUE_FIELDS.has(issue):
 		var spec: Dictionary = ISSUE_FIELDS[issue]
 		var fmt: String = Strings.t(spec["fmt"])
+		var least := 0.0 if issue == "public_finances" else -INF  # a deficit under the printed digit is never "-0.00"
 		return Strings.t("%s %s now, %s %s.") % [
-			Strings.t(spec["caption"]), fmt % Num.f(float(ns.get(spec["now"])), 2), fmt % Num.f(float(ns.get(spec["base"])), 2), Strings.t(spec["against"])]
+			Strings.t(spec["caption"]), fmt % Num.f(maxf(float(ns.get(spec["now"])), least), 2),
+			fmt % Num.f(maxf(float(ns.get(spec["base"])), least), 2), Strings.t(spec["against"])]
 	if issue == "inflation":
 		return Strings.t("Inflation %s points since the start.") % Num.fs(Inflation.inflation_deviation(ns), 2)
 	if issue.begins_with("tax_"):
@@ -136,9 +138,9 @@ static func _issue_operands(ns, issue: String) -> String:
 ## 2026-11-28). Two deficits read the shared line above.
 static func _surplus_operands(now: float, base: float) -> String:
 	var line := Strings.t("Surplus %s%% of GDP now, %s%% of GDP at the start.")
-	if base > -0.005:
+	if not Num.reads_surplus(base):
 		line = Strings.t("Surplus %s%% of GDP now, a deficit of %s%% of GDP at the start.")
-	elif now > -0.005:
+	elif not Num.reads_surplus(now):
 		line = Strings.t("Deficit %s%% of GDP now, a surplus of %s%% of GDP at the start.")
 	return line % [Num.f(absf(now), 2), Num.f(absf(base), 2)]
 

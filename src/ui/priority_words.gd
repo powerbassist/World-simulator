@@ -82,11 +82,11 @@ static func title(entry: Dictionary, state, loader) -> String:
 			return Strings.t("%s coming round to you") % Labels.bloc(subject)
 		"budget":
 			var deficit := 0.0 if state.history.is_empty() else float(state.history[-1].get("deficit_pct_gdp", 0.0))
-			var surplus := deficit <= -0.05  # the figure shows its size, the word carries the sign
+			var surplus := Num.reads_surplus(deficit)  # the figure shows its size, the word carries the sign
 			if standing:
 				if surplus:
-					return Strings.t("Surplus: %s%% of GDP") % Num.f(-deficit, 1)
-				return Strings.t("Deficit: %s%% of GDP") % Num.f(maxf(deficit, 0.0), 1)
+					return Strings.t("Surplus: %s%% of GDP") % Num.f(-deficit, 2)
+				return Strings.t("Deficit: %s%% of GDP") % Num.f(maxf(deficit, 0.0), 2)
 			return Strings.t("The surplus is shrinking") if surplus else Strings.t("The deficit is widening")
 		"unrest":
 			if not standing:

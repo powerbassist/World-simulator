@@ -309,7 +309,8 @@ func refresh(state, _clock: Node, loader = null) -> void:
 		if r.has("signed"):
 			tone = signed_tone(float(_signed.get(id, r["signed"])), float(r["signed"]))
 			_signed[id] = float(r["signed"])
-		Motion.roll_text(value, "" if r.has("sub") else String(r["text"]), tone)
+		value.visible = not r.has("sub")  # words under a picture stand for the figure
+		Motion.roll_text(value, String(r["text"]) if value.visible else "", tone)
 		if r.has("caption"):
 			caption.text = String(r["caption"]).to_upper()
 		var alert := String(r["alert_window"])
@@ -408,12 +409,16 @@ func _show_meter(id: String, r: Dictionary) -> void:
 
 
 ## A reading whose words go under its picture (the programme, the author's pick A): they take the change row in their
-## tone and the ruler takes the value's place; with no ruler the row speaks alone.
+## tone and the ruler takes the value's place; with no ruler the words take it themselves. The figure line keeps its
+## height either way, so the tile stands level with the rest.
 func _show_ruler(id: String, r: Dictionary) -> void:
 	if _rulers.has(id):
 		_rulers[id].hide()
 	if not r.has("sub"):
 		return
+	var line: Control = _figure_values[id].get_parent()
+	line.custom_minimum_size.y = _figure_values[id].get_combined_minimum_size().y
+	_boxes[id].move_child(_subs[id], 2 if r.has("ruler") else 1)  # 0 is the caption
 	var change: Label = _changes[id]
 	change.text = String(r["sub"]["text"])
 	change.theme_type_variation = {PanelKit.Tone.GOOD: UiTheme.GOOD_TEXT, PanelKit.Tone.BAD: UiTheme.BAD_TEXT}.get(
@@ -422,12 +427,11 @@ func _show_ruler(id: String, r: Dictionary) -> void:
 		return
 	if not _rulers.has(id):
 		var made := ProgrammeRuler.new()
-		var line: Control = _figure_values[id].get_parent()
 		line.add_child(made)
 		line.move_child(made, 0)
 		_hover_target(made, id)
 		_rulers[id] = made
-	_rulers[id].setup(r["ruler"], RULER_PX)
+	_rulers[id].setup(r["ruler"], RULER_PX, Color.TRANSPARENT)
 	_rulers[id].mouse_filter = Control.MOUSE_FILTER_PASS  # setup() leaves a lane's ruler deaf
 	_rulers[id].show()
 
