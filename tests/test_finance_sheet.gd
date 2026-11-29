@@ -684,7 +684,8 @@ func _check_a_surplus_says_surplus() -> void:
 			_fail("%s: the sheet says %s, want %s" % [words, got, want])
 		# T9 on #468: the page's lead says the same of today's books, with an unsigned figure.
 		var lead: String = _panel._lead.get_parsed_text()
-		var side := "the %s is %s bn (%s %% of GDP)" % ["surplus" if was < 0.0 else "deficit",
+		# A figure and its unit never part at a line's end.
+		var side := "the %s is %s bn (%s %% of GDP)" % ["surplus" if was < 0.0 else "deficit",
 			Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(was), 2)]
 		if not lead.contains(side):
 			_fail("%s: the lead says '%s', want '%s'" % [words, lead, side])
@@ -741,9 +742,12 @@ func _check_a_small_change_reads_in_millions() -> void:
 		_fail("premise: a 0.1 point of capital gains moves %s, not millions" % said)
 	var rail := _panel._foot.find_child("Money_tax_rates_pct_capital_gains", true, false) as Label
 	var listed := _sheet().find_child("SheetRow_tax_rates_pct_capital_gains", true, false).find_child("Money", true, false) as Label
-	var got := [rail.text, listed.text, _panel._foot._chart.figure(1), _document_chart().figure(1)]
-	if got != [said, said, said, said]:
-		_fail("a small change reads %s on the rail's list, the document's list and the two charts, want %s" % [got, said])
+	# T10 on #468: the Books page's balance column too, never "0.0 bn" for a sum that moved.
+	var books: Array = _panel._ctx.get("balances", {}).get("tax_rates_pct:capital_gains", [])
+	var column: String = (books[0] as Label).text if not books.is_empty() else "<no cell>"
+	var got := [column, rail.text, listed.text, _panel._foot._chart.figure(1), _document_chart().figure(1)]
+	if got != [said, said, said, said, said]:
+		_fail("a small change reads %s on the Books column, the rail's list, the document's list and the two charts, want %s" % [got, said])
 	_panel.close_sheet()
 
 

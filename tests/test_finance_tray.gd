@@ -21,6 +21,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
+const Labels = preload("res://src/ui/labels.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -58,6 +59,7 @@ func _process(_delta: float) -> bool:
 		6:
 			_check_tray()
 			_check_units()
+			_check_who_is_never_cut()
 			_check_each_number_once()
 			_check_one_name()
 			_check_drop_every_kind()
@@ -177,6 +179,24 @@ func _check_units() -> void:
 	for i in rows.size():
 		if not _panel._foot._chart.label(i + 1).contains(FinanceRows.change_figures(ns, rows[i])):
 			_fail("step %d reads '%s', not its figures '%s'" % [i + 1, _panel._foot._chart.label(i + 1), FinanceRows.change_figures(ns, rows[i])])
+
+
+## T12 on #468: who a change is for, or who pays it, is the document's "first three, +N", all on a hover, and a line
+## that does not fit wraps: never cut mid-word.
+func _check_who_is_never_cut() -> void:
+	var payers: Array = _state.player().tax_library["vat"]["who_pays"].map(func(b) -> String: return Labels.bloc(String(b)))
+	if payers.size() <= 3:
+		_fail("premise: VAT has no payer past the third to count")
+		return
+	var drawn := _drawn()
+	for node in drawn.values():
+		var who: Label = node.get_child(1)
+		if who.clip_text or who.text_overrun_behavior != TextServer.OVERRUN_NO_TRIMMING or who.autowrap_mode == TextServer.AUTOWRAP_OFF:
+			_fail("'%s' is cut where it does not fit" % who.text)
+	var vat: Label = drawn["tax_rates_pct:vat"].get_child(1)
+	var want := Strings.t("%s pay") % (", ".join(payers.slice(0, 3)) + ", +%d" % (payers.size() - 3))
+	if vat.text != want or vat.tooltip_text != Strings.t("%s pay") % ", ".join(payers):
+		_fail("the rail says who pays VAT as '%s' (hover '%s'), want '%s' and every name on the hover" % [vat.text, vat.tooltip_text, want])
 
 
 ## Pass 2 T10: each number once -- the seats in the bar only, the deficit in the tray only.

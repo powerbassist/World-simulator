@@ -14,6 +14,8 @@ const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 const SLOT := "test_finance_document"
 
@@ -38,6 +40,7 @@ func _run() -> void:
 	await _check_the_last_cross_and_discard_close_it()
 	await _check_the_last_cross_with_share_moves_lands_on_discard()
 	await _check_the_folded_bar_says_the_verdict_whole()
+	await _check_the_folded_bar_wraps_a_refusal()
 	await _check_a_surplus_caption_is_one_line()
 	await _check_a_pending_decision_keeps_the_hold()
 	await _check_it_hugs_and_a_long_draft_scrolls()
@@ -261,11 +264,46 @@ func _check_the_folded_bar_says_the_verdict_whole() -> void:
 			_fail("premise (%s): the folded bar's verdict is not the Assembly's: '%s'" % [case[0], verdict.text])
 		if wide > verdict.size.x + 0.5:
 			_fail("%s: the verdict '%s' needs %s px and has %s" % [case[0], verdict.text, wide, verdict.size.x])
-		for node_name in ["Table", "Unfold"]:
-			var button: Control = strip.find_child(node_name, true, false)
-			if button == null or not strip.get_global_rect().grow(0.5).encloses(button.get_global_rect()):
-				_fail("%s: %s is not on the bar" % [case[0], node_name])
+		_check_the_verbs_are_on(strip, case[0])
 	_page().shared_draft().revert()
+	_page()._on_structure_changed()
+	await _frames(2)
+
+
+func _check_the_verbs_are_on(strip: Control, leg: String) -> void:
+	for node_name in ["Table", "Unfold"]:
+		var button: Control = strip.find_child(node_name, true, false)
+		if button == null or not strip.get_global_rect().grow(0.5).encloses(button.get_global_rect()):
+			_fail("%s: %s is not on the bar" % [leg, node_name])
+
+
+## T13 on #468: a long refusal takes a second line on the folded bar, whole, the verbs still on it and the page under it.
+func _check_the_folded_bar_wraps_a_refusal() -> void:
+	var ns = _main._state.player()
+	var held: Dictionary = ns.tabled_bill
+	ns.tabled_bill = {"law_id": "workplace_safety_act", "vote_year": _main._state.year, "vote_month": _main._state.month, "vote_day": 28}
+	var draft = _page().shared_draft()
+	draft.revert()
+	draft.toggle_abolish("sugar_drinks_levy")
+	_page()._on_structure_changed()
+	await _frames(4)
+	var rail: Control = _page().rail()
+	var strip: Control = rail._strip
+	var verdict: Label = strip._verdict
+	var why := Strings.t("Another bill holds this month's slot.") + " " + Strings.t("A new or abolished tax cannot wait in the queue.")
+	if not rail.is_folded() or not verdict.text.begins_with(why):
+		_fail("premise: the folded bar (%s) does not say the refusal: '%s'" % [rail.is_folded(), verdict.text])
+	if verdict.clip_text or verdict.get_line_count() < 2 or verdict.get_visible_line_count() != verdict.get_line_count():
+		_fail("the refusal shows %d of %d lines (clipped %s), want it wrapped whole" % [verdict.get_visible_line_count(), verdict.get_line_count(), verdict.clip_text])
+	if not strip.get_global_rect().grow(0.5).encloses(verdict.get_global_rect()):
+		_fail("the wrapped refusal runs off the bar: %s in %s" % [verdict.get_global_rect(), strip.get_global_rect()])
+	_check_the_verbs_are_on(strip, "a refusal")
+	var bar := rail.get_global_rect()
+	var page: Rect2 = _main._windows.frame("finances").get_global_rect()
+	if bar.size.y > 80.0 * UiTheme.text_scale() or page.position.y < bar.end.y:
+		_fail("a wrapped refusal leaves the bar %s px tall and the page at %s under %s" % [bar.size.y, page.position.y, bar.end.y])
+	ns.tabled_bill = held
+	draft.revert()
 	_page()._on_structure_changed()
 	await _frames(2)
 
