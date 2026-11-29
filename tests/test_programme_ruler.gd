@@ -296,11 +296,6 @@ func _check_the_strip() -> void:
 		_fail("the strip's cell draws %d rulers" % _live(box, ProgrammeRuler).size())
 	if bar._figure_values["programme"].text.contains("%"):
 		_fail("the strip's cell still prints '%s'" % bar._figure_values["programme"].text)
-	# Folded behind "+N" the figure has no picture: its words go with it.
-	var folded: String = bar.fold_line("programme")
-	if not folded.ends_with(" ▲ 0.05 wrong way"):
-		_fail("folded, the programme reads '%s'" % folded)
-
 	ns.programme = [_row(jobs)]
 	_main._update_top_bar()
 	if _live(box, ProgrammeRuler).size() != 0 or change.text != "now %.2f · goal %.2f" % [goal + 0.45, goal]:

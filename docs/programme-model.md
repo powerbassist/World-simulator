@@ -160,10 +160,11 @@ failure the project has caught six times (V2.9's *a second approval number with 
 different label*; [[agency-model]] §4's two-machines-one-job rule). **But "apart"
 must not rot into two lists the player reconciles by hand.** So the Campaign
 panel's Promises section opens on the chosen programme — a read-only line through
-`Programme.this_term()` → `progress_of()` → `PanelKit.progress_fraction()`, the
-same trio the Agenda and the Overview read, printed as the pair plus a percentage
-while the entry runs and as the verdict (Delivered/Missed/Overtaken) once it
-concludes (a *read*, not a write; the choice happens on the Agenda or nowhere) —
+`Programme.this_term()` → `ProgrammeDistance.of()`, the read the Overview lane and
+the top strip share (since 2026-11-29: the distance from the start in the goal's own
+unit, no percentage), printed while the entry runs and as the verdict
+(Delivered/Missed/Overtaken) once it concludes (a *read*, not a write; the choice
+happens on the Agenda or nowhere) —
 and the Agenda panel is the single place a programme is chosen and tracked. The
 scanner test pins that no surface hand-writes either list.
 
@@ -516,6 +517,8 @@ non-modal argument. The progress fraction lives in ONE place
 (`PanelKit.progress_fraction`) after the found bug: Godot's `Range.step`
 defaults 0.01 and SNAPPED every assignment, so the bar disagreed with the
 read printed beside it — bars set `step = 0.0` and the why is at the site.
+(Superseded 2026-11-29: the bar and its fraction are gone; `programme_distance.gd`
+reads the distance from the start and `programme_ruler.gd` draws it.)
 
 **The refusals held, and the two open calls closed.** §4: pledges kept APART
 with the boundary a shared read, not a shared schema — the Campaign panel
@@ -599,7 +602,9 @@ Recorded limitations, known and tolerated rather than fixed:
   bar reads empty however small the standing deficit is, and only a surplus
   completes the entry. The printed pair beside the bar carries the real number,
   so nothing lies; the sim prices the trigger, not the bar. Display-only, and
-  fixing it would mean a second fraction rule for one entry.
+  fixing it would mean a second fraction rule for one entry. (Closed 2026-11-29:
+  the ruler measures from the figure on the day of the choice, so a zero goal has a
+  distance like any other.)
 - **A decision event and a won election in the same month can eat the
   term-start pause.** The clock has three boolean pausers (decision arrival,
   programme term-start, election verdict) and each resume path unpauses

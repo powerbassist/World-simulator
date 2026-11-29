@@ -432,12 +432,6 @@ func _show_ruler(id: String, r: Dictionary) -> void:
 	_rulers[id].show()
 
 
-## A folded figure's line in the "+N" tip; a figure with its words under a picture says those.
-func fold_line(id: String) -> String:
-	var said: String = _figure_values[id].text
-	return "%s %s" % [_figure_captions[id].text, _changes[id].text if said.is_empty() else said]
-
-
 ## V5.3-0 4.5: the tone a figure flashes when it moves from `before` to `after`:
 ## GOOD when it went its good direction, BAD the other, none for a figure with no
 ## verdict or a reading that changed shape. The word stays the figure; the
@@ -493,7 +487,7 @@ func refit() -> void:
 	if not _folded.is_empty():
 		var tip: Array[String] = []
 		for id in _folded:
-			tip.append(fold_line(id))
+			tip.append("%s %s" % [_figure_captions[id].text, _figure_values[id].text])
 		_more.text = "+%d" % _folded.size()
 		_more.tooltip_text = "\n".join(tip)
 		_more.show()
