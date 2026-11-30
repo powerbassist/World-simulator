@@ -16,7 +16,6 @@ const Audiences = preload("res://src/sim/audiences.gd")
 const NationState = preload("res://src/core/nation_state.gd")
 const BillQueue = preload("res://src/sim/bill_queue.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
-const TaxLibrary = preload("res://src/core/tax_library.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -144,20 +143,8 @@ func _check_queued_finance_bill() -> void:
 		_fail("a month a finance bill passed says nothing was decided: %s" % str(lines))
 	var first: Dictionary = lines[0]
 	var text := String(first["text"])
-	if bool(first["uncertain"]) or String(first["tone"]) != "" or not text.contains("passed") 			or not text.contains("Value added tax +0.5 pt, Infrastructure spending +0.3 pt") or text.contains("Education"):
+	if bool(first["uncertain"]) or String(first["tone"]) != "" or not text.contains("passed") 			or not text.contains("Value added tax +0.5 pt, Infrastructure spending +0.3 pt") or text.contains("Education"):
 		_fail("a passed finance bill is not a booked line naming its two largest changes: %s" % str(first))
-	# A tax whose step is finer than a tenth is written at its own decimals, as the bill's sheet writes it.
-	var ns = state.player()
-	var fine: Array = ns.tax_rates_pct.keys().filter(func(k) -> bool: return TaxLibrary.step_decimals(ns, k) > 1)
-	if fine.is_empty():
-		_fail("setup: no tax in force steps finer than a tenth")
-	else:
-		var step := TaxLibrary.step_pct(ns, fine[0])
-		var small := division.duplicate(true)
-		small["finance_bill"] = {"tax_rates_pct": {fine[0]: step}}
-		var said := String(BriefingEffects.lines(state, _loader, {"division": small})[0]["text"])
-		if not said.contains("+%s pt" % String.num(step, TaxLibrary.step_decimals(ns, fine[0]))):
-			_fail("a %s step of %f reads: %s" % [fine[0], step, said])
 	# A bill of other rows only (a fund, a programme) still reads as passed.
 	var rows_only := division.duplicate(true)
 	rows_only["finance_bill"] = {"funds": {"stop": ["x"]}}
@@ -168,6 +155,10 @@ func _check_queued_finance_bill() -> void:
 	for row in [
 			[{"spending_pct_gdp": {"infrastructure": 0.3, "education": 0.04}}, "Finance bill passed: Infrastructure spending +0.3 pt"],
 			[{"tax_rates_pct": {"vat": -0.0}}, "Finance bill passed"],
+			# Each tax in its own unit and decimals, as the bill's rail writes it (QA on #494).
+			[{"tax_rates_pct": {"fuel_duty": 0.1}}, "Finance bill passed: Fuel duty +0.10 €/l"],
+			[{"tax_rates_pct": {"fuel_duty": -0.05}}, "Finance bill passed: Fuel duty -0.05 €/l"],
+			[{"tax_rates_pct": {"tobacco_duty": 10.0}}, "Finance bill passed: Tobacco duty index +10"],
 			[{"tax_rates_pct": {"no_such_tax": 1.0}}, "Finance bill passed"]]:
 		var odd := division.duplicate(true)
 		odd["finance_bill"] = row[0]
