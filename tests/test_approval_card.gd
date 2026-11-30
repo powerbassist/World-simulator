@@ -25,6 +25,8 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 var _main
 var _frame := 0
 var _paused_before := false
+var _resizes := 0
+var _resizes_midway := 0
 var _failures: Array[String] = []
 
 
@@ -87,11 +89,34 @@ func _process(_delta: float) -> bool:
 		_tap(KEY_SPACE)
 	if _frame < 44:
 		return false
-	if _card().visible:
-		_fail("Space after Escape reopened the card: the figure kept the keyboard")
-	if _main._clock.paused == _paused_before:
-		_fail("Space after Escape did not toggle the clock")
-	_check_this_month_on_the_real_machine()
+	if _frame == 44:
+		if _card().visible:
+			_fail("Space after Escape reopened the card: the figure kept the keyboard")
+		if _main._clock.paused == _paused_before:
+			_fail("Space after Escape did not toggle the clock")
+		_check_this_month_on_the_real_machine()
+		_open_the_nine_causes_in_pseudo()
+	if _frame == 48:
+		_unfold_and_count_the_resizes()
+	if _frame == 52:
+		_resizes_midway = _resizes
+	if _frame == 56:
+		_check_the_unfold_settled()
+		_card().close()
+		_card().show_card()
+		_unfold_and_count_the_resizes()
+		# The list's bar handed back to AUTO: a size that never settles, whatever the strings are by then.
+		if _card()._rest != null:
+			_card()._rest.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	if _frame == 64:
+		_check_a_size_that_never_settles_is_survived()
+		_card().close()
+		_stage_causes()
+		_card().show_card()
+		_card().fold_button.pressed.emit()
+	if _frame < 68:
+		return false
+	_check_the_list_holds_its_bar_width()
 	_finish()
 	return false
 
@@ -548,6 +573,75 @@ func _scroll(card) -> ScrollContainer:
 		if not found.is_queued_for_deletion():
 			return found
 	return null
+
+
+## +35 % pseudolocalisation, a month whose list is about as tall as the room under the pin: when the list's
+## bar widened the card, the text above re-wrapped, the room moved, the bar went again, until a crash.
+func _open_the_nine_causes_in_pseudo() -> void:
+	ProjectSettings.set_setting("internationalization/pseudolocalization/expansion_ratio", 0.35)
+	TranslationServer.pseudolocalization_enabled = true
+	TranslationServer.reload_pseudolocalization()
+	var history: Array = []
+	for i in 12:
+		var rows := {"neutral": 50.0, "time_in_office": 3.44 - 0.1 * i, "issue:growth": 0.84, "direct:events": -0.52,
+			"issue:health": -0.34, "competence": 0.26, "direct:laws": -0.14, "unrest": -0.07, "programme": 0.03,
+			"clamp": 0.0, "issue:inflation": -0.21, "direct:pledges": 0.12}
+		var total := 0.0
+		for key in rows:
+			total += float(rows[key])
+		history.append({"year": 2027, "month": 1 + i, "overall_approval_pct": 48.0 + 0.2 * i,
+			"approval_causes": {"rows": rows, "target": total, "approval": 48.0, "lag": 48.0 - total}})
+	_main._state.history.assign(history)
+	_main._state.year = 2027
+	_main._state.month = 12
+	_card().show_card()
+
+
+func _unfold_and_count_the_resizes() -> void:
+	var card = _card()
+	if card.fold_button == null:
+		_fail("premise: the nine-cause month has no fold")
+		return
+	_resizes = 0
+	if not card.minimum_size_changed.is_connected(_count_a_resize):
+		card.minimum_size_changed.connect(_count_a_resize)
+	card.fold_button.pressed.emit()
+
+
+## A loop inside one frame never comes back to this test: shutting the card breaks it, so it fails
+## here and not in a crash.
+func _count_a_resize() -> void:
+	_resizes += 1
+	if _resizes == 150:
+		_card().close()
+
+
+## Settled is a count that stopped: the per-frame bound alone would keep a card flipping under 150.
+func _check_the_unfold_settled() -> void:
+	if _resizes >= 150 or _resizes != _resizes_midway:
+		_fail("unfolding under pseudolocalisation never settled: %d size changes, %d four frames ago" % [_resizes, _resizes_midway])
+	elif _traces(_card()) != 9:
+		_fail("premise: the nine-cause month unfolds %d rows" % _traces(_card()))
+
+
+func _check_a_size_that_never_settles_is_survived() -> void:
+	if _resizes >= 150:
+		_fail("a size that never settles ran inside one frame: %d size changes" % _resizes)
+	_card().minimum_size_changed.disconnect(_count_a_resize)
+	TranslationServer.pseudolocalization_enabled = false
+	TranslationServer.reload_pseudolocalization()
+
+
+## A card width that follows the list's bar is what fed the loop: the bar's width is held while it is hidden.
+func _check_the_list_holds_its_bar_width() -> void:
+	var list: ScrollContainer = _card()._rest
+	if list == null or list.get_v_scroll_bar().visible:
+		_fail("premise: the short list should be open with its bar hidden")
+		return
+	var rows := (list.get_child(0) as Control).get_combined_minimum_size().x
+	var bar := list.get_v_scroll_bar().get_combined_minimum_size().x
+	if list.get_combined_minimum_size().x < rows + bar:
+		_fail("the list is %.0f wide for rows of %.0f and a bar of %.0f" % [list.get_combined_minimum_size().x, rows, bar])
 
 
 # -- Helpers ------------------------------------------------------------------

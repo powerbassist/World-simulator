@@ -34,6 +34,8 @@ const CLOSE_SIDE := 30.0
 const REST_LEAST := 120.0
 ## From the portrait card's bottom left corner.
 const PINNED := Vector2(16.0, 2.0)
+## How often one frame may place the card; a layout settles in two or three. The next waits a frame.
+const PASSES := 4
 
 var close_button: Button
 var fold_button: Button
@@ -55,6 +57,8 @@ var _rest: ScrollContainer
 ## What held the keyboard when the card opened.
 var _back: Control
 var _by_mouse := false
+var _pass_frame := -1
+var _passes := 0
 
 
 func _ready() -> void:
@@ -195,6 +199,15 @@ func _chain() -> Array:
 func _place() -> void:
 	if not visible or _anchor == null:
 		return
+	# Its own resize brings it back in the same frame: bounded, so a size that never settles cannot hang the frame.
+	if _pass_frame != Engine.get_process_frames():
+		_pass_frame = Engine.get_process_frames()
+		_passes = 0
+	_passes += 1
+	if _passes > PASSES:
+		if not get_tree().process_frame.is_connected(_place):
+			get_tree().process_frame.connect(_place, CONNECT_ONE_SHOT)
+		return
 	var from := _anchor.get_global_rect()
 	var view := get_viewport_rect().size.y
 	if _rest != null:
@@ -320,6 +333,9 @@ func _causes(read: Dictionary) -> void:
 func _scrolled(parent: Control) -> VBoxContainer:
 	_rest = RingScroll.new()
 	_rest.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# The bar's width is always held: a width that follows it re-wraps the text above, which moves the room
+	# _place gives the list, which shows or hides the bar again, until the engine crashes.
+	_rest.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
 	parent.add_child(_rest)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 4)
