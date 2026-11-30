@@ -16,7 +16,9 @@ const Strings = preload("res://src/ui/strings.gd")
 ## `tiles` are ApprovalRecord.blocs(), `looks` its family_looks().
 static func build(parent: Control, tiles: Array, looks: Dictionary) -> void:
 	var box := PanelKit.section(parent, Strings.t("Approval by bloc"))
-	PanelKit.plain_line(box, Strings.t("Share of voters, the change in %d months, and what pulls each bloc now, in points.") % ApprovalRecord.BLOC_MONTHS)
+	var pulling := tiles.any(func(tile: Dictionary) -> bool: return not tile["families"].is_empty())
+	PanelKit.plain_line(box, (Strings.t("Voter share · %d-month change · pulls now") if pulling
+		else Strings.t("Voter share · %d-month change")) % ApprovalRecord.BLOC_MONTHS)
 	var grid := GridContainer.new()
 	grid.columns = tiles.size()
 	grid.add_theme_constant_override("h_separation", 10)
@@ -60,7 +62,7 @@ static func change_text(tile: Dictionary) -> String:
 		return "—"
 	if tile["tone"] != 0:
 		return ApprovalRecord.glyph(tile["tone"] > 0) + " " + Num.fs(tile["change"], 1).replace("-", "−")
-	return "0.0" if tile["change"] == 0.0 else Num.fs(tile["change"], 1).replace("-", "−")
+	return Num.f(0.0, 1) if tile["change"] == 0.0 else Num.fs(tile["change"], 1).replace("-", "−")
 
 
 static func _label(parent: Control, words: String, variation: String, wraps := false) -> Label:

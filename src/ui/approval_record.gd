@@ -1,9 +1,10 @@
 extends RefCounted
 
 ## What the Society screen reads off the history (V5.3, approval causes option C, "The
-## record"): one record a month of the term (the published poll, where the causes
-## pulled, the five families), the month's list, and the bloc tiles. Pure reads;
-## nothing here is stored.
+## record"): one record a month for the last two years (the published poll, where the
+## causes pulled, the five families, a vote), the month's list, and the bloc tiles.
+## Pure reads; nothing here is stored. A cause's name and door are ApprovalReading's,
+## the approval card's: one table of words for both.
 ##
 ## The causes are exact points (the author's call R1) and the pull is their target;
 ## `approval` and `lag` of a split are never read, being the figure the poll hides.
@@ -12,14 +13,16 @@ extends RefCounted
 
 const Opinion = preload("res://src/sim/opinion.gd")
 const K = preload("res://src/sim/opinion_constants.gd")
+const ApprovalReading = preload("res://src/ui/approval_reading.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
-const ChartSeries = preload("res://src/ui/chart_series.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 
 const HEADLINE_KEY := "overall"
+## The months both charts show, whatever the term (the parent's ruling: never the term).
+const WINDOW := 24
 ## Under this many points a cause is not printed: it would read as 0.0.
 const SHOWN_PTS := 0.05
 ## A family names its biggest causes and counts the rest.
@@ -28,61 +31,40 @@ const BLOC_MONTHS := 6
 ## R2: a change is toned only past two polls' margins; inside them it can be noise.
 const BAND_PTS := 2.0 * PollNoise.NOISE_MAX_PCT
 
-const OTHER := "Other causes"  # i18n: msgid
-const PASSED := "already happened"  # i18n: msgid
-
-## Row key -> its words, and the window its door opens or the note where there is
-## no door. `issue:*` rows are worded by words(); a row nobody named reads as OTHER.
-const ROWS := {
-	"competence": {"label": "Your record"},  # i18n: msgid label note
-	"programme": {"label": "Programme delivered", "door": "overview"},  # i18n: msgid label note
-	"unrest": {"label": "Unrest", "door": "street"},  # i18n: msgid label note
-	"clamp": {"label": "Cut at the limit"},  # i18n: msgid label note
-	"direct": {"label": "Events and decisions", "note": "already happened"},  # i18n: msgid label note
-	"direct:start": {"label": "Where you started", "note": "came with the office"},  # i18n: msgid label note
-	"direct:bound": {"label": "Pulled back at the limit"},  # i18n: msgid label note
-	"direct:earlier": {"label": "Earlier, not itemised"},  # i18n: msgid label note
-	"direct:acts": {"label": "People's acts", "note": "already happened"},  # i18n: msgid label note
-	"direct:addresses": {"label": "Your addresses", "note": "already happened"},  # i18n: msgid label note
-	"direct:government": {"label": "Government moves", "note": "already happened"},  # i18n: msgid label note
-	"direct:events": {"label": "Events", "note": "already happened"},  # i18n: msgid label note
-	"direct:referendum": {"label": "Referendum", "note": "already happened"},  # i18n: msgid label note
-	"direct:units": {"label": "Military orders", "note": "already happened"},  # i18n: msgid label note
-	"direct:investment": {"label": "Investment decisions", "note": "already happened"},  # i18n: msgid label note
-	"direct:laws": {"label": "Laws passed", "door": "legislature"},  # i18n: msgid label note
-	"direct:campaign": {"label": "Campaigning", "door": "campaign"},  # i18n: msgid label note
-	"direct:pledges": {"label": "Pledges", "door": "campaign"},  # i18n: msgid label note
-	"direct:programme": {"label": "Programme measures", "door": "overview"},  # i18n: msgid label note
-	"direct:diplomacy": {"label": "Diplomacy", "door": "diplomacy"},  # i18n: msgid label note
-	"direct:energy": {"label": "Energy decisions", "door": "energy"},  # i18n: msgid label note
-	"direct:firms": {"label": "Company decisions", "door": "companies"},  # i18n: msgid label note
-	"direct:projects": {"label": "Public works", "door": "projects"},  # i18n: msgid label note
-	"direct:region_funds": {"label": "Region funds", "door": "region"},  # i18n: msgid label note
-}
-## The issues the economy answers for; every other issue is the budget's.
-const ECONOMY_ISSUES := ["issue:growth", "issue:jobs", "issue:inflation"]
-
-
 # --- The months ----------------------------------------------------------------
 
-## The term's months, oldest first, the one it opened in included:
-## {id, year, month, opening, recorded, poll, pull, families {id -> points}, rows}.
-## `poll` and `pull` are NAN where the month has none.
+## The last WINDOW months, oldest first, fewer while the game is younger, the one it
+## opened in included: {id, year, month, opening, vote, recorded, poll, pull,
+## families {id -> points}, rows}. `poll` and `pull` are NAN where the month has none.
 static func months(state, families: Dictionary) -> Array:
-	var ns = state.player()
-	var now := PollNoise.poll_id(state.year, state.month)
-	var opening := now - int(ns.months_in_term)
-	var entries := ChartSeries.term_window(state)
+	var history: Array = state.history
 	var out: Array = []
-	# The month a term opens in closes no month: a first term has no entry for it.
-	if entries.is_empty() or _id_of(entries[0]) > opening:
-		var blank := _blank(opening)
+	# The month a game opens in closes no month: it has no history entry.
+	if history.size() < WINDOW:
+		var now := PollNoise.poll_id(state.year, state.month)
+		var blank := _blank(now if history.is_empty() else _id_of(history[0]) - 1)
 		blank["opening"] = true
-		if opening == now:
-			blank["poll"] = PollNoise.displayed(now, HEADLINE_KEY, float(ns.overall_approval_pct))
+		if blank["id"] == now:
+			blank["poll"] = PollNoise.displayed(now, HEADLINE_KEY, float(state.player().overall_approval_pct))
 		out.append(blank)
-	for entry in entries:
+	for entry in history.slice(maxi(history.size() - WINDOW, 0)):
 		out.append(_month(entry, families))
+	var votes := vote_ids(state)
+	for record in out:
+		record["vote"] = record["id"] in votes
+	return out
+
+
+## The months a national vote was counted, as far as the state keeps them: the last
+## verdict on the player's office (months_in_term starts again then) and the last
+## assembly election. An earlier vote of the same kind is not recorded anywhere.
+static func vote_ids(state) -> Array:
+	var ns = state.player()
+	var out: Array = []
+	if int(ns.terms_served) > 0:
+		out.append(PollNoise.poll_id(state.year, state.month) - int(ns.months_in_term))
+	if not ns.last_election.is_empty():
+		out.append(PollNoise.poll_id(int(ns.last_election["year"]), int(ns.last_election["month"])))
 	return out
 
 
@@ -93,7 +75,7 @@ static func _id_of(entry: Dictionary) -> int:
 static func _blank(id: int) -> Dictionary:
 	@warning_ignore("integer_division")
 	var year := (id - 1) / 12
-	return {"id": id, "year": year, "month": id - year * 12, "opening": false, "recorded": false,
+	return {"id": id, "year": year, "month": id - year * 12, "opening": false, "vote": false, "recorded": false,
 		"poll": NAN, "pull": NAN, "families": {}, "rows": {}}
 
 
@@ -118,54 +100,38 @@ static func _month(entry: Dictionary, families: Dictionary) -> Dictionary:
 # --- The month's list ------------------------------------------------------------
 
 ## The picked month's families, biggest pull first: {family, pts, causes
-## [{key, shown, door, note, pts}], rest, rest_pts, single}. A family with one cause
-## to show is `single`: one line, the cause's name on it.
-static func blocks(record: Dictionary, families: Dictionary, ns) -> Array:
+## [{key, pts, shown, door, text, tip}], rest, rest_pts, single}. A family whose one
+## printed cause is all that moved it is `single`: one line, the cause's name on it.
+## `rest` counts every other row that moved it, those too small to print included.
+static func blocks(record: Dictionary, families: Dictionary) -> Array:
 	var out: Array = []
 	for family in families.get("families", []):
 		var causes: Array = []
 		var sum := 0.0
+		var rest := 0
+		var rest_pts := 0.0
 		for key in record.get("rows", {}):
 			if Opinion.family_of(families, key) != String(family["id"]):
 				continue
 			var pts := float(record["rows"][key])
 			sum += pts
 			if absf(pts) >= SHOWN_PTS:
-				var cause := words(key, pts, ns)
-				cause.merge({"key": key, "pts": pts})
+				var cause := {"key": key, "pts": pts, "shown": ApprovalReading.row_name(key, pts)}
+				cause.merge(ApprovalReading.way(key, pts))
 				causes.append(cause)
+			elif not is_zero_approx(pts):
+				rest += 1
+				rest_pts += pts
 		if causes.is_empty() and absf(sum) < SHOWN_PTS:
 			continue
 		causes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absf(a["pts"]) > absf(b["pts"]))
-		var rest := causes.slice(CAUSES_SHOWN)
-		var rest_pts := 0.0
-		for cause in rest:
+		for cause in causes.slice(CAUSES_SHOWN):
+			rest += 1
 			rest_pts += float(cause["pts"])
 		out.append({"family": String(family["id"]), "pts": sum, "causes": causes.slice(0, CAUSES_SHOWN),
-			"rest": rest.size(), "rest_pts": rest_pts, "single": causes.size() == 1})
+			"rest": rest, "rest_pts": rest_pts, "single": causes.size() == 1 and rest == 0})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absf(a["pts"]) > absf(b["pts"]))
 	return out
-
-
-## A row's words, ready to print: {shown, door, note}.
-static func words(key: String, pts: float, ns) -> Dictionary:
-	if key == "time_in_office":
-		return {"shown": Strings.t("New mandate") if pts >= 0.0 else Strings.t("Wear of office"), "door": "",
-			"note": Strings.t("passes by itself") if pts >= 0.0 else Strings.t("comes with time")}
-	if key.begins_with("issue:"):
-		var issue := key.trim_prefix("issue:")
-		var kind := issue.trim_prefix("tax_")
-		var label := Strings.t(OTHER)
-		if K.ISSUE_LABEL.has(issue):
-			label = Strings.t(String(K.ISSUE_LABEL[issue]))
-		elif ns.tax_library.has(kind):
-			label = Strings.row_name("taxes", ns.tax_library[kind])
-		return {"shown": label, "door": "economy" if key in ECONOMY_ISSUES else "finances", "note": ""}
-	if not ROWS.has(key):
-		return {"shown": Strings.t(OTHER), "door": "", "note": Strings.t(PASSED) if key.begins_with("direct:") else ""}
-	var row: Dictionary = ROWS[key]
-	return {"shown": Strings.t(String(row["label"])), "door": String(row.get("door", "")),  # i18n: row-ok the msgid table above
-		"note": Strings.t(String(row["note"])) if row.has("note") else ""}
 
 
 # --- The bloc tiles --------------------------------------------------------------
@@ -225,26 +191,38 @@ static func family_colors() -> Array[Color]:
 	return out
 
 
-## {id -> {shown, color, holds}} off the loader's table, in stacking order.
-static func family_looks(families: Dictionary) -> Dictionary:
+## {id -> {shown, color, holds}} off the loader's table, in stacking order. `months`
+## add the causes this game has booked to what each family holds.
+static func family_looks(families: Dictionary, months: Array = []) -> Dictionary:
 	var colors := family_colors()
+	var holds := _holds(families, months)
 	var out := {}
 	for family in families.get("families", []):
 		var id := String(family["id"])
 		out[id] = {"shown": Strings.row_name("cause-families", family), "color": colors[mini(out.size(), colors.size() - 1)],
-			"holds": Strings.t(String(HOLDS[id])) if HOLDS.has(id) else ""}
+			"holds": ", ".join(PackedStringArray(holds.get(id, [])))}
 	return out
 
 
-## What each family holds, for the legend. The table names families but does not
-## describe them; one the data adds later has no sentence.
-const HOLDS := {
-	"time_in_office": "A new mandate's credit, then the wear of office",  # i18n: msgid
-	"economy": "The economy (growth), inflation, unemployment",  # i18n: msgid
-	"budget": "Public finances, taxes, pensions, health, education, defence, infrastructure, Europe",  # i18n: msgid
-	"decisions": "Events, laws passed, your addresses, people's acts, pledges, the programme, diplomacy",  # i18n: msgid
-	"street": "Unrest in the street, and what the limits cut",  # i18n: msgid
-}
+## {family id -> its causes' own words}: the rows the table names, every issue the sim
+## weighs and the rows these months booked, each under the family the table gives it.
+static func _holds(families: Dictionary, months: Array) -> Dictionary:
+	var keys: Array = []
+	for family in families.get("families", []):
+		keys.append_array(family.get("rows", []))
+	for issue in K.ISSUE_KEYS:
+		keys.append("issue:%s" % issue)
+	for record in months:
+		keys.append_array(record["rows"].keys())
+	var unnamed := ApprovalReading.row_name("", 0.0)  # a kind ("direct") is no cause of its own
+	var out := {}
+	for key in keys:
+		var said: Array = out.get_or_add(Opinion.family_of(families, key), [])
+		for credit in [1.0, -1.0]:  # time in office is a credit, then a wear
+			var words := ApprovalReading.row_name(key, credit)
+			if words != unnamed and not words in said:
+				said.append(words)
+	return out
 
 
 ## A signed figure of points: "+2.4", a true minus sign, "·" for nothing.

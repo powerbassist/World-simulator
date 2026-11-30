@@ -1,6 +1,6 @@
 extends PanelContainer
 
-## The Society screen, "The record" (V5.3, approval causes option C): the term's polls
+## The Society screen, "The record" (V5.3, approval causes option C): two years of polls
 ## with where the causes pulled, what pulled opinion month by month, the picked
 ## month's causes with their doors, the voter blocs, and what calms the street.
 ##
@@ -19,6 +19,7 @@ const CausesChart = preload("res://src/ui/approval_causes_chart.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
 const ActsOn = preload("res://src/ui/acts_on.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const Trends = preload("res://src/ui/trends.gd")
@@ -41,11 +42,14 @@ var _figure: Label
 var _election_countdown: Label
 var _polls_chart
 var _causes_chart
-var _none: Label
+var _causes_head: Label
 var _legend: HFlowContainer
 var _list
 var _below: VBoxContainer
 var _books: Button
+var _laws: Button
+## A door asked for the street: land on it at the next draw.
+var _to_street := false
 var _months: Array = []
 ## The picked month's poll id; -1 follows today.
 var _picked_id := -1
@@ -61,6 +65,7 @@ func _ready() -> void:
 	root.add_child(head)
 	_headline = PanelKit.TermText.new()
 	_headline.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_headline.theme_type_variation = ControlStyle.RICH_LEAD
 	_headline.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	head.add_child(_headline)
 	_figure = Label.new()
@@ -70,6 +75,7 @@ func _ready() -> void:
 	margin.theme_type_variation = UiTheme.CAPTION
 	margin.text = tr("a poll, %.0f points either way") % PollNoise.NOISE_MAX_PCT
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.autowrap_mode = TextServer.AUTOWRAP_WORD  # gives way first when a language runs long
 	margin.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	head.add_child(margin)
 	_election_countdown = Label.new()
@@ -87,12 +93,11 @@ func _ready() -> void:
 	var over := HBoxContainer.new()
 	over.add_theme_constant_override("separation", 14)
 	charts.add_child(over)
-	PanelKit.heading(over, tr("The polls, this term"))
+	PanelKit.heading(over, tr("The polls"))
 	PollsChart.legend(over)
 	_polls_chart = PollsChart.new()
 	charts.add_child(_polls_chart)
-	PanelKit.heading(charts, tr("What pulls opinion, in points above and below %.0f") % K.APPROVAL_NEUTRAL)
-	_none = PanelKit.plain_line(charts, tr("No causes recorded yet. They are written at each month's close."))
+	_causes_head = PanelKit.heading(charts, tr("What pulls opinion, from %.0f") % K.APPROVAL_NEUTRAL)
 	_causes_chart = CausesChart.new()
 	charts.add_child(_causes_chart)
 	_legend = HFlowContainer.new()
@@ -105,7 +110,7 @@ func _ready() -> void:
 	_list.door_pressed.connect(_on_door)
 	columns.add_child(_list)
 
-	root.add_child(HSeparator.new())
+	root.add_child(ApprovalList.rule())
 	_below = VBoxContainer.new()
 	_below.add_theme_constant_override("separation", 12)
 	root.add_child(_below)
@@ -124,6 +129,7 @@ func setup(state, loader = null) -> void:
 	if loader != null and loader.nations.has(state.player().id):
 		_chamber = String(loader.nations[state.player().id].chamber_name)
 	_picked_id = -1  # another game's month
+	_months = []
 	_dirty = true
 
 
@@ -135,6 +141,9 @@ func _process(_delta: float) -> void:
 		return
 	_dirty = false
 	_refresh()
+	if _to_street:
+		_to_street = false
+		_land_on_street()
 
 
 func mark_dirty() -> void:
@@ -167,19 +176,25 @@ func _refresh() -> void:
 	if _loader == null:
 		return  # the families' table is the loader's: no record to draw without it
 	var families: Dictionary = _loader.cause_families
-	var looks := ApprovalRecord.family_looks(families)
 	_months = ApprovalRecord.months(_state, families)
-	_none.visible = not _months.any(func(m: Dictionary) -> bool: return m["recorded"])
+	var looks := ApprovalRecord.family_looks(families, _months)
+	var recorded := _months.any(func(m: Dictionary) -> bool: return m["recorded"])
+	for part in [_causes_head, _causes_chart, _legend]:
+		part.visible = recorded  # no axis over nothing: the list says why there is none
 	_causes_chart.set_looks(looks)
 	_build_legend(looks)
 	_show_picked()
 
+	var focus := get_viewport().gui_get_focus_owner()
+	var held := [_books, _laws].find(focus) if focus != null else -1
 	for child in _below.get_children():
 		_below.remove_child(child)
 		child.queue_free()
 	var tiles := ApprovalRecord.blocs(_state, families)
 	ApprovalBlocs.build(_below, tiles, looks)
 	_build_calm(ns, tiles)
+	if held >= 0:
+		[_books, _laws][held].grab_focus()
 
 
 func _show_picked() -> void:
@@ -187,7 +202,7 @@ func _show_picked() -> void:
 	_polls_chart.show_months(_months, i)
 	_causes_chart.show_months(_months, i)
 	var month: Dictionary = _months[i]
-	_list.show_month(month, ApprovalRecord.blocks(month, _loader.cause_families, _state.player()),
+	_list.show_month(month, ApprovalRecord.blocks(month, _loader.cause_families),
 		ApprovalRecord.family_looks(_loader.cause_families), month["id"] == PollNoise.poll_id(_state.year, _state.month))
 
 
@@ -211,8 +226,22 @@ func _build_legend(looks: Dictionary) -> void:
 
 ## A door of the list. The street is on this screen; every other one is a tab.
 func _on_door(window_id: String) -> void:
-	if window_id != "street":
+	if window_id == "street":
+		show_street()
+	else:
 		calm_requested.emit(window_id, "")
+
+
+## Lands on "What calms the street", its first verb focused and in view: the list's
+## door, the approval card's and the briefing's unrest Go (briefing_driver.gd).
+func show_street() -> void:
+	_to_street = true
+	_dirty = true
+
+
+func _land_on_street() -> void:
+	await get_tree().process_frame  # the rebuilt rows take their places
+	if not is_instance_valid(_books) or not _books.is_visible_in_tree():
 		return
 	_books.grab_focus()
 	var above := get_parent()
@@ -237,10 +266,10 @@ func _build_calm(ns, tiles: Array) -> void:
 	_books.text = tr("Books")
 	_books.pressed.connect(func() -> void: calm_requested.emit("finances", ""))
 	row.add_child(ActsOn.tag(_books, ["unrest"]))
-	var laws := PanelKit.sized(Button.new())
-	laws.text = tr("Laws %s like") % Labels.bloc(weakest["id"])
-	laws.pressed.connect(func() -> void: calm_requested.emit("legislature", String(weakest["id"])))
-	row.add_child(ActsOn.tag(laws, ["unrest"]))
+	_laws = PanelKit.sized(Button.new())
+	_laws.text = tr("Laws %s like") % Labels.bloc(weakest["id"])
+	_laws.pressed.connect(func() -> void: calm_requested.emit("legislature", String(weakest["id"])))
+	row.add_child(ActsOn.tag(_laws, ["unrest"]))
 
 
 ## B3: one shared query -- Trends.months_text carries the plural and the clamp,

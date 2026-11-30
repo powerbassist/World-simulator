@@ -254,7 +254,7 @@ func _check_the_names_and_the_doors() -> void:
 		"direct:units": "New services", "direct:diplomacy": "Diplomacy", "direct:campaign": "Campaign actions",
 		"direct:firms": "Companies", "direct:energy": "Energy", "direct:investment": "Investment", "direct:pledges": "Pledges",
 		"direct:projects": "Public works", "direct:referendum": "Referendum", "direct:region_funds": "Regional funds",
-		"direct:government": "Your government", "direct:unknown": "Other", "direct:never_heard_of": "Other",
+		"direct:government": "Your government", "direct:unknown": "Other causes", "direct:never_heard_of": "Other causes",
 		"issue:growth": "The economy", "issue:jobs": "Unemployment", "issue:tax_vat": "VAT"}
 	for key in names:
 		if ApprovalReading.row_name(key, 1.0) != names[key]:
@@ -262,7 +262,7 @@ func _check_the_names_and_the_doors() -> void:
 	if ApprovalReading.row_name("time_in_office", -0.2) != "Wear of office":
 		_fail("time in office against you is '%s'" % ApprovalReading.row_name("time_in_office", -0.2))
 	var doors := {"issue:growth": "economy", "issue:jobs": "economy", "issue:inflation": "economy",
-		"issue:health": "finances", "issue:tax_vat": "finances", "unrest": "society", "direct:laws": "legislature",
+		"issue:health": "finances", "issue:tax_vat": "finances", "unrest": "street", "direct:laws": "legislature",
 		"time_in_office": "", "direct:events": "", "direct:acts": "", "competence": "", "direct:diplomacy": ""}
 	for key in doors:
 		var way: Dictionary = ApprovalReading.way(key, 1.0)
@@ -270,7 +270,7 @@ func _check_the_names_and_the_doors() -> void:
 			_fail("'%s' leads to '%s', not '%s'" % [key, way["door"], doors[key]])
 		if not String(way["door"]).is_empty() and (String(way["text"]).is_empty() or String(way["tip"]).is_empty()):
 			_fail("the door of '%s' says nothing" % key)
-		if not String(way["door"]).is_empty() and _main._windows.content(way["door"]) == null:
+		if not String(way["door"]) in ["", "street"] and _main._windows.content(way["door"]) == null:  # the street is a place on Society
 			_fail("the door of '%s' names no window: %s" % [key, way["door"]])
 	var notes := {["time_in_office", 1.0]: "passes by itself", ["time_in_office", -1.0]: "comes with time",
 		["direct:events", -1.0]: "already happened", ["direct:acts", 1.0]: "already happened", ["competence", 1.0]: ""}
@@ -478,11 +478,15 @@ func _check_a_door() -> void:
 	if card.visible or not _main._windows.content("economy").is_visible_in_tree():
 		_fail("the Economy door did not close the card and open Economy")
 	card.show_card()
-	if card.all_button.tooltip_text != "Opens Opinion › Society":
-		_fail("the All causes door promises more than the page shows: '%s'" % card.all_button.tooltip_text)
+	if card.all_button.tooltip_text != "Opens Opinion › Society: every cause, month by month":
+		_fail("the All causes door does not say what Society shows: '%s'" % card.all_button.tooltip_text)
 	card.all_button.pressed.emit()
 	if card.visible or not _main._windows.content("society").is_visible_in_tree():
 		_fail("All causes did not open Opinion's Society page")
+	card.show_card()
+	card._go("street")  # the unrest row's door
+	if card.visible or not _main._windows.content("society").is_visible_in_tree() or not _main._polling_panel._to_street:
+		_fail("the Street door did not open Society on what calms the street")
 	_main._windows.close_all()
 
 

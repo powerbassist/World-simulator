@@ -812,7 +812,7 @@ func _wire_hud() -> void:
 		if _stack.accepts_hotkeys():
 			_windows.forward()
 	)
-	_hud.portrait_card.setup(_state, _loader, _windows.open)
+	_hud.portrait_card.setup(_state, _loader, preload("res://src/ui/briefing_driver.gd").open_door.bind(self))
 	_setup_news()
 
 	# V2.1c, and the FIRST CONSUMERS of two signals window_manager.gd has emitted

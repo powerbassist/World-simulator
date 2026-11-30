@@ -253,6 +253,8 @@ func _check(c: Dictionary) -> void:
 		_main._companies_panel._body.custom_minimum_size.y = 0.0
 	if kind == "sector":
 		_main._state.player().sector_drift.erase("base_gdp_per_head")
+	if kind == "unrest" and root.gui_get_focus_owner() != _main._polling_panel._books:
+		_fail("unrest: Go did not land on what calms the street (focus on %s)" % root.gui_get_focus_owner())
 	if kind == "bill":
 		var page: Control = _main._windows.content("legislature")
 		if not _shows_text(page, _main._law_panel._laws.tabled_text(_main._state.player())):

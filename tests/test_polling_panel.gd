@@ -182,6 +182,8 @@ func _check_countdown_names_the_chamber_clock() -> void:
 	_panel._refresh()
 	if not _panel._election_countdown.text.begins_with("Next assembly election: "):
 		_fail("B3: the no-loader fallback lost its generic assembly wording")
+	_panel.setup(_state, _loader)  # the checks below need the tiles rebuilt, not left over
+	_panel._refresh()
 
 
 ## Every poll on screen is the true figure plus this poll's error: the headline and

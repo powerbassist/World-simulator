@@ -4,7 +4,7 @@ extends Control
 ## approval_causes_chart.gd): one column a month on one x scale, so the two read down.
 ## Each chart is ONE tab stop: left and right move the picked month, Home and End take
 ## the first and today; a click picks the month under the pointer; the hover is the
-## game's own tooltip.
+## game's own tooltip. A month a vote was counted in carries a quiet vertical rule.
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
@@ -75,6 +75,16 @@ func tip(_month: Dictionary) -> String:
 	return ""
 
 
+## Sets the chart's own minimum size, again when the text size changes.
+func fit() -> void:
+	pass
+
+
+## Where the plot stops: the vote rules end there.
+func plot_end() -> float:
+	return size.y - scaled(TOP)
+
+
 ## The marks, between the hover column and the picked month's outline.
 func draw_marks() -> void:
 	pass
@@ -90,6 +100,9 @@ func _draw() -> void:
 		return
 	if _hover >= 0 and _hover < _months.size():
 		draw_rect(column_rect(_hover), HOVER)
+	for i in _months.size():
+		if _months[i]["vote"]:
+			draw_line(Vector2(column_x(i), scaled(TOP)), Vector2(column_x(i), plot_end()), UiTheme.NEUTRAL_BAR, 1.0)
 	draw_marks()
 	# An outline and not a fill: a fill one step off the sheet reads at 1.1:1 and is lost.
 	draw_rect(column_rect(_picked), UiTheme.TEXT_DIM, false, 1.0)
@@ -132,7 +145,9 @@ func _set_hover(i: int) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_MOUSE_EXIT:
+	if what == NOTIFICATION_THEME_CHANGED:
+		fit()
+	elif what == NOTIFICATION_MOUSE_EXIT:
 		_set_hover(-1)
 	elif what == NOTIFICATION_FOCUS_ENTER or what == NOTIFICATION_FOCUS_EXIT:
 		queue_redraw()

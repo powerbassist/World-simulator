@@ -4,9 +4,10 @@ extends SceneTree
 ## Non-zero exit on any failure.
 ##
 ## V5.3, approval causes option C "The record": the Society screen's month records
-## (the poll, where the causes pulled, the five families), the picked month driving
-## the list, the bloc tiles' neutral band, the months with no causes, the doors and
-## the family colours.
+## (the poll, where the causes pulled, the five families, the votes, never more than
+## 24 months), the picked month driving the list, the legend's cause words, the bloc
+## tiles' neutral band, the months with no causes, the doors, the street and the
+## family colours.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
@@ -48,8 +49,9 @@ func _init() -> void:
 		WorldMonth.tick_month(_state, _loader)
 	_check_months()
 	_check_families_sum_to_the_pull()
-	_check_every_source_has_words()
+	_check_legend_words()
 	_check_list_blocks()
+	_check_window_and_votes()
 	_check_a_month_without_causes()
 	_check_bloc_band()
 	_panel = PollingPanel.new()
@@ -71,8 +73,11 @@ func _process(_delta: float) -> bool:
 		5:
 			_check_doors()
 			_check_colours()
+			_books_lose_focus_to_a_street_door()
+		9:
+			_check_landed_on_the_street()
 			_check_old_save_screen()
-		7:
+		11:
 			_check_old_save_words()
 			_finish()
 	return false
@@ -91,6 +96,7 @@ func _check_opening() -> void:
 		return
 	var m: Dictionary = months[0]
 	_check(bool(m["opening"]) and not bool(m["recorded"]), "a new game's month is the opening one, with no causes")
+	_check(not bool(m["vote"]) and ApprovalRecord.vote_ids(_state).is_empty(), "a new game has counted no vote")
 	var want := PollNoise.displayed(PollNoise.poll_id(2026, 1), "overall", _state.player().overall_approval_pct)
 	_near("the opening month's poll today", float(m["poll"]), want)
 
@@ -122,30 +128,25 @@ func _check_families_sum_to_the_pull() -> void:
 		_check(not (m["rows"] as Dictionary).has("neutral"), "the baseline is no cause")
 
 
-## Every source the sim can book reads as words with a door or a note, never as its id.
-func _check_every_source_has_words() -> void:
-	var keys: Array = ["time_in_office", "competence", "programme", "unrest", "clamp", "direct"]
-	for source in ["start", "bound", "earlier", "acts", "addresses", "government", "events", "referendum", "units",
-			"investment", "laws", "campaign", "pledges", "programme", "diplomacy", "energy", "firms", "projects", "region_funds"]:
-		keys.append("direct:%s" % source)
-	for issue in K.ISSUE_KEYS:
-		keys.append("issue:%s" % issue)
-	for kind in _state.player().tax_library:
-		keys.append("issue:tax_%s" % kind)
-	for key in keys:
-		var words: Dictionary = ApprovalRecord.words(key, 1.0, _state.player())
-		var label := String(words["shown"])
-		_check(label != "" and not label.contains("_") and not label.contains(":") and label != ApprovalRecord.OTHER, "%s reads '%s'" % [key, label])
-	_equal("a source nobody named", String(ApprovalRecord.words("direct:xyz_new", 1.0, _state.player())["shown"]), ApprovalRecord.OTHER)
-	_equal("a new mandate", String(ApprovalRecord.words("time_in_office", 2.0, _state.player())["note"]), "passes by itself")
-	_equal("wear of office", String(ApprovalRecord.words("time_in_office", -2.0, _state.player())["note"]), "comes with time")
+## A family's legend tip is its causes' own words, the card's: nothing the table does
+## not give it, no id, and the causes this game booked.
+func _check_legend_words() -> void:
+	var booked := [{"rows": {"issue:tax_vat": 0.2, "direct:diplomacy": 0.1}}]
+	var looks: Dictionary = ApprovalRecord.family_looks(_families(), booked)
+	for pair in [["time_in_office", "New mandate"], ["time_in_office", "Wear of office"], ["economy", "Unemployment"],
+			["budget", "VAT"], ["decisions", "Diplomacy"], ["decisions", "Your record"], ["street", "The street"]]:
+		_check(String(looks[pair[0]]["holds"]).contains(pair[1]), "%s holds %s: %s" % [pair[0], pair[1], looks[pair[0]]["holds"]])
+	for id in looks:
+		var holds := String(looks[id]["holds"])
+		_check(holds != "" and not holds.contains("_") and not holds.contains("Other causes"), "%s reads '%s'" % [id, holds])
+	_check(not String(looks["budget"]["holds"]).contains("Unemployment"), "a row stands in one family")
 
 
 func _check_list_blocks() -> void:
 	var record := {"rows": {"time_in_office": 2.4, "issue:growth": 0.8, "issue:inflation": 0.4, "issue:jobs": -0.2,
 		"issue:health": 0.3, "issue:defence": -0.25, "issue:pensions": 0.2, "issue:education": 0.1, "issue:europe": 0.06,
 		"issue:public_finances": 0.01, "direct:events": -0.5, "unrest": -0.1, "clamp": 0.0}}
-	var blocks: Array = ApprovalRecord.blocks(record, _families(), _state.player())
+	var blocks: Array = ApprovalRecord.blocks(record, _families())
 	var order: Array = blocks.map(func(b: Dictionary) -> String: return String(b["family"]))
 	_equal("families by the size of their pull", order, ["time_in_office", "economy", "decisions", "budget", "street"])
 	if order.size() != 5:
@@ -154,9 +155,48 @@ func _check_list_blocks() -> void:
 	_equal("three causes shown", (budget["causes"] as Array).size(), 3)
 	_equal("the biggest first", (budget["causes"] as Array).map(func(c: Dictionary) -> String: return String(c["key"])),
 		["issue:health", "issue:defence", "issue:pensions"])
-	_equal("the rest are counted", int(budget["rest"]), 2)
-	_near("and summed", float(budget["rest_pts"]), 0.16)
+	_equal("the rest are counted, the one too small to print included", int(budget["rest"]), 3)
+	_near("and summed", float(budget["rest_pts"]), 0.17)
 	_check(bool(blocks[0]["single"]) and bool(blocks[4]["single"]) and not bool(blocks[1]["single"]), "a one-member family is one line")
+	# One printable cause among small ones: the family's sum never stands under its name.
+	var mixed: Array = ApprovalRecord.blocks({"rows": {"issue:health": 0.06, "issue:defence": -0.04,
+		"issue:pensions": -0.04, "issue:education": -0.04, "issue:europe": -0.04}}, _families())
+	_equal("one family", mixed.size(), 1)
+	if mixed.size() == 1:
+		_check(not bool(mixed[0]["single"]), "a cause beside smaller ones is not the family's one line")
+		_equal("the small ones are the rest", int(mixed[0]["rest"]), 4)
+		_near("with their sum", float(mixed[0]["rest_pts"]), -0.16)
+
+
+## Both charts show the last 24 months whatever the term, the opening month only while
+## the game is younger, and mark the votes the state still remembers.
+func _check_window_and_votes() -> void:
+	var game = GameState.new_game(_loader, "FRA")
+	game.year = 2026
+	game.month = 1
+	for size in [23, 24, 30]:
+		game.history.clear()
+		game.year = 2026
+		game.month = 1
+		for _i in size:
+			game.month += 1
+			if game.month > 12:
+				game.month = 1
+				game.year += 1
+			game.append_history({"overall_approval_pct": 50.0})
+		game.player().months_in_term = 2  # re-elected two months ago
+		game.player().terms_served = 1
+		var months: Array = ApprovalRecord.months(game, _families())
+		_equal("months shown after %d" % size, months.size(), mini(size + 1, 24))
+		_equal("the opening month after %d" % size, bool(months[0]["opening"]), size < 24)
+		_equal("the last is today after %d" % size, months[-1]["id"], PollNoise.poll_id(game.year, game.month))
+		_equal("the months run on after %d" % size, months[-1]["id"] - months[0]["id"], months.size() - 1)
+		var voted: Array = months.filter(func(m: Dictionary) -> bool: return m["vote"])
+		_equal("one vote marked", voted.map(func(m: Dictionary) -> int: return m["id"]), [months[-1]["id"] - 2])
+	game.player().last_election = {"year": game.year, "month": game.month}
+	_equal("the assembly's vote too", ApprovalRecord.vote_ids(game).size(), 2)
+
+
 
 
 func _check_a_month_without_causes() -> void:
@@ -219,7 +259,7 @@ func _check_pick_drives_the_list() -> void:
 	var text := _list_text()
 	_check(text.containsn("April 2026"), "the picked month heads the list: %s" % text.left(80))
 	_check(text.contains("The causes pulled toward") and text.contains("%.0f%%" % float(months[3]["pull"])), "its pull is printed")
-	for block in ApprovalRecord.blocks(months[3], _families(), _state.player()):
+	for block in ApprovalRecord.blocks(months[3], _families()):
 		_check(text.contains(ApprovalRecord.figure(float(block["pts"]))), "April's %s figure %s is listed" % [block["family"], ApprovalRecord.figure(float(block["pts"]))])
 	_check(text.contains("Poll %.0f%%" % float(months[3]["poll"])), "the list carries the poll the hover gives")
 	_equal("both charts mark it", [_panel._polls_chart.picked_index(), _panel._causes_chart.picked_index()], [3, 3])
@@ -227,7 +267,8 @@ func _check_pick_drives_the_list() -> void:
 	_panel._refresh()
 	_equal("a repaint keeps the picked month", _panel.picked(), 3)
 	_panel.pick_month(0)
-	_check(_list_text().contains("The term opens here"), "the opening month says so")
+	_check(_list_text().contains("the term opens here"), "the opening month says so")
+	_check(not _list_text().contains("POINTS"), "with no head over no figures")
 	_check(not _list_text().contains("pulled toward"), "with no total")
 
 
@@ -282,6 +323,31 @@ func _check_doors() -> void:
 			_equal("the Economy door", _asked, [["economy", ""]])
 
 
+## The street's door stays on this screen: it lands on Books, and asks for no tab.
+func _books_lose_focus_to_a_street_door() -> void:
+	var doors := _doors(_panel._list)
+	if doors.is_empty():
+		return
+	doors[0].grab_focus()
+	var cause := String(doors[0].get_meta("cause"))
+	_panel.mark_dirty()
+	_panel._refresh()
+	var focus: Control = root.gui_get_focus_owner()
+	_check(focus != null and String(focus.get_meta("cause", "")) == cause, "a repaint gives the door its focus back")
+	_panel._books.grab_focus()
+	var old = _panel._books
+	_panel._refresh()
+	_check(root.gui_get_focus_owner() == _panel._books and _panel._books != old, "and the new Books button")
+	_panel._causes_chart.grab_focus()
+	_asked.clear()
+	_panel._list.door_pressed.emit("street")
+
+
+func _check_landed_on_the_street() -> void:
+	_check(root.gui_get_focus_owner() == _panel._books, "the street's door lands on Books: %s" % root.gui_get_focus_owner())
+	_equal("and asks for no tab", _asked, [])
+
+
 func _doors(node: Node) -> Array:
 	var out: Array = []
 	if node is Button:
@@ -311,7 +377,7 @@ func _check_old_save_screen() -> void:
 func _check_old_save_words() -> void:
 	_panel.pick_month(MONTHS)
 	_check(_list_text().contains("No causes were recorded for this month"), "an old save's month says so: %s" % _list_text())
-	_check(_text(_panel).contains("No causes recorded yet"), "and so does the chart's place")
+	_check(not _panel._causes_chart.visible and not _panel._legend.visible, "no axis over nothing")
 
 
 func _text(node: Node) -> String:

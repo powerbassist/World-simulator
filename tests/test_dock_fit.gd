@@ -85,9 +85,10 @@ func _sweep(language: String, text_scale: float) -> void:
 	await _frames(3)
 	_check_no_sideways_bar(windows, "region", where + ", city card")
 
-	# Polling's two ledgers: one caption column.
+	# The Society record fills the dock: nothing sideways, no blank under its last row.
 	await _open(windows, "society")
-	_check_ledgers_share_a_caption_column(windows.content("society")._body, where + ", Society")
+	_check_hugs(windows, "society", where, false)
+	_check_no_sideways_bar(windows, "society", where)
 
 	# The Save/Load dialog (QA's real-window play, French at the former 130 %: "Supprimer" cut at the dialog's edge).
 	windows.close_all()
@@ -170,17 +171,6 @@ func _check_rows_share_a_width(content: Control, where: String) -> void:
 			_fail("%s: the rows of one stack are %s px wide, their values do not line up" % [where, widths])
 	if checked == 0:
 		_fail("%s: premise, no stack of two rows to compare" % where)
-
-
-func _check_ledgers_share_a_caption_column(content: Control, where: String) -> void:
-	var ends: Array = []
-	for grid in content.find_children("*", "GridContainer", true, false):
-		if (grid as Control).is_visible_in_tree() and not (grid as Node).is_queued_for_deletion() and (grid as Node).get_child_count() > 0:
-			ends.append(((grid as Node).get_child(0) as Control).get_global_rect().end.x)
-	if ends.size() < 2:
-		_fail("%s: premise, %d ledgers" % [where, ends.size()])
-	elif ends.max() - ends.min() > 0.5:
-		_fail("%s: the ledgers' caption columns end at %s, their values do not line up" % [where, ends])
 
 
 ## Every button of the dialog, a saved game's Load and Delete included, inside the dialog and inside

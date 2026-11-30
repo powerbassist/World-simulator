@@ -1,6 +1,6 @@
 extends "res://src/ui/approval_chart.gd"
 
-## The polls through the term: each month's published poll as a dot on a whisker of
+## The polls through two years: each month's published poll as a dot on a whisker of
 ## its margin, and where the causes pulled as a dotted line through the months that
 ## recorded them.
 
@@ -14,8 +14,12 @@ const DOT_R := 4.0
 const DOT_GAP := 6.0
 
 
-func _ready() -> void:
+func fit() -> void:
 	custom_minimum_size = Vector2(MIN_WIDTH, HEIGHT) * UiTheme.text_scale()
+
+
+func _ready() -> void:
+	fit()
 	accessibility_name = Strings.t("Polls, month by month")
 
 
@@ -29,6 +33,9 @@ func tip(month: Dictionary) -> String:
 		parts.append(Strings.t("no causes recorded"))
 	else:
 		parts.append(Strings.t("the causes pulled toward %s%%") % Num.f(month["pull"], 1))
+	if month["vote"]:
+		parts.append(Strings.t("a vote was counted"))
+	parts.append(Strings.t("Click: read this month at right"))
 	return " · ".join(PackedStringArray(parts))
 
 
@@ -46,7 +53,6 @@ static func legend(parent: Control) -> void:
 	for item in [[false, Strings.t("a poll and its margin")], [true, Strings.t("where the causes pull")]]:
 		var mark := Mark.new()
 		mark.dotted = item[0]
-		mark.custom_minimum_size = Vector2(18.0 if item[0] else 10.0, 14.0) * UiTheme.text_scale()
 		row.add_child(mark)
 		var label := Label.new()
 		label.theme_type_variation = UiTheme.CAPTION
@@ -57,6 +63,10 @@ static func legend(parent: Control) -> void:
 ## A legend's drawn mark: a whisker with its dot, or the dotted line.
 class Mark extends Control:
 	var dotted := false
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_THEME_CHANGED:
+			custom_minimum_size = Vector2(18.0 if dotted else 10.0, 14.0) * UiTheme.text_scale()
 
 	func _draw() -> void:
 		var mid := size * 0.5

@@ -18,8 +18,16 @@ const PART_PX := 2.5
 var _looks: Dictionary = {}
 
 
-func _ready() -> void:
+func fit() -> void:
 	custom_minimum_size = Vector2(MIN_WIDTH, HEIGHT) * UiTheme.text_scale()
+
+
+func plot_end() -> float:
+	return scaled(PLOT_END)
+
+
+func _ready() -> void:
+	fit()
 	accessibility_name = Strings.t("What pulls opinion, month by month")
 
 
@@ -94,16 +102,22 @@ func draw_marks() -> void:
 	_draw_months()
 
 
-## January and July, and the picked month; a label that would touch another is left out.
+## The picked month, the votes, then January and July; a label that would touch another
+## is left out.
 func _draw_months() -> void:
 	var font := get_theme_default_font()
 	var taken: Array[Vector2] = []
 	var order: Array = [_picked]
 	for i in _months.size():
-		if i != _picked and int(_months[i]["month"]) in [1, 7]:
+		if _months[i]["vote"] and not i in order:
+			order.append(i)
+	for i in _months.size():
+		if int(_months[i]["month"]) in [1, 7] and not i in order:
 			order.append(i)
 	for i in order:
 		var words := DateText.mon_year(_months[i]["month"], _months[i]["year"])
+		if _months[i]["vote"]:
+			words = Strings.t("Vote %s") % words
 		var w := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px()).x
 		var x := clampf(column_x(i) - w * 0.5, 0.0, maxf(size.x - w, 0.0))
 		var span := Vector2(x - 6.0, x + w + 6.0)

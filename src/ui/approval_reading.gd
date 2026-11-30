@@ -42,7 +42,7 @@ const ECONOMY := ["issue:growth", "issue:jobs", "issue:inflation"]  # i18n: ok r
 const DOORS := {
 	"economy": ["Economy ›", "Opens Economy"],  # i18n: msgid
 	"finances": ["Books ›", "Opens Finances › Books"],  # i18n: msgid
-	"society": ["Street ›", "Goes to what calms the street"],  # i18n: msgid
+	"street": ["Street ›", "Goes to what calms the street"],  # i18n: msgid
 	"legislature": ["Bills ›", "Opens Parliament"],  # i18n: msgid
 }
 
@@ -99,7 +99,7 @@ static func row_name(key: String, value: float) -> String:
 		if OpinionK.ISSUE_LABEL.has(issue):
 			return Strings.t(OpinionK.ISSUE_LABEL[issue])
 		return Labels.tax(issue.trim_prefix("tax_"))
-	return Strings.t(NAMES.get(key, "Other"))  # i18n: msgid
+	return Strings.t(NAMES.get(key, "Other causes"))  # i18n: msgid
 
 
 ## Where a cause leads: {door, text, tip}. With no door the text says why there is none.
@@ -108,7 +108,7 @@ static func way(key: String, value: float) -> Dictionary:
 	if key.begins_with("issue:"):
 		door = "economy" if key in ECONOMY else "finances"
 	elif key == "unrest":
-		door = "society"
+		door = "street"  # Society's own section, not its top (briefing_driver.open_door)
 	elif key == "direct:laws":
 		door = "legislature"
 	if not door.is_empty():
