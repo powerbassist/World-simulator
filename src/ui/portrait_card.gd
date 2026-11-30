@@ -20,6 +20,8 @@ extends PanelContainer
 ## broken image. docs/tiers/v2.md §3's warning box owns the reasoning.
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const ApprovalCard = preload("res://src/ui/approval_card.gd")
+const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const Flag = preload("res://src/ui/flag.gd")
 const Portrait = preload("res://src/ui/portrait.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
@@ -46,6 +48,10 @@ var _leader_label: RichTextLabel
 var _nation_label: Label
 var _flag: Control
 var _mood_icon: Control
+var _open: Callable
+## The figure is the door to the approval card (approval_card.gd), made at setup() on the stack.
+var approval_button: Button
+var card: ApprovalCard
 
 
 func _ready() -> void:
@@ -77,10 +83,23 @@ func _ready() -> void:
 	# V5.3 (the bar rebuild): approval left the figure strip, and its reason -- which issues
 	# weigh on it -- left with it, so the card keeps the tip. Read on hover, not every day.
 	_approval_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	_approval_label.mouse_entered.connect(func() -> void:
-		if _state != null and _state.player() != null:
-			_approval_label.tooltip_text = String(StripReadings.read("approval", _state, _loader)["tip"]))
 	approval_row.add_child(_approval_label)
+
+	# A button behind the figure, over its whole rect: the tip, and the click that opens the card.
+	approval_button = Button.new()
+	approval_button.theme_type_variation = UiTheme.GHOST
+	approval_button.show_behind_parent = true
+	approval_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	approval_button.accessibility_name = tr("Approval card")
+	approval_button.mouse_entered.connect(func() -> void:
+		if _state != null and _state.player() != null:
+			var tip := String(StripReadings.read("approval", _state, _loader)["tip"])
+			var click := tr("Click: open or close the approval card")
+			approval_button.tooltip_text = "%s\n%s" % [tip, click])
+	approval_button.pressed.connect(func() -> void:
+		if card != null:
+			card.toggle())
+	_approval_label.add_child(approval_button)
 
 	# V5.1-0c. The mood, beside the number it reads from.
 	_mood_icon = MoodIcon.new()
@@ -115,9 +134,13 @@ func _ready() -> void:
 ## here rather than in refresh() so the per-day path stays three label writes; the
 ## leader is the SIM's (President.leader_id), not the nation file's. The bust slot
 ## holds the silhouette from _ready() until this call, since _ready() has no state.
-func setup(state, loader) -> void:
+## `open` opens a window by id, for the approval card's doors; a load keeps the one it has.
+func setup(state, loader, open := Callable()) -> void:
 	_state = state
 	_loader = loader
+	if open.is_valid():
+		_open = open
+	_setup_card()
 
 	var nation = loader.nations.get(state.player_nation_id, null)
 	if nation == null:
@@ -131,6 +154,20 @@ func setup(state, loader) -> void:
 	_set_bust(Portrait.framed_for(_leader_id, Vector2(54, 74),
 		Portrait.Emotion.NEUTRAL, Portrait.Scene.OFFICE))
 	refresh()
+
+
+## The approval card is the screen stack's child, under its scenes; a card shown alone
+## (a test) has no stack and no approval card.
+func _setup_card() -> void:
+	var stack = get_tree().get_first_node_in_group(ScreenStack.GROUP) if is_inside_tree() else null
+	if stack == null:
+		return
+	if card == null:
+		card = ApprovalCard.new()
+		stack.add_child(card)
+		stack.move_child(card, 0)
+		stack.watch(ScreenStack.INBOX, card, card.close)
+	card.setup(_state, _open, self, approval_button)
 
 
 ## Swaps the bust slot in place, keeping its position in the row. The one-frame
@@ -157,6 +194,8 @@ func refresh() -> void:
 	_approval_label.text = "%.0f%%" % shown
 	_emotion = _emotion_for(shown)
 	_mood_icon.emotion = _emotion
+	if card != null:
+		card.refresh()
 
 
 ## The mood band for an approval figure -- the icon beside the number, since

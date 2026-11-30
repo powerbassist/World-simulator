@@ -10,6 +10,7 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Trends = preload("res://src/ui/trends.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const Num = preload("res://src/ui/num.gd")
+const PollNoise = preload("res://src/ui/poll_noise.gd")
 const TermReads = preload("res://src/ui/term_reads.gd")
 const TermLane = preload("res://src/ui/term_lane.gd")
 const ProgrammeRuler = preload("res://src/ui/programme_ruler.gd")
@@ -109,7 +110,9 @@ static func _approval(parent: Control, state, past: Array, months: Array, ahead:
 	figure.theme_type_variation = UiTheme.FIGURE
 	var change := Trends.approval_delta(state, Trends.TREND_MONTHS)
 	if not is_nan(change):
-		_word(read, Strings.t("%s in %d months") % [Trends.change_text(change), Trends.TREND_MONTHS], PanelKit.tone_for(change, false))
+		var moved := _word(read, Strings.t("%s in %d months") % [Trends.change_text(change), Trends.TREND_MONTHS], lane_tone(change))
+		moved.tooltip_text = lane_tip(change)
+		moved.mouse_filter = Control.MOUSE_FILTER_PASS
 	var opinion := PanelKit.button(Strings.t("Opinion ›"), PanelKit.Size.S, PanelKit.BTN_H_ROW)
 	opinion.theme_type_variation = UiTheme.GHOST
 	opinion.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -124,6 +127,22 @@ static func _approval(parent: Control, state, past: Array, months: Array, ahead:
 	chart.setup(TermLane.Kind.APPROVAL, past.size(), ahead, {"values": values, "months": months})
 	chart.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	return {"approval": column, "figure": figure, "chart": chart}
+
+
+## The lane's change takes a tone only past two polls' margins (the author, 2026-11-28, R2): inside them it can
+## be the polls' own draws. Judged on the printed figure.
+static func lane_tone(change: float) -> int:
+	if is_nan(change) or absf(snappedf(change, 0.1)) <= 2.0 * PollNoise.NOISE_MAX_PCT:
+		return PanelKit.Tone.DIM
+	return PanelKit.tone_for(change, false)
+
+
+## Why a figure has no tone; "" past the margins, or with no figure.
+static func lane_tip(change: float) -> String:
+	if is_nan(change) or lane_tone(change) != PanelKit.Tone.DIM:
+		return ""
+	var why := Strings.t("Neutral: %s points is inside two polls' margins (%s points). It takes a tone only past that.")
+	return why % [Num.f(absf(change), 1), Num.f(2.0 * PollNoise.NOISE_MAX_PCT, 0)]
 
 
 ## One judged row: [name | tag | ruler | words | spare | door]. The columns after the name are fixed, so

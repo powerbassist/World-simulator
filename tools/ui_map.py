@@ -10,7 +10,8 @@ stripped first:
   labels.gd    the English a `Labels.sector("agriculture")` title shows
   every file   `_windows.register(id, title, panel, key, icon, [also])` (a const id, a
                panel var / factory call / inline preload are resolved), the panels added
-               to a screen-stack rank (`<any>.add(ScreenStack.RANK, panel, ...)`), the
+               to a screen-stack rank (`<any>.add(ScreenStack.RANK, panel, ...)`, or watched at one
+               with `<any>.watch(ScreenStack.RANK, card, ...)`), the
                doors a window is opened through from another file (`open("id")` or
                `open(CONST)` and kin), the keys (main.gd's `match event.keycode:` arms,
                `TOGGLE_KEY := KEY_X`, `keycode == KEY_X`) and the right-click files
@@ -36,7 +37,7 @@ UI = "src/ui/"
 OUT = REPO / "docs" / "ui-map.md"
 
 REGISTER = re.compile(r"_windows\.register\(")
-STACK_ADD = re.compile(r"\.add\(\s*ScreenStack\.(\w+)\s*,\s*([^,)]+)")
+STACK_ADD = re.compile(r"\.(?:add|watch)\(\s*ScreenStack\.(\w+)\s*,\s*([^,)]+)")
 DOOR = re.compile(r'\b(?:open|open_window|_toggle_window|toggle_window|show_window)\(\s*(?:"(\w+)"|([A-Z_][A-Z0-9_]*))\s*[,)]')
 OTHER_KEYS = re.compile(r"(?:TOGGLE_KEY\s*:=|keycode\s*==)\s*KEY_(\w+)")
 CONST_PRELOAD = re.compile(r'^const\s+(\w+)\s*(?::=|=)\s*preload\("res://src/ui/([\w/]+\.gd)"\)', re.M)
@@ -152,7 +153,7 @@ def resolve_file(expr: str, text: str, before: int, fname: str = "") -> str:
     if re.fullmatch(r"\w+", expr):
         if re.search(r"\b%s\s*(?::=|=)\s*new\(" % re.escape(expr), text):
             return fname or "?"  # the file builds itself: `var card := new()`
-        typed = re.findall(r"\bvar\s+%s\s*:\s*(\w+)\s*=" % re.escape(expr), text[:before])  # a panel another one built
+        typed = re.findall(r"\bvar\s+%s\s*:\s*(\w+)\b" % re.escape(expr), text[:before])  # a panel another one built
         if typed and typed[-1] in consts:
             return consts[typed[-1]]
         pat = re.compile(r"\b%s\s*(?::=|=)\s*(\w+)\.(?:new|\w+)\(" % re.escape(expr))
@@ -310,7 +311,8 @@ def render(data: dict) -> str:
           "| rank | name |", "|---|---|"]
     for n, v in data["ranks"]:
         L.append("| %d | `%s` |" % (v, n))
-    L += ["", "Panels added to a rank (`<stack>.add(ScreenStack.RANK, panel, ...)`):", "",
+    L += ["", "Panels added to a rank (`<stack>.add(ScreenStack.RANK, panel, ...)`) and cards watched at one "
+          "(`<stack>.watch(ScreenStack.RANK, card, ...)`):", "",
           "| rank | panel file | added in |", "|---|---|---|"]
     for a in sorted(data["adds"], key=lambda a: (a["layer"], a["file"], a["in"])):
         L.append("| `%s` | `%s` | `%s` |" % (a["layer"], a["file"], a["in"]))
@@ -382,9 +384,12 @@ static func register(main) -> void:
 static func show(main) -> void:
 	main._windows.open(WINDOW)
 '''
-    card = '''static func ask(stack) -> Node:
+    card = '''const Other = preload("res://src/ui/other_panel.gd")
+var pinned: Other
+static func ask(stack) -> Node:
 	var card := new()
 	stack.add(ScreenStack.SYSTEM, card, true, card.hide)
+	stack.watch(ScreenStack.WORKSPACE, pinned, pinned.close)
 	return card
 '''
     stackf = "const MAP := -1\nconst WORKSPACE := 0\nconst SYSTEM := 4\n"
@@ -410,6 +415,7 @@ static func show(main) -> void:
     expect("door through a same-file const (T3)", data["doors"].get("file") == {"files_driver.gd"})
     expect("rank add on any receiver, a bare new() resolves to its own file (T4)",
            {"layer": "SYSTEM", "file": "confirm_card.gd", "in": "confirm_card.gd"} in data["adds"])
+    expect("a watched card is listed at its rank", {"layer": "WORKSPACE", "file": "other_panel.gd", "in": "confirm_card.gd"} in data["adds"])
     expect("rank add with a var", {"layer": "SYSTEM", "file": "people_panel.gd", "in": "main.gd"} in data["adds"])
     expect("a typed var resolves through its type", {"layer": "SCENE", "file": "other_panel.gd", "in": "main.gd"} in data["adds"])
     expect("main keys and other keys, F11 and F1 included (T4)",

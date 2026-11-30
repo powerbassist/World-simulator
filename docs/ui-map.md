@@ -137,10 +137,11 @@ One row per `_windows.register()` call. *Opened by*: the sidebar (a domain's fir
 | 3 | `SCENE` |
 | 4 | `SYSTEM` |
 
-Panels added to a rank (`<stack>.add(ScreenStack.RANK, panel, ...)`):
+Panels added to a rank (`<stack>.add(ScreenStack.RANK, panel, ...)`) and cards watched at one (`<stack>.watch(ScreenStack.RANK, card, ...)`):
 
 | rank | panel file | added in |
 |---|---|---|
+| `INBOX` | `approval_card.gd` | `portrait_card.gd` |
 | `SCENE` | `briefing.gd` | `main.gd` |
 | `SCENE` | `election_panel.gd` | `main.gd` |
 | `SCENE` | `finance_sheet.gd` | `finances_driver.gd` |

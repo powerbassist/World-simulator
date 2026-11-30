@@ -42,6 +42,13 @@ const OPENER := "Opener"  # i18n: ok a variation name
 const GHOST_ICON := "GhostIcon"  # i18n: ok a variation name
 ## GHOST_ICON inside a table's row: 4 px all round, so a 20 px icon stands in a 30 px square.
 const ROW_ICON := "RowIcon"  # i18n: ok a variation name
+## A cause's points (approval_card.gd): bold tabular figures in the sign's tone, a zero dim; the glyph beside
+## them says it too.
+const POINTS_GOOD := "PointsGood"  # i18n: ok a variation name
+const POINTS_BAD := "PointsBad"  # i18n: ok a variation name
+const POINTS_FLAT := "PointsFlat"  # i18n: ok a variation name
+## A door at the end of a cause's row: the caption size at the bold cut, FLUSH's grounds.
+const DOOR := "Door"  # i18n: ok a variation name
 const RingScroll = preload("res://src/ui/ring_scroll.gd")
 
 
@@ -70,6 +77,16 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 	if theme.default_font != null:
 		theme.set_font("font", FLUSH_PLAIN, theme.default_font)
 		theme.set_font("font", FLUSH_ROW, theme.default_font)
+	theme.set_type_variation(DOOR, "Button")  # i18n: ok
+	theme.set_stylebox("normal", DOOR, StyleBoxEmpty.new())
+	for state in ["hover", "pressed", "hover_pressed"]:
+		theme.set_stylebox(state, DOOR, around)
+	theme.set_font_size("font_size", DOOR, small_px)
+	for points in [[POINTS_GOOD, "good"], [POINTS_BAD, "bad"], [POINTS_FLAT, "dim"]]:
+		theme.set_type_variation(points[0], "Label")  # i18n: ok
+		theme.set_font("font", points[0], t["figures"])
+		theme.set_font_size("font_size", points[0], int(t["base_px"]))
+		theme.set_color("font_color", points[0], t[points[1]])
 	theme.set_type_variation(OPENER, "Button")  # i18n: ok
 	for state in {"normal": t["control"], "hover": t["hover"], "pressed": t["hover"], "hover_pressed": t["hover"]}:
 		theme.set_stylebox(state, OPENER, box.call({"normal": t["control"], "hover": t["hover"], "pressed": t["hover"], "hover_pressed": t["hover"]}[state]))

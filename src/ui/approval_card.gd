@@ -1,0 +1,360 @@
+extends PanelContainer
+
+## Approval causes, option A (the author's pick, 2026-11-28): the card pinned to the approval
+## figure by the portrait. What the poll says and how sure it is, where the causes pull, the
+## three largest with their exact points and last year, the rest behind a fold, and a door
+## where something can be done about one.
+##
+## A child of the screen stack, first in draw order so a scene covers it, watched at the
+## inbox's rank: Escape puts it away before the tab under it, and the window hotkeys still work.
+## It closes when a scene or a system screen arrives, and does not open under one. UI only.
+
+const ApprovalDraw = preload("res://src/ui/approval_draw.gd")
+const ApprovalReading = preload("res://src/ui/approval_reading.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
+const Num = preload("res://src/ui/num.gd")
+const PanelKit = preload("res://src/ui/panel_kit.gd")
+const PollNoise = preload("res://src/ui/poll_noise.gd")
+const ScreenStack = preload("res://src/ui/screen_stack.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
+
+const TOGGLE_KEY := KEY_H
+const WIDTH := 452.0
+## Outside the popover's own margins (13 and 10): 16 at the sides and the foot. None at the top, where the
+## cross's row is taller than its words.
+const PAD := Vector2i(3, 6)
+const ROW_H := 34.0
+const GLYPH_W := 12.0
+const NAME_W := 128.0
+const POINTS_W := 44.0
+const GAP := 10
+const CLOSE_SIDE := 30.0
+## From the portrait card's bottom left corner.
+const PINNED := Vector2(16.0, 2.0)
+
+var close_button: Button
+var fold_button: Button
+var all_button: Button
+## The doors of the rows shown, from the top.
+var doors: Array[Button] = []
+
+var _state
+var _open: Callable
+var _anchor: Control
+var _figure: Button
+var _stack
+var _body: VBoxContainer
+var _unfolded := false
+var _shown := ""
+var _top_doors := 0
+## What held the keyboard when the card opened.
+var _back: Control
+var _by_mouse := false
+
+
+func _ready() -> void:
+	theme_type_variation = UiTheme.POPOVER_PANEL
+	hide()
+	var margin := MarginContainer.new()
+	for side in ["left", "right"]:
+		margin.add_theme_constant_override("margin_%s" % side, PAD.x)
+	margin.add_theme_constant_override("margin_bottom", PAD.y)
+	add_child(margin)
+	_body = VBoxContainer.new()
+	_body.add_theme_constant_override("separation", 6)
+	margin.add_child(_body)
+	minimum_size_changed.connect(_place, CONNECT_DEFERRED)
+
+
+## `open` opens a window by its id; `anchor` is the card it is pinned under, `figure` the
+## button that opens it.
+func setup(state, open: Callable, anchor: Control, figure: Button) -> void:
+	close(false)
+	_state = state
+	_open = open
+	_anchor = anchor
+	_figure = figure
+	if _stack == null:
+		_stack = get_parent()
+		_stack.top_changed.connect(_on_top_changed)
+
+
+func toggle() -> void:
+	if visible:
+		close()
+	else:
+		show_card()
+
+
+func show_card() -> void:
+	if _state == null or _stack.top() >= ScreenStack.SCENE:
+		return
+	_unfolded = false
+	_back = get_viewport().gui_get_focus_owner()
+	_build()
+	show()
+	_place()
+
+
+## `restore` false leaves the keyboard to whatever is taking the screen. Closed by the mouse,
+## nothing keeps it: Space stays the clock's.
+func close(restore := true) -> void:
+	if not visible:
+		return
+	var held := get_viewport().gui_get_focus_owner()
+	var inside := held != null and is_ancestor_of(held)
+	hide()
+	_figure.focus_next = NodePath()
+	if not restore or not (held == null or inside):
+		return
+	if not _by_mouse and _back != null and is_instance_valid(_back) and _back.is_visible_in_tree():
+		_back.grab_focus()
+	elif inside:
+		held.release_focus()
+
+
+## Daily, from the portrait card: rebuilt only when what it shows has changed.
+func refresh() -> void:
+	if visible and var_to_str(ApprovalReading.read(_state)) != _shown:
+		_rebuild()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		_by_mouse = true
+	elif event is InputEventKey:
+		_by_mouse = false
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or key.keycode != TOGGLE_KEY or key.is_command_or_control_pressed() or key.alt_pressed:
+		return
+	if _stack == null or not (visible or _stack.accepts_hotkeys()):
+		return
+	_by_mouse = false
+	toggle()
+	if visible:
+		close_button.grab_focus()
+	get_viewport().set_input_as_handled()
+
+
+func _on_top_changed(_from: int, to: int) -> void:
+	if to >= ScreenStack.SCENE:
+		close(false)
+
+
+func _go(window: String) -> void:
+	close(false)
+	if _open.is_valid():
+		_open.call(window)
+
+
+func _rebuild() -> void:
+	var held := _chain().find(get_viewport().gui_get_focus_owner())
+	_build()
+	if held >= 0 and not _by_mouse:
+		var chain := _chain()
+		chain[mini(held, chain.size() - 1)].grab_focus()
+
+
+## Tab's order: the figure, the cross, the doors from the top, the fold and "All causes",
+## then the doors the fold opened.
+func _chain() -> Array:
+	var out: Array = [_figure, close_button] + doors.slice(0, _top_doors)
+	for button in [fold_button, all_button]:
+		if button != null:
+			out.append(button)
+	return out + doors.slice(_top_doors)
+
+
+func _place() -> void:
+	if not visible or _anchor == null:
+		return
+	reset_size()
+	var from := _anchor.get_global_rect()
+	var room := get_viewport_rect().size.y - size.y - UiTheme.GAP_PANE
+	global_position = Vector2(from.position.x + PINNED.x, maxf(minf(from.end.y + PINNED.y, room), 0.0))
+
+
+# -- Building -----------------------------------------------------------------
+
+func _build() -> void:
+	for child in _body.get_children():
+		_body.remove_child(child)
+		child.queue_free()
+	doors.clear()
+	fold_button = null
+	all_button = null
+	_top_doors = 0
+	custom_minimum_size.x = WIDTH * UiTheme.text_scale()
+	var read: Dictionary = ApprovalReading.read(_state)
+	_shown = var_to_str(read)
+	_head(read)
+	if not read["compared"]:
+		_wrapped(_body, tr("No comparison yet: the causes appear after the next month ends."), UiTheme.CAPTION)
+	else:
+		_causes(read)
+	var chain := _chain()
+	for i in range(chain.size() - 1):
+		chain[i].focus_next = chain[i].get_path_to(chain[i + 1])
+		chain[i + 1].focus_previous = chain[i + 1].get_path_to(chain[i])
+
+
+## The figure, its margin, the track and its legend: all the card has with no causes yet.
+func _head(read: Dictionary) -> void:
+	var top := _line(_body, 0)
+	var title := _label(top, tr("APPROVAL"), UiTheme.MICRO)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	close_button = PanelKit.icon_button("close", tr("Close"), 18)  # i18n: ok a glyph's name
+	close_button.theme_type_variation = ControlStyle.ROW_ICON
+	close_button.custom_minimum_size = Vector2(CLOSE_SIDE, CLOSE_SIDE) * UiTheme.text_scale()
+	close_button.pressed.connect(close)
+	top.add_child(close_button)
+	var figure := _line(_body, GAP)
+	_label(figure, "%s %%" % Num.f(read["poll"], 0), UiTheme.FIGURE)
+	_wrapped(figure, tr("a poll, %d points either way") % roundi(PollNoise.NOISE_MAX_PCT), UiTheme.CAPTION)
+	var track := ApprovalDraw.Track.new()
+	_body.add_child(track)
+	track.setup(read["poll"], read["target"], PollNoise.NOISE_MAX_PCT)
+	var legend := HFlowContainer.new()
+	legend.add_theme_constant_override("h_separation", 6)
+	_body.add_child(legend)
+	_key(legend, true, tr("the poll and its margin"))
+	if read["compared"]:
+		_key(legend, false, tr("where the causes pull"))
+
+
+func _key(parent: Control, band: bool, text: String) -> void:
+	var pair := _line(parent, 6)
+	var swatch := ApprovalDraw.Swatch.new()
+	pair.add_child(swatch)
+	swatch.setup(band)
+	_label(pair, text, UiTheme.CAPTION)
+
+
+func _causes(read: Dictionary) -> void:
+	var s := UiTheme.text_scale()
+	_wrapped(_body, read["headline"], ControlStyle.STRONG)
+	var heads := _line(_body, GAP)
+	var left := _wrapped(heads, tr("What pulls it now"), UiTheme.MICRO)
+	left.uppercase = true
+	var right := _wrapped(heads, tr("points · 12 months"), UiTheme.MICRO)
+	right.uppercase = true
+	right.size_flags_horizontal = Control.SIZE_FILL
+	right.custom_minimum_size.x = (WIDTH - 32.0 - GLYPH_W - NAME_W - GAP * 2.0) * s
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 4)
+	_body.add_child(rows)
+	var domain := ApprovalDraw.Trace.domain_of(read["top"])
+	for row in read["top"]:
+		_row(rows, row, read["months"], domain, false)
+	_top_doors = doors.size()
+	var rest: Array = read["rest"]
+	if not rest.is_empty():
+		_fold(rows, rest.size(), read["fold"])
+		if _unfolded:
+			for row in rest:
+				_row(rows, row, read["months"], domain, true)
+	if not is_nan(read["change"]):
+		_divider(_body)
+		_wrapped(_body, tr("The poll moved %s this month. A poll jumps up to %d points by itself; the causes above do not.")
+			% [ApprovalReading.points_text(read["change"]), roundi(PollNoise.NOISE_MAX_PCT)], "")
+
+
+func _row(parent: Control, row: Dictionary, months: Array, domain: Vector2, dim: bool) -> void:
+	var s := UiTheme.text_scale()
+	if parent.get_child_count() > 0:
+		_divider(parent)
+	var line := _line(parent, GAP)
+	line.custom_minimum_size.y = ROW_H * s
+	var value: float = row["value"]
+	var flat := ApprovalReading.points_text(value) == ApprovalReading.points_text(0.0)
+	var tone := ControlStyle.POINTS_FLAT if flat else (ControlStyle.POINTS_GOOD if value > 0.0 else ControlStyle.POINTS_BAD)
+	var glyph := _label(line, "·" if flat else ("▲" if value > 0.0 else "▼"), tone)  # i18n: ok marks
+	glyph.custom_minimum_size.x = GLYPH_W * s
+	var cause := _wrapped(line, row["name"], UiTheme.CAPTION if dim else ControlStyle.STRONG)  # i18n: row-ok already shown text
+	cause.size_flags_horizontal = Control.SIZE_FILL
+	cause.custom_minimum_size.x = NAME_W * s
+	_points(line, value, tone)
+	var trace := ApprovalDraw.Trace.new()
+	line.add_child(trace)
+	trace.setup(row["trace"], months, domain)
+	if String(row["door"]).is_empty():
+		var note := _wrapped(line, row["text"], UiTheme.CAPTION)
+		note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	else:
+		doors.append(_door(line, row["text"], row["tip"], row["door"]))
+
+
+func _fold(parent: Control, count: int, points: float) -> void:
+	var s := UiTheme.text_scale()
+	_divider(parent)
+	var line := _line(parent, GAP)
+	fold_button = Button.new()
+	fold_button.text = "%s  %s" % ["▾" if _unfolded else "▸", tr_n("%d smaller", "%d smaller", count) % count]  # i18n: ok marks
+	fold_button.theme_type_variation = ControlStyle.FLUSH
+	fold_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	fold_button.custom_minimum_size = Vector2(GLYPH_W + GAP + NAME_W, ROW_H) * s
+	fold_button.tooltip_text = tr("Click: fold them away") if _unfolded else tr("Click: list them here")
+	fold_button.pressed.connect(func() -> void:
+		_unfolded = not _unfolded
+		_rebuild())
+	line.add_child(PanelKit.sized(fold_button))
+	_points(line, points, ControlStyle.POINTS_FLAT)
+	var spare := Control.new()
+	spare.custom_minimum_size.x = ApprovalDraw.Trace.SIZE.x * s
+	spare.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.add_child(spare)
+	all_button = _door(line, tr("All causes ›"), tr("Opens Opinion › Society: every cause, month by month"), "society")
+
+
+func _door(parent: Control, text: String, tip: String, window: String) -> Button:
+	var door := Button.new()
+	door.text = text  # i18n: row-ok the caller passes shown text
+	door.tooltip_text = tip  # i18n: row-ok the caller passes shown text
+	door.theme_type_variation = ControlStyle.DOOR
+	door.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	door.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+	door.custom_minimum_size = Vector2(44.0, ROW_H) * UiTheme.text_scale()
+	door.pressed.connect(_go.bind(window))
+	parent.add_child(door)  # not PanelKit.sized: it stands at the row's right end
+	return door
+
+
+func _points(parent: Control, value: float, tone: String) -> void:
+	var label := _label(parent, ApprovalReading.points_text(value), tone)
+	label.custom_minimum_size.x = POINTS_W * UiTheme.text_scale()
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+
+func _divider(parent: Control) -> void:
+	var rule := ColorRect.new()
+	rule.color = UiTheme.LINE
+	rule.custom_minimum_size.y = 1.0
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(rule)
+
+
+func _line(parent: Control, gap: int) -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", gap)
+	parent.add_child(line)
+	return line
+
+
+func _label(parent: Control, text: String, variation: String) -> Label:
+	var label := Label.new()
+	label.text = text  # i18n: row-ok the caller passes shown text
+	label.theme_type_variation = variation
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	parent.add_child(label)
+	return label
+
+
+## A label that wraps in the room left to it, rather than widening the card.
+func _wrapped(parent: Control, text: String, variation: String) -> Label:
+	var label := _label(parent, text, variation)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return label

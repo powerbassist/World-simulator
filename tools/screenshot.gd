@@ -127,6 +127,11 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --mid-term --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --programme-file offer   (or: booked)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 18 --open overview
+##     (--approval: the approval card by the portrait, closed, open or unfolded; with no --months, month 0)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open overview --approval closed
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open overview --approval open
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open overview --approval unfolded
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --approval open
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:-0.2 --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:0.5 --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:-0.2 --goal prog_maastricht_letter:0.4 --open overview
@@ -496,6 +501,8 @@ var _mid_term := false
 ## V5.2-0a, --months N: N real months on the clock first, so the charts have a
 ## history to draw.
 var _months := 0
+## --approval closed|open|unfolded: the approval card (approval_card.gd) in that state.
+var _approval := ""
 ## V5.2b: --request stages two audience requests through the sim's own arrival
 ## (Audiences._arrive; the register is the sim's); --request-book opens the Diary on the
 ## first one's offered days; --audience books its first free day and reaches it, so
@@ -1403,6 +1410,8 @@ func _init() -> void:
 			_request = "--request"
 		elif args[i] == "--months" and i + 1 < args.size():
 			_months = int(args[i + 1])
+		elif args[i] == "--approval" and i + 1 < args.size():
+			_approval = args[i + 1]
 		elif args[i] == "--cards" and i + 1 < args.size():
 			_cards = int(args[i + 1])
 		elif args[i] == "--term" and i + 1 < args.size():
@@ -1900,6 +1909,11 @@ func _apply_view() -> void:
 		if _rapport != 0.0:
 			_main._state.player().person_rapport[pm] = _rapport
 		_main._stack.tips.person_click(pm, Rect2(640, 220, 1, 16))
+	if _approval == "open" or _approval == "unfolded":
+		var card = _main._hud.portrait_card.card
+		card.show_card()
+		if _approval == "unfolded" and card.fold_button != null:
+			card.fold_button.pressed.emit()
 	if _arm_energy and not _main._loader.energy_actions.is_empty():
 		_main._energy_panel.order_armed.emit(String(_main._loader.energy_actions[0].id))
 	if _consequence:

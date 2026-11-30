@@ -234,6 +234,7 @@ tests=(
   # V5.3 call A (PR 1, sim): Opinion.causes splits approval's target into its terms,
   # summing exactly, with the lag; the History entry carries the split.
   tests/test_approval_causes.gd
+  tests/test_approval_card.gd
   tests/test_offsets_by_source.gd
   # V4.6: the goods register and the recipe table -- the register's size and
   # category coverage, and the cross-file rule that makes an input naming a good
