@@ -222,7 +222,7 @@ def line_msgids(line):
 def translatable(msgid):
     """A msgid with a word in it, or one that prints a percent sign: a language sets its own space
     before it (English "51%", French "51 %"), so "%s%%" is text to translate too."""
-    return bool(re.search(r"[A-Za-z]{2,}|%%|^%$", msgid))
+    return bool(re.search(r"[A-Za-z]{2,}|%%", msgid))
 
 
 def ui_msgids():
@@ -648,7 +648,7 @@ def selftest():
     check("plural", line_msgids('return tr_n("%d month", "%d months", n) % n'), (["%d month"], {"%d month": "%d months"}))
     check("static plural", line_msgids('Strings.tn("%d day", "%d days", n)'), (["%d day"], {"%d day": "%d days"}))
     check("not a call", line_msgids('var s := str("not me")'), ([], {}))
-    check("percent msgids", [translatable(s) for s in ("%s%%", "%", "%d%%", "%s %s", "%+d")], [True, True, True, False, False])
+    check("percent msgids", [translatable(s) for s in ("%s%%", "%d%%", "%s %s", "%+d")], [True, True, False, False])
     check("marked keys", line_msgids('"health": "Health",  # i18n: msgid'), (["Health"], {}))
     check("marked last", line_msgids('["revenue", "Revenue"],  # i18n: msgid last'), (["Revenue"], {}))
     check("problems ok", problems({"%d month": "%d month"}, {"%d month": ["%d mois", "%d mois"]}, {"%d month": "%d months"}), ([], [], [], []))

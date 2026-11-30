@@ -26,6 +26,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const Num = preload("res://src/ui/num.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const FinanceUnits = preload("res://src/ui/finance_units.gd")
 
 ## Months on a card's curve (the picture's 18).
 const CURVE_MONTHS := 18
@@ -85,7 +86,7 @@ static func charts(parent: Control, state, loader, ns, open_tab: Callable) -> La
 	# Neutral bars: the door's amber "N wait" says what waits (Design's T5 on #441); the titles
 	# are headings as everywhere on the page (T10).
 	PanelKit.heading(row, Strings.t("Share of output"))
-	var share_box := ChartKit.bars(row, "", share_rows, {"unit": Strings.t("%"), "marked": marked})
+	var share_box := ChartKit.bars(row, "", share_rows, {"unit": FinanceUnits.suffix("%"), "marked": marked})
 	share_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	share_box.get_child(1).set_meta("overview", "share")
 	PanelKit.heading(row, Strings.t("Trend a year, against the economy (%s%%)") % Num.fs(float(ns.trend_annual_pct), 1))

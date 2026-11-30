@@ -12,7 +12,8 @@ static func suffix(code: String) -> String:
 		"", "index":
 			return ""
 		"%":
-			return Strings.t("%")
+			# Not a "%" msgid: Godot would translate a lone "%" glyph with it (audience_words.gd).
+			return Strings.t("%s%%") % ""
 		"pt":
 			return Strings.t(" pt")
 		"EUR/l":

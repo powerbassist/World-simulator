@@ -13,6 +13,7 @@ extends VBoxContainer
 signal drop_pressed(channel: String, key: String, mark: BaseButton)
 
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
+const FinanceUnits = preload("res://src/ui/finance_units.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const FinanceSteps = preload("res://src/ui/finance_steps.gd")
 const FinanceWho = preload("res://src/ui/finance_who.gd")
@@ -239,7 +240,7 @@ func _change(parent: Control, row: Dictionary, gain: float) -> void:
 	# The side's head says "% of GDP" once; the row keeps the sign of a share.
 	var rate := FinanceRows.change_figures(ns, row)
 	if channel == FinanceDraft.SPENDING:
-		rate = rate.replace(Strings.t("% of GDP"), Strings.t("%"))  # i18n: ok a unit's sign
+		rate = rate.replace(Strings.t("% of GDP"), FinanceUnits.suffix("%"))  # i18n: ok a unit's sign
 	_word(second, rate, UiTheme.CAPTION)
 	if not born and not abolished:
 		_who_line(second, channel, key, float(row["draft"]) > float(row["live"]))
