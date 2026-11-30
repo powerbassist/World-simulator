@@ -164,6 +164,16 @@ func _check_queued_finance_bill() -> void:
 	var bare := String(BriefingEffects.lines(state, _loader, {"division": rows_only})[0]["text"])
 	if bare != "Finance bill passed":
 		_fail("a passed bill with no rate or spending row reads: %s" % bare)
+	# A row that prints as zero takes no slot, and a tax the library lacks takes no card down.
+	for row in [
+			[{"spending_pct_gdp": {"infrastructure": 0.3, "education": 0.04}}, "Finance bill passed: Infrastructure spending +0.3 pt"],
+			[{"tax_rates_pct": {"vat": -0.0}}, "Finance bill passed"],
+			[{"tax_rates_pct": {"no_such_tax": 1.0}}, "Finance bill passed"]]:
+		var odd := division.duplicate(true)
+		odd["finance_bill"] = row[0]
+		var got := BriefingEffects.lines(state, _loader, {"division": odd})
+		if got.is_empty() or String(got[0]["text"]) != String(row[1]):
+			_fail("a bill of %s reads: %s" % [row[0], got])
 	# A defeated one is the defeat's line alone, never a passage.
 	var lost := division.duplicate(true)
 	lost["passed"] = false

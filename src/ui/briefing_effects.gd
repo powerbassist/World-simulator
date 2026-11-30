@@ -113,16 +113,27 @@ static func _budget(ns, loader, result: Dictionary, out: Array) -> void:
 	var changes: Array = []
 	for line in (bill.get("spending_pct_gdp", {}) as Dictionary):
 		var d := float(bill["spending_pct_gdp"][line])
+		if _prints_zero(d, 1):
+			continue
 		changes.append([absf(d), Strings.t("%s spending %s pt") % [Labels.portfolio(String(line)), Num.fs(d, 1)]])
 	for tax in (bill.get("tax_rates_pct", {}) as Dictionary):
+		if not ns.tax_library.has(tax):
+			continue
 		var d := float(bill["tax_rates_pct"][tax])
 		var places := maxi(1, TaxLibrary.step_decimals(ns, String(tax)))  # a duty steps in hundredths: one place printed +0.0
+		if _prints_zero(d, places):
+			continue
 		changes.append([absf(d), Strings.t("%s %s pt") % [Strings.row_name("taxes", ns.tax_library[tax]), Num.fs(d, places)]])
 	changes.sort_custom(func(a, b) -> bool: return a[0] > b[0])
 	var parts: Array = changes.slice(0, 2).map(func(c) -> String: return c[1])
 	var name := PriorityWords._law(ns, loader, String(result.get("law_id", "")))
 	var text := Strings.t("%s passed") % name if parts.is_empty() else Strings.t("%s passed: %s") % [name, ", ".join(PackedStringArray(parts))]
 	out.append(_booked(text, ""))
+
+
+## A change under half the last printed digit would take one of the line's two slots as "+0.0".
+static func _prints_zero(d: float, places: int) -> bool:
+	return ("%.*f" % [places, d]).to_float() == 0.0
 
 
 ## Pre-gate B4: the tabled bill divides at the boundary the card opens on, so its

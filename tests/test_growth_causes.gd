@@ -30,6 +30,7 @@ func _initialize() -> void:
 	_loader = DataLoader.new()
 	_loader.load_all()
 	_check_real_months()
+	_check_unlike_entries()
 	if _failures.is_empty():
 		print("test_growth_causes: all checks passed")
 	for f in _failures:
@@ -52,7 +53,7 @@ func _check_real_months() -> void:
 		if state.month > 12:
 			state.month = 1
 			state.year += 1
-		WorldMonth.tick_month(state, _loader, func(step: String, after: bool, _report: Dictionary) -> void:
+		var report := WorldMonth.tick_month(state, _loader, func(step: String, after: bool, _report: Dictionary) -> void:
 			# One month the growth clamp binds: a drag Processes would write, far past it.
 			if i == CLAMPED_MONTH and step == "Economy" and not after:
 				ns.process_drag_pct = -50.0)
@@ -77,6 +78,24 @@ func _check_real_months() -> void:
 		if i == CLAMPED_MONTH and (not is_equal_approx(float(entry["growth_annual_pct"]), EconomyK.GROWTH_MIN_PCT) or float(terms["clamp"]) <= 0.0):
 			_fail("the clamped month reads growth %f, clamp %f" % [float(entry["growth_annual_pct"]), float(terms["clamp"])])
 		before = entry
+		# The report is a caller's to write; the entry's terms are its own copy.
+		report["growth_terms"]["trend"] = -99.0
+		if float(report["history_entry"]["growth_terms"]["trend"]) == -99.0:
+			_fail("month %d: the history entry shares the report's terms" % i)
+
+
+## Two entries whose terms differ -- a term one build adds or drops -- still give
+## rows that sum to the change, and an entry with none gives none either way round.
+func _check_unlike_entries() -> void:
+	var before := {"growth_terms": {"trend": 1.0, "gone": 0.5}}
+	var entry := {"growth_terms": {"trend": 1.2, "born": 0.1}}
+	var said := {}
+	for row in Economy.growth_causes(before, entry):
+		said[row["term"]] = snappedf(float(row["change"]), 0.001)
+	if said != {"gone": -0.5, "trend": 0.2, "born": 0.1}:
+		_fail("unlike term sets give %s" % str(said))
+	if not Economy.growth_causes(before, {}).is_empty() or not Economy.growth_causes({}, entry).is_empty():
+		_fail("an entry with no terms has causes")
 
 
 func _check_rows(i: int, before: Dictionary, entry: Dictionary) -> void:

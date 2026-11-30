@@ -263,10 +263,12 @@ static func growth_causes(before: Dictionary, entry: Dictionary) -> Array:
 	var old_terms: Dictionary = before.get("growth_terms", {})
 	var new_terms: Dictionary = entry.get("growth_terms", {})
 	var rows: Array = []
-	if old_terms.is_empty():
+	if old_terms.is_empty() or new_terms.is_empty():
 		return rows
-	for term in new_terms:
-		var change := float(new_terms[term]) - float(old_terms.get(term, 0.0))
+	var terms := new_terms.duplicate()
+	terms.merge(old_terms)  # a term only one side carries still counts, so the rows keep summing
+	for term in terms:
+		var change := float(new_terms.get(term, 0.0)) - float(old_terms.get(term, 0.0))
 		if change != 0.0:
 			rows.append({"term": term, "change": change})
 	rows.sort_custom(func(a, b) -> bool: return absf(a["change"]) > absf(b["change"]))

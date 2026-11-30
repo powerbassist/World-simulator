@@ -319,7 +319,8 @@ static func _step(month: Month, step: String) -> Array:
 			# Untrimmed, the by-bloc split grows a save ~+3 KB a month (~0.5 MB over a full term set): accepted.
 			if state.player() != null:  # right after Opinion: the month's own split, by bloc (call A; the national is derived)
 				entry["approval_causes_by_bloc"] = Opinion.bloc_causes(state.player())
-				entry["growth_terms"] = month.report.get("growth_terms", {})  # Economy's own addends (Economy.growth_causes)
+				# Economy's own addends (Economy.growth_causes), its own copy: about +0.24 KB a month more.
+				entry["growth_terms"] = (month.report.get("growth_terms", {}) as Dictionary).duplicate()
 			state.append_history(entry)
 			month.report["history_entry"] = entry
 		# U6a prunes resolved bookings older than the strip can reach. The register is
