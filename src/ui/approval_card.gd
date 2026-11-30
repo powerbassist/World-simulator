@@ -329,14 +329,20 @@ func _causes(read: Dictionary) -> void:
 			% [ApprovalReading.points_text(read["change"]), roundi(PollNoise.NOISE_MAX_PCT)], "")
 
 
-## A column inside its own scroll area, sized by _place() to the room under the pin.
+## A column inside its own scroll area, sized by _place() to the room under the pin. The bar stands
+## in the card's right padding, so the rows under the fold end where the rows above it do.
 func _scrolled(parent: Control) -> VBoxContainer:
+	var gutter := MarginContainer.new()
+	parent.add_child(gutter)
 	_rest = RingScroll.new()
 	_rest.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	# The bar's width is always held: a width that follows it re-wraps the text above, which moves the room
 	# _place gives the list, which shows or hides the bar again, until the engine crashes.
 	_rest.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
-	parent.add_child(_rest)
+	_rest.add_theme_constant_override("scrollbar_h_separation", RingScroll.ROOM)
+	gutter.add_child(_rest)
+	gutter.add_theme_constant_override("margin_right",
+		-ceili(_rest.get_v_scroll_bar().get_combined_minimum_size().x) - RingScroll.ROOM)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 4)
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL

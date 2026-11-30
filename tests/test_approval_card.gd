@@ -8,6 +8,7 @@ extends SceneTree
 ## (R2), and the card in the running shell: it opens from the figure and from its key, closes
 ## on x, Escape, the figure and a scene, and gives the keyboard back.
 
+const ApprovalCard = preload("res://src/ui/approval_card.gd")
 const ApprovalReading = preload("res://src/ui/approval_reading.gd")
 const ApprovalDraw = preload("res://src/ui/approval_draw.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
@@ -103,11 +104,7 @@ func _process(_delta: float) -> bool:
 	if _frame == 56:
 		_check_the_unfold_settled()
 		_card().close()
-		_card().show_card()
-		_unfold_and_count_the_resizes()
-		# The list's bar handed back to AUTO: a size that never settles, whatever the strings are by then.
-		if _card()._rest != null:
-			_card()._rest.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+		_unfold_a_size_that_never_settles()
 	if _frame == 64:
 		_check_a_size_that_never_settles_is_survived()
 		_card().close()
@@ -540,6 +537,8 @@ func _check_a_long_fold_stays_on_screen() -> void:
 	var scroll := _scroll(card)
 	if scroll == null or scroll.get_v_scroll_bar().max_value <= scroll.size.y or scroll.size.y < 100.0:
 		_fail("the long fold cannot be scrolled")
+	elif scroll.get_v_scroll_bar().get_global_rect().end.x > rect.end.x:
+		_fail("the list's bar is drawn past the card: %s in %s" % [scroll.get_v_scroll_bar().get_global_rect(), rect])
 
 
 func _check_the_fold_follows_a_taller_window() -> void:
@@ -624,9 +623,22 @@ func _check_the_unfold_settled() -> void:
 		_fail("premise: the nine-cause month unfolds %d rows" % _traces(_card()))
 
 
+## A long list, and a card where every height _place gives it moves the room that height came from.
+func _unfold_a_size_that_never_settles() -> void:
+	_stage_a_long_fold()
+	var card = _card()
+	var spacer := Control.new()
+	card._body.add_child(spacer)
+	card._rest.minimum_size_changed.connect(func() -> void:
+		spacer.custom_minimum_size.y = 40.0 - spacer.custom_minimum_size.y)
+	_resizes = 0
+
+
 func _check_a_size_that_never_settles_is_survived() -> void:
 	if _resizes >= 150:
 		_fail("a size that never settles ran inside one frame: %d size changes" % _resizes)
+	elif _resizes < 8:
+		_fail("premise: the unsettled card changed size only %d times" % _resizes)
 	_card().minimum_size_changed.disconnect(_count_a_resize)
 	TranslationServer.pseudolocalization_enabled = false
 	TranslationServer.reload_pseudolocalization()
@@ -642,6 +654,14 @@ func _check_the_list_holds_its_bar_width() -> void:
 	var bar := list.get_v_scroll_bar().get_combined_minimum_size().x
 	if list.get_combined_minimum_size().x < rows + bar:
 		_fail("the list is %.0f wide for rows of %.0f and a bar of %.0f" % [list.get_combined_minimum_size().x, rows, bar])
+	# That held width sits in the card's right padding: unfolding moves nothing.
+	var card = _card()
+	if not is_equal_approx(card.size.x, ApprovalCard.WIDTH * UiTheme.text_scale()):
+		_fail("unfolding widens the card to %.0f" % card.size.x)
+	var rows_end := (list.get_child(0) as Control).get_global_rect().end.x
+	var door_end: float = card.all_button.get_global_rect().end.x
+	if absf(door_end - rows_end) > RingScroll.ROOM:
+		_fail("the unfolded rows end at %.0f, the door above them at %.0f" % [rows_end, door_end])
 
 
 # -- Helpers ------------------------------------------------------------------
