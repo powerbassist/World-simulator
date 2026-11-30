@@ -127,10 +127,12 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --mid-term --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --programme-file offer   (or: booked)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 18 --open overview
-##     (--approval: the approval card by the portrait, closed, open or unfolded; with no --months, month 0)
+##     (--approval: the approval card by the portrait, closed, open, unfolded or long (twenty more causes, unfolded);
+##     with no --months, month 0)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open overview --approval closed
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open overview --approval open
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open overview --approval unfolded
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open overview --approval long
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --approval open
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:-0.2 --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:0.5 --open overview
@@ -258,6 +260,7 @@ extends SceneTree
 ## framebuffer, and with no rendering device there is nothing in it.
 
 const Relations = preload("res://src/core/relations.gd")
+const Opinion = preload("res://src/sim/opinion.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const InterfaceSize = preload("res://src/ui/interface_size.gd")
 const SettingsPanel = preload("res://src/ui/settings_panel.gd")
@@ -501,7 +504,7 @@ var _mid_term := false
 ## V5.2-0a, --months N: N real months on the clock first, so the charts have a
 ## history to draw.
 var _months := 0
-## --approval closed|open|unfolded: the approval card (approval_card.gd) in that state.
+## --approval closed|open|unfolded|long: the approval card (approval_card.gd) in that state.
 var _approval := ""
 ## V5.2b: --request stages two audience requests through the sim's own arrival
 ## (Audiences._arrive; the register is the sim's); --request-book opens the Diary on the
@@ -1909,10 +1912,16 @@ func _apply_view() -> void:
 		if _rapport != 0.0:
 			_main._state.player().person_rapport[pm] = _rapport
 		_main._stack.tips.person_click(pm, Rect2(640, 220, 1, 16))
-	if _approval == "open" or _approval == "unfolded":
+	if _approval == "long" and not _main._state.history.is_empty():
+		var last: Dictionary = _main._state.history[-1]
+		var split: Dictionary = Opinion.causes_of(last)
+		for i in 20:
+			split["rows"]["direct:source_%02d" % i] = (0.1 + i * 0.01) * (1.0 if i % 2 == 0 else -1.0)
+		last["approval_causes"] = split
+	if _approval in ["open", "unfolded", "long"]:
 		var card = _main._hud.portrait_card.card
 		card.show_card()
-		if _approval == "unfolded" and card.fold_button != null:
+		if _approval != "open" and card.fold_button != null:
 			card.fold_button.pressed.emit()
 	if _arm_energy and not _main._loader.energy_actions.is_empty():
 		_main._energy_panel.order_armed.emit(String(_main._loader.energy_actions[0].id))

@@ -10,6 +10,7 @@ extends SceneTree
 
 const ApprovalReading = preload("res://src/ui/approval_reading.gd")
 const ApprovalDraw = preload("res://src/ui/approval_draw.gd")
+const DateText = preload("res://src/ui/date_text.gd")
 const OverviewTerm = preload("res://src/ui/overview_term.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
@@ -46,7 +47,13 @@ func _process(_delta: float) -> bool:
 		_check_escape_and_a_scene()
 		_check_the_key_and_the_focus()
 		_check_a_door()
+		_stage_causes()
+		_check_the_hovers()
+		_stage_a_long_fold()
 		return false
+	if _frame < 10:
+		return false  # the scrolled fold takes a layout pass or two
+	_check_a_long_fold_stays_on_screen()
 	_finish()
 	return false
 
@@ -362,6 +369,59 @@ func _check_a_door() -> void:
 	if card.visible or not _main._windows.content("society").is_visible_in_tree():
 		_fail("All causes did not open Opinion's Society page")
 	_main._windows.close_all()
+
+
+## Every value is under the pointer: a month a slice on a trace, the band and the marker on the track.
+func _check_the_hovers() -> void:
+	var card = _card()
+	card.show_card()
+	var trace = card.find_children("*", "Control", true, false).filter(func(c: Control) -> bool: return c is ApprovalDraw.Trace)[0]
+	trace.size = ApprovalDraw.Trace.SIZE
+	for case in [[1.0, 4, "+3.4"], [48.0, 5, "+2.9"], [95.0, 6, "+2.4"]]:
+		var tip: String = trace._get_tooltip(Vector2(case[0], 10.0))
+		if not (tip.contains(DateText.mon_year(case[1], 2027)) and tip.contains(case[2])):
+			_fail("the trace at x %.0f says '%s', not month %d and %s" % [case[0], tip, case[1], case[2]])
+	var track = card.find_children("*", "Control", true, false).filter(func(c: Control) -> bool: return c is ApprovalDraw.Track)[0]
+	track.size = Vector2(420.0, ApprovalDraw.Track.HEIGHT)
+	var band: String = track._get_tooltip(Vector2(track.x_of(track.poll), ApprovalDraw.Track.AXIS_Y))
+	if not band.contains("The poll says"):
+		_fail("the band says '%s'" % band)
+	var marker: String = track._get_tooltip(Vector2(track.x_of(track.pull), ApprovalDraw.Track.MARK_TOP + 1.0))
+	if not marker.contains("causes pull"):
+		_fail("the marker says '%s'" % marker)
+	if not String(track._get_tooltip(Vector2(1.0, ApprovalDraw.Track.AXIS_Y))).is_empty():
+		_fail("the bare axis has a tip")
+	card.close()
+
+
+## A late game books many sources: thirty causes, unfolded, in the reference window.
+func _stage_a_long_fold() -> void:
+	root.size = Vector2i(1920, 1080)
+	var rows := {"neutral": 50.0}
+	for i in 30:
+		rows["direct:source_%02d" % i] = 0.2 + i * 0.01
+	_main._state.history.assign([{"year": 2027, "month": 6, "overall_approval_pct": 48.0,
+		"approval_causes": {"rows": rows, "target": 60.0, "approval": 48.0, "lag": -12.0}}])
+	var card = _card()
+	card.show_card()
+	card.fold_button.pressed.emit()
+
+
+func _check_a_long_fold_stays_on_screen() -> void:
+	var card = _card()
+	var view: Rect2 = card.get_viewport_rect()
+	var rect: Rect2 = card.get_global_rect()
+	if rect.position.y < 0.0 or rect.end.y > view.end.y:
+		_fail("thirty causes unfolded run off the screen: the card %s in %s" % [rect, view])
+	if rect.position.y < _main._hud.portrait_card.get_global_rect().end.y:
+		_fail("the long card slid up over the figure: %s" % rect)
+	if _traces(card) != 30:
+		_fail("premise: the long fold lists %d rows, not 30" % _traces(card))
+	var scrolls: Array = card.find_children("*", "ScrollContainer", true, false)
+	if scrolls.is_empty() or (scrolls[0] as ScrollContainer).get_v_scroll_bar().max_value <= (scrolls[0] as Control).size.y \
+			or (scrolls[0] as Control).size.y < 100.0:
+		_fail("the long fold cannot be scrolled")
+	card.close()
 
 
 # -- Helpers ------------------------------------------------------------------

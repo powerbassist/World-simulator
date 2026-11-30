@@ -15,6 +15,7 @@ const ControlStyle = preload("res://src/ui/control_style.gd")
 const Num = preload("res://src/ui/num.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
+const RingScroll = preload("res://src/ui/ring_scroll.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 
@@ -29,6 +30,8 @@ const NAME_W := 128.0
 const POINTS_W := 44.0
 const GAP := 10
 const CLOSE_SIDE := 30.0
+## The unfolded rows never get less than this, however short the screen: the card moves up instead.
+const REST_LEAST := 120.0
 ## From the portrait card's bottom left corner.
 const PINNED := Vector2(16.0, 2.0)
 
@@ -47,6 +50,8 @@ var _body: VBoxContainer
 var _unfolded := false
 var _shown := ""
 var _top_doors := 0
+## The unfolded rows' scroll area, null while folded: a long term books more causes than a screen holds.
+var _rest: ScrollContainer
 ## What held the keyboard when the card opened.
 var _back: Control
 var _by_mouse := false
@@ -171,10 +176,17 @@ func _chain() -> Array:
 func _place() -> void:
 	if not visible or _anchor == null:
 		return
-	reset_size()
 	var from := _anchor.get_global_rect()
-	var room := get_viewport_rect().size.y - size.y - UiTheme.GAP_PANE
-	global_position = Vector2(from.position.x + PINNED.x, maxf(minf(from.end.y + PINNED.y, room), 0.0))
+	var view := get_viewport_rect().size.y
+	if _rest != null:
+		# The room left under the pin for the unfolded rows, at most what they take.
+		var others := get_combined_minimum_size().y - _rest.get_combined_minimum_size().y
+		var wanted: float = (_rest.get_child(0) as Control).get_combined_minimum_size().y + RingScroll.ROOM * 2.0
+		var room := view - (from.end.y + PINNED.y) - UiTheme.GAP_PANE - others
+		_rest.custom_minimum_size.y = floorf(minf(maxf(room, REST_LEAST * UiTheme.text_scale()), wanted))
+	reset_size()
+	global_position = Vector2(from.position.x + PINNED.x,
+		maxf(minf(from.end.y + PINNED.y, view - size.y - UiTheme.GAP_PANE), 0.0))
 
 
 # -- Building -----------------------------------------------------------------
@@ -186,6 +198,7 @@ func _build() -> void:
 	doors.clear()
 	fold_button = null
 	all_button = null
+	_rest = null
 	_top_doors = 0
 	custom_minimum_size.x = WIDTH * UiTheme.text_scale()
 	var read: Dictionary = ApprovalReading.read(_state)
@@ -254,12 +267,27 @@ func _causes(read: Dictionary) -> void:
 	if not rest.is_empty():
 		_fold(rows, rest.size(), read["fold"])
 		if _unfolded:
+			_divider(rows)
+			var below := _scrolled(rows)
 			for row in rest:
-				_row(rows, row, read["months"], domain, true)
+				_row(below, row, read["months"], domain, true)
 	if not is_nan(read["change"]):
 		_divider(_body)
 		_wrapped(_body, tr("The poll moved %s this month. A poll jumps up to %d points by itself; the causes above do not.")
 			% [ApprovalReading.points_text(read["change"]), roundi(PollNoise.NOISE_MAX_PCT)], "")
+
+
+## A column inside its own scroll area, sized by _place() to the room under the pin.
+func _scrolled(parent: Control) -> VBoxContainer:
+	_rest = RingScroll.new()
+	_rest.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	parent.add_child(_rest)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.minimum_size_changed.connect(_place, CONNECT_DEFERRED)
+	_rest.add_child(column)
+	return column
 
 
 func _row(parent: Control, row: Dictionary, months: Array, domain: Vector2, dim: bool) -> void:

@@ -171,6 +171,7 @@ The window hotkeys are in the table above.
 | F1 | `glossary_tip.gd` |
 | F11 | `window_mode.gd` |
 | F12 | `dev_console.gd` |
+| H | `approval_card.gd` |
 | UP | `dev_console.gd` |
 
 ### Right-click
