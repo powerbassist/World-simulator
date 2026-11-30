@@ -16,6 +16,7 @@ const Audiences = preload("res://src/sim/audiences.gd")
 const NationState = preload("res://src/core/nation_state.gd")
 const BillQueue = preload("res://src/sim/bill_queue.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
+const TaxLibrary = preload("res://src/core/tax_library.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -145,6 +146,18 @@ func _check_queued_finance_bill() -> void:
 	var text := String(first["text"])
 	if bool(first["uncertain"]) or String(first["tone"]) != "" or not text.contains("passed") 			or not text.contains("Value added tax +0.5 pt, Infrastructure spending +0.3 pt") or text.contains("Education"):
 		_fail("a passed finance bill is not a booked line naming its two largest changes: %s" % str(first))
+	# A tax whose step is finer than a tenth is written at its own decimals, as the bill's sheet writes it.
+	var ns = state.player()
+	var fine: Array = ns.tax_rates_pct.keys().filter(func(k) -> bool: return TaxLibrary.step_decimals(ns, k) > 1)
+	if fine.is_empty():
+		_fail("setup: no tax in force steps finer than a tenth")
+	else:
+		var step := TaxLibrary.step_pct(ns, fine[0])
+		var small := division.duplicate(true)
+		small["finance_bill"] = {"tax_rates_pct": {fine[0]: step}}
+		var said := String(BriefingEffects.lines(state, _loader, {"division": small})[0]["text"])
+		if not said.contains("+%s pt" % String.num(step, TaxLibrary.step_decimals(ns, fine[0]))):
+			_fail("a %s step of %f reads: %s" % [fine[0], step, said])
 	# A defeated one is the defeat's line alone, never a passage.
 	var lost := division.duplicate(true)
 	lost["passed"] = false

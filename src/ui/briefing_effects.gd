@@ -5,11 +5,11 @@ extends RefCounted
 ## The honest rule: a line says what a choice did only when a register BOOKED that
 ## number as that choice's own effect -- a law's channels for the passage stamped
 ## this month (law_ledger), a finance bill this close carried, a commitment judged
-## this month, a request lapsed this month. Everything else is a national figure's movement since the month's
-## decisions, and is UNCERTAIN: shown in grey with the word, never in GOOD or BAD,
-## because effects_ledger.gd's own rule holds (QA on #69: a month's decisions cannot
-## be told apart in a month's numbers). The author's call 7: "Montrer l'incertain en
-## gris".
+## this month, a request lapsed this month. Everything else is a national figure's
+## movement since the month's decisions, and is UNCERTAIN: shown in grey with the
+## word, never in GOOD or BAD, because effects_ledger.gd's own rule holds (QA on #69:
+## a month's decisions cannot be told apart in a month's numbers). The author's call
+## 7: "Montrer l'incertain en gris".
 ##
 ## A booked line speaks the register's own terms: a bloc's offset as a direction
 ## and a size word (gate b R11: "human relations are feelings, not grudge plus or
@@ -25,6 +25,7 @@ const PriorityWords = preload("res://src/ui/priority_words.gd")
 const AudienceK = preload("res://src/sim/audience_constants.gd")
 const President = preload("res://src/sim/president.gd")
 const OpinionK = preload("res://src/sim/opinion_constants.gd")
+const TaxLibrary = preload("res://src/core/tax_library.gd")
 
 const MAX_LINES := 3
 ## Decisions named on the "Decided last month" line before "and N more".
@@ -115,7 +116,8 @@ static func _budget(ns, loader, result: Dictionary, out: Array) -> void:
 		changes.append([absf(d), Strings.t("%s spending %s pt") % [Labels.portfolio(String(line)), Num.fs(d, 1)]])
 	for tax in (bill.get("tax_rates_pct", {}) as Dictionary):
 		var d := float(bill["tax_rates_pct"][tax])
-		changes.append([absf(d), Strings.t("%s %s pt") % [Strings.row_name("taxes", ns.tax_library[tax]), Num.fs(d, 1)]])
+		var places := maxi(1, TaxLibrary.step_decimals(ns, String(tax)))  # a duty steps in hundredths: one place printed +0.0
+		changes.append([absf(d), Strings.t("%s %s pt") % [Strings.row_name("taxes", ns.tax_library[tax]), Num.fs(d, places)]])
 	changes.sort_custom(func(a, b) -> bool: return a[0] > b[0])
 	var parts: Array = changes.slice(0, 2).map(func(c) -> String: return c[1])
 	var name := PriorityWords._law(ns, loader, String(result.get("law_id", "")))
