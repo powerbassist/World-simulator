@@ -19,6 +19,7 @@ const Audiences = preload("res://src/sim/audiences.gd")
 const Calendar = preload("res://src/sim/calendar.gd")
 const CalendarK = preload("res://src/sim/calendar_constants.gd")
 const AudienceDriver = preload("res://src/ui/audience_driver.gd")
+const DateText = preload("res://src/ui/date_text.gd")
 const Click = preload("res://tests/click.gd")
 
 var _failures: Array[String] = []
@@ -253,15 +254,16 @@ func _check_taken_day() -> void:
 		_fail("a click on a held day booked the request")
 	if int(grid._selected) != int(day["day"]):
 		_fail("a click on a held day did not pick it (%d)" % grid._selected)
-	var why := ""
-	for d in Audiences.offered_dates(_main._state, _main._state.player(), _other):
-		if int(d["year"]) == int(day["year"]) and int(d["month"]) == int(day["month"]) and int(d["day"]) == int(day["day"]):
-			why = String(d.get("reason", ""))
+	# The booking in the way, in words and with its date: under the day, and on the cell.
+	var why := _taken_words(day)
 	var said := false
 	for label in grid.day_list.find_children("*", "Label", true, false):
-		said = said or (why != "" and String((label as Label).text).ends_with(tr(why)))
+		said = said or String((label as Label).text).ends_with(why)
 	if not said:
 		_fail("the held day's list does not say why it cannot be booked")
+	cell = _cell(int(day["day"]))
+	if cell == null or String(cell.taken) != why or not String(cell.tooltip_text).contains(why):
+		_fail("the held day's cell reads '%s' / '%s'" % ["" if cell == null else cell.taken, "" if cell == null else cell.tooltip_text])
 	Calendar.cancel(_main._state, Calendar.verb_key(blocker))
 	grid.arm({})
 
@@ -276,10 +278,38 @@ func _check_taken_not_rebooked() -> void:
 	var day: Dictionary = free[0]
 	var blocker := Calendar.make_entry(CalendarK.KIND_RESHUFFLE, int(day["year"]), int(day["month"]), int(day["day"]), "", "", "", "qa_t1", "")
 	Calendar.book(_main._state, blocker)
+	var heard: Array = _main._hud.inbox._cards.keys()
 	_main._calendar_panel._grid.booked.emit(_other, day)
 	if String(Audiences.request(_main._state.player(), _other).get("status", "")) != "pending":
 		_fail("a booking on a day the diary holds booked another day (%s)" % Audiences.request(_main._state.player(), _other).get("status", ""))
+	_check_new_card_says(heard, _taken_words(day), "a refused booking")
+	# The summons' door onto the same day.
+	var ns = _main._state.player()
+	var summoned := ""
+	for person in _main._loader.people.get(String(ns.id), []):
+		if Audiences.summon_refusal(_main._state, ns, _main._loader, String(person.id)).is_empty():
+			summoned = String(person.id)
+			break
+	if summoned == "":
+		_fail("premise: nobody can be summoned")
+	heard = _main._hud.inbox._cards.keys()
+	_main._calendar_panel._grid.summoned.emit(summoned, day)
+	_check_new_card_says(heard, _taken_words(day), "a refused summons")
 	Calendar.cancel(_main._state, Calendar.verb_key(blocker))
+
+
+## What every door says of a day held by a booking on that same day.
+func _taken_words(day: Dictionary) -> String:
+	return "those days are already taken -- %s" % DateText.date_long(int(day["day"]), int(day["month"]), int(day["year"]))
+
+
+func _check_new_card_says(before: Array, words: String, what: String) -> void:
+	var text := ""
+	for id in _main._hud.inbox._cards:
+		if not before.has(id):
+			text += _main._hud.inbox._bodies[id].get_parsed_text()
+	if not text.contains(words):
+		_fail("%s does not say '%s': '%s'" % [what, words, text])
 
 
 func _go() -> void:

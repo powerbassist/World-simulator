@@ -235,6 +235,7 @@ tests=(
   # V5.3 call A (PR 1, sim): Opinion.causes splits approval's target into its terms,
   # summing exactly, with the lag; the History entry carries the split.
   tests/test_approval_causes.gd
+  tests/test_approval_card.gd
   # Screen C: every row of that split falls in one family of data/cause-families.json.
   tests/test_cause_families.gd
   tests/test_offsets_by_source.gd

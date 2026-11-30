@@ -73,6 +73,18 @@ const KIND_ADDRESS := "address"
 
 const KINDS := [KIND_DIPLOMATIC, KIND_LAW, KIND_RESHUFFLE, KIND_AUDIENCE, KIND_ADDRESS]
 
+## Why the diary refuses a day (Calendar.refusal's "code"): ids, never words. src/ui/booking_words.gd
+## has the sentence for each, and tests/test_date_text.gd walks every REFUSE_ const, so a new one
+## cannot ship without it. "date" is {year, month, day}.
+const REFUSE_KIND := "unbookable_kind"
+const REFUSE_PASSED := "date_passed"
+const REFUSE_HORIZON := "past_horizon"  # carries "months"
+const REFUSE_BOOKED := "already_booked"  # carries "date", the verb's own booking
+const REFUSE_FULL := "diary_full"
+const REFUSE_DEPARTURE := "departure_passed"
+const REFUSE_HOST := "host_too_recent"  # carries "date", the first day it would carry
+const REFUSE_TAKEN := "days_taken"  # carries "date", the booking in the way
+
 ## Kinds of fixed date the diary reads off state the game already carries. These
 ## are labels for a surface, not behaviour: nothing in src/sim/ branches on them.
 const FIXED_ELECTION := "election"

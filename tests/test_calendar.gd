@@ -193,6 +193,10 @@ func _check_december_rollover() -> void:
 			% Calendar.days_in_month(2028, 2))
 
 
+func _date_of(entry: Dictionary) -> Dictionary:
+	return {"year": int(entry["year"]), "month": int(entry["month"]), "day": int(entry["day"])}
+
+
 func _check_overlap_refused() -> void:
 	var state = _fresh()
 	var when := _months_ahead(state, 2)
@@ -213,8 +217,9 @@ func _check_overlap_refused() -> void:
 	result = Calendar.book(state, second)
 	if bool(result["ok"]):
 		_fail("a booking inside another's travel legs was accepted")
-	if not String(result["error"]).begins_with("those days are already taken"):
-		_fail("an overlap refusal carried the wrong reason: %s" % String(result["error"]))
+	# The refusal is data: the code, and the booking in the way as a date.
+	if result["error"] != K.REFUSE_TAKEN or result.get("refusal") != {"code": K.REFUSE_TAKEN, "date": _date_of(first)}:
+		_fail("an overlap refusal carried the wrong reason: %s" % [result])
 
 	# A day-only booking on the meeting day itself also conflicts.
 	var third := Calendar.make_entry(
@@ -249,8 +254,8 @@ func _check_past_departure_refused() -> void:
 	var result: Dictionary = Calendar.book(state, entry)
 	if bool(result["ok"]):
 		_fail("a journey departing before today was accepted (booked on day 1, meeting on the 2nd, 3 days out)")
-	if not String(result["error"]).begins_with("the journey would have to leave in the past"):
-		_fail("a past-departure refusal carried the wrong reason: %s" % String(result["error"]))
+	if result["error"] != K.REFUSE_DEPARTURE:
+		_fail("a past-departure refusal carried the wrong reason: %s" % [result])
 
 	var same_day := Calendar.make_entry(
 		K.KIND_LAW, int(state.year), int(state.month), 1, "", "", "income_tax_cut"
@@ -352,24 +357,24 @@ func _check_book_and_refuse() -> void:
 	var twin := Calendar.make_entry(
 		K.KIND_DIPLOMATIC, int(when["year"]), int(when["month"]), 21, "state_visit", PARTNER
 	)
-	if Calendar.can_book(state, twin):
-		_fail("the same verb was bookable twice while one was still in flight")
+	if Calendar.refusal(state, twin) != {"code": K.REFUSE_BOOKED, "date": _date_of(good)}:
+		_fail("the same verb, one still in flight, was not refused with its date: %s" % [Calendar.refusal(state, twin)])
 
 	var past := Calendar.make_entry(
 		K.KIND_DIPLOMATIC, state.year - 1, 6, 1, "state_visit", "ITA"
 	)
-	if Calendar.refusal_reason(state, past) != "that date has passed":
-		_fail("a date in the past was not refused with the reason a panel prints")
+	if Calendar.refusal_reason(state, past) != K.REFUSE_PASSED:
+		_fail("a date in the past was not refused as passed: %s" % [Calendar.refusal(state, past)])
 
 	var far := _months_ahead(state, K.BOOKING_HORIZON_MONTHS + 2)
 	var distant := Calendar.make_entry(
 		K.KIND_DIPLOMATIC, int(far["year"]), int(far["month"]), 1, "state_visit", "ITA"
 	)
-	if Calendar.can_book(state, distant):
-		_fail("a booking past the %d-month horizon was allowed" % K.BOOKING_HORIZON_MONTHS)
+	if Calendar.refusal(state, distant) != {"code": K.REFUSE_HORIZON, "months": K.BOOKING_HORIZON_MONTHS}:
+		_fail("a booking past the %d-month horizon read %s" % [K.BOOKING_HORIZON_MONTHS, Calendar.refusal(state, distant)])
 
 	var nonsense := Calendar.make_entry("summit", state.year, state.month, 28)
-	if Calendar.can_book(state, nonsense):
+	if Calendar.refusal_reason(state, nonsense) != K.REFUSE_KIND:
 		_fail("a kind that is not in KINDS was bookable")
 
 
@@ -478,8 +483,8 @@ func _check_cap_refuses() -> void:
 	)
 	if Calendar.can_book(state, one_more):
 		_fail("the diary accepted a booking past MAX_APPOINTMENTS")
-	if Calendar.refusal_reason(state, one_more) != "the diary is full":
-		_fail("the full diary did not give the reason a panel prints")
+	if Calendar.refusal_reason(state, one_more) != K.REFUSE_FULL:
+		_fail("the full diary did not refuse as full: %s" % [Calendar.refusal(state, one_more)])
 	if state.appointments.size() != K.MAX_APPOINTMENTS:
 		_fail("a refused booking still changed the register")
 
