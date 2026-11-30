@@ -69,7 +69,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from panel_page import COVER_LIMIT, STYLE, game_drawn, match, overlap, paints_box, redrawn, style_changes
+from panel_page import COVER_LIMIT, STYLE, game_drawn, match, overlap, paints_box, predates, redrawn, style_changes
 from screenshot_all import SIZE_DIR
 
 # A zone by theme variation (ui_theme.gd, control_style.gd): panes, sheets, tiles, popovers.
@@ -346,7 +346,12 @@ def diff(old, new, out, any_sets=False):
 
 def drawn(node):
     """It puts pixels of its own on the frame; a blur behind a pane does not count."""
-    return not node["behind"] and (redrawn(node) or game_drawn(node))
+    return not node["behind"] and node["alpha"] >= 0.01 and (redrawn(node) or game_drawn(node))
+
+
+def read(node):
+    """It shows something a reader can judge: its words, or pixels of its own."""
+    return node["alpha"] >= 0.01 and bool(node["text"] or drawn(node))
 
 
 def dimmed(nodes, size):
@@ -375,11 +380,12 @@ def find_zones(nodes, size):
         plain = node["class"] in ("Panel", "PanelContainer") and not node["variation"] and paints_box(node.get("box"))
         if chart or plain or ZONE_VARIATION.match(node["variation"]):
             picked.append(i)
-    painted = [i for i, node in enumerate(nodes) if i in set(picked) or drawn(node)]
+    zoned = set(picked)
+    painted = [i for i, node in enumerate(nodes) if i in zoned or drawn(node)]
     hidden = dict(zip(painted, covered([nodes[i] for i in painted])))
     shaded = dimmed(nodes, size)
     ids = {}  # index path -> zone id
-    out, seen = [], Counter()
+    out = []
     paths = {tuple(nodes[i]["index_path"]) for i in picked}
     for i in picked:
         node, path = nodes[i], tuple(nodes[i]["index_path"])
@@ -391,10 +397,11 @@ def find_zones(nodes, size):
         name = "" if node["name"].startswith("@") or node["name"] == node["class"] else node["name"]
         said = heading or name or (own[0]["text"] if own else "") or node["variation"] or node["class"]
         file = node["script"].rsplit("/", 1)[-1]
-        ident = "%s:%s" % (file, " ".join(said.split())[:40].rstrip())
-        seen[ident] += 1
-        if seen[ident] > 1:
-            ident += " #%d" % seen[ident]
+        base = ident = "%s:%s" % (file, " ".join(said.split())[:40].rstrip())
+        number = 1
+        while ident in ids.values():  # "#2" for the second of a name, and past a heading that ends so
+            number += 1
+            ident = "%s #%d" % (base, number)
         ids[path] = ident
         left, top, right, bottom = pixel_box(node["clip"], size)
         parent = next((ids[path[:n]] for n in range(len(path) - 1, 0, -1) if path[:n] in ids), None)
@@ -418,6 +425,8 @@ def load(frame, dump=None, scale=None):
     image = Image.open(frame).convert("RGB")
     if image.size != (data["width"], data["height"]):
         sys.exit("%s is %dx%d, its dump says %dx%d" % (frame, *image.size, data["width"], data["height"]))
+    if predates(data["nodes"]):
+        sys.exit("%s is older than the fields a zone needs (variation, index_path): shoot it again" % path)
     folder = SIZE_DIR.match(frame.parent.name)
     head = {"frame": str(frame), "frame_sha256": hashlib.sha256(frame.read_bytes()).hexdigest(),
             "frame_size": list(image.size), "commit": data.get("commit") or None,
@@ -475,7 +484,7 @@ def zones(frame, out, dump=None, scale=None):
         body = ["%s  %d,%d %dx%d  %s%s" % (zone["id"], *zone["rect"], zone["variation"] or zone["class"],
                                            "  (covered)" if zone["covered"] else "")]
         body += [node_line(node, ids.get(j)) for j, node in enumerate(nodes)
-                 if j != i and node["index_path"][:len(path)] == path and (j in ids or node["text"] or drawn(node))]
+                 if j != i and node["index_path"][:len(path)] == path and (j in ids or read(node))]
         (out / zone["text"]).write_text("\n".join(body) + "\n", encoding="utf-8", newline="\n")
         listing.append(line)
     records = [zone for _, zone in found]
@@ -519,6 +528,7 @@ def crop(frame, out, zone=None, node=None, rect=None, pad=16, dump=None, scale=N
                   if drawn(n) and overlap(n["clip"], [box[0], box[1], box[2] - box[0], box[3] - box[1]])
                   >= 0.99 * n["clip"][2] * n["clip"][3]]
         under = bool(within) and all(within)
+    pad = max(0, pad)
     wide = (max(0, box[0] - pad), max(0, box[1] - pad), min(image.width, box[2] + pad), min(image.height, box[3] + pad))
     area = [wide[0], wide[1], wide[2] - wide[0], wide[3] - wide[1]]
     name = "%s_%d_%d_%dx%d_%s.png" % (Path(frame).stem, *area, head["frame_sha256"][:8])
@@ -526,7 +536,7 @@ def crop(frame, out, zone=None, node=None, rect=None, pad=16, dump=None, scale=N
            "rect": [box[0], box[1], box[2] - box[0], box[3] - box[1]], "origin": area[:2], "size": area[2:],
            "pad": pad, "under_dim": under,
            "nodes": [{**{k: n[k] for k in ("path", "class", "variation", "text", "rect", "clip")}, "under_dim": shaded[i]}
-                     for i, n in enumerate(nodes) if (n["text"] or drawn(n)) and overlap(n["clip"], area) >= 0.5 * n["clip"][2] * n["clip"][3]]}
+                     for i, n in enumerate(nodes) if read(n) and overlap(n["clip"], area) >= 0.5 * n["clip"][2] * n["clip"][3]]}
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     image.crop(wide).save(out / name)
@@ -590,6 +600,7 @@ def selftest_zones(temp, node, label, box):
         label([8, 0], [152, 106, 8, 8], "<"),
         node([9], "PanelContainer", [150, 136, 20, 8], rebuilt=True, box=box("rgba(1,1,1,0.000)")),  # layout only
         node([10], "PanelContainer", [172, 136, 20, 8], box={"bg": "", "border": "", "widths": [0, 0, 0, 0]}),
+        label([2, 3], [100, 40, 20, 5], "ghost", alpha=0.0),  # drawn by nobody
     ]
     frame = picture(temp / "t075", "03_books", nodes)
     out = temp / "zones"
@@ -617,6 +628,11 @@ def selftest_zones(temp, node, label, box):
     assert "a.gd:No change yet." in text and "95,0 101x61" in text, text
     assert '100,5 60x10 Label right 12px "No change yet."' in text, text
     assert "100,20 40x4 ColorRect" in text and "VBoxContainer" not in text, "textless drawn nodes, not layout: %s" % text
+    assert "ghost" not in text, "an invisible node is not read: %s" % text
+    twins = [zone([i], "Plate", [4, 4 + 40 * i, 80, 30]) for i in range(3)]
+    twins += [label([i, 0], [8, 8 + 40 * i, 40, 10], said) for i, said in enumerate(("Seat #2", "Seat", "Seat"))]
+    names = [z["id"] for _, z in find_zones(twins, (200, 160))]
+    assert len(set(names)) == 3, names
     side = (out / found[0]["text"]).read_text(encoding="utf-8")
     assert "frost.gd" not in side and "card.gd:APPROVAL" in side and '"APPROVAL"' in side, side
     listing = (out / "zones.txt").read_text(encoding="utf-8")
@@ -662,6 +678,10 @@ def selftest_zones(temp, node, label, box):
     assert by_node["origin"] == [100, 20] and by_node["size"] == [40, 4] and by_node["node"] == nodes[8]["path"], by_node
     by_rect = crop(frame, temp / "crops", rect=[190, 150, 40, 40], pad=0)
     assert by_rect["origin"] == [190, 150] and by_rect["size"] == [10, 10], by_rect
+    assert "ghost" not in [n["text"] for n in crop(frame, temp / "crops", zone="a.gd:No change yet.")["nodes"]]
+    assert crop(frame, temp / "crops", rect=[10, 10, 5, 5], pad=-20)["size"] == [5, 5], "no negative pad"
+    old = picture(temp / "ancient", "00_z", [{k: v for k, v in n.items() if k != "index_path"} for n in nodes])
+    stops(lambda: crop(old, temp / "crops", zone="approval"), "older")
     stops(lambda: crop(frame, temp / "crops", zone="No change"), "a.gd:No change yet.", "a.gd:No change yet. #2")
     stops(lambda: crop(frame, temp / "crops", zone="nowhere"), "side.gd:DOMAINS")
     stops(lambda: crop(frame, temp / "crops", node="@nowhere"), "no node")
