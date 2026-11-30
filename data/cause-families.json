@@ -1,0 +1,12 @@
+{
+  "_note": "The families approval's causes are drawn in, in stacking order. A row of Opinion.causes belongs to the family whose `rows` names its key, else its kind (the key up to ':'); `baseline` is the neutral figure the rows start from and is no cause; `fallback` takes a row no rule names (tests/test_cause_families.gd fails such a row).",
+  "baseline": "neutral",
+  "fallback": "decisions",
+  "families": [
+    {"id": "time_in_office", "name": "Time in office", "rows": ["time_in_office"]},
+    {"id": "economy", "name": "Growth, prices, jobs", "rows": ["issue:growth", "issue:jobs", "issue:inflation"]},
+    {"id": "budget", "name": "Budget, taxes, services", "rows": ["issue"]},
+    {"id": "decisions", "name": "Decisions and events", "rows": ["direct", "competence", "programme"]},
+    {"id": "street", "name": "The street", "rows": ["unrest", "clamp"]}
+  ]
+}

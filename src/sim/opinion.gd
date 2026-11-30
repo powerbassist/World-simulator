@@ -499,6 +499,21 @@ static func causes(ns) -> Dictionary:
 	return c
 
 
+## The family a row of causes() is drawn in: an id of `families`, the loader's cause_families
+## (data/cause-families.json, in the order the families stack). Matched on the row's own key,
+## else on its kind (the key up to ":"). "" for the baseline row (`neutral`, where every
+## target starts: no cause). A row no rule names takes the table's fallback family. Derived
+## at read, never saved, so an old history entry groups by today's table. A table that
+## failed to load is {} (the load error says why) and answers "".
+static func family_of(families: Dictionary, row: String) -> String:
+	if not families.has("rules"):
+		return String(families.get("fallback", ""))
+	if row == families["baseline"]:
+		return ""
+	var rules: Dictionary = families["rules"]
+	return String(rules.get(row, rules.get(row.get_slice(":", 0), families["fallback"])))
+
+
 ## The national split of a by-bloc one: each row, the target and the approval weighted by
 ## bloc size. What causes() is built from, and what causes_of() derives for an entry that
 ## stores only the blocs'.
