@@ -167,14 +167,14 @@ func _check_the_points_and_the_headline() -> void:
 			_fail("%s points read '%s', not '%s'" % [case[0], ApprovalReading.points_text(case[0]), case[1]])
 	var up: String = ApprovalReading.headline(48.0, 53.0)
 	var down: String = ApprovalReading.headline(48.0, 41.0)
-	if not (up.contains("up") and up.contains("53")):
+	if not (up.contains("higher") and up.contains("53")):
 		_fail("a higher target reads '%s'" % up)
-	if not (down.contains("down") and down.contains("41")):
+	if not (down.contains("lower") and down.contains("41")):
 		_fail("a lower target reads '%s'" % down)
 	for target in [48.0, 48.5, 47.5]:
-		if not ApprovalReading.headline(48.0, target).contains("hold"):
+		if not ApprovalReading.headline(48.0, target).contains("close"):
 			_fail("a target half a point away or less (%.1f) does not read as holding" % target)
-	if ApprovalReading.headline(48.0, 48.6).contains("hold"):
+	if ApprovalReading.headline(48.0, 48.6).contains("close"):
 		_fail("a target 0.6 away reads as holding")
 
 
@@ -250,10 +250,10 @@ func _check_the_drivers_the_fold_and_the_pull() -> void:
 
 
 func _check_the_names_and_the_doors() -> void:
-	var names := {"time_in_office": "New mandate", "competence": "Your record", "programme": "Programme delivered",
-		"unrest": "The street", "clamp": "At the limit", "direct:start": "Where you started", "direct:acts": "People's acts",
+	var names := {"time_in_office": "New mandate", "competence": "Your record", "programme": "Programme results",
+		"unrest": "The street", "clamp": "Swing limit", "direct:start": "Where you started", "direct:acts": "Others' actions",
 		"direct:addresses": "Your addresses", "direct:laws": "Laws passed", "direct:events": "Events",
-		"direct:earlier": "Before records began", "direct:bound": "Held at the limit", "direct:programme": "Programme choices",
+		"direct:earlier": "Before records began", "direct:bound": "Limit on decisions", "direct:programme": "Programme choices",
 		"direct:units": "New services", "direct:diplomacy": "Diplomacy", "direct:campaign": "Campaign actions",
 		"direct:firms": "Companies", "direct:energy": "Energy", "direct:investment": "Investment", "direct:pledges": "Pledges",
 		"direct:projects": "Public works", "direct:referendum": "Referendum", "direct:region_funds": "Regional funds",
@@ -285,7 +285,7 @@ func _check_the_names_and_the_doors() -> void:
 		["direct:investment", 1.0]: "already happened", ["direct:earlier", 1.0]: "already happened",
 		["direct:never_heard_of", 1.0]: "already happened", ["direct", 1.0]: "already happened",
 		["direct:start", 1.0]: "came with the office", ["competence", 1.0]: "since you took office",
-		["clamp", -1.0]: "opinion's limit", ["direct:bound", -1.0]: "opinion's limit"}
+		["clamp", -1.0]: "fixed rule", ["direct:bound", -1.0]: "fixed rule"}
 	for case in notes:
 		if String(ApprovalReading.way(case[0], case[1])["text"]) != notes[case]:
 			_fail("%s says '%s', not '%s'" % [case, ApprovalReading.way(case[0], case[1])["text"], notes[case]])

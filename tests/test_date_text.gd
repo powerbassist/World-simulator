@@ -98,16 +98,16 @@ func _check_booking_refusals() -> void:
 	if said.is_empty():
 		_fail("no REFUSE_ const found: the walk reads nothing")
 	var want := {
-		CalendarK.REFUSE_HORIZON: "further ahead than 12 months",
+		CalendarK.REFUSE_HORIZON: "more than 12 months ahead",
 		CalendarK.REFUSE_BOOKED: "already booked for 1 May 2027",
-		CalendarK.REFUSE_HOST: "the host received this too recently -- it carries from 1 May 2027",
-		CalendarK.REFUSE_TAKEN: "those days are already taken -- 1 May 2027",
+		CalendarK.REFUSE_HOST: "they cannot host this again before 1 May 2027",
+		CalendarK.REFUSE_TAKEN: "it overlaps the booking on 1 May 2027",
 	}
 	for code in want:
 		if said.get(code, "") != want[code]:
 			_fail("%s reads '%s', want '%s'" % [code, said.get(code, ""), want[code]])
 	var one := BookingWords.refusal({"code": CalendarK.REFUSE_HORIZON, "months": 1})
-	if one != "further ahead than 1 month":
+	if one != "more than 1 month ahead":
 		_fail("a one-month horizon reads '%s'" % one)
 	if BookingWords.refusal({}) != "" or BookingWords.of({"reason": ""}) != "":
 		_fail("no refusal is worded: '%s' / '%s'" % [BookingWords.refusal({}), BookingWords.of({"reason": ""})])

@@ -325,7 +325,7 @@ func _causes(read: Dictionary) -> void:
 				_row(below, row, read["months"], domain, true)
 	if not is_nan(read["change"]):
 		_divider(_body)
-		_wrapped(_body, tr("The poll moved %s this month. A poll jumps up to %d points by itself; the causes above do not.")
+		_wrapped(_body, tr("The poll moved %s this month. Each poll can be off by %d points; the causes above are exact.")
 			% [ApprovalReading.points_text(read["change"]), roundi(PollNoise.NOISE_MAX_PCT)], "")
 
 
@@ -385,7 +385,7 @@ func _fold(parent: Control, count: int, points: float) -> void:
 	fold_button.theme_type_variation = ControlStyle.FLUSH
 	fold_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	fold_button.custom_minimum_size = Vector2(GLYPH_W + GAP + NAME_W, ROW_H) * s
-	fold_button.tooltip_text = tr("Click: fold them away") if _unfolded else tr("Click: list them here")
+	fold_button.tooltip_text = tr("Click: hide them") if _unfolded else tr("Click: show them")
 	fold_button.pressed.connect(func() -> void:
 		_unfolded = not _unfolded
 		_rebuild())

@@ -105,7 +105,7 @@ func _check_the_row_books_a_visit() -> void:
 	var held: Dictionary = diary._entry_from_form()
 	var blocker := Calendar.make_entry(CalendarK.KIND_RESHUFFLE, int(held["year"]), int(held["month"]), 15, "", "", "", "qa_taken", "")
 	Calendar.book(state, blocker)
-	var taken := "those days are already taken -- %s" % DateText.date_long(15, int(held["month"]), int(held["year"]))
+	var taken := "it overlaps the booking on %s" % DateText.date_long(15, int(held["month"]), int(held["year"]))
 	diary._refresh_travel_note()
 	if not String(diary._status.text).contains("This day cannot be booked: %s." % taken):
 		_fail("the form's note on a held day reads '%s'" % diary._status.text)
