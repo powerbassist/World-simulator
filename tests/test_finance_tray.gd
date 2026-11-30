@@ -151,7 +151,7 @@ func _check_tray() -> void:
 	# Today and the bill, the whole bill's (FinancePrice.whole), at the waterfall's two ends; a residual is one more step.
 	var whole: Dictionary = _panel._price.whole(_loader, draft, false)
 	var last: int = chart.row_count() - 1
-	if chart.figure(0) != Strings.t("%s bn") % Num.f(absf(float(whole["deficit_now_bn"])), 0) or chart.figure(last) != Strings.t("%s bn") % Num.f(absf(float(whole["deficit_after_bn"])), 0):
+	if chart.figure(0) != EffectsStrip.whole_text(float(whole["deficit_now_bn"])) or chart.figure(last) != EffectsStrip.whole_text(float(whole["deficit_after_bn"])):
 		_fail("the waterfall runs %s to %s, the whole bill %s to %s" % [chart.figure(0), chart.figure(last), whole["deficit_now_bn"], whole["deficit_after_bn"]])
 	if last - 1 != steps and last - 2 != steps:
 		_fail("the waterfall has %d steps for %d changes" % [last - 1, steps])

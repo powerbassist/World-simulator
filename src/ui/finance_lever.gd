@@ -52,6 +52,10 @@ static func axis(head: Label, figures: Array) -> void:
 		mark.offset_left = PAD
 		mark.offset_right = -PAD
 		head.add_child(mark)
+	# The end figure carries its unit: where a narrow bar has no room beside it, the half mark gives way.
+	var marks := head.get_children()
+	head.resized.connect(func() -> void:
+		marks[1].visible = marks[1].get_minimum_size().x * 0.5 + marks[2].get_minimum_size().x + 4.0 <= head.size.x * 0.5 - PAD)
 
 
 func _init() -> void:

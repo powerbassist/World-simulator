@@ -57,8 +57,9 @@ func _process(_delta: float) -> bool:
 	match _frame:
 		1:
 			_panel.show()
-			# The docked width: wraps (the ranges' captions) only match the game's at about this size.
-			_panel.size = Vector2(1240, 820)
+			# A docked width: wraps (the ranges' captions) only match the game's at about this size. Under this bare
+			# panel's font the lead and its euro signs sit on a wrap boundary below 1400.
+			_panel.size = Vector2(1400, 820)
 			for nation in ["FRA", "GBR", "DEU", "POL"]:
 				_check_opening_every_row_drafts_nothing(nation)
 			_state = GameState.new_game(_loader, "FRA")
@@ -297,7 +298,7 @@ func _check_the_editor_never_reads_zero_for_a_sum() -> void:
 	_open(FinanceRows.row_id(FinanceDraft.TAX, "capital_gains"))
 	_editor()._write(FinanceDraft.TAX, "capital_gains", _panel._draft.live(FinanceDraft.TAX, "capital_gains") + 0.1)
 	var said := EffectsStrip.sum_text(_panel._price.balance_bn(_panel._draft.pending()))
-	if not said.ends_with(" m") or not _editor().get_node("Effect").text.contains(said):
+	if not said.ends_with(" m\u00a0€") or not _editor().get_node("Effect").text.contains(said):
 		_fail("a small change's effect line says '%s', want %s in millions" % [_editor().get_node("Effect").text, said])
 	_panel._draft.revert()
 	# And a tax whose one step yields less than a tenth of a billion.

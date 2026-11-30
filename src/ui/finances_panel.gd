@@ -299,7 +299,9 @@ func _sentence() -> String:
 	# smaller, never "0 bn".
 	var sum := func(key: String) -> String:
 		var text := EffectsStrip.whole_text(float(_book[key]))
-		var unit := text.rfind(" ") if " " in text else text.length()  # a language may set no space before the unit
+		# The figure ends at the first space, of either kind; a language may set none before its unit.
+		var gap := text.replace(" ", " ").find(" ")
+		var unit := gap if gap >= 0 else text.length()
 		return f.call(text.left(unit)) + text.substr(unit)
 	var said := words % [sum.call("revenue_bn"), sum.call("spending_bn"), sum.call("deficit_bn"),
 		Num.f(absf(float(_book["deficit_pct"])), 2), f.call(Num.f(float(_book["debt_pct"]), 0))]

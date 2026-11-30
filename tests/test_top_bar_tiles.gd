@@ -110,7 +110,7 @@ func _check_the_money_is_euros_a_month_in_words() -> void:
 	_bar.refresh(state, null, _loader)
 	var want := Num.f(5.3 / 100.0 * ns.gdp_eur_bn / 12.0, 1)
 	var value := String(_bar._figure_values["deficit"].text)
-	if value != "%s bn" % want:
+	if value != "%s bn\u00a0€" % want:
 		_fail("the money figure reads '%s', not %s bn a month" % [value, want])
 	if String(_bar._figure_captions["deficit"].text) != "DEFICIT, THIS MONTH":
 		_fail("a deficit is captioned '%s'" % _bar._figure_captions["deficit"].text)

@@ -20,6 +20,7 @@ const Companies = preload("res://src/sim/companies.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const CompanyVerb = preload("res://src/ui/company_verb.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 const TAX_POINT_KIND := "income"
 
@@ -50,7 +51,7 @@ static func caption(state, loader, ns, company, action) -> String:
 	var point := tax_point_eur_bn(loader, copy)
 	if jobs <= 0.0 or point <= 0.0:
 		return ""
-	return Strings.t("%s € a job · %s tax point") % [CompanyVerb.thousands(roundf(per_year * 1e9 / jobs / 100.0) * 100.0), Num.f(per_year / point, 2)]
+	return Strings.t("%s a job · %s tax point") % [EffectsStrip.euros_text(CompanyVerb.thousands(roundf(per_year * 1e9 / jobs / 100.0) * 100.0)), Num.f(per_year / point, 2)]
 
 
 ## The action's bloc offsets as the press would book them (CompaniesAid.bloc_credit's
