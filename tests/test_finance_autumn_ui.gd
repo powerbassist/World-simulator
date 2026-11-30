@@ -24,6 +24,7 @@ const FinanceMoves = preload("res://src/ui/finance_moves.gd")
 const FinancePrice = preload("res://src/ui/finance_price.gd")
 const LedgerBox = preload("res://src/ui/ledger_box.gd")
 const Click = preload("res://tests/click.gd")
+const FinanceChangeList = preload("res://src/ui/finance_change_list.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -330,15 +331,15 @@ func _check_births_and_abolitions_are_priced() -> void:
 	_panel._paint(ns)
 	var merged := FinanceBill.drafted(_state, _loader, draft.bill())
 	var after: Dictionary = FinanceBill.preview(_state, merged)
-	var sheet := _text_of(_panel._sheet)
-	var moved := EffectsStrip.moved_bn(now, after, "total_revenue_pct_gdp")
-	var revenue := EffectsStrip.size_text(moved)
-	var word := Strings.t("More revenue, a year") if moved > 0.0 else Strings.t("Less revenue, a year")
-	if not sheet.contains("%s %s" % [revenue, word]) or sheet.contains("-%s %s" % [revenue, word]):
-		_fail("the sheet's revenue is not the whole autumn bill's %s under '%s'" % [revenue, word])
-	var arrow := "%s → %s" % [Num.f(float(now["deficit_pct_gdp"]) * float(now["gdp_eur_bn"]) / 100.0, 0), Num.f(float(after["deficit_pct_gdp"]) * float(after["gdp_eur_bn"]) / 100.0, 0)]
-	if not sheet.contains(arrow):
-		_fail("the sheet's deficit leaves the autumn rows out: wanted '%s'" % arrow)
+	var revenue := FinanceChangeList.side_text(EffectsStrip.moved_bn(now, after, "total_revenue_pct_gdp"))
+	var side := _panel._sheet.find_child("SheetRevenue", true, false).find_child("SideSum", true, false) as Label
+	if side == null or side.text != revenue:
+		_fail("the sheet's revenue is not the whole autumn bill's %s: %s" % [revenue, side.text if side != null else "<no sum>"])
+	var chart: Control = _panel._sheet.find_child("SheetBalance", true, false)
+	var read := [chart.figure(0), chart.figure(chart.row_count() - 1)]
+	var wanted := [now, after].map(func(r: Dictionary) -> String: return EffectsStrip.whole_text(float(r["deficit_pct_gdp"]) * float(r["gdp_eur_bn"]) / 100.0))
+	if read != wanted:
+		_fail("the sheet's deficit leaves the autumn rows out: reads %s, wanted %s" % [read, wanted])
 	var birth_row: Node = _panel._sheet.find_child("SheetRow_tax_rates_pct_" + born, true, false)
 	var birth_gain := EffectsStrip.money_text(EffectsStrip.balance_bn(now, FinanceBill.preview(_state, {"create": {born: rate}})))
 	if birth_row == null or not _text_of(birth_row).contains(birth_gain):

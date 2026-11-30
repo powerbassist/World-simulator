@@ -4,8 +4,9 @@ extends SceneTree
 ## Non-zero exit on any failure.
 ##
 ## V5.3 screen 4, Finances slice 3: the bill's sheet BEFORE it is tabled. Pinned: the footer offers the sheet only
-## while rows are drafted; the sheet lists the CHANGED rows of the one draft and none other; its totals are the
-## footer's own (FinancePrice) and its seats are FinanceRead.draft's division; the forced passage is offered
+## while rows are drafted; the sheet lists the CHANGED rows of the one draft and none other; its balance and its
+## sides' sums are the footer's own (FinancePrice), its vote says the verdict before the counts and its seats are
+## FinanceRead.draft's division; the forced passage is offered
 ## where the formation rule allows it (France) and nowhere else (Britain), and forcing writes a forced bill and
 ## says the censure instead of a vote; the sheet's Table is the footer's command; Withdraw is there only while a
 ## bill is at vote; closing the sheet keeps the draft; a draft move while it is open repaints it.
@@ -19,7 +20,6 @@ const FinancePrice = preload("res://src/ui/finance_price.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const FinanceBillLaw = preload("res://src/sim/finance_bill_law.gd")
 const Budget = preload("res://src/sim/budget.gd")
-const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const Government = preload("res://src/sim/government.gd")
 const Labels = preload("res://src/ui/labels.gd")
@@ -30,6 +30,8 @@ const DateText = preload("res://src/ui/date_text.gd")
 const Tones = preload("res://src/ui/ui_theme.gd")
 const FinanceSteps = preload("res://src/ui/finance_steps.gd")
 const FinanceWho = preload("res://src/ui/finance_who.gd")
+const FinanceChangeList = preload("res://src/ui/finance_change_list.gd")
+const FinanceSheetFoot = preload("res://src/ui/finance_sheet_foot.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -62,6 +64,9 @@ func _process(_delta: float) -> bool:
 			_check_no_review_without_a_draft()
 			_check_the_sheet_lists_only_the_changed_rows()
 			_check_the_totals_are_the_footers()
+			_check_the_verdict_comes_first()
+			_check_the_count_names_the_undecided_only_when_some_are()
+			_check_each_list_adds_up_to_its_head()
 			_check_the_seats_are_the_forecast()
 			_check_the_words_are_counted()
 			_check_the_deficit_runs_from_now_to_after()
@@ -80,6 +85,7 @@ func _process(_delta: float) -> bool:
 			_check_a_refusal_downs_table_and_the_force_box()
 			_check_a_refusal_is_amber_beside_a_live_verb()
 			_check_an_amendment_prices_the_whole_bill()
+			_check_an_amendments_parts_are_each_its_own()
 			_check_a_tabled_programme_is_priced_in_the_whole_bill()
 			_check_the_waterfall_is_mirrored()
 			_check_a_surplus_says_surplus()
@@ -161,11 +167,8 @@ func _check_the_totals_are_the_footers() -> void:
 	price.setup(_state)
 	var draft = _panel.shared_draft()
 	var moves: Dictionary = price.moves(draft.pending())
-	var text := _text_of(_sheet())
-	if not text.contains(_size(float(moves["spending_bn"]))):
-		_fail("the sheet's spending total is not the footer's figure %s" % _size(float(moves["spending_bn"])))
-	if not text.contains(_size(float(moves["revenue_bn"]))):
-		_fail("the sheet's revenue total is not the footer's figure")
+	# A side's sum is its move of the balance: more spending is a minus.
+	_expect_sides(-float(moves["spending_bn"]), float(moves["revenue_bn"]), "the footer's")
 	# Each row's balance is its own pending's priced balance (the sum is the net up to interaction).
 	for entry in [["health", FinanceDraft.SPENDING], ["vat", FinanceDraft.TAX]]:
 		var own := {entry[1]: {entry[0]: draft.value(entry[1], entry[0])}}
@@ -174,15 +177,117 @@ func _check_the_totals_are_the_footers() -> void:
 			_fail("the %s row does not show its own balance" % entry[0])
 
 
-## The deficit runs from today's books to the draft's, and a rise is the bad way.
+## The deficit runs from today's books to the draft's: the balance's first and last bars.
 func _check_the_deficit_runs_from_now_to_after() -> void:
 	var price := FinancePrice.new()
 	price.setup(_state)
 	var now := price.now()
 	var after := price.after(_panel.shared_draft().pending())
-	var want := "%s → %s" % [Num.f(float(now["deficit_pct_gdp"]) * float(now["gdp_eur_bn"]) / 100.0, 0), Num.f(float(after["deficit_pct_gdp"]) * float(after["gdp_eur_bn"]) / 100.0, 0)]
-	if not _text_of(_sheet()).contains(want):
-		_fail("the deficit figure is not '%s'" % want)
+	var chart := _document_chart()
+	var got := [chart.figure(0), chart.figure(chart.row_count() - 1)]
+	var want := [EffectsStrip.whole_text(_deficit(now)), EffectsStrip.whole_text(_deficit(after))]
+	if got != want:
+		_fail("the balance runs %s, want %s" % [got, want])
+
+
+func _deficit(read: Dictionary) -> float:
+	return float(read["deficit_pct_gdp"]) * float(read["gdp_eur_bn"]) / 100.0
+
+
+## The vote says its result first, then its count (no "undecided" when no seat is), then the seats against half.
+func _check_the_verdict_comes_first() -> void:
+	var vote: Dictionary = FinanceRead.draft(_state, _loader, _panel.shared_draft().bill())["vote"]
+	var tile := _sheet().find_child("SheetVote", true, false)
+	var order := tile.find_children("*", "Control", true, false).map(func(c) -> String: return String(c.name)) \
+		.filter(func(n: String) -> bool: return n in ["SheetVerdict", "SheetCounts", "SheetSeats", "SheetTable"])
+	if order != ["SheetVerdict", "SheetCounts", "SheetSeats", "SheetTable"]:
+		_fail("the vote tile reads %s, want the verdict, the counts, the seats, the verb" % [order])
+		return
+	var passed := bool(vote["passed"])
+	var verdict := tile.find_child("SheetVerdict", true, false) as Label
+	var want := "✓ " + Strings.t("It carries") if passed else "✗ " + Strings.t("It falls")
+	if verdict.text != want or verdict.theme_type_variation != (&"VerdictGood" if passed else &"VerdictBad"):
+		_fail("the verdict reads '%s' (%s), want '%s'" % [verdict.text, verdict.theme_type_variation, want])
+	var counts := "%d for · %d against" % [int(vote["yes_seats"]), int(vote["no_seats"])]
+	if int(vote["abstain_seats"]) > 0:
+		counts += " · %d undecided" % int(vote["abstain_seats"])
+	var counted := (tile.find_child("SheetCounts", true, false) as Label).text
+	if counted != counts:
+		_fail("the counts read '%s', want '%s'" % [counted, counts])
+	# The mark is where the verdict's own rule needs the green to reach, on votes cast: one past the seats against. So
+	# "It carries" never stands over a mark the green stops short of, however many are undecided.
+	var need := int(vote["no_seats"]) + 1
+	var strip = tile.find_child("SheetSeats", true, false)
+	if strip.line_at() != need or strip.line_label != str(need) or passed != (int(vote["yes_seats"]) >= strip.line_at()):
+		_fail("the seat strip marks %d ('%s') with %d for under '%s', want the %d that carry" % [strip.line_at(), strip.line_label, int(vote["yes_seats"]), verdict.text, need])
+
+
+## "Undecided" is said only when some seats are (QA on #478).
+func _check_the_count_names_the_undecided_only_when_some_are() -> void:
+	for leg in [[0, "300 for · 277 against"], [7, "300 for · 270 against · 7 undecided"]]:
+		var foot := FinanceSheetFoot.new()
+		root.add_child(foot)
+		foot.build(_state, _loader, _panel.shared_draft(), {"refusal": "", "vote": {"passed": true, "yes_seats": 300,
+			"no_seats": 277 - int(leg[0]), "abstain_seats": leg[0], "seats_total": 577, "yes_needed": 278 - int(leg[0]), "party_rebels": {}}}, false)
+		var said := (foot.find_child("SheetCounts", true, false) as Label).text
+		if said != leg[1]:
+			_fail("%d undecided: the count reads '%s', want '%s'" % [leg[0], said, leg[1]])
+		root.remove_child(foot)
+		foot.queue_free()
+
+
+## A list's lines add up to its head (pass 2 on #478): on an amendment the tabled bill's line is the tabled bill's alone,
+## what the lines miss together is a line of its own, and a side that moves with no line of its own says that line, not
+## "No change.".
+func _check_each_list_adds_up_to_its_head() -> void:
+	for leg in [["rows that miss", [1.0], 1.4, 0.0, ["<none>", "+0.4 bn"], false],
+			["a side moved with no row", [], 0.02, 0.0, ["<none>", "+20 m"], false],
+			["a side nothing moves", [], 0.0, 0.0, ["<none>", "<none>"], true],
+			["the tabled bill alone", [], -3.0, -3.0, ["-3.0 bn", "<none>"], false],
+			["rows that add up", [1.0], 1.0, 0.0, ["<none>", "<none>"], false]]:
+		var rows: Array = (leg[1] as Array).map(func(_g: float) -> Dictionary:
+			return {"channel": FinanceDraft.TAX, "key": "vat", "live": 20.0, "draft": 21.0})
+		var list := FinanceChangeList.new()
+		root.add_child(list)
+		list.build(_state, _loader, FinanceWho.new(), "Revenue", "", rows, leg[1], leg[2], leg[3])
+		var said := ["SheetCarried", "SheetMissed"].map(func(n: String) -> String: return _line_money(list, n))
+		var none := _text_of(list).contains(Strings.t("No change."))
+		if said != leg[4] or none != leg[5]:
+			_fail("%s: the lines read %s (No change %s), want %s (%s)" % [leg[0], said, none, leg[4], leg[5]])
+		root.remove_child(list)
+		list.queue_free()
+	var host := Control.new()
+	root.add_child(host)
+	var price := FinancePrice.new()
+	price.setup(_state)
+	var chart := FinanceSteps.balance(host, price, price.whole(_loader, _panel.shared_draft(), false),
+		[{"spending": true, "bn": -5.0, "parts": []}], false)
+	if chart.sub(1) != "":
+		_fail("a side moved with no change of its own reads '%s' under its name" % chart.sub(1))
+	root.remove_child(host)
+	host.queue_free()
+
+
+## The money a list's line of that name says, "<none>" without the line.
+func _line_money(list: Node, line_name: String) -> String:
+	var line: Node = list.find_child(line_name, true, false)
+	return (line.find_child("Money", true, false) as Label).text if line != null else "<none>"
+
+
+## The two lists' sums, each its side's move of the balance; an empty list nothing moves has none.
+func _expect_sides(spending: float, revenue: float, whose: String) -> void:
+	var want := [["SheetSpending", spending], ["SheetRevenue", revenue]].map(func(side: Array) -> String:
+		var empty := _sheet().find_child(side[0], true, false).find_children("SheetRow_*", "", true, false).is_empty()
+		return "<none>" if empty and absf(side[1]) < EffectsStrip.SUM_ZERO_BN else FinanceChangeList.side_text(side[1]))
+	_expect_side_texts(want, whose)
+
+
+func _expect_side_texts(want: Array, whose: String) -> void:
+	var got := ["SheetSpending", "SheetRevenue"].map(func(list: String) -> String:
+		var sum := _sheet().find_child(list, true, false).find_child("SideSum", true, false) as Label
+		return sum.text if sum != null else "<none>")
+	if got != want:
+		_fail("the sheet's sides are %s, want %s %s" % [got, whose, want])
 
 
 ## A rise in a spending line pleases the blocs that weigh it and a cut angers them, a rise in a tax angers its payers:
@@ -284,6 +389,37 @@ func _check_an_amendment_prices_the_whole_bill() -> void:
 	var rows := _sheet().find_children("SheetRow_*", "", true, false)
 	if rows.size() != 1 or _sheet().find_child("SheetRow_tax_rates_pct_vat", true, false) != null:
 		_fail("an amendment's changed-rows list is not the new rows alone (%d rows)" % rows.size())
+	# The spending bar holds the tabled bill too, so the new rows are not its parts: it is drawn whole.
+	var chart := _document_chart()
+	if not chart.cut_rects(1).is_empty() or chart.sub(1) != "1 new change" or chart.sub(2) != "From the tabled bill":
+		_fail("an amendment's balance reads '%s' / '%s', cut %s" % [chart.sub(1), chart.sub(2), chart.cut_rects(1)])
+	_unamend()
+
+
+## Income tax raised in the tabled bill and the brackets moved on top: what the two collect together is neither's. The
+## tabled line is the tabled bill priced alone, and the rest a line of its own, none with a remove mark.
+func _check_an_amendments_parts_are_each_its_own() -> void:
+	_amend({"tax_rates_pct": {"income": 5.0}})
+	var draft = _panel.shared_draft()
+	draft.set_brackets(draft.live(FinanceDraft.BRACKETS, "") + 0.3)
+	_panel._on_moved()
+	_panel._process(0.0)
+	_panel._sheet._stamp = ""
+	_settle()
+	var price: FinancePrice = _panel._sheet._price
+	var whole: Dictionary = price.whole(_loader, draft, false)
+	var tabled := float(price.tabled(_loader)["revenue_bn"])
+	var missed := float(whole["revenue_bn"]) - tabled
+	for row in draft.rows():
+		if String(row["channel"]) != FinanceDraft.SPENDING:
+			missed -= price.row_balance_bn(row)
+	if absf(missed) < 0.1:
+		_fail("premise: the tabled income tax and the brackets miss only %s bn together" % missed)
+	var list: Node = _sheet().find_child("SheetRevenue", true, false)
+	for leg in [["SheetCarried", tabled], ["SheetMissed", missed]]:
+		var line: Node = list.find_child(leg[0], true, false)
+		if _line_money(list, leg[0]) != FinanceChangeList.side_text(leg[1]) or (line != null and not line.find_children("*", "BaseButton", true, false).is_empty()):
+			_fail("an amendment's %s reads %s, want %s and no mark" % [leg[0], _line_money(list, leg[0]), FinanceChangeList.side_text(leg[1])])
 	_unamend()
 
 
@@ -333,23 +469,23 @@ func _check_scope(want: Dictionary, price: FinancePrice, whole: Dictionary, extr
 	var deficit_after := float(after["deficit_pct_gdp"]) * gdp / 100.0 + extra_bn
 	var arrow := "%s → %s" % [Num.f(deficit_now, 0), Num.f(deficit_after, 0)]
 	var sheet := _text_of(_sheet())
-	var money := [_size(float(want["spending_bn"])), _size(float(want["revenue_bn"]))]
-	for figure in money:
-		if not sheet.contains(figure):
-			_fail("the sheet lacks the whole bill's %s" % figure)
-	if not sheet.contains(arrow):
-		_fail("the sheet's deficit is not today -> the whole bill: wanted '%s'" % arrow)
+	_expect_sides(-float(want["spending_bn"]), float(want["revenue_bn"]), "the whole bill's")
+	var drawn := _document_chart()
+	var last: int = drawn.row_count() - 1
+	var ends := [drawn.figure(0), drawn.figure(last)]
+	if ends != [EffectsStrip.whole_text(deficit_now), EffectsStrip.whole_text(deficit_after)]:
+		_fail("the sheet's deficit is not today -> the whole bill: %s" % [ends])
 	# The "% of GDP" figure is the whole bill's too (QA's surviving mutant on #368: the programme path's cost).
-	var pct := Num.f(deficit_after / gdp * 100.0, 2) + " %"
-	if not sheet.contains(pct):
-		_fail("the sheet's deficit in %% of GDP is not the whole bill's: wanted '%s'" % pct)
+	var pct := Num.f(deficit_after / gdp * 100.0, 2) + " % of GDP"
+	if drawn.sub(last) != pct:
+		_fail("the sheet's deficit in %% of GDP is not the whole bill's: '%s', wanted '%s'" % [drawn.sub(last), pct])
 	# One screen, one figure (the parent's ruling after #368): the rail's waterfall runs the same bill as the sheet's
 	# arrow, not the new rows alone; the page's note no longer repeats it (#429 pass 2 T10: each number once).
 	var chart = _panel._foot._chart
-	var ends := "%s → %s" % [chart.figure(0), chart.figure(chart.row_count() - 1)]
+	var rail_ends := "%s → %s" % [chart.figure(0), chart.figure(chart.row_count() - 1)]
 	var sizes := "%s → %s" % [Strings.t("%s bn") % Num.f(absf(deficit_now), 0), Strings.t("%s bn") % Num.f(absf(deficit_after), 0)]
-	if ends != sizes or not _panel._foot._pct.text.contains(Num.f(deficit_after / gdp * 100.0, 2)):
-		_fail("the rail's waterfall is not the whole bill's (%s): %s, %s" % [arrow, ends, _panel._foot._pct.text])
+	if rail_ends != sizes or not _panel._foot._pct.text.contains(Num.f(deficit_after / gdp * 100.0, 2)):
+		_fail("the rail's waterfall is not the whole bill's (%s): %s, %s" % [arrow, rail_ends, _panel._foot._pct.text])
 	if var_to_str(_panel._forecast._want) != var_to_str(whole):
 		_fail("the ranges forecast is not fed the whole bill: %s" % var_to_str(_panel._forecast._want))
 	# The money each side is the sheet's to say; the rail says its figures are the whole bill's.
@@ -453,7 +589,7 @@ func _check_the_words_are_counted() -> void:
 func _check_the_seats_are_the_forecast() -> void:
 	var vote: Dictionary = FinanceRead.draft(_state, _loader, _panel.shared_draft().bill())["vote"]
 	var text := _text_of(_sheet())
-	for key in ["yes_seats", "no_seats", "abstain_seats"]:
+	for key in ["yes_seats", "no_seats"]:
 		if not text.contains(str(int(vote[key]))):
 			_fail("the sheet's seats lack %s = %d" % [key, int(vote[key])])
 
@@ -629,7 +765,7 @@ func _check_withdraw_only_while_a_bill_is_at_vote() -> void:
 	_panel.shared_draft().revert()
 
 
-## The author's chart rules (2026-11-28), on the rail and the document: zero is a line down the whole chart, at the
+## The author's chart rules (2026-11-28), on the rail: zero is a line down the whole chart, at the
 ## right while the books run a deficit; a deficit reaches left of it; a change that widens the deficit steps left and
 ## one that narrows it steps right, each signed as the list signs it.
 func _check_the_waterfall_is_mirrored() -> void:
@@ -637,7 +773,7 @@ func _check_the_waterfall_is_mirrored() -> void:
 	_panel._process(0.0)
 	_open_sheet()
 	_settle()
-	for chart in [_panel._foot._chart, _document_chart()]:
+	for chart in [_panel._foot._chart]:
 		chart.size = Vector2(480.0, chart.custom_minimum_size.y)
 		var zero: Rect2 = chart.zero_rect()
 		if zero.position.y != 0.0 or zero.size != Vector2(1.0, chart.row_top(chart.row_count())) or absf(zero.position.x - chart.x_of(0.0)) > 1.0:
@@ -656,15 +792,27 @@ func _check_the_waterfall_is_mirrored() -> void:
 			_fail("a narrowing step does not step right: %s after %s" % [education, health])
 		if not chart.figure(1).begins_with("-") or not chart.figure(2).begins_with("+") or chart.bar_color(1) != Tones.BAD or chart.bar_color(2) != Tones.GOOD:
 			_fail("the steps read %s and %s" % [chart.figure(1), chart.figure(2)])
+	# The document walks the same bill a side at a time: spending widens it, revenue narrows it.
+	var drawn := _document_chart()
+	drawn.size = Vector2(1008.0, drawn.custom_minimum_size.y)
+	var said := range(drawn.row_count()).map(func(i: int) -> String: return drawn.label(i))
+	if said != ["Today", "More spending", "More revenue", "With the bill"]:
+		_fail("the document's balance is walked as %s" % [said])
+	elif not drawn.figure(1).begins_with("-") or not drawn.figure(2).begins_with("+") or drawn.bar_color(1) != Tones.BAD \
+			or drawn.bar_color(2) != Tones.GOOD or drawn.sub(1) != "2 changes" or drawn.sub(2) != "1 change":
+		_fail("the document's sides read %s '%s' and %s '%s'" % [drawn.figure(1), drawn.sub(1), drawn.figure(2), drawn.sub(2)])
+	elif drawn.bar_rect(0).end.x > drawn.zero_rect().position.x + 1.0 or not drawn.cut_rects(1).is_empty():
+		# Health up and Education down pull apart: the spending bar is the net.
+		_fail("in deficit, the document draws %s, spending cut %s" % [drawn.bar_rect(0), drawn.cut_rects(1)])
 	_panel.close_sheet()
 
 
 func _document_chart() -> Control:
-	return _sheet().find_children("*", "Control", true, false).filter(func(c) -> bool: return c is ChartWaterfall and not c.is_queued_for_deletion())[0]
+	return _sheet().find_child("SheetBalance", true, false) as Control
 
 
-## The author's rule (2026-11-28): the two deficit figures print a size and the caption's word carries the sign, so a
-## surplus is never a negative deficit; each side of "now -> after" has its word. Fresh books each time: FinancePrice
+## The author's rule (2026-11-28): a deficit's figure prints a size and its side carries the sign (a word on the rail,
+## the named side of the scale on the document), so a surplus is never a negative deficit. Fresh books each time: FinancePrice
 ## keeps today's by the day. A case is [pensions moved on the books, then drafted, the captions' words].
 func _check_a_surplus_says_surplus() -> void:
 	for case in [[0.0, -0.5, "Deficit"], [0.0, -8.0, "Deficit → surplus"], [-8.0, -0.5, "Surplus"], [-8.0, 8.0, "Surplus → deficit"]]:
@@ -693,11 +841,6 @@ func _check_a_surplus_says_surplus() -> void:
 		var want := [
 			"%s → %s bn" % [Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0)], words + ", a year",
 			"%s → %s %%" % [Num.f(absf(was), 2), Num.f(absf(will), 2)], words + ", of GDP"]
-		var got := []
-		for box in _node("SheetTotals").get_children().slice(2):
-			got.append_array([box.get_child(0).text, box.get_child(1).text])
-		if got != want:
-			_fail("%s: the sheet says %s, want %s" % [words, got, want])
 		# T9 on #468: the page's lead says the same of today's books, with an unsigned figure.
 		var lead: String = _panel._lead.get_parsed_text()
 		# A figure and its unit never part at a line's end.
@@ -715,27 +858,33 @@ func _check_a_surplus_says_surplus() -> void:
 		var folded := "%s, a year: %s" % [words, want[0]]
 		if not _panel._foot._strip.line_text().ends_with(folded):
 			_fail("%s: the folded rail says '%s', want it to end '%s'" % [words, _panel._foot._strip.line_text(), folded])
-		# The chart's end is the size too, on its own side of the zero line.
+		# The document: each total a size on its own side of zero, the sides named, its share of GDP under its name.
 		var chart := _document_chart()
-		chart.size = Vector2(480.0, chart.custom_minimum_size.y)
+		chart.size = Vector2(1008.0, chart.custom_minimum_size.y)
 		var last: int = chart.row_count() - 1
-		var end: Rect2 = chart.bar_rect(last)
-		var size_said := Strings.t("%s bn") % Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0)
-		if chart.figure(last) != size_said or (will < 0.0) != (end.position.x >= chart.zero_rect().position.x - 1.0):
-			_fail("%s: the chart ends '%s' at %s (zero %s), want %s" % [words, chart.figure(last), end, chart.zero_rect().position.x, size_said])
-		# A total in surplus says so in its row's name, on both charts (the author, 2026-11-28).
+		for end in [[0, was, float(now["gdp_eur_bn"]), "Today"], [last, will, float(after["gdp_eur_bn"]), "With the bill"]]:
+			var row: int = end[0]
+			var pct := float(end[1])
+			var bar: Rect2 = chart.bar_rect(row)
+			var drawn := [chart.label(row), chart.figure(row), chart.sub(row)]
+			var told := [end[3], Strings.t("%s bn") % Num.f(absf(pct * float(end[2]) / 100.0), 0), "%s %% of GDP" % Num.f(absf(pct), 2)]
+			if drawn != told or (pct < 0.0) != (bar.position.x >= chart.zero_rect().position.x - 1.0):
+				_fail("%s: the balance says %s at %s (zero %s), want %s" % [words, drawn, bar, chart.zero_rect().position.x, told])
+		var sides: Array = chart.side_names().map(func(side: Array) -> String: return side[0])
+		var expected: Array = ["Surplus, bn a year"] if was < 0.0 and will < 0.0 else \
+			(["Deficit, bn a year", "Surplus"] if was < 0.0 or will < 0.0 else ["Deficit, bn a year"])
+		if sides != expected:
+			_fail("%s: the balance names its sides %s, want %s" % [words, sides, expected])
+		# The rail names a total in surplus in its row's name (the author, 2026-11-28), under a title that holds
+		# whichever side of zero the totals fall on.
 		var names := ["Surplus today" if was < 0.0 else "Today", "Surplus with the bill" if will < 0.0 else "With the bill"]
-		for drawn in [chart, _panel._foot._chart]:
-			var named := [drawn.label(0), drawn.label(drawn.row_count() - 1)]
-			if named != names:
-				_fail("%s: a chart names its totals %s, want %s" % [words, named, names])
-			# The title holds whichever side of zero the totals fall on.
-			var box: Node = drawn.get_parent()
-			if box is ScrollContainer:  # the document's chart scrolls under its title
-				box = box.get_parent()
-			var title: String = box.get_child(0).text
-			if title != "THE BALANCE, A YEAR":
-				_fail("%s: a chart is titled '%s', want 'THE BALANCE, A YEAR'" % [words, title])
+		var walked: Control = _panel._foot._chart
+		var named := [walked.label(0), walked.label(walked.row_count() - 1)]
+		if named != names:
+			_fail("%s: the rail names its totals %s, want %s" % [words, named, names])
+		var title: String = walked.get_parent().get_child(0).text
+		if title != "THE BALANCE, A YEAR":
+			_fail("%s: the rail's chart is titled '%s', want 'THE BALANCE, A YEAR'" % [words, title])
 		_panel.close_sheet()
 
 
@@ -766,15 +915,16 @@ func _check_a_small_change_reads_in_millions() -> void:
 	var got := [column, rail.text, listed.text, _panel._foot._chart.figure(1), _document_chart().figure(1)]
 	if got != [said, said, said, said, said]:
 		_fail("a small change reads %s on the Books column, the rail's list, the document's list and the two charts, want %s" % [got, said])
-	# The same on the document's totals (parent ruling on #468): revenue moved reads in millions; spending did not move
-	# and keeps its zero.
+	# The same on the document's sums (parent ruling on #468): revenue moved reads in millions; spending, with no
+	# change, has no sum and no bar.
 	var moved: Dictionary = price.moves(draft.pending())
-	var sides := _node("SheetTotals").get_children().slice(0, 2).map(func(box) -> String: return box.get_child(0).text)
-	var totals := [EffectsStrip.money_text(0.0), _size(float(moved["revenue_bn"]))]
-	if not String(totals[1]).ends_with(" m"):
-		_fail("premise: a 0.1 point of capital gains moves revenue %s, not millions" % totals[1])
-	if sides != totals:
-		_fail("the document's spending and revenue read %s, want %s" % [sides, totals])
+	var revenue := EffectsStrip.sum_text(float(moved["revenue_bn"]))
+	if not revenue.ends_with(" m"):
+		_fail("premise: a 0.1 point of capital gains moves revenue %s, not millions" % revenue)
+	_expect_side_texts(["<none>", revenue], "the moved side's")
+	var empty := _sheet().find_child("SheetSpending", true, false)
+	if not _text_of(empty).contains("No change.") or _document_chart().row_count() != 3:
+		_fail("a side with no change says '%s' and the balance has %d rows" % [_text_of(empty), _document_chart().row_count()])
 	_panel.close_sheet()
 
 
@@ -836,31 +986,26 @@ func _check_britain_has_no_forcing() -> void:
 		_fail("Britain's sheet did not open")
 
 
-## A total shows its size and its word carries the sign (the author's rule); a sum too small for millions or even
-## thousands still never reads zero (QA's f5 on #468: the spending total back to money_text).
+## A side's bar is named by what it does, the word carrying the sign, and prints its move: signed, in the unit its
+## size calls for (QA's f5 on #468: never zero for money that moved), and a side that moves nothing says so with "0 bn".
 func _check_a_total_shows_its_size() -> void:
-	_state = GameState.new_game(_loader, "FRA")
-	_panel.setup(_state, _loader)
-	_panel._dirty = true
-	_panel._process(0.0)
-	_draft_three()
-	_panel._process(0.0)
-	_open_sheet()
-	_settle()
-	var sheet = _panel._sheet
-	for case in [[0.023, -0.0000004, ["23 m", "More spending, a year", "400 €", "Less revenue, a year"]],
-			[-14.6, 5.7, ["14.6 bn", "Less spending, a year", "5.7 bn", "More revenue, a year"]],
-			[0.0, 0.0, ["0.0 bn", "Spending unchanged", "0.0 bn", "Revenue unchanged"]]]:
-		for old in sheet._body.get_children():
-			sheet._body.remove_child(old)
-			old.queue_free()
-		sheet._totals({"spending_bn": case[0], "revenue_bn": case[1], "deficit_now_bn": 147.0, "deficit_after_bn": 150.0, "deficit_after_pct": 5.1})
-		var got := []
-		for box in sheet._body.find_child("SheetTotals", false, false).get_children().slice(0, 2):
-			got.append_array([box.get_child(0).text, box.get_child(1).text])
+	var price := FinancePrice.new()
+	price.setup(_state)
+	for case in [[0.023, -0.0000004, ["More spending", "-23 m", "Less revenue", "-400 €"]],
+			[-14.6, 5.7, ["Less spending", "+14.6 bn", "More revenue", "+5.7 bn"]],
+			[0.0, 0.0, ["Spending unchanged", "0 bn", "Revenue unchanged", "0 bn"]]]:
+		var box := VBoxContainer.new()
+		_panel.add_child(box)
+		var sides := [{"spending": true, "bn": -float(case[0]), "parts": [{"name": "a", "value": -float(case[0])}]},
+			{"spending": false, "bn": float(case[1]), "parts": [{"name": "b", "value": float(case[1])}]}]
+		var chart := FinanceSteps.balance(box, price, {"deficit_now_bn": 147.0, "deficit_after_bn": 150.0, "deficit_after_pct": 5.1}, sides, false)
+		var got := [chart.label(1), chart.figure(1), chart.label(2), chart.figure(2)]
 		if got != case[2]:
-			_fail("totals of %s and %s bn read %s, want %s" % [case[0], case[1], got, case[2]])
-	_panel.close_sheet()
+			_fail("sides of %s and %s bn read %s, want %s" % [case[0], case[1], got, case[2]])
+		_panel.remove_child(box)
+		box.queue_free()
+	if FinanceChangeList.side_text(0.0) != "0 bn":
+		_fail("a list's sum of nothing reads '%s'" % FinanceChangeList.side_text(0.0))
 
 
 ## Call 12 on #468: a deficit that is not zero never reads "0 bn", on the totals, the charts' ends or the page's lead.
@@ -882,26 +1027,27 @@ func _check_a_whole_never_reads_zero() -> void:
 	_panel._book = book
 
 
-## The document's "for" and "against" name three and count the rest, as the rail's do: the hover names them all
-## (Design R2 on #468).
+## The document's phrases name three and count the rest, as the rail's do: the hover says what the triangle means and
+## names them all (Design R2 on #468).
 func _check_who_hovers_name_every_bloc() -> void:
-	var box := VBoxContainer.new()
+	_draft_three()
+	_panel._process(0.0)
+	_open_sheet()
+	_settle()
+	var list = _sheet().find_child("SheetSpending", true, false)
+	var box := HBoxContainer.new()
 	_panel.add_child(box)
-	_panel._sheet._who_line(box, FinanceDraft.SPENDING, "health", true)
-	var blocs: Array = _panel._sheet._who.line_blocs(_state, _loader, "health")
+	list._who_line(box, FinanceDraft.SPENDING, "health", true)
+	var blocs: Array = list._who.line_blocs(_state, _loader, "health")
 	var line := box.get_child(0) as Label if box.get_child_count() > 0 else null
 	if blocs.size() <= FinanceWho.NAMES_SHOWN or line == null:
 		_fail("premise: health weighs %d blocs" % blocs.size())
 	elif line.mouse_filter != Control.MOUSE_FILTER_PASS or not line.tooltip_text.contains(Labels.bloc(String(blocs[-1]))) \
-			or not line.tooltip_text.begins_with("▲ "):
+			or not line.tooltip_text.begins_with("Gain from it: ") or not line.text.begins_with("▲ "):
 		_fail("a rise on health says '%s', its hover '%s'" % [line.text, line.tooltip_text])
 	_panel.remove_child(box)
 	box.queue_free()
-
-
-## A total's size as the document prints it, the word carrying the sign.
-func _size(bn: float) -> String:
-	return EffectsStrip.sum_text(absf(bn)).trim_prefix("+")
+	_panel.close_sheet()
 
 
 ## Every label and button text under a node, one string.
