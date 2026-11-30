@@ -14,6 +14,107 @@ with its measurements, is docs/history.md.
 The lines waiting for the next cut are the files in changelog.d/ (AGENTS.md, "Versions and
 changelog"). `python tools/changelog.py notes` prints them as the cut will.
 
+## [0.5.3-gate.5] - 2026-11-30 (V5.3 closing kit)
+
+### Added
+
+- Click your approval figure (or press H) for a card: the poll and its margin, where the causes pull opinion, the three largest causes with their last year, and a door to what you can change.
+- Click a month on either chart, or use the arrow keys, to read what pulled opinion then.
+- Each voter bloc's tile shows its change over six months and what pulls that bloc now.
+- Take a change out, or discard them all, from the finance bill's review.
+- The Books show a money scale over their bars: zero, half and a full bar, in billions. When the Books are one table, the taxes repeat it under their own heading.
+- While another bill holds the month's slot, the budget can be queued, and the button says the month it divides in; a budget that creates or abolishes a tax cannot wait in the queue.
+- Quit, Main Menu and closing the window ask first when the game has unsaved changes.
+- A want about unrest, press freedom or the courts says where that figure stands today.
+
+### Changed
+
+- Clearer words on the approval card and in booking refusals.
+- Percentages read the same way on every screen.
+- Grey chart bars are lighter, so they stand out from the panel behind them.
+- A yearly or one-off sum shown in green or red keeps its colour however small it is; only zero is left plain.
+- The screen header is shorter: the line saying where you are is gone, and a cross closes a screen back to the map.
+- The requests button by the clock is now a plain word with the number waiting in an amber badge.
+- The Overview's middle is one picture: the polls on the left, the next vote and your programme goals on the right, each with its date, over one month axis.
+- The Overview shows the files waiting for you beside the other items that want an answer, the majority as a margin over a strip of seats, and the people you watch, what the country wants and what your decisions did in three tiles.
+- On the Presidency overview, the six-month approval change stays grey, neither good nor bad, until it is larger than two polls' margins; its tooltip says why.
+- The Society screen now shows the last two years of polls beside where the causes pull, a chart of what pulled opinion each month with the votes marked, and the picked month's causes with doors to the screens that act on them.
+- Every cause on the approval card now leads to the screen that acts on it, or says why none does.
+- The finance bill's document shows the balance as four bars under one scale in billions, with deficits left of zero and surpluses right of it.
+- A side's bar is cut into its changes when they all pull the same way and each is wide enough to see.
+- The bill's changes are listed in two columns, spending and revenue, each with its sum; small changes fold into one row.
+- The vote now reads verdict first, then the count and the seats, with the verbs under it.
+- The finance bill's review opens as a document in the middle of the screen, with the whole bill on it: the totals, each change and who is for or against it, the balance step by step, and how the Assembly would divide.
+- The clock stops while the finance bill's review is open, and goes on as it was when you close it.
+- The finance bill's chart is titled "The balance, a year" and marks zero with a line: a deficit reaches left of it, a change that widens it steps left, and each step is signed as in the list of changes.
+- When the books are in surplus, the finance bill says surplus instead of showing a negative deficit: on its review, beside the page, by name in its balance charts, and in the sentence at the top of the books.
+- A small sum now reads in millions or thousands instead of zero, in the finance bill's changes, totals and balance chart, on a failing industry's card, in the yearly sums of the sectors timeline, and in a law's balance and the treasury line of a poll.
+- In the finance bill's balance chart, changes under 50 million share one row; open it to see each one.
+- The bill's spending and revenue totals show their size, and their captions say more or less.
+- Dates inside sentences about the finance bill are written in full ("31 January").
+- In the finance bill, who a change pleases or angers is listed after its arrow, without the words "for" and "against".
+- The finance bill's vote forecast is headed "If the assembly voted today", and its date tag says "vote".
+- On wide screens the Books' two columns are only as wide as their lines, and the spare width stays empty at the right.
+- The Books head their figure columns, "% of GDP" over spending and "Rate" over taxes, and an index reads "index 100" instead of "100 (index)".
+- On a 1080p screen with the inbox put away, the sector tabs now show three columns where all of them fit. Going from one sector tab to another keeps the same number of columns.
+- Money shows its euro sign everywhere.
+- A price range is written in one unit, and says "up to" when one end is nothing.
+- Every sum of money now reads in billions, millions, thousands or euros as its size calls for, with its unit, so a small cost no longer shows as "0.0 bn".
+- A poll's price is no longer coloured as bad news.
+- A programme goal now shows as a ruler from the figure you started with to the goal, with the distance done and any slide the wrong way, in place of a percentage bar.
+- The programme figure in the top bar shows the same ruler and its distance in words.
+- With several goals running, the top bar shows one that is going the wrong way before the one with the nearest deadline.
+- The monthly briefing gives the deficit or surplus to two decimals, as the other screens do.
+- In the sidebar, a thin line replaces the "Domains" label.
+- A programme goal reads as the distance covered since you chose it, and says when it has gone the wrong way, instead of a percentage.
+- You give your word in an audience only on something you can do yourself: a bill, a post, a regional fund, a measure or a plant. Someone who wants a programme dropped or a figure moved can still be received, but there is no promise to make, and ending the audience with them costs nothing; refusing to receive them, or letting the request lapse, still does.
+- Such an audience, and one you summoned yourself, opens straight on the conversation topics: no deal to strike, and no money is offered.
+- A promise already given in a saved game on a programme or a figure is still judged as it was given.
+
+### Removed
+
+- The Overview's title, its "The term" heading and the sentence under it.
+- The Overview's "requests waiting" count and its button to the oldest request.
+- The Overview's "Majority government" and "Minority government" words: the seat margin says it, and a tag marks a cohabitation.
+- The Society screen's list of what the country is thinking about and its approval chart for each bloc.
+
+### Fixed
+
+- Health Service Reform and tuition fee abolition now say that their cost adds to the deficit.
+- Programme offers that change a budget line or a tax now give the figure.
+- What a person wants from press freedom, the courts or unrest is written in words, with their own level, instead of a made-up "above 0.0".
+- A region fund, a company's aid or a process priced under a tenth of a billion now reads in millions instead of zero or "No cost to the treasury".
+- A door about unrest now lands on what calms the street.
+- Each list in the bill's document adds up to its sum: the bill already before the Assembly, and what the changes miss together, are lines of their own.
+- The page's scroll bar no longer draws across the finance bill's review.
+- A remove mark picked with the keyboard has the same focus ring as every other button.
+- The books' balance column and an open row's balance show a small sum in millions or thousands instead of zero.
+- The finance bill's balance chart no longer cuts a change's figures short.
+- Beside the books, who a change is for or who pays it names the first three and counts the rest, and a long refusal on the folded bill takes a second line instead of being cut.
+- A long change name in the finance bill no longer shortens the deficit chart's bars. The name wraps onto a second line and is never cut.
+- The deficit chart's figures stay inside the chart, a large surplus included.
+- A deficit under half a billion keeps a decimal or reads in millions instead of "0 bn", and a sum of a few hundred euros reads in euros instead of "0 k".
+- In the bill's document, hovering "+2" beside who a change is for lists every group.
+- A bill that cannot be tabled yet is shown in the same colour in the side panel as on the folded bar.
+- In the bill's side panel, figures stay on the same line as their units, and the list of changes ends between two rows.
+- In the Books table, the list of who pays a tax no longer touches its rate.
+- The sidebar's count now sits in the middle of its circle.
+- A job figure such as "55 856", or the "1 000" in a sector's measure, no longer breaks across two lines.
+- Dates inside a sentence now read in full ("any free day until 31 March 2026", "due to close by March 2027") in the Diary, audiences, deals, visits, the council, the roster, the inbox, the programme and the region fund.
+- A long title in the Folder's list now takes a second line instead of being cut off.
+- A budget surplus is now called a surplus instead of a negative deficit.
+- "Start the fund" is greyed before you press it, with the reason, while another bill holds the slot.
+- A request put to you again after a call keeps its page instead of reading "Answered".
+- After a counter offer, the audience gives your word the same date as the Diary.
+- The effect of a decision is dated by the month it was taken.
+- Cutting a budget line says who the cut pleases and angers.
+- One step of a tax rate is counted in points, not percent.
+- What an office delivers sits under what it holds, no longer under "Wants now".
+- Every choice on a decision page keeps its title.
+- The sentences describing a programme goal about approval use the poll figures, not the exact ones.
+- A budget that could not be tabled, such as a rate outside its range, can no longer be queued; the button says why.
+- Dates in booking refusals now read like the rest of the game.
+
 ## [0.5.3-gate.4] - 2026-11-28 (V5.3 G3: sheets on glass)
 
 ### Added
