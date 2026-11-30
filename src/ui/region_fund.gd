@@ -218,7 +218,7 @@ static func _price(panel, ns, region, strip, go: Button, refusal: Label) -> void
 		who,
 		Strings.t("Unemployment here: %s %% now, %s %% with the fund. The other regions lose %s of output a year. Paid from next month; the lift to demand reverses when it ends.") % [
 			Num.f(float(est["unemployment_now"]), 1), Num.f(float(est["unemployment_after"]), 1),
-			Strings.t("%s bn") % Num.f(absf(float(est.get("others_eur_bn", 0.0))), EffectsStrip.MONEY_PLACES)])
+			EffectsStrip.size_text(float(est.get("others_eur_bn", 0.0)))])
 
 
 ## The share beside its slider, with the money it costs a year at that level, unsigned

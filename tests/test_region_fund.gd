@@ -317,6 +317,8 @@ func _check_a_small_fund(slider: HSlider, strip) -> void:
 		_fail("small fund: %s bn reads '%s' on the strip and '%s' beside the slider" % [eur, shown, beside])
 	if strip.money_label.theme_type_variation != UiTheme.BAD_TEXT:
 		_fail("small fund: the cost wears '%s'" % strip.money_label.theme_type_variation)
+	if _text_under(strip).contains("0.0 bn"):
+		_fail("small fund: a sum on the strip still reads as nothing: '%s'" % _text_under(strip))
 	ns.region_gdp_eur_bn[id] = output
 	slider.value = top
 
