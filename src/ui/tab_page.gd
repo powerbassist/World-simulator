@@ -110,7 +110,8 @@ func wanted_height() -> float:
 static func _unscrolled(node: Control) -> float:
 	if node is ScrollContainer:
 		var inner := node.get_child(0) as Control
-		var whole: float = inner.get_combined_minimum_size().y if inner != null else 0.0
+		var around := node.get_theme_stylebox("panel")  # a ring scroll's own margins stand round its content
+		var whole: float = (inner.get_combined_minimum_size().y if inner != null else 0.0) + (around.get_minimum_size().y if around != null else 0.0)
 		return maxf(node.get_combined_minimum_size().y, whole) if node.size_flags_vertical & Control.SIZE_EXPAND else node.get_combined_minimum_size().y
 	if not _scrolls_inside(node):
 		return node.get_combined_minimum_size().y

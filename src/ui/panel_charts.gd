@@ -12,8 +12,6 @@ extends VBoxContainer
 ##   ECONOMY   growth, unemployment and debt over the last ten years of history; then
 ##             revenue against spending over the term (V5.2 b+, moved from the Budget
 ##             tab with it at Finances slice 5);
-##   SOCIETY   approval over the term (the polls), then each bloc's; then what the
-##             country is thinking about, as bars (V5.2 b+);
 ##   SEATS     the assembly by party, with the majority marked;
 ## V5.2 b+ added the last three at the author's gate b: the charts "sont plus
 ## digestes que des chiffres bruts seul, et pourrai s'etendre a d'autres panneaux".
@@ -23,18 +21,12 @@ const ChartSeries = preload("res://src/ui/chart_series.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
 const PartyChip = preload("res://src/ui/party_chip.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const Labels = preload("res://src/ui/labels.gd")
-const K = preload("res://src/sim/opinion_constants.gd")
 const ElectionK = preload("res://src/sim/election_constants.gd")
-const Opinion = preload("res://src/sim/opinion.gd")
 
-enum { ECONOMY, SOCIETY, SEATS }
+enum { ECONOMY, SEATS }
 
 ## Ten years: a decade of monthly history is as far back as a reader compares.
 const ECONOMY_MONTHS := 120
-## The narrowest approval range drawn, in points: polls move a few points a month
-## and carry +-3 of noise, so a tighter scale draws the noise as a story.
-const POLL_SPAN := 20.0
 
 var _panel: Control
 var _kind := ECONOMY
@@ -98,28 +90,6 @@ func _build(state) -> void:
 				{"label": Strings.t("Spending"), "values": ChartSeries.values(term, "total_spending_pct_gdp")}],
 				ChartSeries.months(term), {"unit": "%"})
 			box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		SOCIETY:
-			var term := ChartSeries.term_window(state)
-			_line(self, Strings.t("Approval (polls)"), ChartSeries.polled(term, "overall_approval_pct", "overall"), term, {"unit": "%", "min_span": POLL_SPAN})
-			# One shared scale for the six, or the small multiples cannot be compared.
-			var lines := {}
-			var lo := INF
-			var hi := -INF
-			for bloc in K.BLOC_KEYS:
-				lines[bloc] = ChartSeries.polled(term, "bloc_approval", bloc)
-				for v in lines[bloc]:
-					lo = minf(lo, v)
-					hi = maxf(hi, v)
-			var shared := ChartStyle.nice_range(lo, hi, false, POLL_SPAN) if lo <= hi else Vector2(0, 100)
-			var grid := _grid(3)
-			for bloc in K.BLOC_KEYS:
-				_line(grid, Labels.bloc(bloc), lines[bloc], term, {"unit": "%", "fixed": shared})
-			# The panel's issues list as bars: the same issues, the same order.
-			var count := int(_panel.get_script().get_script_constant_map().get("TOP_ISSUE_COUNT", 4))
-			var issues: Array = []
-			for entry in Opinion.top_issues(state.player(), count):
-				issues.append({"label": Strings.t(String(K.ISSUE_LABEL[entry[0]])), "value": float(entry[1]) * 100.0})
-			ChartKit.bars(self, Strings.t("What the country is thinking about, %"), issues, {"unit": "%"})
 		SEATS:
 			var ns = state.player()
 			var seated := _seat_parts(ns, _panel.get("_loader"))

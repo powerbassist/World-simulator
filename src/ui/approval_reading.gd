@@ -38,12 +38,32 @@ const NAMES := {
 }
 ## The issues the Economy page moves; every other issue is a line of the budget.
 const ECONOMY := ["issue:growth", "issue:jobs", "issue:inflation"]  # i18n: ok row keys
+## Row key -> the window that acts on it; an issue's is way()'s own rule. "street" is Society's
+## own section, not its top (briefing_driver.open_door).
+const CAUSE_DOORS := {  # i18n: ok row keys and window ids
+	"unrest": "street", "programme": "overview", "direct:programme": "overview", "direct:laws": "legislature",
+	"direct:campaign": "campaign", "direct:pledges": "campaign", "direct:diplomacy": "diplomacy",
+	"direct:energy": "energy", "direct:firms": "companies", "direct:projects": "projects",
+	"direct:region_funds": "region",
+}
+## Row key -> why it has no door. Any other `direct` row is a decision already taken.
+const NOTES := {
+	"direct:start": "came with the office", "competence": "since you took office",  # i18n: msgid
+	"clamp": "opinion's limit", "direct:bound": "opinion's limit",  # i18n: msgid
+}
 ## Window id -> the door's words and where it leads.
 const DOORS := {
 	"economy": ["Economy ›", "Opens Economy"],  # i18n: msgid
 	"finances": ["Books ›", "Opens Finances › Books"],  # i18n: msgid
-	"society": ["Street ›", "Goes to what calms the street"],  # i18n: msgid
+	"street": ["Street ›", "Goes to what calms the street"],  # i18n: msgid
 	"legislature": ["Bills ›", "Opens Parliament"],  # i18n: msgid
+	"overview": ["Presidency ›", "Opens Presidency › Overview"],  # i18n: msgid
+	"campaign": ["Campaign ›", "Opens Opinion › Campaign"],  # i18n: msgid
+	"diplomacy": ["Diplomacy ›", "Opens Diplomacy"],  # i18n: msgid
+	"energy": ["Energy ›", "Opens Energy"],  # i18n: msgid
+	"companies": ["Sectors ›", "Opens Sectors › Overview"],  # i18n: msgid
+	"projects": ["Works ›", "Opens Finances › Public Works"],  # i18n: msgid
+	"region": ["Regions ›", "Opens Regions"],  # i18n: msgid
 }
 
 
@@ -99,24 +119,22 @@ static func row_name(key: String, value: float) -> String:
 		if OpinionK.ISSUE_LABEL.has(issue):
 			return Strings.t(OpinionK.ISSUE_LABEL[issue])
 		return Labels.tax(issue.trim_prefix("tax_"))
-	return Strings.t(NAMES.get(key, "Other"))  # i18n: msgid
+	return Strings.t(NAMES.get(key, "Other causes"))  # i18n: msgid
 
 
 ## Where a cause leads: {door, text, tip}. With no door the text says why there is none.
 static func way(key: String, value: float) -> Dictionary:
-	var door := ""
+	var door: String = CAUSE_DOORS.get(key, "")
 	if key.begins_with("issue:"):
 		door = "economy" if key in ECONOMY else "finances"
-	elif key == "unrest":
-		door = "society"
-	elif key == "direct:laws":
-		door = "legislature"
 	if not door.is_empty():
 		return {"door": door, "text": Strings.t(DOORS[door][0]), "tip": Strings.t(DOORS[door][1])}
 	var note := ""
 	if key == "time_in_office":
 		note = Strings.t("passes by itself") if value >= 0.0 else Strings.t("comes with time")
-	elif key == "direct:events" or key == "direct:acts":
+	elif NOTES.has(key):
+		note = Strings.t(NOTES[key])  # i18n: msgid
+	elif key.begins_with("direct"):
 		note = Strings.t("already happened")
 	return {"door": "", "text": note, "tip": ""}
 

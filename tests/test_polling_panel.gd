@@ -20,6 +20,7 @@ const Opinion = preload("res://src/sim/opinion.gd")
 const PollingPanel = preload("res://src/ui/polling_panel.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
 const K = preload("res://src/sim/opinion_constants.gd")
+const Labels = preload("res://src/ui/labels.gd")
 
 const POLLS := 120
 
@@ -160,8 +161,6 @@ func _setup_panel() -> void:
 	_panel._refresh()
 
 
-## Every figure on screen is the true one plus this poll's error — never the true
-## one, and never a figure from a different poll.
 ## B3 (playtest 2026-09-16): the top bar counts the executive clock, this panel
 ## the assembly's -- both correct, so each NAMES its clock and the two countdowns
 ## stop reading as a contradiction. main.gd passes the loader from boot, so the
@@ -183,28 +182,25 @@ func _check_countdown_names_the_chamber_clock() -> void:
 	_panel._refresh()
 	if not _panel._election_countdown.text.begins_with("Next assembly election: "):
 		_fail("B3: the no-loader fallback lost its generic assembly wording")
+	_panel.setup(_state, _loader)  # the checks below need the tiles rebuilt, not left over
+	_panel._refresh()
 
 
+## Every poll on screen is the true figure plus this poll's error: the headline and
+## the six tiles. The panel is read-only: rendering must not touch the simulation.
 func _check_panel_shows_noised_values() -> void:
 	var ns = _state.player()
 	var id := PollNoise.poll_id(_state.year, _state.month)
-
+	var truth_before: Dictionary = (ns.bloc_approval as Dictionary).duplicate()
+	var headline := "%.0f%%" % PollNoise.displayed(id, "overall", ns.overall_approval_pct)
+	if _panel._figure.text != headline:
+		_fail("the headline shows %s, expected this poll's %s" % [_panel._figure.text, headline])
 	for bloc in K.BLOC_KEYS:
-		var shown_text: String = _bloc_cell(bloc, 2)
-		if shown_text.is_empty():
-			_fail("%s row is blank after refresh" % bloc)
-			return
-		var shown := float(shown_text.trim_suffix("%"))
-		var truth := float(ns.bloc_approval[bloc])
-		var expected := PollNoise.displayed(id, bloc, truth)
-		if absf(shown - snappedf(expected, 1.0)) > 1.0e-6:
-			_fail("%s shows %.2f, expected this poll's %.2f (true %.2f)" % [bloc, shown, expected, truth])
-
-	if _first_issue_text().is_empty():
-		_fail("the top-issues list did not populate")
-
-	# The panel is read-only: rendering must not have touched the simulation.
-	if absf(float(ns.bloc_approval["pensioners"]) - float(_state.player().bloc_approval["pensioners"])) > 0.0:
+		var shown := _bloc_poll(bloc)
+		var expected := "%.0f%%" % PollNoise.displayed(id, bloc, float(ns.bloc_approval[bloc]))
+		if shown != expected:
+			_fail("%s shows '%s', expected this poll's %s (true %.2f)" % [bloc, shown, expected, ns.bloc_approval[bloc]])
+	if truth_before != ns.bloc_approval:
 		_fail("the panel mutated live state while rendering")
 
 
@@ -213,15 +209,15 @@ func _check_panel_shows_noised_values() -> void:
 func _check_panel_holds_still_within_a_month() -> void:
 	var before := {}
 	for bloc in K.BLOC_KEYS:
-		before[bloc] = _bloc_cell(bloc, 2)
+		before[bloc] = _bloc_poll(bloc)
 
 	_panel._refresh()
 	_panel._refresh()
 
 	for bloc in K.BLOC_KEYS:
-		if _bloc_cell(bloc, 2) != before[bloc]:
+		if _bloc_poll(bloc) != before[bloc]:
 			_fail("%s changed from %s to %s on a repaint within the same month" % [
-				bloc, before[bloc], _bloc_cell(bloc, 2)
+				bloc, before[bloc], _bloc_poll(bloc)
 			])
 			return
 
@@ -250,35 +246,12 @@ func _finish() -> void:
 		quit(1)
 
 
-## V2.1b. Both tables are PanelKit.ledger() grids rebuilt on every refresh rather
-## than the retained Label pairs this test used to reach through `_bloc_rows` and
-## `_issue_rows`, so the figures are read back out of the grid by the caption in
-## their own first column. Read by text on purpose: what this file asserts is what
-## the player is shown, and a lookup by index would pass on a table whose rows had
-## silently reordered.
-func _bloc_cell(bloc: String, column: int) -> String:
-	var wanted: String = K.BLOC_LABEL[bloc]
-	for grid in _grids(_panel):
-		var columns: int = grid.columns
-		var cells: Array = grid.get_children()
-		for i in range(0, cells.size(), columns):
-			if cells[i] is Label and cells[i].text == wanted:
-				return (cells[i + column] as Label).text
+## The tile's poll, found by the bloc's own caption: a lookup by index would pass on
+## tiles that had silently reordered.
+func _bloc_poll(bloc: String) -> String:
+	var caption := ("%s ·" % Labels.bloc(bloc)).to_upper()
+	for label in _panel.find_children("*", "Label", true, false):
+		if (label as Label).text.begins_with(caption) and not label.is_queued_for_deletion():
+			var row: Node = label.get_parent().get_child(label.get_index() + 1)
+			return (row.get_child(0) as Label).text
 	return ""
-
-
-func _first_issue_text() -> String:
-	var grids := _grids(_panel)
-	if grids.size() < 2:
-		return ""
-	var last: GridContainer = grids[grids.size() - 1]
-	return (last.get_child(0) as Label).text if last.get_child_count() > 0 else ""
-
-
-func _grids(node: Node) -> Array:
-	var out: Array = []
-	if node is GridContainer:
-		out.append(node)
-	for child in node.get_children():
-		out.append_array(_grids(child))
-	return out

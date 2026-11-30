@@ -9,6 +9,9 @@ extends SceneTree
 ## on x, Escape, the figure and a scene, and gives the keyboard back.
 
 const ApprovalCard = preload("res://src/ui/approval_card.gd")
+## Every source the sim may book a bloc offset under, pinned there against src/.
+const Offsets = preload("res://tests/test_offsets_by_source.gd")
+const OpinionK = preload("res://src/sim/opinion_constants.gd")
 const ApprovalReading = preload("res://src/ui/approval_reading.gd")
 const ApprovalDraw = preload("res://src/ui/approval_draw.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
@@ -254,7 +257,7 @@ func _check_the_names_and_the_doors() -> void:
 		"direct:units": "New services", "direct:diplomacy": "Diplomacy", "direct:campaign": "Campaign actions",
 		"direct:firms": "Companies", "direct:energy": "Energy", "direct:investment": "Investment", "direct:pledges": "Pledges",
 		"direct:projects": "Public works", "direct:referendum": "Referendum", "direct:region_funds": "Regional funds",
-		"direct:government": "Your government", "direct:unknown": "Other", "direct:never_heard_of": "Other",
+		"direct:government": "Your government", "direct:unknown": "Other causes", "direct:never_heard_of": "Other causes",
 		"issue:growth": "The economy", "issue:jobs": "Unemployment", "issue:tax_vat": "VAT"}
 	for key in names:
 		if ApprovalReading.row_name(key, 1.0) != names[key]:
@@ -262,21 +265,38 @@ func _check_the_names_and_the_doors() -> void:
 	if ApprovalReading.row_name("time_in_office", -0.2) != "Wear of office":
 		_fail("time in office against you is '%s'" % ApprovalReading.row_name("time_in_office", -0.2))
 	var doors := {"issue:growth": "economy", "issue:jobs": "economy", "issue:inflation": "economy",
-		"issue:health": "finances", "issue:tax_vat": "finances", "unrest": "society", "direct:laws": "legislature",
-		"time_in_office": "", "direct:events": "", "direct:acts": "", "competence": "", "direct:diplomacy": ""}
+		"issue:health": "finances", "issue:tax_vat": "finances", "unrest": "street", "direct:laws": "legislature",
+		"time_in_office": "", "direct:events": "", "direct:acts": "", "competence": "",
+		"programme": "overview", "direct:programme": "overview", "direct:campaign": "campaign", "direct:pledges": "campaign",
+		"direct:diplomacy": "diplomacy", "direct:energy": "energy", "direct:firms": "companies", "direct:projects": "projects",
+		"direct:region_funds": "region"}
 	for key in doors:
 		var way: Dictionary = ApprovalReading.way(key, 1.0)
 		if String(way["door"]) != doors[key]:
 			_fail("'%s' leads to '%s', not '%s'" % [key, way["door"], doors[key]])
 		if not String(way["door"]).is_empty() and (String(way["text"]).is_empty() or String(way["tip"]).is_empty()):
 			_fail("the door of '%s' says nothing" % key)
-		if not String(way["door"]).is_empty() and _main._windows.content(way["door"]) == null:
+		if not String(way["door"]) in ["", "street"] and _main._windows.content(way["door"]) == null:  # the street is a place on Society
 			_fail("the door of '%s' names no window: %s" % [key, way["door"]])
 	var notes := {["time_in_office", 1.0]: "passes by itself", ["time_in_office", -1.0]: "comes with time",
-		["direct:events", -1.0]: "already happened", ["direct:acts", 1.0]: "already happened", ["competence", 1.0]: ""}
+		["direct:events", -1.0]: "already happened", ["direct:acts", 1.0]: "already happened",
+		["direct:addresses", 1.0]: "already happened", ["direct:government", -1.0]: "already happened",
+		["direct:referendum", 1.0]: "already happened", ["direct:units", 1.0]: "already happened",
+		["direct:investment", 1.0]: "already happened", ["direct:earlier", 1.0]: "already happened",
+		["direct:never_heard_of", 1.0]: "already happened", ["direct", 1.0]: "already happened",
+		["direct:start", 1.0]: "came with the office", ["competence", 1.0]: "since you took office",
+		["clamp", -1.0]: "opinion's limit", ["direct:bound", -1.0]: "opinion's limit"}
 	for case in notes:
 		if String(ApprovalReading.way(case[0], case[1])["text"]) != notes[case]:
 			_fail("%s says '%s', not '%s'" % [case, ApprovalReading.way(case[0], case[1])["text"], notes[case]])
+	# No cause shows a blank end: every row the sim emits has a door or a note.
+	var emitted: Array = ["time_in_office", "competence", "programme", "unrest", "clamp", "direct:earlier"]
+	emitted.append_array(Offsets.SOURCES.map(func(source: String) -> String: return "direct:" + source))
+	emitted.append_array(OpinionK.ISSUE_KEYS.map(func(issue: String) -> String: return "issue:" + issue))
+	for key in emitted:
+		for value in [1.0, -1.0]:
+			if String(ApprovalReading.way(key, value)["text"]).is_empty():
+				_fail("'%s' has neither a door nor a note" % key)
 
 
 func _check_a_month_without_causes_is_no_trace() -> void:
@@ -478,11 +498,15 @@ func _check_a_door() -> void:
 	if card.visible or not _main._windows.content("economy").is_visible_in_tree():
 		_fail("the Economy door did not close the card and open Economy")
 	card.show_card()
-	if card.all_button.tooltip_text != "Opens Opinion › Society":
-		_fail("the All causes door promises more than the page shows: '%s'" % card.all_button.tooltip_text)
+	if card.all_button.tooltip_text != "Opens Opinion › Society: every cause, month by month":
+		_fail("the All causes door does not say what Society shows: '%s'" % card.all_button.tooltip_text)
 	card.all_button.pressed.emit()
 	if card.visible or not _main._windows.content("society").is_visible_in_tree():
 		_fail("All causes did not open Opinion's Society page")
+	card.show_card()
+	card._go("street")  # the unrest row's door
+	if card.visible or not _main._windows.content("society").is_visible_in_tree() or not _main._polling_panel._to_street:
+		_fail("the Street door did not open Society on what calms the street")
 	_main._windows.close_all()
 
 

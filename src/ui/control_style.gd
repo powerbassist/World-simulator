@@ -49,6 +49,8 @@ const POINTS_BAD := "PointsBad"  # i18n: ok a variation name
 const POINTS_FLAT := "PointsFlat"  # i18n: ok a variation name
 ## A door at the end of a cause's row: the caption size at the bold cut, FLUSH's grounds.
 const DOOR := "Door"  # i18n: ok a variation name
+## A screen's headline that marks a term (a RichTextLabel): the lead size at the bold cut.
+const RICH_LEAD := "RichLead"  # i18n: ok a variation name
 const RingScroll = preload("res://src/ui/ring_scroll.gd")
 
 
@@ -63,6 +65,9 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 		theme.set_font("font", verdict[0], t["bold"])
 		theme.set_font_size("font_size", verdict[0], int(t["lead_px"]))
 		theme.set_color("font_color", verdict[0], t[verdict[1]])
+	theme.set_type_variation(RICH_LEAD, "RichTextLabel")  # i18n: ok
+	theme.set_font("normal_font", RICH_LEAD, t["bold"])
+	theme.set_font_size("normal_font_size", RICH_LEAD, int(t["lead_px"]))
 	var around := (box.call(t["control"]) as StyleBoxFlat).duplicate() as StyleBoxFlat
 	around.set_content_margin_all(0)
 	around.expand_margin_left = 6

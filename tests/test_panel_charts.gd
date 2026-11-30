@@ -6,27 +6,23 @@ extends SceneTree
 ## V5.2-0a, the charts on the five first panels, in the real game. On a new game a
 ## term chart has no line and says it fills in; after real months (the console's
 ## `skip`, WorldMonth.tick_month() itself) the Overview draws its four lines over
-## the term, the Economy its three, Society the poll and the six blocs -- every
-## approval point the poll published that month, never the truth -- the Budget one
+## the term, the Economy its three, the Budget one
 ## stacked share that adds up to the whole of spending, and the Legislature the
 ## assembly by party with the majority marked.
 ##
 ## V5.2 b+ (gate b: "les graphiques m'aident ... pourrai s'etendre a d'autres
-## panneaux"): the Budget also draws revenue against spending over the term, Society
-## what the country is thinking about as bars (Regions' share-of-output bars left at
-## screen 6) -- every value the history's or the state's, never computed here.
+## panneaux"): the Budget also draws revenue against spending over the term (Regions'
+## share-of-output bars left at screen 6) -- every value the history's or the state's,
+## never computed here. The Society tab draws its own charts: test_approval_record.gd.
 
 const ChartLine = preload("res://src/ui/chart_line.gd")
 const ChartStack = preload("res://src/ui/chart_stack.gd")
 const ChartHemicycle = preload("res://src/ui/chart_hemicycle.gd")
 const ElectionK = preload("res://src/sim/election_constants.gd")
 const ChartBars = preload("res://src/ui/chart_bars.gd")
-const Opinion = preload("res://src/sim/opinion.gd")
-const PollNoise = preload("res://src/ui/poll_noise.gd")
 
 ## Which of main.gd's panels each window id is.
-const PANELS := {"economy": "_economy_panel", "society": "_polling_panel",
-	"legislature": "_law_panel", "region": "_region_panel"}
+const PANELS := {"economy": "_economy_panel", "legislature": "_law_panel", "region": "_region_panel"}
 
 var _failures: Array[String] = []
 var _main
@@ -48,16 +44,10 @@ func _process(_delta: float) -> bool:
 			var console = _console()
 			if console != null:
 				console.run_command("skip 4")
-			_main._windows.open("society")
 			_main._windows.open("economy")
 		9:
 			_check_lines("economy", 4)
 			_check_revenue_against_spending()
-			_main._windows.open("society")
-		11:
-			_check_lines("society", 7)
-			_check_society_polls()
-			_check_issues()
 			_main._windows.open("legislature")
 		13:
 			pass
@@ -134,33 +124,6 @@ func _check_revenue_against_spending() -> void:
 	var ends := [float(flows[0]._series[0]["values"][-1]), float(flows[0]._series[1]["values"][-1])]
 	if absf(ends[0] - float(last["total_revenue_pct_gdp"])) > 1e-9 or absf(ends[1] - float(last["total_spending_pct_gdp"])) > 1e-9:
 		_fail("the revenue-against-spending line ends at %s, not the history's revenue and spending" % [ends])
-
-
-func _check_society_polls() -> void:
-	var charts := _charts("society")
-	if charts == null:
-		return
-	var overall: Node = _all(charts, ChartLine)[0]
-	var values: PackedFloat64Array = overall._series[0]["values"]
-	var entries: Array = _main._state.history.slice(_main._state.history.size() - values.size())
-	for i in values.size():
-		var e: Dictionary = entries[i]
-		var poll := PollNoise.displayed(PollNoise.poll_id(int(e["year"]), int(e["month"])), "overall", float(e["overall_approval_pct"]))
-		if absf(values[i] - poll) > 1e-9:
-			_fail("society plots %.3f for %d-%d, not the poll published (%.3f)" % [values[i], e["year"], e["month"], poll])
-			return
-
-
-## Society's bars are the live salience of the issues it lists, in points.
-func _check_issues() -> void:
-	var charts := _charts("society")
-	var bars := _all(charts, ChartBars) if charts != null else []
-	if bars.size() != 1:
-		_fail("society has %d bar charts, not the issues' one" % bars.size())
-		return
-	var top: Array = Opinion.top_issues(_main._state.player(), bars[0]._rows.size())
-	if top.is_empty() or absf(float(bars[0]._rows[0]["value"]) - float(top[0][1]) * 100.0) > 1e-6:
-		_fail("the issues bars do not lead with the most salient issue's share: %s" % [bars[0]._rows])
 
 
 ## Regions: the share-of-output bars left the tab at screen 6 (Gameplay's regions brief,

@@ -18,6 +18,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 ## and a row's separation. The blank the review found was ~300 px.
 const SLACK := 48.0
 const GapBars = preload("res://src/ui/gap_bars.gd")
+const WorldMonth = preload("res://src/sim/world_month.gd")
 
 var _failures: Array[String] = []
 
@@ -85,9 +86,12 @@ func _sweep(language: String, text_scale: float) -> void:
 	await _frames(3)
 	_check_no_sideways_bar(windows, "region", where + ", city card")
 
-	# Polling's two ledgers: one caption column.
+	# The Society record fills the dock: nothing sideways, no blank under its last row.
 	await _open(windows, "society")
-	_check_ledgers_share_a_caption_column(windows.content("society")._body, where + ", Society")
+	_check_hugs(windows, "society", where, false)
+	_check_no_sideways_bar(windows, "society", where)
+
+	await _check_society_busy_month(main, where)
 
 	# The Save/Load dialog (QA's real-window play, French at the former 130 %: "Supprimer" cut at the dialog's edge).
 	windows.close_all()
@@ -95,6 +99,93 @@ func _sweep(language: String, text_scale: float) -> void:
 
 	main.queue_free()
 	await process_frame
+
+
+## Design's T1 on #487: the Society record never makes its tab scroll. The month's cause rows
+## scroll inside their column, between the pinned head and the pinned total, and "What calms the
+## street" stands whole at rest. At the 31-month frame, then with every source booked.
+func _check_society_busy_month(main, where: String) -> void:
+	var windows = main._windows
+	var state = main._state
+	for i in 31:
+		state.month += 1
+		if state.month > 12:
+			state.month = 1
+			state.year += 1
+		WorldMonth.tick_month(state, main._loader)
+	await _check_society(main, where + ", 31 months")
+	var panel = main._polling_panel
+	var splits: Dictionary = state.history[-1]["approval_causes_by_bloc"]
+	for bloc in splits:
+		for source in ["laws", "events", "acts", "campaign", "pledges", "programme", "government", "diplomacy",
+				"firms", "energy", "investment", "projects", "region_funds", "referendum", "units"]:
+			splits[bloc]["rows"]["direct:%s" % source] = 0.6
+		for issue in ["growth", "jobs", "inflation", "health", "education", "defence", "pensions"]:
+			splits[bloc]["rows"]["issue:%s" % issue] = 0.8
+	panel.mark_dirty()
+	await _check_society(main, where + ", a busy month")
+	var list = panel._list
+	if not list._scroll.get_v_scroll_bar().visible:
+		_fail("society (%s, a busy month): premise: the list has more rows than room and no bar of its own" % where)
+	# A door under the fold scrolls into view when the keyboard takes it.
+	var last: Control = list._doors[-1]
+	last.grab_focus()
+	await _frames(2)
+	var view: Rect2 = list._scroll.get_global_rect()
+	if not view.grow(0.5).encloses(last.get_global_rect()):
+		_fail("society (%s): the last door %s stays outside the list's view %s" % [where, last.get_global_rect(), view])
+	# The month turning under the keyboard keeps the door, in view.
+	var cause := String(last.get_meta("cause"))
+	panel.mark_dirty()
+	await _frames(3)
+	var focus: Control = root.gui_get_focus_owner()
+	if focus == null or String(focus.get_meta("cause", "")) != cause 			or not list._scroll.get_global_rect().grow(0.5).encloses(focus.get_global_rect()):
+		_fail("society (%s): a repaint dropped the door, or left it out of view" % where)
+	root.gui_release_focus()
+	# And a player reading the list keeps the place.
+	list._scroll.scroll_vertical = 30
+	panel.mark_dirty()
+	await _frames(3)
+	if list._scroll.scroll_vertical != 30:
+		_fail("society (%s): a repaint moved the list from 30 to %d px" % [where, list._scroll.scroll_vertical])
+	# Another month starts at its head: its biggest causes.
+	panel.pick_month(panel.picked() - 1)
+	await _frames(3)
+	if list._scroll.scroll_vertical != 0:
+		_fail("society (%s): another month opens scrolled %d px down" % [where, list._scroll.scroll_vertical])
+
+
+func _check_society(main, where: String) -> void:
+	var windows = main._windows
+	await _open(windows, "society")
+	_check_hugs(windows, "society", where, false)
+	_check_no_sideways_bar(windows, "society", where)
+	var page = windows.frame("society")
+	if page._scroll.get_v_scroll_bar().visible or GapBars.scrolls(page._scroll):
+		_fail("society (%s): the tab scrolls" % where)
+	var panel = main._polling_panel
+	var view: Rect2 = page._scroll.get_global_rect()
+	var books: Rect2 = panel._books.get_global_rect()
+	if not view.grow(0.5).encloses(books) or books.size.y < panel._books.custom_minimum_size.y:
+		_fail("society (%s): the street's verb %s is not whole in the page %s" % [where, books, view])
+	# A scrolled row ends where the total does: the ring's room and the bar stand outside the column.
+	var door_end: float = panel._list._doors[0].get_global_rect().end.x
+	var total_end: float = panel._list._foot.get_global_rect().end.x
+	if absf(door_end - total_end) > 0.5:
+		_fail("society (%s): a door ends at %.0f, the total's column at %.0f" % [where, door_end, total_end])
+	# The list takes the tab's free height first: it has a bar of its own only once the dock is full.
+	var full: float = 1080.0 - WindowManager.DOCK_TOP - WindowManager.DOCK_BOTTOM
+	var dock: float = windows.dock().get_global_rect().size.y
+	if panel._list._scroll.get_v_scroll_bar().visible and dock < full - 1.0:
+		_fail("society (%s): the list scrolls while the dock stands %.0f px of %.0f" % [where, dock, full])
+	# The total stands under the last row it totals: no gap when the rows are short, no overlap when long.
+	var list = panel._list
+	var rows: float = list._rows.get_combined_minimum_size().y
+	var shown: float = list._foot.get_global_rect().position.y - list._head.get_global_rect().end.y
+	if shown > rows + 0.5:
+		_fail("society (%s): %.0f px between the head and the total for %.0f px of rows" % [where, shown, rows])
+	if not list._scroll.get_v_scroll_bar().visible and shown < rows - 0.5:
+		_fail("society (%s): the rows are cut (%.0f of %.0f px) with no bar" % [where, shown, rows])
 
 
 func _open(windows, id: String) -> void:
@@ -170,17 +261,6 @@ func _check_rows_share_a_width(content: Control, where: String) -> void:
 			_fail("%s: the rows of one stack are %s px wide, their values do not line up" % [where, widths])
 	if checked == 0:
 		_fail("%s: premise, no stack of two rows to compare" % where)
-
-
-func _check_ledgers_share_a_caption_column(content: Control, where: String) -> void:
-	var ends: Array = []
-	for grid in content.find_children("*", "GridContainer", true, false):
-		if (grid as Control).is_visible_in_tree() and not (grid as Node).is_queued_for_deletion() and (grid as Node).get_child_count() > 0:
-			ends.append(((grid as Node).get_child(0) as Control).get_global_rect().end.x)
-	if ends.size() < 2:
-		_fail("%s: premise, %d ledgers" % [where, ends.size()])
-	elif ends.max() - ends.min() > 0.5:
-		_fail("%s: the ledgers' caption columns end at %s, their values do not line up" % [where, ends])
 
 
 ## Every button of the dialog, a saved game's Load and Delete included, inside the dialog and inside

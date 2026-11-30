@@ -395,7 +395,7 @@ func _fold(parent: Control, count: int, points: float) -> void:
 	spare.custom_minimum_size.x = ApprovalDraw.Trace.SIZE.x * s
 	spare.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(spare)
-	all_button = _door(line, tr("All causes ›"), tr("Opens Opinion › Society"), "society")
+	all_button = _door(line, tr("All causes ›"), tr("Opens Opinion › Society: every cause, month by month"), "society")
 
 
 func _door(parent: Control, text: String, tip: String, window: String) -> Button:

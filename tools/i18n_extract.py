@@ -112,6 +112,8 @@ TRANSLATABLE = {
     "taxes": ["name", "rate_meaning"],
     # The goods register, data/commodities/goods.json (the Industry tab, the outliner, the strip).
     "goods": ["name"],
+    # Approval's five cause families, the Society screen (approval_record.gd).
+    "cause-families": ["name"],
 }
 
 # Player text that has no path to a translation yet: (what, glob, fields). Counted in
@@ -119,8 +121,6 @@ TRANSLATABLE = {
 # to TRANSLATABLE.
 UNWIRED = [
     ("summit names and summaries (summit_panel.gd shows them raw)", "data/summits/*.json", ["name", "summary"]),
-    # No screen shows them yet: the one that does moves the kind to TRANSLATABLE.
-    ("approval cause family names (no screen yet)", "data/cause-families.json", ["name"]),
 ]
 
 # How src/ui displays a row field (V5.1b3): the Strings accessors, read off the source
@@ -142,7 +142,8 @@ LEADING_LITERAL = re.compile(r"^\s*\"([^\"]*)\"")
 # The list a kind's rows sit in, per file: laws.json holds {"laws": [...]}; a file
 # whose top level is a single row (orgs) is read as one.
 ROW_LISTS = {"laws": "laws", "events": "events", "programme": "programme", "glossary": "terms",
-             "domains": "sectors", "voices": "archetypes", "energy-sources": "sources", "goods": "goods"}
+             "domains": "sectors", "voices": "archetypes", "energy-sources": "sources", "goods": "goods",
+             "cause-families": "families"}
 # A kind whose file is not data/<kind>.json or data/<kind>/*.json.
 SOURCE_FILES = {"goods": "commodities/goods.json"}
 

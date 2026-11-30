@@ -274,6 +274,8 @@ static func go(main, index: int) -> void:
 			_open_laws_or(main, tab, subject)
 		"bill":
 			_open_laws_or(main, tab, "")  # every law, so the tabled line shows
+		"unrest":
+			open_door("street", main)
 		# A person's row; an office word lands on the office rows ("seats").
 		"person", "commitment" when tab == "people":
 			main._windows.open(tab)
@@ -295,6 +297,16 @@ static func go(main, index: int) -> void:
 			main._calendar_panel._grid.pick(year, due - year * 12, 1)
 		_:
 			main._windows.open(tab)
+
+
+## A door of the approval card or of a line: "street" is Society's "What calms the
+## street" section, every other id a tab.
+static func open_door(window_id: String, main) -> void:
+	if window_id == "street":
+		main._windows.open("society")
+		main._polling_panel.show_street()
+	else:
+		main._windows.open(window_id)
 
 
 ## Where a line's Go lands: the tab, and the id an enabled control there is tagged
