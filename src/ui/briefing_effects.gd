@@ -4,12 +4,12 @@ extends RefCounted
 ##
 ## The honest rule: a line says what a choice did only when a register BOOKED that
 ## number as that choice's own effect -- a law's channels for the passage stamped
-## this month (law_ledger), a commitment judged this month, a request lapsed this
-## month. Everything else is a national figure's movement since the month's
-## decisions, and is UNCERTAIN: shown in grey with the word, never in GOOD or BAD,
-## because effects_ledger.gd's own rule holds (QA on #69: a month's decisions cannot
-## be told apart in a month's numbers). The author's call 7: "Montrer l'incertain en
-## gris".
+## this month (law_ledger), a finance bill this close carried, a commitment judged
+## this month, a request lapsed this month. Everything else is a national figure's
+## movement since the month's decisions, and is UNCERTAIN: shown in grey with the
+## word, never in GOOD or BAD, because effects_ledger.gd's own rule holds (QA on #69:
+## a month's decisions cannot be told apart in a month's numbers). The author's call
+## 7: "Montrer l'incertain en gris".
 ##
 ## A booked line speaks the register's own terms: a bloc's offset as a direction
 ## and a size word (gate b R11: "human relations are feelings, not grudge plus or
@@ -25,6 +25,9 @@ const PriorityWords = preload("res://src/ui/priority_words.gd")
 const AudienceK = preload("res://src/sim/audience_constants.gd")
 const President = preload("res://src/sim/president.gd")
 const OpinionK = preload("res://src/sim/opinion_constants.gd")
+const TaxLibrary = preload("res://src/core/tax_library.gd")
+const LedgerBox = preload("res://src/ui/ledger_box.gd")
+const FinanceUnits = preload("res://src/ui/finance_units.gd")
 
 const MAX_LINES := 3
 ## Decisions named on the "Decided last month" line before "and N more".
@@ -46,6 +49,7 @@ static func lines(state, loader, report: Dictionary) -> Array:
 	var now := int(state.year) * 12 + int(state.month)
 	var out: Array = []
 	_laws(ns, loader, now, out)
+	_budget(ns, loader, report.get("division", {}), out)
 	# The president's word, then what people owed them (a pledge, a silence): theirs to keep.
 	for owed in [false, true]:
 		for row in President.judged_commitments(ns, owed):
@@ -100,11 +104,41 @@ static func _laws(ns, loader, now: int, out: Array) -> void:
 		out.append(line)
 
 
+## A finance bill carried at this close, booked from the division's own record: it
+## writes no law_ledger passage, and a queued one books no effect when pressed, so
+## without this the card said "Nothing you decided" over a passed budget (the V5.3
+## closing gate). The line names the two largest rate or spending changes.
+static func _budget(ns, loader, result: Dictionary, out: Array) -> void:
+	if not bool(result.get("finance", false)) or not bool(result.get("passed", false)):
+		return
+	var bill: Dictionary = result.get("finance_bill", {})
+	var changes: Array = []
+	for line in (bill.get("spending_pct_gdp", {}) as Dictionary):
+		var d := float(bill["spending_pct_gdp"][line])
+		if absf(d) < 0.05:  # would take one of the two slots as "+0.0"
+			continue
+		changes.append([absf(d), Strings.t("%s spending %s pt") % [Labels.portfolio(String(line)), Num.fs(d, 1)]])
+	for tax in (bill.get("tax_rates_pct", {}) as Dictionary):
+		var d := float(bill["tax_rates_pct"][tax])
+		if not ns.tax_library.has(tax) or is_zero_approx(d):
+			continue
+		# In the tax's own unit and decimals, as the bill's rail writes it; a percent's move is points.
+		var unit := String(ns.tax_library[tax]["unit"])
+		var figure := ("+" if d > 0.0 else "-") + LedgerBox.text(absf(d), TaxLibrary.step_decimals(ns, String(tax)))
+		var move := FinanceUnits.rate(figure, "pt" if unit == "%" else unit)
+		changes.append([absf(d), "%s %s" % [Strings.row_name("taxes", ns.tax_library[tax]), move]])
+	changes.sort_custom(func(a, b) -> bool: return a[0] > b[0])
+	var parts: Array = changes.slice(0, 2).map(func(c) -> String: return c[1])
+	var name := PriorityWords._law(ns, loader, String(result.get("law_id", "")))
+	var text := Strings.t("%s passed") % name if parts.is_empty() else Strings.t("%s passed: %s") % [name, ", ".join(PackedStringArray(parts))]
+	out.append(_booked(text, ""))
+
+
 ## Pre-gate B4: the tabled bill divides at the boundary the card opens on, so its
 ## result is known: a defeat is booked with its count. A division that settled
 ## nothing yet (refused, held by the second chamber, sent to the country) or ended
 ## past the Assembly (blocked above it, struck down) books no defeat here; a
-## carried one is its law_ledger passage, above.
+## carried one is its law_ledger passage, or _budget's line, above.
 static func _defeat(ns, loader, result: Dictionary) -> Dictionary:
 	if result.is_empty() or bool(result.get("passed", false)):
 		return {}

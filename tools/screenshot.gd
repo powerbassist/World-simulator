@@ -150,6 +150,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --request --broken-word
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --interrupt --speaker --open budget
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-tabled
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --passed-bill --open overview   (a queued finance bill carried: the passage under "What your decisions did")
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-tabled --books-draft --inbox-away   (an amendment: the tabled bill is the waterfall's first step)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-refused
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-queued   (the finance bill queued behind a held slot, nothing drafted)
@@ -651,6 +652,7 @@ var _books_surplus := false
 var _books_unfold := false
 var _books_ring := false
 var _books_tabled := false
+var _passed_bill := false
 var _books_refused := false
 
 ## V5.3 a + b (docs/design/v5.3-ab.md 4.1). Moves two spending levers and two tax
@@ -1224,6 +1226,8 @@ func _init() -> void:
 		elif args[i] == "--books-units":
 			_books_draft = true
 			_books_units = true
+		elif args[i] == "--passed-bill":
+			_passed_bill = true
 		elif args[i] == "--books-tabled":
 			_books_tabled = true
 		elif args[i] == "--books-refused":
@@ -1564,6 +1568,11 @@ func _process(_delta: float) -> bool:
 			_main._hud.inbox.push("Card %d" % (n + 1), "A notification body long enough to wrap onto a second line in the column.")
 		if _months > 0:
 			_tick_months(_months)
+			_main._windows.mark_all_dirty()
+		# The queue's road: tabled at the first close, divided at the second.
+		if _passed_bill:
+			preload("res://src/sim/bill_queue.gd").add(_main._state, {"finance": {"tax_rates_pct": {"vat": 0.5}, "spending_pct_gdp": {"infrastructure": 0.3}}})
+			_tick_months(2)
 			_main._windows.mark_all_dirty()
 		if _request != "":
 			_stage_requests()

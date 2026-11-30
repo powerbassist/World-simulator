@@ -14,6 +14,8 @@ const BriefingEffects = preload("res://src/ui/briefing_effects.gd")
 const ResultTone = preload("res://src/ui/result_tone.gd")
 const Audiences = preload("res://src/sim/audiences.gd")
 const NationState = preload("res://src/core/nation_state.gd")
+const BillQueue = preload("res://src/sim/bill_queue.gd")
+const WorldMonth = preload("res://src/sim/world_month.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -27,6 +29,7 @@ func _initialize() -> void:
 	_check_mixed()
 	_check_decided_unbooked()
 	_check_division_known()
+	_check_queued_finance_bill()
 	_check_answered_requests()
 	if _failures.is_empty():
 		print("test_briefing_effects: all checks passed")
@@ -116,6 +119,57 @@ func _check_division_known() -> void:
 		open[flag] = true
 		if BriefingEffects.lines(state, _loader, {"division": open}).any(func(l): return not bool(l["uncertain"]) and String(l["text"]).contains("485")):
 			_fail("a division %s is booked as a defeat" % flag)
+
+
+## The V5.3 closing gate: a queued finance bill passed, and the card said
+## "Nothing you decided last month". The queued road books no effect when pressed,
+## so the passage at the close is the only word of it. Through the real months:
+## promoted at the first close, divided at the second.
+func _check_queued_finance_bill() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	state.year = 2026
+	state.month = 1
+	var queued := BillQueue.add(state, {"finance": {"spending_pct_gdp": {"education": 0.1, "infrastructure": 0.3}, "tax_rates_pct": {"vat": 0.5}}})
+	var report := {}
+	for i in 2:
+		state.month += 1
+		report = WorldMonth.tick_month(state, _loader)
+	var division: Dictionary = report.get("division", {})
+	if not bool(queued.get("queued", false)) or not bool(division.get("finance", false)) or not bool(division.get("passed", false)):
+		_fail("setup: the queued finance bill did not pass at the second close: %s" % str(division))
+		return
+	var lines := BriefingEffects.lines(state, _loader, report)
+	if lines.any(func(l): return String(l["text"]).begins_with("Nothing you decided")):
+		_fail("a month a finance bill passed says nothing was decided: %s" % str(lines))
+	var first: Dictionary = lines[0]
+	var text := String(first["text"])
+	if bool(first["uncertain"]) or String(first["tone"]) != "" or not text.contains("passed") 			or not text.contains("Value added tax +0.5 pt, Infrastructure spending +0.3 pt") or text.contains("Education"):
+		_fail("a passed finance bill is not a booked line naming its two largest changes: %s" % str(first))
+	# A bill of other rows only (a fund, a programme) still reads as passed.
+	var rows_only := division.duplicate(true)
+	rows_only["finance_bill"] = {"funds": {"stop": ["x"]}}
+	var bare := String(BriefingEffects.lines(state, _loader, {"division": rows_only})[0]["text"])
+	if bare != "Finance bill passed":
+		_fail("a passed bill with no rate or spending row reads: %s" % bare)
+	# A row that prints as zero takes no slot, and a tax the library lacks takes no card down.
+	for row in [
+			[{"spending_pct_gdp": {"infrastructure": 0.3, "education": 0.04}}, "Finance bill passed: Infrastructure spending +0.3 pt"],
+			[{"tax_rates_pct": {"vat": -0.0}}, "Finance bill passed"],
+			# Each tax in its own unit and decimals, as the bill's rail writes it (QA on #494).
+			[{"tax_rates_pct": {"fuel_duty": 0.1}}, "Finance bill passed: Fuel duty +0.10 €/l"],
+			[{"tax_rates_pct": {"fuel_duty": -0.05}}, "Finance bill passed: Fuel duty -0.05 €/l"],
+			[{"tax_rates_pct": {"tobacco_duty": 10.0}}, "Finance bill passed: Tobacco duty index +10"],
+			[{"tax_rates_pct": {"no_such_tax": 1.0}}, "Finance bill passed"]]:
+		var odd := division.duplicate(true)
+		odd["finance_bill"] = row[0]
+		var got := BriefingEffects.lines(state, _loader, {"division": odd})
+		if got.is_empty() or String(got[0]["text"]) != String(row[1]):
+			_fail("a bill of %s reads: %s" % [row[0], got])
+	# A defeated one is the defeat's line alone, never a passage.
+	var lost := division.duplicate(true)
+	lost["passed"] = false
+	if BriefingEffects.lines(state, _loader, {"division": lost}).any(func(l): return String(l["text"]).contains("passed")):
+		_fail("a defeated finance bill is booked as passed")
 
 
 ## Pre-gate B4: a request answered last month -- delegated, declined, booked -- is a
