@@ -29,11 +29,14 @@ static func tick_month(state) -> void:
 ## tick_month() runs the same units in the same order, so a month spread over
 ## frames is this tick run in one; the pre-pass's reason for running ahead of
 ## every nation is unchanged and stated in it.
-static func month_units(state) -> Array:
+##
+## `report` receives "growth_terms", the player's (growth_causes() below), as that
+## nation's unit runs. A caller that reads no causes passes none.
+static func month_units(state, report: Dictionary = {}) -> Array:
 	var pre := {}
 	var units: Array = [func() -> void: _pre_pass(state, pre)]
 	for ns in state.nations.values():
-		units.append(func() -> void: _tick_one(state, ns, pre))
+		units.append(func() -> void: _tick_one(state, ns, pre, report))
 	return units
 
 
@@ -98,7 +101,7 @@ static func _pre_pass(state, pre: Dictionary) -> void:
 	pre["damage"] = damage
 
 
-static func _tick_one(state, ns, pre: Dictionary) -> void:
+static func _tick_one(state, ns, pre: Dictionary, report: Dictionary) -> void:
 	var impulses: Dictionary = pre["impulses"]
 	var damage: Dictionary = pre["damage"]
 	if impulses.has(ns.id):
@@ -119,10 +122,10 @@ static func _tick_one(state, ns, pre: Dictionary) -> void:
 	# nothing but the clock and the nation's own authored volatility, so tick
 	# order cannot reach it.
 	ns.cycle_impulse_pct = Cycle.impulse_pct(ns, state.year, state.month)
-	_tick_nation(state, ns)
+	_tick_nation(state, ns, report)
 
 
-static func _tick_nation(state, ns) -> void:
+static func _tick_nation(state, ns, report: Dictionary) -> void:
 	_update_potential_shift(state, ns)
 
 	var trend := trend_pct(ns)
@@ -207,7 +210,20 @@ static func _tick_nation(state, ns) -> void:
 		# transition open, so every regime without one computes the same floats.
 		+ ns.process_drag_pct
 	)
-	growth = clampf(growth, C.GROWTH_MIN_PCT, C.GROWTH_MAX_PCT)
+	var clamped: float = clampf(growth, C.GROWTH_MIN_PCT, C.GROWTH_MAX_PCT)
+	# The addends as summed above, taken HERE: the demand impulse decays below, and
+	# Inflation, Unrest, Companies and Processes rewrite theirs after this tick. A new
+	# addend in the sum owes its row here; tests/test_growth_causes.gd adds them up.
+	if ns.id == state.player_nation_id:
+		report["growth_terms"] = {
+			"trend": trend, "gap": C.GAP_CLOSE * (-gap),
+			"demand": ns.demand_impulse_pct, "external": ns.external_impulse_pct,
+			"coercion": ns.coercion_impulse_pct, "firm": ns.firm_impulse_pct,
+			"unrest": ns.unrest_impulse_pct, "cycle": ns.cycle_impulse_pct,
+			"inflation": ns.inflation_impulse_pct, "energy": ns.energy_impulse_pct,
+			"process": ns.process_drag_pct, "clamp": clamped - growth,
+		}
+	growth = clamped
 	ns.growth_annual_pct = growth
 
 	# V2.5. THE MONTH'S GDP TARGET IS THE REGION SUM, not `gdp * monthly_factor(growth)`
@@ -236,6 +252,27 @@ static func _tick_nation(state, ns) -> void:
 	ns.demand_impulse_pct = clampf(
 		ns.demand_impulse_pct * C.IMPULSE_DECAY, -C.IMPULSE_MAX_PCT, C.IMPULSE_MAX_PCT
 	)
+
+
+## What moved growth between two history entries: one row {term, change} for each
+## growth term that changed (the ids of `growth_terms` above), points a year, the
+## largest first -- a card shows the first two or three. The changes sum to the
+## change in growth_annual_pct. [] when either entry carries no terms: a save from
+## before them, or nothing before this month.
+static func growth_causes(before: Dictionary, entry: Dictionary) -> Array:
+	var old_terms: Dictionary = before.get("growth_terms", {})
+	var new_terms: Dictionary = entry.get("growth_terms", {})
+	var rows: Array = []
+	if old_terms.is_empty() or new_terms.is_empty():
+		return rows
+	var terms := new_terms.duplicate()
+	terms.merge(old_terms)  # a term only one side carries still counts, so the rows keep summing
+	for term in terms:
+		var change := float(new_terms.get(term, 0.0)) - float(old_terms.get(term, 0.0))
+		if change != 0.0:
+			rows.append({"term": term, "change": change})
+	rows.sort_custom(func(a, b) -> bool: return absf(a["change"]) > absf(b["change"]))
+	return rows
 
 
 ## Share-weighted sector trend, plus the budget's long-run shift. Ten nations get
