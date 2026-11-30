@@ -18,6 +18,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 ## and a row's separation. The blank the review found was ~300 px.
 const SLACK := 48.0
 const GapBars = preload("res://src/ui/gap_bars.gd")
+const WorldMonth = preload("res://src/sim/world_month.gd")
 
 var _failures: Array[String] = []
 
@@ -90,12 +91,86 @@ func _sweep(language: String, text_scale: float) -> void:
 	_check_hugs(windows, "society", where, false)
 	_check_no_sideways_bar(windows, "society", where)
 
+	await _check_society_busy_month(main, where)
+
 	# The Save/Load dialog (QA's real-window play, French at the former 130 %: "Supprimer" cut at the dialog's edge).
 	windows.close_all()
 	await _check_save_load_buttons_fit(main, where)
 
 	main.queue_free()
 	await process_frame
+
+
+## Design's T1 on #487: the Society record never makes its tab scroll. The month's cause rows
+## scroll inside their column, between the pinned head and the pinned total, and "What calms the
+## street" stands whole at rest. At the 31-month frame, then with every source booked.
+func _check_society_busy_month(main, where: String) -> void:
+	var windows = main._windows
+	var state = main._state
+	for i in 31:
+		state.month += 1
+		if state.month > 12:
+			state.month = 1
+			state.year += 1
+		WorldMonth.tick_month(state, main._loader)
+	await _check_society(main, where + ", 31 months")
+	var panel = main._polling_panel
+	var splits: Dictionary = state.history[-1]["approval_causes_by_bloc"]
+	for bloc in splits:
+		for source in ["laws", "events", "acts", "campaign", "pledges", "programme", "government", "diplomacy",
+				"firms", "energy", "investment", "projects", "region_funds", "referendum", "units"]:
+			splits[bloc]["rows"]["direct:%s" % source] = 0.6
+		for issue in ["growth", "jobs", "inflation", "health", "education", "defence", "pensions"]:
+			splits[bloc]["rows"]["issue:%s" % issue] = 0.8
+	panel.mark_dirty()
+	await _check_society(main, where + ", a busy month")
+	var list = panel._list
+	if not list._scroll.get_v_scroll_bar().visible:
+		_fail("society (%s, a busy month): premise: the list has more rows than room and no bar of its own" % where)
+	# A door under the fold scrolls into view when the keyboard takes it.
+	var last: Control = list._doors[-1]
+	last.grab_focus()
+	await _frames(2)
+	var view: Rect2 = list._scroll.get_global_rect()
+	if not view.grow(0.5).encloses(last.get_global_rect()):
+		_fail("society (%s): the last door %s stays outside the list's view %s" % [where, last.get_global_rect(), view])
+	# The month turning under the keyboard keeps the place and the door.
+	var read_to: int = list._scroll.scroll_vertical
+	var cause := String(last.get_meta("cause"))
+	panel.mark_dirty()
+	await _frames(3)
+	var focus: Control = root.gui_get_focus_owner()
+	if list._scroll.scroll_vertical != read_to or focus == null or String(focus.get_meta("cause", "")) != cause:
+		_fail("society (%s): a repaint moved the list from %d to %d px, or dropped the door" % [where, read_to, list._scroll.scroll_vertical])
+	root.gui_release_focus()
+	# Another month starts at its head: its biggest causes.
+	panel.pick_month(panel.picked() - 1)
+	await _frames(3)
+	if list._scroll.scroll_vertical != 0:
+		_fail("society (%s): another month opens scrolled %d px down" % [where, list._scroll.scroll_vertical])
+
+
+func _check_society(main, where: String) -> void:
+	var windows = main._windows
+	await _open(windows, "society")
+	_check_hugs(windows, "society", where, false)
+	_check_no_sideways_bar(windows, "society", where)
+	var page = windows.frame("society")
+	if page._scroll.get_v_scroll_bar().visible or GapBars.scrolls(page._scroll):
+		_fail("society (%s): the tab scrolls" % where)
+	var panel = main._polling_panel
+	var view: Rect2 = page._scroll.get_global_rect()
+	var books: Rect2 = panel._books.get_global_rect()
+	if not view.grow(0.5).encloses(books) or books.size.y < panel._books.custom_minimum_size.y:
+		_fail("society (%s): the street's verb %s is not whole in the page %s" % [where, books, view])
+	# The total stands under the last row it totals: no gap when the rows are short, no overlap when long.
+	var list = panel._list
+	var rows: float = list._rows.get_combined_minimum_size().y
+	var shown: float = list._foot.get_global_rect().position.y - list._head.get_global_rect().end.y
+	if shown > rows + 0.5:
+		_fail("society (%s): %.0f px between the head and the total for %.0f px of rows" % [where, shown, rows])
+	if not list._scroll.get_v_scroll_bar().visible and shown < rows - 0.5:
+		_fail("society (%s): the rows are cut (%.0f of %.0f px) with no bar" % [where, shown, rows])
 
 
 func _open(windows, id: String) -> void:

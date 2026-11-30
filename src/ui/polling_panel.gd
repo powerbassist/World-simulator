@@ -88,6 +88,8 @@ func _ready() -> void:
 
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 36)
+	# The columns take the height the tab has free: the month's list grows into it.
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(columns)
 	var charts := VBoxContainer.new()
 	charts.add_theme_constant_override("separation", 6)
@@ -263,12 +265,14 @@ func _land_on_street() -> void:
 ## least happy bloc likes, as the polls show it (the tiles' own figures).
 func _build_calm(ns, tiles: Array) -> void:
 	var box := PanelKit.section(_below, tr("What calms the street"))
-	PanelKit.line(box, tr("[g=unrest]Unrest[/g]: %.0f%%") % float(ns.unrest_pct), PanelKit.Tone.PLAIN)
+	var row := PanelKit.buttons(box)
+	var unrest := PanelKit.rich(row, tr("[g=unrest]Unrest[/g]: %.0f%%") % float(ns.unrest_pct), PanelKit.Tone.PLAIN)
+	unrest.autowrap_mode = TextServer.AUTOWRAP_OFF
+	unrest.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var weakest: Dictionary = tiles[0]
 	for tile in tiles:
 		if tile["now"] < weakest["now"]:
 			weakest = tile
-	var row := PanelKit.buttons(box)
 	_books = PanelKit.sized(Button.new())
 	_books.text = tr("Books")
 	_books.pressed.connect(func() -> void: calm_requested.emit("finances", ""))
