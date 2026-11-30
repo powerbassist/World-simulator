@@ -485,7 +485,7 @@ func _check_sidebar_divides_with_a_line() -> void:
 	var sidebar = _main._hud.sidebar
 	var UiTheme = load("res://src/ui/ui_theme.gd")
 	for child in sidebar._list.get_children():
-		if child is Label:
+		if child is Label and not child.text.is_empty():
 			_fail("the sidebar still holds a section label: '%s'" % child.text)
 	var line = sidebar.get("_divider")
 	if line == null:
@@ -498,10 +498,28 @@ func _check_sidebar_divides_with_a_line() -> void:
 		_fail("the sidebar's divider is not shown in the list")
 		return
 	var listed: Array = sidebar.entry_ids()  # the Inbox, the Agenda, then the domains
+	var at: int = listed.find("agenda")
+	if at < 0 or at + 1 >= listed.size():
+		_fail("the sidebar lists no Agenda with a domain after it: %s" % str(listed))
+		return
 	var above: Control = sidebar._entries["agenda"]
-	var below: Control = sidebar._entries[listed[listed.find("agenda") + 1]]
+	var below: Control = sidebar._entries[listed[at + 1]]
 	if holder.get_index() != above.get_index() + 1 or below.get_index() != holder.get_index() + 1:
 		_fail("the sidebar's divider does not stand between the Agenda and the first domain")
+	# The rows stay put: the line stands in the removed heading's room, measured
+	# before it went -- 13 px at text size 100, 12 px at 90, 2 px of list on each side.
+	var gap: float = below.position.y - above.position.y - above.size.y
+	if gap != 17.0:
+		_fail("the first domain row stands %s px under the Agenda, not the 17 it stood at" % gap)
+	var scale: float = UiTheme.text_scale()
+	for pair in [[0.9, 12.0], [1.0, 13.0]]:
+		UiTheme.set_text_scale(pair[0])
+		UiTheme.rebuild(_main)
+		var room: float = holder.get_combined_minimum_size().y
+		if room != pair[1]:
+			_fail("at text size %s the divider takes %s px, not the old heading's %s" % [pair[0], room, pair[1]])
+	UiTheme.set_text_scale(scale)
+	UiTheme.rebuild(_main)
 
 
 ## U2's letters still work, every window has a route, and the map from key to

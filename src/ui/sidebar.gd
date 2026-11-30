@@ -27,8 +27,8 @@ const INBOX := "inbox"
 const ENTRY_HEIGHT := 38
 ## The open row's accent bar: 4 px wide, in the pane's padding just left of the row.
 const BAR_WIDTH := 4.0
-## The room the divider stands in: the old section label's height, so the domain rows stay put.
-const DIVIDER_ROOM := 13
+## The line's y in its room, near the middle (the room is 13 px high, 12 at text size 90).
+const DIVIDER_Y := 6
 
 var portrait_card: Control
 var _list: VBoxContainer
@@ -150,15 +150,16 @@ func pending_domains() -> Array:
 ## A line, not a word, between the Inbox and Agenda and the domains (the author,
 ## 2026-11-29). In the pane's rim colour: the one line already drawn on glass.
 func _add_divider() -> void:
-	var room := Control.new()
-	room.custom_minimum_size = Vector2(0, DIVIDER_ROOM)
-	room.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# An empty label in the removed heading's style: exactly its height at every
+	# text size, so the domain rows stay where they were.
+	var room := Label.new()
+	room.theme_type_variation = UiTheme.MICRO_CHROME
 	_divider = ColorRect.new()
 	_divider.color = UiTheme.PANE_RIM
 	_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_divider.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	_divider.offset_top = DIVIDER_ROOM / 2
-	_divider.offset_bottom = DIVIDER_ROOM / 2 + 1
+	_divider.offset_top = DIVIDER_Y
+	_divider.offset_bottom = DIVIDER_Y + 1
 	room.add_child(_divider)
 	_list.add_child(room)
 
