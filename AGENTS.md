@@ -154,6 +154,8 @@ python tools/element_catalogue.py --selftest
 ```
 
 The element catalogue (`build` and `diff` over `screenshot.gd` frames and their dumps; needs Pillow). No Godot. CI runs it.
+`zones FRAME.png --out DIR` and `crop FRAME.png --zone NAME --out DIR` cut one zone of a frame, with its place in the
+whole frame, so a child judging one item reads that zone, not the whole screen ([docs/tooling.md](docs/tooling.md)).
 
 ```bash
 python tools/panel_page.py --selftest
