@@ -15,6 +15,7 @@ const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const RingScroll = preload("res://src/ui/ring_scroll.gd")
 
 const SLOT := "test_finance_document"
 
@@ -46,6 +47,7 @@ func _run() -> void:
 	await _check_a_pending_decision_keeps_the_hold()
 	await _check_it_hugs_and_a_long_draft_scrolls()
 	await _check_the_lines_stand_level()
+	await _check_the_list_reads_as_designed()
 	await _check_the_keyboard_stays_inside()
 	await _check_an_open_fold_survives_a_remove()
 	await _check_the_focus_rings_are_whole()
@@ -631,6 +633,64 @@ func _baseline(label: Label) -> float:
 	return top + font.get_ascent(px)
 
 
+## Design's gate on #478. In a list every sum that prints more than zero wears its side's tone, under 50 m too; a
+## remove mark's cross is drawn from a 20 px icon in the same 30 px square; the folded row's target is its whole row, in
+## the text tone; a list's head starts where its rows do, its unit at the head's size.
+func _check_the_list_reads_as_designed() -> void:
+	await _draft([[FinanceDraft.SPENDING, "health", 1.5], [FinanceDraft.TAX, "vat", 2.0],
+		[FinanceDraft.TAX, "capital_gains", 0.1], [FinanceDraft.TAX, "alcohol_duty", -0.1]])
+	await _open(true)
+	var fold := _fold()
+	fold.pressed.emit()
+	await _frames(3)
+	var small := {}
+	for side in ["SheetSpending", "SheetRevenue"]:
+		var list: Node = _doc().find_child(side, true, false)
+		var ends := []
+		for part in ["SideSum", "Money", "FoldSum"]:
+			for sum: Label in list.find_children(part, "Label", true, false):
+				ends.append(sum.get_global_rect().end.x)
+				var want := UiTheme.GOOD_TEXT if sum.text.begins_with("+") else UiTheme.BAD_TEXT
+				if String(sum.theme_type_variation) != want:
+					_fail("%s: '%s' wears '%s', want %s" % [side, sum.text, sum.theme_type_variation, want])
+				if sum.text.ends_with(" m"):
+					small[sum.text.left(1)] = true
+		if ends.size() < 2 or ends.max() - ends.min() > 1.0:
+			_fail("%s: the money does not end on one edge (%s)" % [side, ends])
+		var head := list.find_child("SheetCount", true, false) as Label
+		var first := list.find_children("Name", "Label", true, false)[0] as Label
+		if absf(head.get_global_rect().position.x - first.get_global_rect().position.x) > 0.5:
+			_fail("%s: the head starts at %s, its rows at %s" % [side, head.get_global_rect().position.x, first.get_global_rect().position.x])
+		var unit := list.find_child("SheetUnit", true, false) as Label
+		if unit != null and unit.get_theme_font_size("font_size") != head.get_theme_font_size("font_size"):
+			_fail("%s: the unit is %d px beside a %d px head" % [side, unit.get_theme_font_size("font_size"), head.get_theme_font_size("font_size")])
+	if not (small.has("+") and small.has("-")):
+		_fail("premise: no gain and loss under a tenth of a billion on show (%s)" % [small.keys()])
+	var square := 30.0 * UiTheme.text_scale()
+	for mark: Button in _crosses():
+		var pad := mark.get_theme_stylebox("normal").get_minimum_size()
+		if not mark.size.is_equal_approx(Vector2(square, square)) or mark.icon.get_width() != roundi(20.0 * UiTheme.text_scale()):
+			_fail("a remove mark is %s with a %d px icon, want %s with 20" % [mark.size, mark.icon.get_width(), square])
+		# At 90 % text the square is 27 px and the icon 18: it still holds, so the money's edge does not move.
+		if maxf(pad.x, pad.y) + roundi(20.0 * 0.9) > 30.0 * 0.9:
+			_fail("a remove mark's margins (%s) leave no room for its icon at 90 %% text" % pad)
+	var row := fold.get_parent() as Control
+	if fold.size.y < row.size.y - 0.5 or fold.size.y < square - 0.5:
+		_fail("the folded row's target is %s tall in a %s px row" % [fold.size.y, row.size.y])
+	if absf(fold.get_global_rect().position.x - (row.get_global_rect().position.x)) > 0.5:
+		_fail("the folded row's target does not start with its row")
+	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		if not fold.get_theme_color(state).is_equal_approx(UiTheme.TEXT):
+			_fail("the folded row's words are %s on %s, want the text tone" % [fold.get_theme_color(state), state])
+	var ground := fold.get_theme_stylebox("hover") as StyleBoxFlat
+	if ground == null or ground.expand_margin_left > RingScroll.ROOM:
+		_fail("the folded row has no ground under the pointer, or one its scroll cuts (%s)" % [ground.expand_margin_left if ground != null else null])
+	fold.pressed.emit()  # kept across documents: shut again
+	await _frames(2)
+	_named("SheetClose").pressed.emit()
+	await _frames(2)
+
+
 ## The document's balance as it stands now.
 func _chart() -> Control:
 	return _doc().find_child("SheetBalance", true, false) as Control
@@ -641,8 +701,8 @@ func _list(side: String) -> ScrollContainer:
 	return _doc().find_child(side, true, false).find_child("SheetList", true, false) as ScrollContainer
 
 
-func _fold() -> LinkButton:
-	return _doc().find_child("FoldRow", true, false) as LinkButton
+func _fold() -> BaseButton:
+	return _doc().find_child("FoldRow", true, false) as BaseButton
 
 
 ## Pass 2 T4 on #468: the folded row the reader opened stays open when a change is taken out.
@@ -668,7 +728,7 @@ func _check_an_open_fold_survives_a_remove() -> void:
 
 ## Open reads ▾ and shows every remove mark.
 func _fold_is_open() -> bool:
-	return _fold() != null and _fold().text.begins_with("▾") and _shown_crosses().size() == _crosses().size()
+	return _fold() != null and String(_fold().get("text")).begins_with("▾") and _shown_crosses().size() == _crosses().size()
 
 
 func _shown_crosses() -> Array:

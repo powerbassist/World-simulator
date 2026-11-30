@@ -30,6 +30,9 @@ const VERDICT_BAD := "VerdictBad"  # i18n: ok a variation name
 ## FLUSH_PLAIN takes the body's.
 const FLUSH := "Flush"  # i18n: ok a variation name
 const FLUSH_PLAIN := "FlushPlain"  # i18n: ok a variation name
+## FLUSH_PLAIN as a row of a scrolling list: its ground reaches left only as far as the scroll's ring room, so the
+## scroll never cuts it.
+const FLUSH_ROW := "FlushRow"  # i18n: ok a variation name
 ## A verb that opens its own section (Poll it, Address the nation): a button at rest, and while its section is
 ## open the CONTROL_HOVER ground with the text label -- never the accent fill, which stays on the armed verb
 ## (G3 S5, Design's T4 on #449).
@@ -37,6 +40,8 @@ const OPENER := "Opener"  # i18n: ok a variation name
 ## A glyph alone (PanelKit.icon_button; Design's T1 on #476): the ghost's grounds with 8 px sides, so a 20 px glyph
 ## makes the kit's 36 square. The glyph is baked white: a Button multiplies its icon by these state colours.
 const GHOST_ICON := "GhostIcon"  # i18n: ok a variation name
+## GHOST_ICON inside a table's row: 4 px all round, so a 20 px icon stands in a 30 px square.
+const ROW_ICON := "RowIcon"  # i18n: ok a variation name
 const RingScroll = preload("res://src/ui/ring_scroll.gd")
 
 
@@ -55,13 +60,16 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 	around.set_content_margin_all(0)
 	around.expand_margin_left = 6
 	around.expand_margin_right = 6
-	for flush in [FLUSH, FLUSH_PLAIN]:
+	var in_scroll := around.duplicate() as StyleBoxFlat
+	in_scroll.expand_margin_left = RingScroll.ROOM
+	for flush in [FLUSH, FLUSH_PLAIN, FLUSH_ROW]:
 		theme.set_type_variation(flush, "Button")  # i18n: ok
 		theme.set_stylebox("normal", flush, StyleBoxEmpty.new())
 		for state in ["hover", "pressed", "hover_pressed"]:
-			theme.set_stylebox(state, flush, around)
+			theme.set_stylebox(state, flush, in_scroll if flush == FLUSH_ROW else around)
 	if theme.default_font != null:
 		theme.set_font("font", FLUSH_PLAIN, theme.default_font)
+		theme.set_font("font", FLUSH_ROW, theme.default_font)
 	theme.set_type_variation(OPENER, "Button")  # i18n: ok
 	for state in {"normal": t["control"], "hover": t["hover"], "pressed": t["hover"], "hover_pressed": t["hover"]}:
 		theme.set_stylebox(state, OPENER, box.call({"normal": t["control"], "hover": t["hover"], "pressed": t["hover"], "hover_pressed": t["hover"]}[state]))
@@ -159,17 +167,20 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 	theme.set_color("font_color", ghost, t["dim"])
 	if medium != null:
 		theme.set_font("font", ghost, medium)
-	theme.set_type_variation(GHOST_ICON, "Button")  # i18n: ok
-	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
-		var narrow := theme.get_stylebox("pressed" if state == "hover_pressed" else state, ghost).duplicate() as StyleBoxFlat
-		narrow.content_margin_left = 8
-		narrow.content_margin_right = 8
-		theme.set_stylebox(state, GHOST_ICON, narrow)
-	theme.set_stylebox("focus", GHOST_ICON, t["ring"])
 	var tones := {"icon_normal_color": "dim", "icon_focus_color": "dim", "icon_hover_color": "text",
 		"icon_pressed_color": "text", "icon_hover_pressed_color": "text", "icon_disabled_color": "off"}
-	for item in tones:
-		theme.set_color(item, GHOST_ICON, t[tones[item]])
+	for glyph in [GHOST_ICON, ROW_ICON]:
+		theme.set_type_variation(glyph, "Button")  # i18n: ok
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var narrow := theme.get_stylebox("pressed" if state == "hover_pressed" else state, ghost).duplicate() as StyleBoxFlat
+			narrow.content_margin_left = 8
+			narrow.content_margin_right = 8
+			if glyph == ROW_ICON:
+				narrow.set_content_margin_all(4)
+			theme.set_stylebox(state, glyph, narrow)
+		theme.set_stylebox("focus", glyph, t["ring"])
+		for item in tones:
+			theme.set_color(item, glyph, t[tones[item]])
 
 	# A segment reads as a choice, not a verb: a dim label on the tile ground until it is
 	# the open one, a raised control.

@@ -2601,7 +2601,7 @@ func _stage_the_books() -> void:
 		elif _books_force:
 			push_error("screenshot: --books-force found no force box (the draft is refused, or no forced passage)")
 	if _books_unfold:
-		var folds: Array = _main.find_children("FoldRow", "LinkButton", true, false).filter(
+		var folds: Array = _main.find_children("FoldRow", "BaseButton", true, false).filter(
 			func(b) -> bool: return b.visible and not b.is_queued_for_deletion())
 		for fold in folds:
 			fold.pressed.emit()

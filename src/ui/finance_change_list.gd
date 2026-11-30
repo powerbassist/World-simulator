@@ -24,7 +24,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
 
 ## The remove mark's side, the folded rows' indent and the tallest an open list stands, at text 100.
-const MARK := 30.0  # at 90 % text still wider than the glyph and its margins, so the spacers match the rows
+const MARK := 30.0  # at 90 % text still wider than the icon and its margins, so the spacers match the rows
 const INDENT := 16.0
 const TALLEST := 420.0
 ## The list never closes below this, however short the screen.
@@ -112,18 +112,27 @@ func _head(title: String, unit: String, count: int, side_bn: float) -> void:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 0)
 	add_child(line)
+	_space(line, RingScroll.ROOM)  # the head starts where the rows do, inside their scroll's ring room
 	var head := _word(line, ("%s · %d" % [title, count] if count > 0 else title).to_upper(), UiTheme.MICRO)
 	head.name = "SheetCount"  # i18n: ok a node name, found by tests
 	# The unit takes what the head leaves: a long language's words never widen the document.
-	var after := _word(line, unit if count > 0 else "", UiTheme.CAPTION)
+	var after := _word(line, unit if count > 0 else "", UiTheme.MICRO)
 	after.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	after.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if unit != "":
 		after.name = "SheetUnit"  # i18n: ok a node name, found by tests
 	if count > 0 or absf(side_bn) >= EffectsStrip.SUM_ZERO_BN:
-		var sum := _word(line, side_text(side_bn), EffectsStrip.cell_variation(EffectsStrip.money_tone(side_bn)))
+		var sum := _word(line, side_text(side_bn), _tone(side_bn))
 		sum.name = "SideSum"  # i18n: ok a node name, found by tests
 		_head_room = _space(line, _mark_room() + RingScroll.ROOM)
+
+
+## Money in this list wears its side's tone whenever it prints more than zero: the strip's 50 m plain band would
+## leave every folded change white (Design's T1 on #478).
+static func _tone(bn: float) -> String:
+	if absf(bn) < EffectsStrip.SUM_ZERO_BN:
+		return ""
+	return UiTheme.GOOD_TEXT if bn > 0.0 else UiTheme.BAD_TEXT
 
 
 ## A side's money, as its bar words it.
@@ -153,7 +162,7 @@ func _own_line(node_name: String, words: String, bn: float) -> void:
 	var said := PanelKit.plain_line(line, words)
 	said.theme_type_variation = UiTheme.CAPTION
 	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_word(line, side_text(bn), EffectsStrip.cell_variation(EffectsStrip.money_tone(bn))).name = "Money"  # i18n: ok a node name
+	_word(line, side_text(bn), _tone(bn)).name = "Money"  # i18n: ok a node name
 	_space(line, _mark_room())
 
 
@@ -165,15 +174,15 @@ func _fold(count: int, sum: float) -> VBoxContainer:
 	line.custom_minimum_size.y = MARK * UiTheme.text_scale()
 	_rows_box.add_child(line)
 	var named := Strings.tn("%d small change", "%d small changes", count) % count
-	var row := LinkButton.new()
+	# A flush button, so the whole row is the target and its words are the text tone.
+	var row := Button.new()
 	row.name = "FoldRow"  # i18n: ok a node name, found by tests
-	row.underline = LinkButton.UNDERLINE_MODE_NEVER
-	row.focus_mode = Control.FOCUS_ALL
+	row.theme_type_variation = ControlStyle.FLUSH_ROW
+	row.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(row)
 	_space(line, 8.0)  # the focus ring's room before the sum
-	_word(line, side_text(sum), EffectsStrip.cell_variation(EffectsStrip.money_tone(sum)))
+	_word(line, side_text(sum), _tone(sum)).name = "FoldSum"  # i18n: ok a node name, found by tests
 	_space(line, _mark_room())
 	var indented := MarginContainer.new()
 	indented.add_theme_constant_override("margin_left", roundi(INDENT * UiTheme.text_scale()))
@@ -217,12 +226,13 @@ func _change(parent: Control, row: Dictionary, gain: float) -> void:
 		tag.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		(tag.get_child(0).get_child(-1) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
-	var money := _word(line, EffectsStrip.sum_text(gain), EffectsStrip.cell_variation(EffectsStrip.money_tone(gain)))
+	var money := _word(line, EffectsStrip.sum_text(gain), _tone(gain))
 	money.name = "Money"  # i18n: ok a node name, found by tests
 	for said: Label in [name_label, money]:
 		said.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	# The kit's glyph button at a row's size: the cross stands in the middle of its square, level with the money.
-	var mark := PanelKit.icon_button("close", Strings.t("Take this change out of the draft"), 12)  # i18n: ok a glyph name
+	var mark := PanelKit.icon_button("close", Strings.t("Take this change out of the draft"))  # i18n: ok a glyph name
+	mark.theme_type_variation = ControlStyle.ROW_ICON
 	mark.custom_minimum_size = Vector2(MARK, MARK) * UiTheme.text_scale()
 	mark.set_meta("drop", id)
 	mark.pressed.connect(func() -> void: drop_pressed.emit(channel, key, mark))
