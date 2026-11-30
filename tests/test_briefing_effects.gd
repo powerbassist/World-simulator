@@ -158,6 +158,12 @@ func _check_queued_finance_bill() -> void:
 		var said := String(BriefingEffects.lines(state, _loader, {"division": small})[0]["text"])
 		if not said.contains("+%s pt" % String.num(step, TaxLibrary.step_decimals(ns, fine[0]))):
 			_fail("a %s step of %f reads: %s" % [fine[0], step, said])
+	# A bill of other rows only (a fund, a programme) still reads as passed.
+	var rows_only := division.duplicate(true)
+	rows_only["finance_bill"] = {"funds": {"stop": ["x"]}}
+	var bare := String(BriefingEffects.lines(state, _loader, {"division": rows_only})[0]["text"])
+	if bare != "Finance bill passed":
+		_fail("a passed bill with no rate or spending row reads: %s" % bare)
 	# A defeated one is the defeat's line alone, never a passage.
 	var lost := division.duplicate(true)
 	lost["passed"] = false
