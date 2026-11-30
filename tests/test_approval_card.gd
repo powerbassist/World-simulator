@@ -413,6 +413,8 @@ func _check_a_long_fold_stays_on_screen() -> void:
 	var rect: Rect2 = card.get_global_rect()
 	if rect.position.y < 0.0 or rect.end.y > view.end.y:
 		_fail("thirty causes unfolded run off the screen: the card %s in %s" % [rect, view])
+	if rect.end.y > _main._hud.sidebar.get_global_rect().end.y + 0.5:
+		_fail("the long card covers the time bar under the sidebar: %s" % rect)
 	if rect.position.y < _main._hud.portrait_card.get_global_rect().end.y:
 		_fail("the long card slid up over the figure: %s" % rect)
 	if _traces(card) != 30:

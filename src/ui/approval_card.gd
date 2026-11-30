@@ -182,11 +182,22 @@ func _place() -> void:
 		# The room left under the pin for the unfolded rows, at most what they take.
 		var others := get_combined_minimum_size().y - _rest.get_combined_minimum_size().y
 		var wanted: float = (_rest.get_child(0) as Control).get_combined_minimum_size().y + RingScroll.ROOM * 2.0
-		var room := view - (from.end.y + PINNED.y) - UiTheme.GAP_PANE - others
+		var room := _pane_foot() - (from.end.y + PINNED.y) - others
 		_rest.custom_minimum_size.y = floorf(minf(maxf(room, REST_LEAST * UiTheme.text_scale()), wanted))
 	reset_size()
 	global_position = Vector2(from.position.x + PINNED.x,
 		maxf(minf(from.end.y + PINNED.y, view - size.y - UiTheme.GAP_PANE), 0.0))
+
+
+## The foot of the pane the anchor stands in (the sidebar): under it is the time bar, whose clock an
+## unfolded list must not cover. The screen's own margin with no pane around.
+func _pane_foot() -> float:
+	var at: Node = _anchor
+	while at is Control:
+		if (at as Control).theme_type_variation == UiTheme.PANE:
+			return (at as Control).get_global_rect().end.y
+		at = at.get_parent()
+	return get_viewport_rect().size.y - UiTheme.GAP_PANE
 
 
 # -- Building -----------------------------------------------------------------
