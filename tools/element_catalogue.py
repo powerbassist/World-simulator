@@ -42,7 +42,8 @@ a custom-drawn node of 80x32 px or more; it is
 named `<script file>:<heading>` (else its node name, else its first text), `#2` for the second of a
 name, in tree order. zones.txt lists them, a zone's .txt gives the rects and texts inside it, its .png
 is the clip rect cut at native size; zones.json holds all of it. A zone under a dim layer (a shade
-over the whole window: the modal backdrop, a see-through ColorRect) is listed and not cut. Every
+over the whole window: the modal backdrop, a see-through ColorRect), or more than nine tenths under
+opaque panels painted after it, is listed and not cut, and what is so hidden is not read. Every
 coordinate is the whole frame's pixels: a crop's JSON gives `origin`, so a point in the crop is
 origin + that point. Names come from the words shown, so they change with the text or the language.
 
@@ -77,6 +78,7 @@ ZONE_VARIATION = re.compile(r"^(Pane|Plate|Tile|PopoverPanel)")
 # A custom-drawn node under this (px) is read inside the zone around it: a meter or a flag is not a chart.
 ZONE_MIN = (80, 32)
 FULL = 0.95  # of the window: a node this large is the frame itself, or a shade over it
+BURIED = 0.9  # of a node under opaque panels: nobody sees it
 HEADINGS = ("Title", "Heading", "Micro", "MicroChrome", "Lead", "Masthead", "Headline")
 KINDS = ("added", "removed", "moved", "resized", "restyled", "retexted", "pixels", "covered-pixels")
 CSS = """body{margin:16px;background:#111;color:#ddd;font:13px sans-serif}
@@ -354,6 +356,24 @@ def read(node):
     return node["alpha"] >= 0.01 and bool(node["text"] or drawn(node))
 
 
+def buried(nodes):
+    """Per node, True when opaque panels painted later, outside its subtree, take more than BURIED of
+    it: nobody sees it. A material (the modal backdrop) is not opaque, whatever its colour says."""
+    order = sorted(range(len(nodes)), key=lambda i: (nodes[i]["layer"], nodes[i]["z"]))
+    over, out = [], [False] * len(nodes)  # `over`: the opaque painters later than the one at hand
+    for i in reversed(order):
+        node = nodes[i]
+        path, (w, h) = node["index_path"], node["clip"][2:]
+        later = [clip for other, clip in over if other[:len(path)] != path]
+        limit = BURIED * w * h
+        out[i] = sum(overlap(node["clip"], clip) for clip in later) > limit and union_area(node["clip"], later) > limit
+        colour = node.get("box", {}).get("bg")
+        if colour and not node["material"] and not node["behind"] and node["alpha"] * float(
+                colour.rstrip(")").split(",")[-1]) >= 0.9:
+            over.append((path, node["clip"]))
+    return out
+
+
 def dimmed(nodes, size):
     """Per node, True when a shade is painted after it: a ColorRect over the whole window that blurs
     (the modal backdrop's material) or is see-through."""
@@ -382,8 +402,8 @@ def find_zones(nodes, size):
             picked.append(i)
     zoned = set(picked)
     painted = [i for i, node in enumerate(nodes) if i in zoned or drawn(node)]
-    hidden = dict(zip(painted, covered([nodes[i] for i in painted])))
-    shaded = dimmed(nodes, size)
+    marked = dict(zip(painted, covered([nodes[i] for i in painted])))
+    shaded, gone = dimmed(nodes, size), buried(nodes)
     ids = {}  # index path -> zone id
     out = []
     paths = {tuple(nodes[i]["index_path"]) for i in picked}
@@ -407,7 +427,7 @@ def find_zones(nodes, size):
         parent = next((ids[path[:n]] for n in range(len(path) - 1, 0, -1) if path[:n] in ids), None)
         out.append((i, {"id": ident, "file": file, "path": node["path"], "variation": node["variation"],
                         "class": node["class"], "rect": [left, top, right - left, bottom - top], "parent": parent,
-                        "under_dim": shaded[i], "covered": hidden[i], "crop": None, "text": None}))
+                        "under_dim": shaded[i], "hidden": gone[i], "covered": marked[i], "crop": None, "text": None}))
     return out
 
 
@@ -464,7 +484,7 @@ def zones(frame, out, dump=None, scale=None):
     if out.exists() and any(out.iterdir()):
         sys.exit("not empty, nothing written: %s" % out)
     out.mkdir(parents=True, exist_ok=True)
-    found = find_zones(nodes, image.size)
+    found, gone = find_zones(nodes, image.size), buried(nodes)
     ids = {i: zone["id"] for i, zone in found}
     listing = ["%s %dx%d, interface size %s, commit %s. Global px: x,y wxh. Zone NN: NN.png its crop, NN.txt its text." % (
         Path(frame).name, *image.size, head["interface_size"], head["commit"])]
@@ -474,8 +494,9 @@ def zones(frame, out, dump=None, scale=None):
         stem = "%02d" % number
         line = "%s %s%d,%d %dx%d %s%s" % (stem, "  " * depth[zone["id"]], *zone["rect"], zone["id"],
                                           " (covered)" if zone["covered"] else "")
-        if zone["under_dim"]:
-            listing.append(line + " | under a dim layer, not cut")
+        why = "under a dim layer" if zone["under_dim"] else "hidden under another panel" if zone["hidden"] else ""
+        if why:
+            listing.append("%s | %s, not cut" % (line, why))
             continue
         zone["crop"], zone["text"] = stem + ".png", stem + ".txt"
         x, y, w, h = zone["rect"]
@@ -484,7 +505,7 @@ def zones(frame, out, dump=None, scale=None):
         body = ["%s  %d,%d %dx%d  %s%s" % (zone["id"], *zone["rect"], zone["variation"] or zone["class"],
                                            "  (covered)" if zone["covered"] else "")]
         body += [node_line(node, ids.get(j)) for j, node in enumerate(nodes)
-                 if j != i and node["index_path"][:len(path)] == path and (j in ids or read(node))]
+                 if j != i and node["index_path"][:len(path)] == path and not gone[j] and (j in ids or read(node))]
         (out / zone["text"]).write_text("\n".join(body) + "\n", encoding="utf-8", newline="\n")
         listing.append(line)
     records = [zone for _, zone in found]
@@ -507,7 +528,7 @@ def crop(frame, out, zone=None, node=None, rect=None, pad=16, dump=None, scale=N
     """One zone, node or rect of a frame at native size, `pad` px around it, and a JSON that places it
     in the whole frame."""
     image, nodes, head = load(frame, dump, scale)
-    shaded = dimmed(nodes, image.size)
+    shaded, gone = dimmed(nodes, image.size), buried(nodes)
     if zone is not None:
         found = dict(find_zones(nodes, image.size))
         i = only(zone, [(i, z["id"]) for i, z in found.items()], "zone",
@@ -515,6 +536,8 @@ def crop(frame, out, zone=None, node=None, rect=None, pad=16, dump=None, scale=N
         zone, node, rect = found[i]["id"], nodes[i]["path"], nodes[i]["clip"]
         if shaded[i]:
             sys.exit("%s is under a dim layer: --node or --rect cuts its dimmed pixels" % zone)
+        if gone[i]:
+            sys.exit("%s is hidden under another panel: --node or --rect cuts the pixels at its place" % zone)
         under = False
     elif node is not None:
         i = only(node, [(i, n["path"]) for i, n in enumerate(nodes)], "node",
@@ -536,7 +559,7 @@ def crop(frame, out, zone=None, node=None, rect=None, pad=16, dump=None, scale=N
            "rect": [box[0], box[1], box[2] - box[0], box[3] - box[1]], "origin": area[:2], "size": area[2:],
            "pad": pad, "under_dim": under,
            "nodes": [{**{k: n[k] for k in ("path", "class", "variation", "text", "rect", "clip")}, "under_dim": shaded[i]}
-                     for i, n in enumerate(nodes) if read(n) and overlap(n["clip"], area) >= 0.5 * n["clip"][2] * n["clip"][3]]}
+                     for i, n in enumerate(nodes) if read(n) and not gone[i] and overlap(n["clip"], area) >= 0.5 * n["clip"][2] * n["clip"][3]]}
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     image.crop(wide).save(out / name)
@@ -654,12 +677,38 @@ def selftest_zones(temp, node, label, box):
         shaded = picture(temp / ("dim%d" % number), "00_modal", [sheet, shade, modal])
         got = zones(shaded, shaded.parent / "z")
         assert [z["under_dim"] for z in got] == [dim, False], (shade, got)
-        assert [bool(z["crop"] and z["text"]) for z in got] == [not dim, True], "a dimmed zone is not cut: %s" % got
+        gone = number == 2  # the opaque one is no shade: it hides what it lies on
+        assert [z["hidden"] for z in got] == [gone, False], (shade, got)
+        assert [bool(z["crop"] and z["text"]) for z in got] == [not (dim or gone), True], "not cut: %s" % got
         if dim:
             assert "under a dim layer" in (shaded.parent / "z" / "zones.txt").read_text(encoding="utf-8")
             stops(lambda: crop(shaded, shaded.parent / "c", zone=got[0]["id"]), "under a dim layer")
             assert crop(shaded, shaded.parent / "c", rect=[4, 4, 80, 40])["under_dim"]
             assert not crop(shaded, shaded.parent / "c", zone="modal")["under_dim"]
+
+    # hidden: what an opaque panel painted later lies over (more than nine tenths) is seen by nobody
+    for number, (over, colour, gone) in enumerate((([0, 0, 100, 60], "rgba(1,1,1,1.000)", True),
+                                                   ([0, 0, 100, 60], "rgba(1,1,1,0.500)", False),
+                                                   ([0, 0, 100, 24], "rgba(1,1,1,1.000)", False))):
+        stack = [zone([1], "Plate", [4, 4, 80, 40], script="res://src/ui/under.gd"),
+                 label([1, 0], [8, 8, 40, 10], "beneath"),
+                 label([1, 1], [8, 30, 40, 10], "lower"),
+                 zone([2], "PopoverPanel", over, rebuilt=True)]
+        stack[-1]["box"] = box(colour)
+        stacked = picture(temp / ("hid%d" % number), "00_card", stack)
+        got = zones(stacked, stacked.parent / "z")
+        assert [z["hidden"] for z in got] == [gone, False], (over, colour, got)
+        assert bool(got[0]["crop"]) != gone, got
+        said = [n["text"] for n in crop(stacked, stacked.parent / "c", rect=[0, 0, 100, 60])["nodes"] if n["text"]]
+        assert ("beneath" in said) == (colour != "rgba(1,1,1,1.000)"), (over, colour, said)
+        assert ("lower" in said) == (not gone), "only what lies under the panel goes: %s" % said
+        if gone:
+            assert "hidden under another panel" in (stacked.parent / "z" / "zones.txt").read_text(encoding="utf-8")
+            stops(lambda: crop(stacked, stacked.parent / "c", zone="under"), "hidden under")
+            assert crop(stacked, stacked.parent / "c", node=stack[0]["path"])["size"]
+        elif colour == "rgba(1,1,1,1.000)":
+            text = (stacked.parent / "z" / got[0]["text"]).read_text(encoding="utf-8")
+            assert '"lower"' in text and '"beneath"' not in text, text
 
     # crop: by zone, node or rect; padded, clamped to the window, with its place and what lies inside
     got = crop(frame, temp / "crops", zone="a.gd:No change yet.", pad=16)
