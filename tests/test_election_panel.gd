@@ -182,6 +182,7 @@ func _run_national_text() -> void:
 	# Dismiss it the way the Continue button does, and run on to June 2029.
 	var clock: Node = _main.get_node("Clock")
 	_main._election_panel.hide()
+	_main._holds.by_hand()
 	clock.paused = false
 	_advance(clock, TARGET_MONTHS - EXEC_MONTHS)
 
@@ -503,9 +504,9 @@ func _advance(clock: Node, months: int) -> void:
 	# the loop pretends to be answers what lands on the desk and carries on; the
 	# pause that ends the drive is the one no answer exists for (the election).
 	# V4.1: an unchosen term start is the second answerable pause -- the driver
-	# picks the first offer off the live list and answers it through the same
-	# programme_chosen command path the Agenda's CHOOSE button uses, which is
-	# what unpauses the clock. A fresh game starts paused behind exactly this.
+	# picks the first offer off the live list, answers it through the same
+	# programme_chosen command path the Folder's Choose uses, and presses play.
+	# A fresh game starts paused behind exactly this.
 	var Events := load("res://src/sim/events.gd")
 	var Programme := load("res://src/sim/programme.gd")
 	var ns = _main._state.player()
@@ -527,12 +528,15 @@ func _advance(clock: Node, months: int) -> void:
 					return
 				if Events.is_pending(ns) and not Events.pending_event(ns, _main._loader).choices.is_empty():
 					Events.choose(_main._state, _main._loader, String(Events.pending_event(ns, _main._loader).choices[0]["id"]))
+					_main._holds.by_hand()
 					clock.paused = false
 					continue
 				# An answerable pause with no verdict on screen -- the offer.
 				var offer: Array = Programme.available(_main._state, ns, _main._loader)
 				if not offer.is_empty():
 					_main._on_programme_chosen(String(offer[0]["id"]))
+					_main._holds.by_hand()  # the choice leaves the clock; the player presses play
+					clock.paused = false
 					continue
 				return
 

@@ -52,7 +52,7 @@ static func open(main, game: Dictionary, row: Dictionary) -> bool:
 	view["opening_title"] = String(view["money"]["title"]) if not (view["money"] as Dictionary).is_empty() \
 		else DialogueLines.opening_title(ns, Audiences.request(ns, String(row["id"])))
 	main._windows.open(WINDOW)
-	main._clock.paused = true
+	main._holds.hold("audience")
 	game["scene"].open(view)
 	main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main))
 	return true
@@ -245,8 +245,7 @@ static func leave(main, game: Dictionary) -> bool:
 	main._save_load_panel.block_save("")
 	game["scene"].close_scene()
 	main._windows.close(WINDOW)
-	if state == main._state and not main._decision_holds_clock():
-		main._clock.paused = false
+	main._holds.release("audience")
 	main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main))
 	main._windows.mark_all_dirty()
 	return true

@@ -78,6 +78,7 @@ func _run() -> void:
 	_main._paused_for_programme = false
 	_main._paused_for_decision = false
 	_main._state.player().event_queue.clear()
+	_main._holds.by_hand()
 	_main.get_node("Clock").paused = false
 	# V4.8c: these pins are the arrival pause's MECHANICS, written when every
 	# arrival paused. Pause at All for every category, so they hold whatever this
@@ -127,6 +128,7 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 	_main._event_cards.clear()
 	_main._paused_for_decision = false
 	_main._paused_for_programme = false
+	_main._holds.by_hand()
 	clock.paused = false
 	Events.announce(ns, interrupt_ev, month, regions)
 	_main._card_events(_main._state.year, _main._state.month, {}, {})
@@ -154,9 +156,11 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 	_main._unseen_events.clear()
 	_main._event_cards.clear()
 	_main._paused_for_decision = false
-	_main._paused_for_programme = true
+	_main._holds.by_hand()
 	clock.paused = false
 	var ordinary_ev = null
+	_main._paused_for_programme = true
+	_main._holds.hold("programme")
 	for candidate in _main._loader.events:
 		if not bool(candidate.interrupt):
 			ordinary_ev = candidate
@@ -194,15 +198,16 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 	Events.announce(ns, interrupt_ev, month, regions)
 	if not _main._decision_holds_clock():
 		_fail("an interrupt event on the desk did not hold the clock")
-	# And the pause menu's own close path honours the hold: Resume over a save
-	# loaded through the menu must not restore a snapshot that predates it.
+	# The pause menu gives back what it found: an interrupt's hold stays held.
+	_main._paused_for_programme = false
+	_main._holds.release("programme")
+	_main._enforce_interrupt()
 	_main._open_pause_menu()
-	_main._note_holds_for_pause_menu()
 	_main._close_pause_menu()
 	if not clock.paused:
-		_fail("closing the pause menu released a clock an interrupt on the desk holds after a load")
-	# And without a load the snapshot rules: a player who unpaused by hand keeps it.
-	clock.paused = false
+		_fail("closing the pause menu released a clock an interrupt on the desk holds")
+	# A player who pressed past the interrupt keeps that choice through the menu.
+	_main._toggle_pause_by_hand()
 	_main._open_pause_menu()
 	_main._close_pause_menu()
 	if clock.paused:
@@ -218,6 +223,7 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 	_main._unseen_events.clear()
 	_main._paused_for_decision = false
 	_main._paused_for_programme = false
+	_main._holds.by_hand()
 	clock.paused = false
 
 
@@ -242,17 +248,20 @@ func _check_programme_then_interrupt_releases_the_clock() -> void:
 	_main._unseen_events.clear()
 	_main._event_cards.clear()
 	Events.announce(ns, interrupt_ev, month, regions)
+	_main._holds.by_hand()
+	clock.paused = false
 	_main._paused_for_programme = true
-	_main._paused_for_decision = true
-	clock.paused = true
+	_main._holds.hold("programme")
+	_main._hold_for_decision()
 	_main._resume_if_decision_settled()
 	if not _main._paused_for_decision:
 		_fail("the resume dropped the arrival flag while an interrupt was still pending")
 	if not clock.paused:
 		_fail("the resume released the clock over a pending interrupt and an open programme")
 	# _on_programme_chosen's exit state: the programme flag down, the clock kept down
-	# by the interrupt (its _decision_holds_clock guard).
+	# by the interrupt's own hold.
 	_main._paused_for_programme = false
+	_main._holds.release("programme")
 	if not _main._decision_holds_clock():
 		_fail("with the programme flag down the pending interrupt should still hold the clock")
 	var answered: Dictionary = Events.answer(_main._state, _main._loader, String(interrupt_ev.id), String(interrupt_ev.choices[0]["id"]))
@@ -267,6 +276,7 @@ func _check_programme_then_interrupt_releases_the_clock() -> void:
 	_main._event_cards.clear()
 	_main._paused_for_decision = false
 	_main._paused_for_programme = false
+	_main._holds.by_hand()
 	clock.paused = false
 
 
@@ -296,6 +306,7 @@ func _check_manual_toggle_takes_the_clock() -> void:
 	_main._event_cards.clear()
 	_main._paused_for_decision = false
 	_main._paused_for_programme = false
+	_main._holds.by_hand()
 	clock.paused = false
 	Events.announce(ns, ev, Events._absolute_month(int(_main._state.year), int(_main._state.month)),
 		Events.region_names(ns, _main._loader))
@@ -401,6 +412,7 @@ func _check_manual_toggle_takes_the_clock() -> void:
 	_main._event_cards.clear()
 	_main._paused_for_decision = false
 	_main._paused_for_programme = false
+	_main._holds.by_hand()
 	clock.paused = false
 
 
@@ -435,6 +447,7 @@ func _check_protected_plain_card_survives_eviction() -> void:
 		_main._programme_card_id = ""
 	_main._paused_for_programme = false
 	_main._paused_for_decision = false
+	_main._holds.by_hand()
 	clock.paused = false
 
 
@@ -465,6 +478,7 @@ func _check_stale_programme_hold_clears() -> void:
 	ns.programme_chosen_term = saved_term
 	_main._paused_for_programme = false
 	_main._paused_for_decision = false
+	_main._holds.by_hand()
 	clock.paused = false
 
 
@@ -571,6 +585,7 @@ func _check_decision_arrival_stops_the_clock() -> void:
 	if ev == null:
 		_fail("no non-interrupt event in the loader to stage the arrival with")
 		return
+	_main._holds.by_hand()
 	clock.paused = false
 	# The announce signature grew the month and the name map at V3.5; the staged
 	# event is non-sited, so both are inert -- filled as tick_month fills them.

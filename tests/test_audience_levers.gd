@@ -14,7 +14,7 @@ extends SceneTree
 ##     a lever that already won leaves the others down with the sim's reason;
 ##   - a topic spends an attempt and says what was learnt;
 ##   - End closes it in the sim (promised, settled or declined as the session
-##     says) and keeps the scene up; Leave takes it down and frees the clock;
+##     says) and keeps the scene up; Leave takes it down and gives the clock back;
 ##   - a promise falling due is judged at the month, through main's own runner,
 ##     and the verdict is a card naming the person; the Diary drops it.
 
@@ -190,8 +190,8 @@ func _check_end() -> void:
 func _check_left() -> void:
 	if _main._windows.is_open("audience"):
 		_fail("Leave left the audience open")
-	if _main._clock.paused and not _main._decision_holds_clock():
-		_fail("leaving the audience did not let the clock go")
+	if not _main._clock.paused:
+		_fail("leaving the audience started a clock the player never ran")
 	if _promised_due > 0 and _won_promise and not _diary_has(_main._loader.person_name(_person), Words.when_long(_promised_due)):
 		_fail("a promise binds whatever the outcome, and the Diary dropped it")
 

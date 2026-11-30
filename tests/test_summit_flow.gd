@@ -50,6 +50,7 @@ func _process(_delta: float) -> bool:
 		0:
 			_main._paused_for_programme = false
 			_main._clock.set_process(false)
+			_main._holds.by_hand()
 			_main._clock.paused = false
 			_effects_before = _main._pending_effects.size()
 			if _pass == 1:
@@ -83,6 +84,7 @@ func _process(_delta: float) -> bool:
 				_pass = 1
 				_step = -1
 				_wait = 5
+				_main._holds.by_hand()
 				_main._clock.paused = false
 			else:
 				return _finish()

@@ -131,6 +131,5 @@ static func after_load(main) -> void:
 			preload("res://src/ui/trends.gd").months_to_vote(main._state, ns), main._state.get_instance_id())
 	# V2.4b: an interrupt crisis pending in the save stops the clock again.
 	main._enforce_interrupt()
-	main._note_holds_for_pause_menu()
 	main._save_load_panel.report(Strings.t("Loaded '%s'.") % String(save["slot"]))
 	main._save_load_panel.mark_dirty()

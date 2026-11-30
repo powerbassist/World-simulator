@@ -348,6 +348,7 @@ tests=(
   tests/test_law_path.gd
   tests/test_territory.gd
   tests/test_clock_doors.gd
+  tests/test_clock_holds.gd
   tests/test_consequence_card.gd
   tests/test_dead_ends.gd
   tests/test_polls_closed.gd

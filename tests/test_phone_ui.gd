@@ -55,6 +55,7 @@ func _process(_delta: float) -> bool:
 		3:
 			_stage_a_request()
 			_check_visitor_words()
+			_main._holds.by_hand()
 			_main._clock.paused = false
 		5:
 			_target = _answer("Call them…")

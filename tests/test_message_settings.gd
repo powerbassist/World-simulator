@@ -252,6 +252,7 @@ func _reset_desk() -> void:
 	_main._event_cards.clear()
 	_main._paused_for_decision = false
 	_main._paused_for_programme = false
+	_main._holds.by_hand()
 	_main._clock.paused = false
 
 

@@ -714,6 +714,7 @@ func _check_the_close_button_asks(menu, gone: Dictionary) -> void:
 	for under in ["the map", "the save dialog", "the settings"]:
 		quits = gone["quit"]
 		_main._close_pause_menu()
+		_main._holds.by_hand()
 		_main._clock.paused = false
 		if under == "the save dialog":
 			dialog.show()  # the top bar's SAVE: no menu under it

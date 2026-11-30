@@ -40,6 +40,7 @@ func _process(_delta: float) -> bool:
 	match _frame:
 		3:
 			_stage_two_requests()
+			_main._holds.by_hand()
 			_main._clock.paused = false
 			AudienceDriver.refresh(_main)
 		5:
@@ -131,6 +132,7 @@ func _reach_the_day() -> void:
 	if _booked_on.is_empty():
 		return
 	_check_diary_row()
+	_main._holds.by_hand()
 	_main._clock.paused = false
 	# The day's own door: it sets the state's day before the diary fires, and
 	# Levers.open() refuses a day still ahead of the booking. The month is the
