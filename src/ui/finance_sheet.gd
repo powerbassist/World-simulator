@@ -150,6 +150,8 @@ func _build() -> void:
 			"bn": -float(whole["spending_bn"]) if spending else float(whole["revenue_bn"])})
 	var amendment: bool = FinanceBillLaw.tabled(ns) != null and not refused
 	_balance(ns, sides, whole, amendment)
+	# The bill already before the Assembly, priced alone: its part of each side is a line of that side's list.
+	var alone: Dictionary = _price.tabled(_loader) if amendment else {"spending_bn": 0.0, "revenue_bn": 0.0}
 	_columns = HBoxContainer.new()
 	_columns.add_theme_constant_override("separation", 12)
 	_body.add_child(_columns)
@@ -161,10 +163,11 @@ func _build() -> void:
 		list.name = "SheetSpending" if spending else "SheetRevenue"  # i18n: ok a node name, found by tests
 		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		list.unfolded = i < open.size() and open[i]
+		list.top_inset = PanelKit.TILE_PAD
 		_columns.add_child(list)
 		list.build(_state, _loader, _who, Strings.t("Spending") if spending else Strings.t("Revenue"),
 			Strings.t(", % of GDP") if spending else "", side["rows"], side["gains"], side["bn"],
-			side["bn"] - side["gains"].reduce(func(sum: float, gain: float) -> float: return sum + gain, 0.0) if amendment else 0.0)
+			-float(alone["spending_bn"]) if spending else float(alone["revenue_bn"]))
 		list.drop_pressed.connect(_dropped)
 		_lists.append(list)
 	var tile := PanelKit.padded_tile()
@@ -180,7 +183,9 @@ func _build() -> void:
 	_foot.withdraw_pressed.connect(withdraw_pressed.emit)
 	_foot.close_pressed.connect(close_pressed.emit)
 	_foot.refilled.connect(_pin_the_keyboard)  # the force box writes new verbs
+	_foot.refilled.connect(_level_heads)  # and new lines over them
 	_pin_the_keyboard()
+	_level_heads()
 
 
 ## What the bill does to the balance: each side's bar is cut from its drafted rows where they add up to it
@@ -193,6 +198,28 @@ func _balance(ns, sides: Array, whole: Dictionary, amendment: bool) -> void:
 	var tile := PanelKit.padded_tile()
 	_body.add_child(tile)
 	FinanceSteps.balance(PanelKit.tile_body(tile), _price, whole, drawn, amendment).name = "SheetBalance"  # i18n: ok a node name
+
+
+## The three heads under the balance and their sums stand on one baseline (the author on #478): each is as tall as the
+## tallest letters among them and its own below the line, its words at the foot.
+func _level_heads() -> void:
+	var heads: Array = []
+	for part in ["SheetCount", "SheetUnit", "SideSum", "SheetVoteHead"]:  # i18n: ok node names
+		heads.append_array(find_children(part, "Label", true, false))  # i18n: ok a class name
+	var rise := 0.0
+	for head: Label in heads:
+		rise = maxf(rise, head.get_theme_font("font").get_ascent(head.get_theme_font_size("font_size")))
+	for head: Label in heads:
+		head.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		head.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		head.custom_minimum_size.y = ceilf(rise + head.get_theme_font("font").get_descent(head.get_theme_font_size("font_size")))
+
+
+## How far under its middle a one-line label's baseline stands, twice over.
+static func _drop(label: Label) -> float:
+	var font := label.get_theme_font("font")
+	var px := label.get_theme_font_size("font_size")
+	return font.get_ascent(px) - font.get_descent(px)
 
 
 func _dropped(channel: String, key: String, mark: BaseButton) -> void:
@@ -228,15 +255,25 @@ func _head(ns, queue: Dictionary) -> void:
 	line.add_theme_constant_override("separation", 12)
 	_body.add_child(line)
 	var title := PanelKit.plain_line(line, Strings.t("Finance bill · %s") % DateText.month_long(month))
+	title.name = "SheetTitle"  # i18n: ok a node name, found by tests
 	title.theme_type_variation = UiTheme.LEAD
 	title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if tabled:
 		day = int(ns.tabled_bill.get("vote_day", day))
 		month = int(ns.tabled_bill.get("vote_month", month))
-	var date := PanelKit.chip(line, Strings.t("vote %s") % DateText.day_mon(day, month), UiTheme.CHIP_WARN, HOURGLASS)
+	var lift := MarginContainer.new()
+	lift.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(lift)
+	var date := PanelKit.chip(lift, Strings.t("vote %s") % DateText.day_mon(day, month), UiTheme.CHIP_WARN, HOURGLASS)
+	date.name = "SheetDate"  # i18n: ok a node name, found by tests
 	date.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	date.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	(date.get_child(0).get_child(-1) as Label).autowrap_mode = TextServer.AUTOWRAP_OFF  # a date is one line
+	var words := date.get_child(0).get_child(-1) as Label
+	words.autowrap_mode = TextServer.AUTOWRAP_OFF  # a date is one line
+	words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# The chip's smaller words, centred on the row, would stand over the title's baseline: they come down to it.
+	lift.add_theme_constant_override("margin_top", roundi(_drop(title) - _drop(words)))
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	line.add_child(spacer)

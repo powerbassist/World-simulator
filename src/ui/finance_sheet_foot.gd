@@ -142,7 +142,9 @@ func _censure(ns) -> void:
 ## The division as the sim's own rule reads it now: its result, its count, its seats against the mark the green must
 ## reach to carry (the same rule: never "It carries" short of it) and the player's own members who would break ranks.
 func _assembly(vote: Dictionary) -> void:
-	PanelKit.plain_line(_lines, Strings.t("If the assembly voted today").to_upper()).theme_type_variation = UiTheme.MICRO
+	var asked := PanelKit.plain_line(_lines, Strings.t("If the assembly voted today").to_upper())
+	asked.name = "SheetVoteHead"  # i18n: ok a node name, found by tests
+	asked.theme_type_variation = UiTheme.MICRO
 	var passed := bool(vote["passed"])
 	var verdict := PanelKit.plain_line(_lines, "✓ " + Strings.t("It carries") if passed else "✗ " + Strings.t("It falls"))
 	verdict.name = "SheetVerdict"  # i18n: ok a node name, found by tests
@@ -152,7 +154,7 @@ func _assembly(vote: Dictionary) -> void:
 	var unsure := int(vote["abstain_seats"])
 	var counts := Strings.t("%d for · %d against") % [yes, no]
 	if unsure > 0:
-		counts += " · " + Strings.t("%d undecided") % unsure
+		counts = Strings.tn("%d for · %d against · %d undecided", "%d for · %d against · %d undecided", unsure) % [yes, no, unsure]
 	var counted := PanelKit.plain_line(_lines, counts)
 	counted.name = "SheetCounts"  # i18n: ok a node name, found by tests
 	counted.theme_type_variation = UiTheme.CAPTION

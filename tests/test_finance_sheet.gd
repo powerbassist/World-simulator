@@ -31,6 +31,7 @@ const Tones = preload("res://src/ui/ui_theme.gd")
 const FinanceSteps = preload("res://src/ui/finance_steps.gd")
 const FinanceWho = preload("res://src/ui/finance_who.gd")
 const FinanceChangeList = preload("res://src/ui/finance_change_list.gd")
+const FinanceSheetFoot = preload("res://src/ui/finance_sheet_foot.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -64,6 +65,8 @@ func _process(_delta: float) -> bool:
 			_check_the_sheet_lists_only_the_changed_rows()
 			_check_the_totals_are_the_footers()
 			_check_the_verdict_comes_first()
+			_check_the_count_names_the_undecided_only_when_some_are()
+			_check_each_list_adds_up_to_its_head()
 			_check_the_seats_are_the_forecast()
 			_check_the_words_are_counted()
 			_check_the_deficit_runs_from_now_to_after()
@@ -82,6 +85,7 @@ func _process(_delta: float) -> bool:
 			_check_a_refusal_downs_table_and_the_force_box()
 			_check_a_refusal_is_amber_beside_a_live_verb()
 			_check_an_amendment_prices_the_whole_bill()
+			_check_an_amendments_parts_are_each_its_own()
 			_check_a_tabled_programme_is_priced_in_the_whole_bill()
 			_check_the_waterfall_is_mirrored()
 			_check_a_surplus_says_surplus()
@@ -218,6 +222,58 @@ func _check_the_verdict_comes_first() -> void:
 		_fail("the seat strip marks %d ('%s') with %d for under '%s', want the %d that carry" % [strip.line_at(), strip.line_label, int(vote["yes_seats"]), verdict.text, need])
 
 
+## "Undecided" is said only when some seats are (QA on #478).
+func _check_the_count_names_the_undecided_only_when_some_are() -> void:
+	for leg in [[0, "300 for · 277 against"], [7, "300 for · 270 against · 7 undecided"]]:
+		var foot := FinanceSheetFoot.new()
+		root.add_child(foot)
+		foot.build(_state, _loader, _panel.shared_draft(), {"refusal": "", "vote": {"passed": true, "yes_seats": 300,
+			"no_seats": 277 - int(leg[0]), "abstain_seats": leg[0], "seats_total": 577, "yes_needed": 278 - int(leg[0]), "party_rebels": {}}}, false)
+		var said := (foot.find_child("SheetCounts", true, false) as Label).text
+		if said != leg[1]:
+			_fail("%d undecided: the count reads '%s', want '%s'" % [leg[0], said, leg[1]])
+		root.remove_child(foot)
+		foot.queue_free()
+
+
+## A list's lines add up to its head (pass 2 on #478): on an amendment the tabled bill's line is the tabled bill's alone,
+## what the lines miss together is a line of its own, and a side that moves with no line of its own says that line, not
+## "No change.".
+func _check_each_list_adds_up_to_its_head() -> void:
+	for leg in [["rows that miss", [1.0], 1.4, 0.0, ["<none>", "+0.4 bn"], false],
+			["a side moved with no row", [], 0.02, 0.0, ["<none>", "+20 m"], false],
+			["a side nothing moves", [], 0.0, 0.0, ["<none>", "<none>"], true],
+			["the tabled bill alone", [], -3.0, -3.0, ["-3.0 bn", "<none>"], false],
+			["rows that add up", [1.0], 1.0, 0.0, ["<none>", "<none>"], false]]:
+		var rows: Array = (leg[1] as Array).map(func(_g: float) -> Dictionary:
+			return {"channel": FinanceDraft.TAX, "key": "vat", "live": 20.0, "draft": 21.0})
+		var list := FinanceChangeList.new()
+		root.add_child(list)
+		list.build(_state, _loader, FinanceWho.new(), "Revenue", "", rows, leg[1], leg[2], leg[3])
+		var said := ["SheetCarried", "SheetMissed"].map(func(n: String) -> String: return _line_money(list, n))
+		var none := _text_of(list).contains(Strings.t("No change."))
+		if said != leg[4] or none != leg[5]:
+			_fail("%s: the lines read %s (No change %s), want %s (%s)" % [leg[0], said, none, leg[4], leg[5]])
+		root.remove_child(list)
+		list.queue_free()
+	var host := Control.new()
+	root.add_child(host)
+	var price := FinancePrice.new()
+	price.setup(_state)
+	var chart := FinanceSteps.balance(host, price, price.whole(_loader, _panel.shared_draft(), false),
+		[{"spending": true, "bn": -5.0, "parts": []}], false)
+	if chart.sub(1) != "":
+		_fail("a side moved with no change of its own reads '%s' under its name" % chart.sub(1))
+	root.remove_child(host)
+	host.queue_free()
+
+
+## The money a list's line of that name says, "<none>" without the line.
+func _line_money(list: Node, line_name: String) -> String:
+	var line: Node = list.find_child(line_name, true, false)
+	return (line.find_child("Money", true, false) as Label).text if line != null else "<none>"
+
+
 ## The two lists' sums, each its side's move of the balance; an empty list nothing moves has none.
 func _expect_sides(spending: float, revenue: float, whose: String) -> void:
 	var want := [["SheetSpending", spending], ["SheetRevenue", revenue]].map(func(side: Array) -> String:
@@ -337,19 +393,33 @@ func _check_an_amendment_prices_the_whole_bill() -> void:
 	var chart := _document_chart()
 	if not chart.cut_rects(1).is_empty() or chart.sub(1) != "1 new change" or chart.sub(2) != "From the tabled bill":
 		_fail("an amendment's balance reads '%s' / '%s', cut %s" % [chart.sub(1), chart.sub(2), chart.cut_rects(1)])
-	# Each list adds up to its head: the tabled bill's part is a line of its own, with no remove mark.
-	var drafted := _panel.shared_draft().rows() as Array
-	for side in [["SheetSpending", -float(want["spending_bn"]), true], ["SheetRevenue", float(want["revenue_bn"]), false]]:
-		var list: Node = _sheet().find_child(side[0], true, false)
-		var carried: float = side[1]
-		for row in drafted:
-			if (String(row["channel"]) == "spending_pct_gdp") == side[2]:
-				carried -= _panel._sheet._price.row_balance_bn(row)
-		var line: Node = list.find_child("SheetCarried", true, false)
-		var said := (line.find_child("Money", true, false) as Label).text if line != null else "<none>"
-		var wanted := FinanceChangeList.side_text(carried) if absf(carried) >= 0.05 else "<none>"
-		if said != wanted or (line != null and not line.find_children("*", "BaseButton", true, false).is_empty()):
-			_fail("%s on an amendment: the tabled bill's line reads %s, want %s and no mark" % [side[0], said, wanted])
+	_unamend()
+
+
+## Income tax raised in the tabled bill and the brackets moved on top: what the two collect together is neither's. The
+## tabled line is the tabled bill priced alone, and the rest a line of its own, none with a remove mark.
+func _check_an_amendments_parts_are_each_its_own() -> void:
+	_amend({"tax_rates_pct": {"income": 5.0}})
+	var draft = _panel.shared_draft()
+	draft.set_brackets(draft.live(FinanceDraft.BRACKETS, "") + 0.3)
+	_panel._on_moved()
+	_panel._process(0.0)
+	_panel._sheet._stamp = ""
+	_settle()
+	var price: FinancePrice = _panel._sheet._price
+	var whole: Dictionary = price.whole(_loader, draft, false)
+	var tabled := float(price.tabled(_loader)["revenue_bn"])
+	var missed := float(whole["revenue_bn"]) - tabled
+	for row in draft.rows():
+		if String(row["channel"]) != FinanceDraft.SPENDING:
+			missed -= price.row_balance_bn(row)
+	if absf(missed) < 0.1:
+		_fail("premise: the tabled income tax and the brackets miss only %s bn together" % missed)
+	var list: Node = _sheet().find_child("SheetRevenue", true, false)
+	for leg in [["SheetCarried", tabled], ["SheetMissed", missed]]:
+		var line: Node = list.find_child(leg[0], true, false)
+		if _line_money(list, leg[0]) != FinanceChangeList.side_text(leg[1]) or (line != null and not line.find_children("*", "BaseButton", true, false).is_empty()):
+			_fail("an amendment's %s reads %s, want %s and no mark" % [leg[0], _line_money(list, leg[0]), FinanceChangeList.side_text(leg[1])])
 	_unamend()
 
 

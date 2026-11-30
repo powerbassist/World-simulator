@@ -32,6 +32,8 @@ const LIST_MIN := 40.0
 
 ## True once the reader opened the fold; a caller that rebuilds the list hands it on.
 var unfolded := false
+## Room over the head, set before build(): the document's lists start as low as the vote tile's content.
+var top_inset := 0.0
 var scroll: ScrollContainer
 var _rows_box: VBoxContainer
 var _head_room: Control  # after the head's sum: what a row keeps right of its money
@@ -41,14 +43,19 @@ var _who: FinanceWho
 
 
 ## Call after add_child(): `rows` are the side's drafted rows and `gains` each one's money a year (a gain positive),
-## `side_bn` the whole side's. `unit` follows the count in the head. `carried` is what an amendment's side holds beside
-## its rows, the bill already before the Assembly: it is a line of its own, so the list adds up to its head.
+## `side_bn` the whole side's. `unit` follows the count in the head. The list adds up to its head: `carried`, the part
+## of the bill already before the Assembly (an amendment's), is a line of its own, and so is what that and the rows
+## together miss, as on the rail's chart.
 func build(state, loader, who: FinanceWho, title: String, unit: String, rows: Array, gains: Array, side_bn: float,
 		carried := 0.0) -> void:
 	_state = state
 	_loader = loader
 	_who = who
 	add_theme_constant_override("separation", 2)
+	if top_inset > 2.0:
+		var over := Control.new()
+		over.custom_minimum_size.y = top_inset - 2.0  # and the separation under it
+		add_child(over)
 	_head(title, unit, rows.size(), side_bn)
 	scroll = RingScroll.new()
 	scroll.name = "SheetList"  # i18n: ok a node name, found by tests
@@ -58,11 +65,18 @@ func build(state, loader, who: FinanceWho, title: String, unit: String, rows: Ar
 	_rows_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rows_box.add_theme_constant_override("separation", 6)
 	scroll.add_child(_rows_box)
-	var held := absf(carried) >= FinanceSteps.RESIDUAL_BN
+	var held := absf(carried) >= EffectsStrip.SUM_ZERO_BN
 	if held:
-		_carried(carried)
+		_own_line("SheetCarried", Strings.t("From the tabled bill"), carried)  # i18n: ok a node name
+	var missed := side_bn - carried
+	for gain in gains:
+		missed -= float(gain)
+	# Under the rail's threshold it is rounding -- unless it is all that moves a side with no line to say it.
+	var said := absf(missed) >= (EffectsStrip.SUM_ZERO_BN if rows.is_empty() and not held else FinanceSteps.RESIDUAL_BN)
 	if rows.is_empty():
-		if not held:
+		if said:
+			_own_line("SheetMissed", Strings.t("Together, and what the rows alone miss"), missed)  # i18n: ok a node name
+		elif not held:
 			PanelKit.plain_line(_rows_box, Strings.t("No change.")).theme_type_variation = UiTheme.CAPTION
 		return
 	var small: Array = range(rows.size()).filter(func(i: int) -> bool: return absf(float(gains[i])) < FinanceSteps.SMALL_STEP_BN)
@@ -74,6 +88,8 @@ func build(state, loader, who: FinanceWho, title: String, unit: String, rows: Ar
 			fold = _fold(small.size(), small.reduce(func(sum: float, n: int) -> float: return sum + float(gains[n]), 0.0))
 			for n in small:
 				_change(fold, rows[n], float(gains[n]))
+	if said:
+		_own_line("SheetMissed", Strings.t("Together, and what the rows alone miss"), missed)  # i18n: ok a node name
 
 
 ## The scroll takes its rows' height, or what is left of `room` under the head, up to TALLEST; the head's sum keeps
@@ -127,13 +143,14 @@ func _space(line: Control, wide: float) -> Control:
 	return room
 
 
-## The bill already before the Assembly, on the side's own part of it: no mark, an amendment cannot take it out here.
-func _carried(bn: float) -> void:
+## A part of the side that is no drafted row (the bill already before the Assembly, what the rows miss together): its
+## words and its money, and no mark, for nothing here takes it out.
+func _own_line(node_name: String, words: String, bn: float) -> void:
 	var line := HBoxContainer.new()
-	line.name = "SheetCarried"  # i18n: ok a node name, found by tests
+	line.name = node_name
 	line.add_theme_constant_override("separation", 0)
 	_rows_box.add_child(line)
-	var said := PanelKit.plain_line(line, Strings.t("From the tabled bill"))
+	var said := PanelKit.plain_line(line, words)
 	said.theme_type_variation = UiTheme.CAPTION
 	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_word(line, side_text(bn), EffectsStrip.cell_variation(EffectsStrip.money_tone(bn))).name = "Money"  # i18n: ok a node name

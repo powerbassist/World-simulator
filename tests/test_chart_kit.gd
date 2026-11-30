@@ -606,6 +606,13 @@ func _check_balance() -> void:
 	if not chart.cut_rects(2).is_empty():
 		_fail("a change too thin to see cut the bar")
 	_expect_figures_clear(chart, "a deficit")
+	# Each bar and its figure stand on the row's name line, the line under it (the author on #478).
+	for i in chart.row_count():
+		var line: float = chart.name_y(i)
+		if absf(chart.bar_rect(i).get_center().y - line) > 1.0 or absf(chart.figure_rect(i).get_center().y - line) > 1.0:
+			_fail("row %d ('%s'): the bar %s and the figure %s stand off the name line at %s" % [i, chart.sub(i), chart.bar_rect(i), chart.figure_rect(i), line])
+	if absf(chart.title_y() - chart.side_y()) > 0.5:
+		_fail("the chart's title stands at %s, the side names at %s" % [chart.title_y(), chart.side_y()])
 	chart.queue_free()
 	# Through zero: the surplus side is drawn and named, and a surplus's figure stands at its right end.
 	chart = _balance(-147.0, [[203.7, []], [22.4, [{"name": "VAT", "value": 22.4}]]], 79.1)
@@ -642,6 +649,11 @@ func _check_balance() -> void:
 	# A bar that ends by the zero line, with no surplus side: its figure still stays on the chart.
 	chart = _balance(-5.0, [[4.9, []]], -0.1)
 	_expect_figures_clear(chart, "ending by zero")
+	chart.queue_free()
+	# A balance of nothing is read out and drawn on one side: not a deficit.
+	chart = _balance(-5.0, [[5.0, []]], 0.0)
+	if not chart.accessibility_name.ends_with("With the bill: 0 bn, Surplus side"):
+		_fail("a zero balance is read '%s'" % chart.accessibility_name)
 	chart.queue_free()
 
 

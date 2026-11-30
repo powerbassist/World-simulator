@@ -45,6 +45,7 @@ func _run() -> void:
 	await _check_a_surplus_document_keeps_its_width()
 	await _check_a_pending_decision_keeps_the_hold()
 	await _check_it_hugs_and_a_long_draft_scrolls()
+	await _check_the_lines_stand_level()
 	await _check_the_keyboard_stays_inside()
 	await _check_an_open_fold_survives_a_remove()
 	await _check_the_focus_rings_are_whole()
@@ -579,6 +580,55 @@ func _check_it_hugs_and_a_long_draft_scrolls() -> void:
 	await _frames(2)
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
+
+
+## The author's "not aligned" on #478: the month and the vote's date read on one baseline, and so do the three heads
+## under the balance with their sums, the vote's redrawn ones too.
+func _check_the_lines_stand_level() -> void:
+	await _two()
+	await _open(true)
+	var date: Node = _doc().find_child("SheetDate", true, false)
+	_expect_one_baseline("the header", [_doc().find_child("SheetTitle", true, false),
+		date.find_children("*", "Label", true, false)[0] if date != null else null])
+	for leg in ["as opened", "the force box ticked and unticked"]:
+		var heads: Array = [_doc().find_child("SheetVoteHead", true, false)]
+		for side in ["SheetSpending", "SheetRevenue"]:
+			var list: Node = _doc().find_child(side, true, false)
+			for part in ["SheetCount", "SideSum"]:
+				heads.append(list.find_child(part, true, false))
+		heads.append(_doc().find_child("SheetUnit", true, false))
+		_expect_one_baseline("the three heads, %s" % leg, heads)
+		for ticked in [true, false]:
+			(_doc().find_child("Force", true, false) as CheckBox).button_pressed = ticked
+			await _frames(3)
+	_named("SheetClose").pressed.emit()
+	await _frames(2)
+
+
+func _expect_one_baseline(leg: String, labels: Array) -> void:
+	if labels.has(null):
+		_fail("%s: a label is missing (%s)" % [leg, labels])
+		return
+	var at: Array = labels.map(_baseline)
+	if at.max() - at.min() > 1.0:
+		_fail("%s: the baselines stand at %s (%s)" % [leg, at, labels.map(func(l: Label) -> String: return l.text)])
+
+
+## Where a one-line label's letters stand, on the screen.
+func _baseline(label: Label) -> float:
+	var font := label.get_theme_font("font")
+	var px := label.get_theme_font_size("font_size")
+	var box := label.get_theme_stylebox("normal")
+	var rect := label.get_global_rect()
+	var top := rect.position.y + box.get_margin(SIDE_TOP)
+	var tall := rect.size.y - box.get_margin(SIDE_TOP) - box.get_margin(SIDE_BOTTOM)
+	var line := font.get_ascent(px) + font.get_descent(px)
+	match label.vertical_alignment:
+		VERTICAL_ALIGNMENT_CENTER:
+			top += (tall - line) * 0.5
+		VERTICAL_ALIGNMENT_BOTTOM:
+			top += tall - line
+	return top + font.get_ascent(px)
 
 
 ## The document's balance as it stands now.

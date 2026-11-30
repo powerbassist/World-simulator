@@ -32,7 +32,6 @@ const MIN_CUT := 6.0
 const SUM_SLACK := 0.01
 ## The most steps a scale is cut into.
 const MOST := 6.0
-const GRID := Color("#2B3238")
 
 var _rows: Array = []   # [{label, sub, from, to, kind: "total"|"step", figure, tip, parts}]
 var _names := {}        # {title, deficit, surplus, surplus_only}
@@ -41,6 +40,9 @@ var _lo := 0.0
 var _hi := 1.0
 var _step_text := Callable()
 var _zero_under := 0.0
+## _area() measures every row's figure, and every x asks for it: kept for the width it was measured at.
+var _area_for := -1.0
+var _area_kept := Vector2.ZERO
 
 
 ## `start` and `end` {label, sub, value, figure} are totals (`figure` is their shown text, no sign); `steps`
@@ -67,6 +69,7 @@ func setup(start: Dictionary, steps: Array, end: Dictionary, opts := {}) -> void
 	_rows.append(_total(end))
 	reached.append(float(end["value"]))
 	_scale(reached.min(), reached.max())
+	_area_for = -1.0
 	tooltip_text = " "  # _get_tooltip names what is under the pointer
 	accessibility_name = "; ".join(PackedStringArray(range(_rows.size()).map(_spoken)))  # i18n: row-ok chart data
 	_fit_height()
@@ -99,6 +102,7 @@ func _scale(lo: float, hi: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_THEME_CHANGED and not _rows.is_empty():
+		_area_for = -1.0
 		_fit_height()
 		queue_redraw()
 
@@ -150,7 +154,7 @@ func _spoken(i: int) -> String:
 	var out := "%s: %s" % [label(i), figure(i)]  # i18n: row-ok chart data, the caller's shown text
 	if String(_rows[i]["kind"]) != "total":
 		return out
-	var side := "deficit" if float(_rows[i]["to"]) <= 0.0 else ("surplus" if _lo < 0.0 else "surplus_only")  # i18n: ok option keys
+	var side := "deficit" if float(_rows[i]["to"]) < 0.0 else ("surplus" if _lo < 0.0 else "surplus_only")  # i18n: ok option keys
 	return "%s, %s" % [out, _names.get(side, "")]
 
 
@@ -174,6 +178,8 @@ func _figure_wide(i: int) -> float:
 
 ## The scale's left end and width: after the names, a pad each side wide enough for the figures that stand there.
 func _area() -> Vector2:
+	if _area_for == size.x:
+		return _area_kept
 	var left := _sz(PAD)
 	for i in _rows.size():
 		if _on_left(i):
@@ -187,7 +193,9 @@ func _area() -> Vector2:
 		var behind := (_hi - float(_rows[i]["to"])) / (_hi - _lo)
 		if behind * (span - right) + right < need:
 			right = need
-	return Vector2(name_width() + left, maxf(span - right, 1.0))
+	_area_for = size.x
+	_area_kept = Vector2(name_width() + left, maxf(span - right, 1.0))
+	return _area_kept
 
 
 func x_of(value: float) -> float:
@@ -195,8 +203,23 @@ func x_of(value: float) -> float:
 	return area.x + (value - _lo) / (_hi - _lo) * area.y
 
 
+## The middle of row i's name: its bar and its figure stand on it, the line under the name below them.
+func name_y(i: int) -> float:
+	var mid := row_top(i) + _sz(ROW_H) * 0.5
+	return mid if sub(i) == "" else mid - _sz(8.0)
+
+
+## The title and the sides' names share one line over the ticks.
+func title_y() -> float:
+	return row_top(0) * 0.25
+
+
+func side_y() -> float:
+	return title_y()
+
+
 func _bar_top(i: int) -> float:
-	return row_top(i) + floorf((_sz(ROW_H) - BAR_H) * 0.5)
+	return floorf(name_y(i) - BAR_H * 0.5)
 
 
 func bar_rect(i: int) -> Rect2:
@@ -244,7 +267,7 @@ func figure_rect(i: int) -> Rect2:
 	# A bar drawn wider than its value (a mark, a sliver) pushes its figure off itself.
 	var x := minf(to, bar.position.x) - AIR - wide if _on_left(i) else maxf(to, bar.end.x) + AIR
 	var tall := _strong().get_height(roundi(_sz(UiTheme.SIZE_BASE)))
-	return Rect2(x, row_top(i) + (_sz(ROW_H) - tall) * 0.5, wide, tall)
+	return Rect2(x, name_y(i) - tall * 0.5, wide, tall)
 
 
 ## The zero line: 1 px, down every data row.
@@ -282,24 +305,23 @@ func _draw() -> void:
 	var small := roundi(_sz(UiTheme.SIZE_SMALL))
 	var room := name_width() - 8.0
 	var axis := row_top(0)
-	_line(micro, micro_fs, 0.0, axis * 0.5, ChartWaterfall.fit(micro, String(_names.get("title", "")).to_upper(), room, micro_fs), UiTheme.TEXT_DIM)
+	_line(micro, micro_fs, 0.0, title_y(), ChartWaterfall.fit(micro, String(_names.get("title", "")).to_upper(), room, micro_fs), UiTheme.TEXT_DIM)
 	for side in side_names():
-		_line(micro, micro_fs, side[1], axis * 0.25, String(side[0]).to_upper(), UiTheme.TEXT_DIM)
+		_line(micro, micro_fs, side[1], side_y(), String(side[0]).to_upper(), UiTheme.TEXT_DIM)
 	for t in _ticks:
 		var word := Num.f(absf(t), 0)
 		var x := x_of(t)
 		_line(plain, micro_fs, x - _wide(plain, word, micro_fs) * 0.5, axis * 0.75, word, UiTheme.TEXT_DIM)
-		draw_rect(Rect2(floorf(x), axis, 1.0, row_top(_rows.size()) - axis), UiTheme.TEXT_DIM if is_zero_approx(t) else GRID)
+		draw_rect(Rect2(floorf(x), axis, 1.0, row_top(_rows.size()) - axis), UiTheme.TEXT_DIM if is_zero_approx(t) else UiTheme.LINE_STRONG)
 	for i in _rows.size():
 		var row: Dictionary = _rows[i]
 		var total := String(row["kind"]) == "total"
-		var mid := row_top(i) + _sz(ROW_H) * 0.5
+		var mid := name_y(i)
 		var sub := String(row["sub"])
 		var head := _strong() if total else plain
-		var above := mid if sub == "" else mid - _sz(8.0)
-		_line(head, base, 0.0, above, ChartWaterfall.fit(head, String(row["label"]), room, base), UiTheme.TEXT)  # i18n: row-ok chart data
+		_line(head, base, 0.0, mid, ChartWaterfall.fit(head, String(row["label"]), room, base), UiTheme.TEXT)  # i18n: row-ok chart data
 		if sub != "":
-			_line(plain, small, 0.0, mid + _sz(9.0), ChartWaterfall.fit(plain, sub, room, small), UiTheme.TEXT_DIM)
+			_line(plain, small, 0.0, mid + _sz(17.0), ChartWaterfall.fit(plain, sub, room, small), UiTheme.TEXT_DIM)
 		var cuts := cut_rects(i)
 		for rect in (cuts if not cuts.is_empty() else [bar_rect(i)]):
 			draw_rect(rect, bar_color(i))

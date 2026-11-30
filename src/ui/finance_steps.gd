@@ -62,8 +62,10 @@ static func balance(parent: Control, price, whole: Dictionary, sides: Array, ame
 		if rows == 0 and absf(bn) < EffectsStrip.SUM_ZERO_BN:
 			continue
 		var spending: bool = side["spending"]
-		var sub := Strings.tn("%d change", "%d changes", rows) % rows
+		var sub := Strings.tn("%d change", "%d changes", rows) % rows if rows > 0 else ""  # a side moved by the others' rows
 		var tip := Strings.tn("%d change · %s a year", "%d changes · %s a year", rows) % [rows, move_text(bn)]
+		if rows == 0:
+			tip = Strings.t("The whole bill: %s a year") % move_text(bn)
 		if amendment:
 			sub = Strings.tn("%d new change", "%d new changes", rows) % rows if rows > 0 else Strings.t("From the tabled bill")
 			tip = Strings.t("The whole bill: %s a year") % move_text(bn)
