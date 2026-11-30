@@ -107,11 +107,12 @@ const ELEV_POPOVER := [Color(0, 0, 0, 0.45), Vector2(0, 8), 18]
 ## marks alone; everything else is this one neutral tone.
 const MAP_NEUTRAL := Color(0.827, 0.851, 0.878)  ## #D3D9E0
 
+## A chart's neutral fill (ChartKit.range_bar, the bars a year): 3:1 on a sheet and on a tile (WCAG 1.4.11),
+## while TEXT written inside a bar holds AA -- the two bounds leave a narrow band, so check both before moving it.
+const NEUTRAL_BAR := Color("#636E78")
 ## What the accent is when there is no nation to take it from (the menu), and when
 ## no band of the flag passes accent_rule.gd's floors. A cool azure, deliberately
 ## not a flag colour of its own.
-## #4A535A: a neutral fill a chart's accent and ticks stand out from (ChartKit.range_bar, the bars a year).
-const NEUTRAL_BAR := Color(0.290, 0.325, 0.353)
 const ACCENT_FALLBACK := Color(0.361, 0.616, 0.922)  ## #5C9DEB
 
 

@@ -127,12 +127,8 @@ func _head(title: String, unit: String, count: int, side_bn: float) -> void:
 		_head_room = _space(line, _mark_room() + RingScroll.ROOM)
 
 
-## Money in this list wears its side's tone whenever it prints more than zero: the strip's 50 m plain band would
-## leave every folded change white (Design's T1 on #478).
 static func _tone(bn: float) -> String:
-	if absf(bn) < EffectsStrip.SUM_ZERO_BN:
-		return ""
-	return UiTheme.GOOD_TEXT if bn > 0.0 else UiTheme.BAD_TEXT
+	return EffectsStrip.cell_variation(EffectsStrip.money_tone(bn))
 
 
 ## A side's money, as its bar words it.

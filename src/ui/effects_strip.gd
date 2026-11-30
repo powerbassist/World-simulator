@@ -22,8 +22,7 @@ const Budget = preload("res://src/sim/budget.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Labels = preload("res://src/ui/labels.gd")
 
-## The money line's grain: a tenth of a billion, which is also the boundary of
-## its tone -- a figure that prints as zero wears no colour.
+## The money line's grain: a tenth of a billion.
 const MONEY_PLACES := 1
 
 ## Under a euro a sum is a subtraction's float noise, the only thing sum_text prints as zero.
@@ -83,7 +82,7 @@ func show_effects(gain_bn: float, who := "", when := "", has_money := true,
 	money_bn = gain_bn
 	_caption.text = tr("Balance this year")
 	_caption.visible = true
-	money_label.text = money_text(gain_bn)
+	money_label.text = sum_text(gain_bn)
 	money_label.theme_type_variation = "" if price_neutral else cell_variation(money_tone(gain_bn))
 	_money_row.visible = has_money
 	_who.text = who
@@ -118,10 +117,12 @@ func show_lines(caption: String, money: String, gain_bn: float, who := "", when 
 
 
 ## "-4.1 to -4.6 bn", the strip's range (the truth's fog, spec 2.1); one figure
-## when both ends print alike.
+## when both ends print alike. An end under a tenth of a billion gives each end its own unit.
 static func range_text(lo_bn: float, hi_bn: float) -> String:
-	if money_text(lo_bn) == money_text(hi_bn):
-		return money_text(lo_bn)
+	if sum_text(lo_bn) == sum_text(hi_bn):
+		return sum_text(lo_bn)
+	if minf(absf(lo_bn), absf(hi_bn)) < 0.1:
+		return PanelKit.Strings.t("%s to %s") % [sum_text(lo_bn), sum_text(hi_bn)]
 	return PanelKit.Strings.t("%s to %s bn") % [PanelKit.Num.fs(lo_bn, MONEY_PLACES), PanelKit.Num.fs(hi_bn, MONEY_PLACES)]
 
 
@@ -199,18 +200,17 @@ static func reads_whole(bn: float) -> bool:
 ## A one-off sum to or from the treasury, or the words for none: a verb or an
 ## answer that moves no money says so rather than printing "0.0 bn".
 static func cost_text(bn: float) -> String:
-	if absf(bn) < 0.05:
+	if absf(bn) < SUM_ZERO_BN:
 		return PanelKit.Strings.t("No cost to the treasury.")
-	return money_text(bn)
+	return sum_text(bn)
 
 
-## GOOD only on a gain to the balance (band B1), BAD on a loss, plain at zero.
+## GOOD only on a gain to the balance (band B1), BAD on a loss, plain only at zero (the kit card after #478). A sum
+## that takes this tone is printed with sum_text (or range_text, cost_text), never money_text, so none reads 0.0.
 static func money_tone(gain_bn: float) -> PanelKit.Tone:
-	if gain_bn >= 0.05:
-		return PanelKit.Tone.GOOD
-	if gain_bn <= -0.05:
-		return PanelKit.Tone.BAD
-	return PanelKit.Tone.PLAIN
+	if absf(gain_bn) < SUM_ZERO_BN:
+		return PanelKit.Tone.PLAIN
+	return PanelKit.Tone.GOOD if gain_bn > 0.0 else PanelKit.Tone.BAD
 
 
 static func cell_variation(tone: PanelKit.Tone) -> String:
@@ -289,5 +289,5 @@ static func yield_text(books_now: Dictionary, key: String) -> String:
 static func paint(cells: Dictionary, effects: Dictionary) -> void:
 	for key in cells:
 		var label: Label = cells[key]
-		label.text = money_text(effects[key]) if effects.has(key) else ""
+		label.text = sum_text(effects[key]) if effects.has(key) else ""
 		label.theme_type_variation = cell_variation(money_tone(effects[key])) if effects.has(key) else ""

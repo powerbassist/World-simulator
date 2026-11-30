@@ -106,7 +106,7 @@ static func _running(panel, box: Control, ns, row: Dictionary) -> void:
 	stop.pressed.connect(func() -> void:
 		_pressed(panel, FinanceBill.table(panel._state, panel._loader, {"funds": {"stop": [String(row["id"])]}})))
 	PanelKit.plain_line(flow, Strings.tn("%s a year, %d month left.", "%s a year, %d months left.", months) % [
-		EffectsStrip.money_text(-float(row["eur_bn_per_year"])), months], PanelKit.Tone.PLAIN).autowrap_mode = TextServer.AUTOWRAP_OFF
+		EffectsStrip.sum_text(-float(row["eur_bn_per_year"])), months], PanelKit.Tone.PLAIN).autowrap_mode = TextServer.AUTOWRAP_OFF
 	# What the money has done: the figure the month it began against now. A fund opened
 	# before the snapshot existed has none, and says nothing rather than a wrong change.
 	if row.has("unemployment_at_start"):
@@ -214,11 +214,11 @@ static func _price(panel, ns, region, strip, go: Button, refusal: Label) -> void
 		if not bool(v["hostile"]):
 			who = Strings.t("%s speaks for you: %s +%s points.") % [v["person"].person_name, RegionVoice.blocs_text(), Num.f(float(v["points"]), 1)] + " " + who
 	strip.show_lines(Strings.t("Treasury"),
-		Strings.tn("%s a year for %d year", "%s a year for %d years", years) % [EffectsStrip.money_text(-eur), years], -eur,
+		Strings.tn("%s a year for %d year", "%s a year for %d years", years) % [EffectsStrip.sum_text(-eur), years], -eur,
 		who,
 		Strings.t("Unemployment here: %s %% now, %s %% with the fund. The other regions lose %s of output a year. Paid from next month; the lift to demand reverses when it ends.") % [
 			Num.f(float(est["unemployment_now"]), 1), Num.f(float(est["unemployment_after"]), 1),
-			Strings.t("%s bn") % Num.f(absf(float(est.get("others_eur_bn", 0.0))), EffectsStrip.MONEY_PLACES)])
+			EffectsStrip.size_text(float(est.get("others_eur_bn", 0.0)))])
 
 
 ## The share beside its slider, with the money it costs a year at that level, unsigned
@@ -229,7 +229,7 @@ static func _share_text(panel, ns, region, share: float) -> String:
 	if not bool(est.get("ok", false)):
 		return Strings.t("%s %% of the region's output a year") % Num.f(share, 1)
 	return Strings.t("%s %% of the region's output: %s a year") % [Num.f(share, 1),
-		Strings.t("%s bn") % Num.f(float(est["eur_bn_per_year"]), EffectsStrip.MONEY_PLACES)]
+		EffectsStrip.size_text(float(est["eur_bn_per_year"]))]
 
 
 ## A sum's control: the slider, then its value printed with its unit by `text`.
