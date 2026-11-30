@@ -503,8 +503,11 @@ static func causes(ns) -> Dictionary:
 ## (data/cause-families.json, in the order the families stack). Matched on the row's own key,
 ## else on its kind (the key up to ":"). "" for the baseline row (`neutral`, where every
 ## target starts: no cause). A row no rule names takes the table's fallback family. Derived
-## at read, never saved, so an old history entry groups by today's table.
+## at read, never saved, so an old history entry groups by today's table. A table that
+## failed to load is {} (the load error says why) and answers "".
 static func family_of(families: Dictionary, row: String) -> String:
+	if not families.has("rules"):
+		return String(families.get("fallback", ""))
 	if row == families["baseline"]:
 		return ""
 	var rules: Dictionary = families["rules"]

@@ -20,13 +20,21 @@ const MONTHS := 12
 const BAD_PATH := "user://cause_families_bad.json"
 ## The screen's stacking order: Interface colours and lists the families by it.
 const IDS := ["time_in_office", "economy", "budget", "decisions", "street"]
-## The picked picture's grouping. `direct` is the one row an entry saved by the first split
-## (before offsets by source) still holds; nothing emits it now, so no walk finds it.
+## Every issue the sim knows and its family. Written out: the `issue` kind rule files a new
+## growth, jobs or prices issue under the budget in silence, so a new key fails here until
+## its family is decided.
+const ISSUES := {
+	"growth": "economy", "jobs": "economy", "inflation": "economy",
+	"public_finances": "budget", "europe": "budget", "health": "budget", "education": "budget",
+	"defence": "budget", "pensions": "budget", "infrastructure": "budget",
+	"tax_income": "budget", "tax_corporate": "budget", "tax_vat": "budget",
+	"tax_capital_gains": "budget", "tax_wealth": "budget",
+}
+## The picked picture's grouping of the other rows. `direct` is the one row an entry saved
+## by the first split (before offsets by source) still holds; nothing emits it now, so no
+## walk finds it.
 const DRAWN := {
 	"neutral": "", "time_in_office": "time_in_office",
-	"issue:growth": "economy", "issue:jobs": "economy", "issue:inflation": "economy",
-	"issue:public_finances": "budget", "issue:health": "budget", "issue:europe": "budget",
-	"issue:tax_income": "budget",
 	"competence": "decisions", "programme": "decisions", "direct:events": "decisions",
 	"direct:earlier": "decisions", "direct:bound": "decisions", "direct": "decisions",
 	"unrest": "street", "clamp": "street",
@@ -46,8 +54,10 @@ func _init() -> void:
 	_test_the_five_families_in_order()
 	_test_every_row_the_sim_emits_has_a_rule()
 	_test_the_families_as_drawn()
+	_test_every_issue_has_its_decided_family()
 	_test_an_unknown_row_takes_the_fallback()
 	_test_a_bad_table_is_a_load_error()
+	_test_an_unloaded_table_answers_no_family()
 	_finish()
 
 
@@ -105,6 +115,19 @@ func _test_the_families_as_drawn() -> void:
 			_fail("row '%s' is in '%s', the picture puts it in '%s'" % [key, family, DRAWN[key]])
 
 
+func _test_every_issue_has_its_decided_family() -> void:
+	var known: Array = ISSUES.keys()
+	var sim: Array = K.ISSUE_KEYS.duplicate()
+	known.sort()
+	sim.sort()
+	if known != sim:
+		_fail("the sim's issues are %s, this test knows %s" % [sim, known])
+	for issue in ISSUES:
+		var family := Opinion.family_of(_loader.cause_families, "issue:%s" % issue)
+		if family != ISSUES[issue]:
+			_fail("issue '%s' is in '%s', not '%s'" % [issue, family, ISSUES[issue]])
+
+
 ## A row kind added to the split before the table names it: the walk above fails the suite,
 ## and a player still sees it, in the fallback family.
 func _test_an_unknown_row_takes_the_fallback() -> void:
@@ -136,6 +159,15 @@ func _test_a_bad_table_is_a_load_error() -> void:
 	CauseFamiliesLoader.load_cause_families(missing, BAD_PATH)
 	if missing.errors.is_empty():
 		_fail("a missing table loaded without an error")
+
+
+## A table that failed to load leaves the loader's {}: the load error says why, and the
+## query answers no family (the runner fails the SCRIPT ERROR an unguarded read raises).
+func _test_an_unloaded_table_answers_no_family() -> void:
+	for key in ["issue:growth", "neutral"]:
+		var family := Opinion.family_of({}, key)
+		if family != "":
+			_fail("with no table, row '%s' is in '%s'" % [key, family])
 
 
 func _fail(message: String) -> void:
