@@ -22,7 +22,7 @@ const Num = preload("res://src/ui/num.gd")
 const Strings = preload("res://src/ui/strings.gd")
 
 const LABEL_W := 130.0
-const FIGURE_W := 56.0
+const FIGURE_W := 66.0  # "-888.8 bn €"
 const BAR_H := 12.0
 const ROW_GAP := 1.7
 ## How far the folded steps' names stand in under their row (at text 100).

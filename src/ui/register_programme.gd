@@ -54,11 +54,11 @@ static func _money(panel, body: Control, row: Dictionary, quote: Dictionary) -> 
 	var hi := float(quote["hi_eur_m"]) / 1000.0
 	var months := int(quote["build_months"])
 	var running := float(quote["running_eur_m_year"]) / 1000.0
-	var line := PanelKit.plain_line(body, Strings.t("%s to %s over %d months, then %s a year for good.") % [
-		EffectsStrip.size_text(lo, 2), EffectsStrip.size_text(hi, 2), months, EffectsStrip.size_text(running, 2)], PanelKit.Tone.PLAIN)
+	var line := PanelKit.plain_line(body, Strings.t("%s over %d months, then %s a year for good.") % [
+		EffectsStrip.range_text(lo, hi, 2, false), months, EffectsStrip.size_text(running, 2)], PanelKit.Tone.PLAIN)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	line.set_meta("money", true)
-	ChartKit.range_bar(body, Strings.t("Price range"), lo, float(quote["estimate_eur_m"]) / 1000.0, hi, {"text": EffectsStrip.size_text.bind(2)}).set_meta("range", true)
+	ChartKit.range_bar(body, Strings.t("Price range"), lo, float(quote["estimate_eur_m"]) / 1000.0, hi, {"text": EffectsStrip.size_in.bind(lo, hi, 2)}).set_meta("range", true)
 	PanelKit.plain_line(body, Strings.t("By year"), PanelKit.Tone.DIM).theme_type_variation = UiTheme.CAPTION
 	var cash = RegisterMoney.new()
 	cash.set_meta("cash", true)
@@ -141,5 +141,6 @@ static func landing(panel, row: Dictionary, quote: Dictionary) -> Dictionary:
 	var n: int = panel._sum()
 	var where: String = panel._region_name(String(rows[0]["region"])) if rows.size() == 1 else Strings.tn("%d region", "%d regions", rows.size()) % rows.size()
 	return {"title": Strings.tn("%s · %s · %d lands here", "%s · %s · %d land here", n) % [Strings.row_name("units", row), where, n],
-		"line": Strings.t("%s to %s over %d months, then %s a year") % [EffectsStrip.size_text(float(quote["lo_eur_m"]) / 1000.0, 2),
-			EffectsStrip.size_text(float(quote["hi_eur_m"]) / 1000.0, 2), int(quote["build_months"]), EffectsStrip.size_text(float(quote["running_eur_m_year"]) / 1000.0, 2)]}
+		"line": Strings.t("%s over %d months, then %s a year") % [
+			EffectsStrip.range_text(float(quote["lo_eur_m"]) / 1000.0, float(quote["hi_eur_m"]) / 1000.0, 2, false),
+			int(quote["build_months"]), EffectsStrip.size_text(float(quote["running_eur_m_year"]) / 1000.0, 2)]}

@@ -76,8 +76,8 @@ static func balance(parent: Control, price, whole: Dictionary, sides: Array, ame
 	return ChartKit.balance(parent, {"label": Strings.t("Today"), "sub": share.call(float(price.now().get("deficit_pct_gdp", 0.0))),
 			"value": now, "figure": EffectsStrip.whole_text(now)}, steps,
 		{"label": Strings.t("With the bill"), "sub": share.call(float(whole["deficit_after_pct"])), "value": after, "figure": EffectsStrip.whole_text(after)},
-		{"title": Strings.t("The balance"), "deficit": Strings.t("Deficit, bn a year"), "surplus": Strings.t("Surplus"),
-			"surplus_only": Strings.t("Surplus, bn a year"), "step_text": move_text, "zero_under": EffectsStrip.SUM_ZERO_BN})
+		{"title": Strings.t("The balance"), "deficit": Strings.t("Deficit, bn € a year"), "surplus": Strings.t("Surplus"),
+			"surplus_only": Strings.t("Surplus, bn € a year"), "step_text": move_text, "zero_under": EffectsStrip.SUM_ZERO_BN})
 
 
 ## A side's name by what it does, the word carrying the sign: `bn` is its move of the balance.

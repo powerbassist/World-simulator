@@ -179,7 +179,7 @@ func _check_the_money_holds_the_cards() -> void:
 		_fail("the cards or the talk are up while the money is open")
 	if not scene.money_rows.visible or _row_button(scene.money_rows, "money_take") == null or _row_button(scene.money_rows, "money_leave") == null:
 		_fail("the money's two answers are not on the screen")
-	if not String(scene._result.text).contains("m "):
+	if not String(scene._result.text).contains("m\u00a0€"):
 		_fail("the money's terms are not in the band: '%s'" % scene._result.text)
 	if scene._tone.text != "On the table":
 		_fail("the offer's band head reads '%s', not On the table" % scene._tone.text)
@@ -227,7 +227,7 @@ func _check_taking_the_money() -> void:
 		for child in cell.get_children():
 			if child is Label:
 				said.append(child.text)
-	if not said.any(func(t: String) -> bool: return t.contains("m to ")):
+	if not said.any(func(t: String) -> bool: return t.contains("m\u00a0€ to ")):
 		_fail("the struck band does not name the money taken: %s" % [said])
 
 

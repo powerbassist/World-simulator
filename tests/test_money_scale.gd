@@ -7,6 +7,8 @@ extends SceneTree
 ## effects_strip.gd, in billions, millions, thousands or euros as its size calls for, each with its own unit, so a
 ## 40 m cost never reads "0.0 bn" on one screen and "-40 m" on another. Pinned: no file of src/ui/ but that one writes
 ## a money unit into a format string (a walk of the folder, no list of files), and each tier reads through a real row.
+## Every sum carries the euro on its right (the author, 2026-11-30), figure, unit and euro held together by no-break
+## spaces, and a range is printed in one unit. The Books scale gives up its half mark when its end figure grows into it.
 ## The assembly poll's price (thousands) and the poll strip's neutral price are test_poll_card.gd's.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
@@ -18,7 +20,9 @@ const ChartRange = preload("res://src/ui/chart_range.gd")
 const CompanyVerb = preload("res://src/ui/company_verb.gd")
 const EconomyPanel = preload("res://src/ui/economy_panel.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const FinanceLever = preload("res://src/ui/finance_lever.gd")
 const FinanceOfWhich = preload("res://src/ui/finance_of_which.gd")
+const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const LeverWords = preload("res://src/ui/lever_words.gd")
 const StripReadings = preload("res://src/ui/strip_readings.gd")
 const Strings = preload("res://src/ui/strings.gd")
@@ -27,13 +31,15 @@ const UI_DIR := "res://src/ui"
 const FORMATTER := "effects_strip.gd"
 
 ## A money unit written by hand: after a placeholder ("%s bn", "%.0fbn", "%s m", "%s k", a no-break space too), before
-## one ("EUR %.0f", "€%s"), or glued to a figure (" bn"). A unit that is not a sum's ("%s € a job", " €/l", "bn a year"
+## one ("EUR %.0f", "€%s"), or glued to a figure (" bn"). A unit that is not a sum's (" €/l" on a rate, "bn € a year"
 ## on an axis) passes.
 const BY_HAND := [
 	"%[-+ 0-9.]*[sdf][\\s\\x{a0}]*(bn|Bn|BN)\\b",
 	"%[-+ 0-9.]*[sdf][ \\x{a0}][mk]\\b",
 	"(€|EUR)\\s*%",
 	"\"\\s+(bn|Bn)\"",
+	"%[-+ 0-9.]*[sdf][\\s\\x{a0}]*€",
+	"\"[\\s\\x{a0}]*€[\\s\\x{a0}]*\"",
 ]
 
 ## A headcount in thousands, not money (PanelKit.pop_text): the one line the walk lets through, in that file only.
@@ -43,6 +49,8 @@ var _failures: Array[String] = []
 var _loader
 var _state
 var _panel
+var _finances
+var _head: Label
 var _frame := 0
 
 
@@ -56,6 +64,8 @@ func _init() -> void:
 	Strings.set_language("en")
 	_panel = EconomyPanel.new()
 	root.add_child(_panel)
+	_finances = FinancesPanel.new()
+	root.add_child(_finances)
 
 
 func _process(_delta: float) -> bool:
@@ -65,6 +75,12 @@ func _process(_delta: float) -> bool:
 			_panel.show()
 			_state = GameState.new_game(_loader, "FRA")
 			_panel.setup(_state, _loader)
+			_finances.show()
+			_finances.setup(_state, _loader)
+			_head = Label.new()
+			root.add_child(_head)
+			_head.size = Vector2(240.0, 40.0)
+			FinanceLever.axis(_head, ["0", "279", "558"])
 		3:
 			_check_the_lint_catches()
 			_check_no_unit_by_hand()
@@ -77,6 +93,16 @@ func _process(_delta: float) -> bool:
 			_check_a_party_with_nothing()
 			_check_a_price_range_from_nothing()
 			_check_range_labels_stay_inside()
+			_check_a_range_takes_one_unit()
+			_check_a_total_rounds()
+			_check_a_books_row_keeps_its_unit()
+			_check_the_euro_stays_with_its_figure()
+			if not (_head.get_child(1) as Label).visible:
+				_fail("premise: a short scale on a 240 px head hides its half mark")
+			(_head.get_child(2) as Label).text = "558 000 000 000 bn €"
+		6:
+			if (_head.get_child(1) as Label).visible or _head.size.x != 240.0:
+				_fail("an end figure grown under a still head leaves the half mark beside it (head %s)" % _head.size)
 			_finish()
 	return false
 
@@ -113,11 +139,11 @@ func _check_the_lint_catches() -> void:
 	var rules := _lint()
 	for bad in ["x = Strings.t(\"%s bn\") % a", "tr(\"EUR %.0fbn\")", "tr(\"€%s m · %s\")", "tr(\"poll — €%s k\")",
 			"\"Debt %.0f Bn, %.0f%% of GDP\"", "\"%.1f m\"", "\"%d m\"", "\"%.0f k €\"", "\"%s bn €\"", "t(\"%s to %s m\")", "t(\"%s m\")",
-"Num.f(a, 1) + \" bn\""]:
+"Num.f(a, 1) + \" bn\"", "t(\"%s € a job\")", "t(\"%s €\")", "figure + \" €\""]:
 		if not _by_hand(bad, rules):
 			_fail("the lint misses %s" % bad)
 	for good in ["## \"%s bn\" in a comment", "x = 1  # \"%s bn\"", "tr(\"%d months\")", "{\"bn\": bn}",
-			"t(\"%s € a job · %s tax point\")", "return \" €/l\"", "t(\"Deficit, bn a year\")", "t(\"%d min\")"]:
+			"t(\"bn € a year\")", "return \" €/l\"", "t(\" € a passenger\")", "t(\"Deficit, bn a year\")", "t(\"%d min\")"]:
 		if _by_hand(good, rules):
 			_fail("the lint flags %s" % good)
 
@@ -146,20 +172,20 @@ func _check_no_unit_by_hand() -> void:
 
 ## A level in a table: whole billions from ten, one decimal under, then the smaller units; a minus kept, no "+".
 func _check_a_level() -> void:
-	for pair in [[1284.4, "1284 bn"], [10.0, "10 bn"], [-12.6, "-13 bn"], [9.4, "9.4 bn"], [-0.4, "-0.4 bn"],
-			[0.04, "40 m"], [0.0019, "1.9 m"], [-0.004, "-4.0 m"], [-0.00005, "-50 k"], [0.0000004, "400 €"], [0.0, "0.0 bn"],
+	for pair in [[1284.4, "1284 bn €"], [10.0, "10 bn €"], [-12.6, "-13 bn €"], [9.4, "9.4 bn €"], [-0.4, "-0.4 bn €"],
+			[0.04, "40 m €"], [0.0019, "1.9 m €"], [-0.004, "-4.0 m €"], [-0.00005, "-50 k €"], [0.0000004, "400 €"], [0.0, "0.0 bn €"],
 			# Neither tier ever prints "10.0".
-			[0.00994, "9.9 m"], [0.00995, "10 m"], [0.00996, "10 m"], [9.94, "9.9 bn"], [9.96, "10 bn"]]:
+			[0.00994, "9.9 m €"], [0.00995, "10 m €"], [0.00996, "10 m €"], [9.94, "9.9 bn €"], [9.96, "10 bn €"]]:
 		var got := EffectsStrip.level_text(float(pair[0]))
-		if got != String(pair[1]):
+		if got != _nb(String(pair[1])):
 			_fail("level_text(%s) reads '%s', not '%s'" % [pair[0], got, pair[1]])
 
 
 ## Two sums close under a billion stay apart where the page asks for two decimals (the register's price range).
 func _check_a_finer_grain() -> void:
-	for pair in [[0.104, "0.10 bn"], [0.151, "0.15 bn"], [0.04, "40 m"], [0.0, "0.00 bn"]]:
+	for pair in [[0.104, "0.10 bn €"], [0.151, "0.15 bn €"], [0.04, "40 m €"], [0.0, "0.00 bn €"]]:
 		var got := EffectsStrip.size_text(float(pair[0]), 2)
-		if got != String(pair[1]):
+		if got != _nb(String(pair[1])):
 			_fail("size_text(%s, 2) reads '%s', not '%s'" % [pair[0], got, pair[1]])
 
 
@@ -172,7 +198,7 @@ func _words_of(node: Node) -> String:
 
 func _check_billions_on_the_economy_page() -> void:
 	var gdp := EffectsStrip.whole_text(float(_state.player().gdp_eur_bn))
-	if not gdp.ends_with(" bn"):
+	if not gdp.ends_with("\u00a0bn\u00a0€"):
 		_fail("premise: France's GDP reads '%s'" % gdp)
 	var words := _words_of(_panel)
 	if not words.contains(gdp + " | "):
@@ -183,7 +209,7 @@ func _check_billions_on_the_economy_page() -> void:
 
 func _check_millions_on_an_offer() -> void:
 	var said := LeverWords.offer_terms({"currency": "party_money", "amount_eur_m": 40.0})
-	if not said.begins_with("40 m "):
+	if not said.begins_with(_nb("40 m € ")):
 		_fail("a 40 m offer reads '%s'" % said)
 
 
@@ -193,7 +219,7 @@ func _check_millions_on_the_strip() -> void:
 	var ns = state.player()
 	ns.deficit_pct_gdp = 0.04 * 12.0 * 100.0 / ns.gdp_eur_bn  # a month's deficit of 40 m
 	var reading := StripReadings.read("deficit", state, _loader)
-	if String(reading.get("text", "")) != "40 m":
+	if String(reading.get("text", "")) != _nb("40 m €"):
 		_fail("a 40 m month reads '%s' on the strip" % reading.get("text", ""))
 
 
@@ -203,8 +229,8 @@ func _check_small_parts_of_the_books() -> void:
 	FinanceOfWhich.build(box, [{"part": "tariffs", "bn": 0.04}, {"part": "plant rescues", "bn": 0.0000004},
 		{"part": "the Union", "bn": -14.52}], "x", {"open_groups": {"x": true}, "toggle": func(_id: String) -> void: pass})
 	var words := _words_of(box)
-	for figure in ["+40 m", "+400 €", "-14.5 bn"]:
-		if not words.contains(figure):
+	for figure in ["+40 m €", "+400 €", "-14.5 bn €"]:
+		if not words.contains(_nb(figure)):
 			_fail("the books' parts do not read '%s': %s" % [figure, words])
 	box.free()
 
@@ -218,20 +244,20 @@ func _check_a_party_with_nothing() -> void:
 	root.add_child(box)
 	CampaignChest.build(box, ns, _loader)
 	var words := _words_of(box)
-	if words.contains("0.0 bn") or not words.contains("| 0 m |"):
+	if words.contains("0.0\u00a0bn") or not words.contains(_nb("| 0 m € |")):
 		_fail("an empty chest reads: %s" % words)
 	box.free()
-	if EffectsStrip.millions_text(-0.0019) != "-1.9 m" or EffectsStrip.millions_text(1e-12) != "0 m":
+	if EffectsStrip.millions_text(-0.0019) != _nb("-1.9 m €") or EffectsStrip.millions_text(1e-12) != _nb("0 m €"):
 		_fail("millions_text reads '%s' and '%s'" % [EffectsStrip.millions_text(-0.0019), EffectsStrip.millions_text(1e-12)])
 
 
 ## A range with an end at nothing says "up to": never "0.0 bn to 40 m".
 func _check_a_price_range_from_nothing() -> void:
-	for case in [[0.0, 0.04, "Costs the treasury up to 40 m."], [0.02, 0.04, "Costs the treasury 20 m to 40 m."],
-			[-1.0, 2.0, "Costs the treasury -1.0 bn to 2.0 bn."], [-0.04, 0.0, "Raises up to 40 m for the treasury."],
-			[-0.04, -0.02, "Raises 20 m to 40 m for the treasury."]]:
+	for case in [[0.0, 0.04, "Costs the treasury up to 40 m €."], [0.02, 0.04, "Costs the treasury 20 to 40 m €."],
+			[-1.0, 2.0, "Costs the treasury -1.0 to 2.0 bn €."], [-0.04, 0.0, "Raises up to 40 m € for the treasury."],
+			[-0.04, -0.02, "Raises 20 to 40 m € for the treasury."]]:
 		var said := CompanyVerb.treasury_range(float(case[0]), float(case[1]))
-		if said != String(case[2]):
+		if said != _nb(String(case[2])):
 			_fail("a price from %s to %s reads '%s'" % [case[0], case[1], said])
 
 
@@ -248,6 +274,64 @@ func _check_range_labels_stay_inside() -> void:
 	if absf(chart.label_left(1.1, 20.0) + 10.0 - chart.tick_x()) > 0.5:
 		_fail("a label with room is not centred on its mark")
 	chart.free()
+
+
+## One unit for both ends, the one the larger end needs; an end that is nothing in it reads "up to".
+func _check_a_range_takes_one_unit() -> void:
+	# lo, hi, places, signed, the words
+	for case in [[0.099, 0.13, 2, false, "0.10 to 0.13 bn €"], [-0.5, -0.04, 1, true, "-0.50 to -0.04 bn €"],
+			[-0.03, -0.02, 1, true, "-30 to -20 m €"], [-0.03, -0.0300001, 1, true, "-30 m €"],
+			[-2.0, -1.0, 1, true, "-2.0 to -1.0 bn €"], [-4.12, -4.08, 1, true, "-4.1 bn €"],
+			[0.0, 0.04, 1, false, "up to 40 m €"], [-0.04, 0.0, 1, true, "0 to -40 m €"],
+			[0.0, 0.04, 1, true, "0 to +40 m €"], [-0.04, 0.0, 1, false, "0 to -40 m €"], [0.0, -2.0, 1, true, "0 to -2.0 bn €"],
+			[0.004, 2.0, 1, false, "up to 2.0 bn €"], [0.0004, 0.02, 1, false, "0.4 to 20.0 m €"],
+			[0.0, 0.0, 1, true, "0.0 bn €"], [0.1004, 0.099, 2, false, "0.10 bn €"]]:
+		var got := EffectsStrip.range_text(float(case[0]), float(case[1]), int(case[2]), bool(case[3]))
+		if got != _nb(String(case[4])):
+			_fail("a range from %s to %s reads '%s', not '%s'" % [case[0], case[1], got, case[4]])
+	# The three figures of a range bar read in the range's unit.
+	for pair in [[0.099, "0.10 bn €"], [0.11, "0.11 bn €"], [0.13, "0.13 bn €"]]:
+		var got := EffectsStrip.size_in(float(pair[0]), 0.099, 0.13, 2)
+		if got != _nb(String(pair[1])):
+			_fail("%s in its range reads '%s', not '%s'" % [pair[0], got, pair[1]])
+
+
+## A total rounds to the nearest billion (QA's lead 8 on #489).
+func _check_a_total_rounds() -> void:
+	for pair in [[1284.6, "1285 bn €"], [1.6, "2 bn €"], [-12.4, "12 bn €"], [0.6, "1 bn €"], [0.4, "0.4 bn €"], [0.0, "0 bn €"]]:
+		var got := EffectsStrip.whole_text(float(pair[0]))
+		if got != _nb(String(pair[1])):
+			_fail("whole_text(%s) reads '%s', not '%s'" % [pair[0], got, pair[1]])
+
+
+## Every row of the Books prints its money with its own unit and the euro, never a bare figure under a header's unit
+## (QA's lead 7 on #489).
+func _check_a_books_row_keeps_its_unit() -> void:
+	var unit := RegEx.create_from_string("^-?[0-9.]+\\x{a0}(bn|m|k)\\x{a0}€$")
+	var levers: Array = _finances.find_children("Lever_*", "", true, false)
+	for lever in levers:
+		var cell := (lever as Node).get_parent().get_child((lever as Node).get_index() + 1) as Label
+		if cell == null or unit.search(cell.text) == null:
+			_fail("%s reads '%s' for its money" % [(lever as Node).name, "no cell" if cell == null else cell.text])
+	if levers.size() < 10:
+		_fail("premise: only %d rows on the Books" % levers.size())
+
+
+## A sum never wraps between its figure, its unit and its euro.
+func _check_the_euro_stays_with_its_figure() -> void:
+	for said in [EffectsStrip.money_text(6.0), EffectsStrip.sum_text(-0.04), EffectsStrip.sum_text(0.000005),
+			EffectsStrip.sum_text(0.0000008), EffectsStrip.level_text(40.0), EffectsStrip.whole_text(40.0),
+			EffectsStrip.millions_text(0.0)]:
+		if not said.ends_with("\u00a0€") or said.contains(" "):
+			_fail("'%s' can wrap inside itself" % said)
+	if not EffectsStrip.per_job_text("15 100", "0.13").begins_with("15 100\u00a0€ "):
+		_fail("the price a job does not hold its euro: '%s'" % EffectsStrip.per_job_text("15 100", "0.13"))
+
+
+## A sum as the formatter writes it, the words around it left as typed: figure, unit and euro joined by no-break
+## spaces.
+func _nb(said: String) -> String:
+	return RegEx.create_from_string(" (bn|m|k) €").sub(said, "\u00a0$1\u00a0€", true).replace(" €", "\u00a0€")
 
 
 func _fail(message: String) -> void:

@@ -154,17 +154,13 @@ static func process_question(state, loader, ns, company, action) -> String:
 	return " ".join(lines)
 
 
-## A process's price to the treasury, `lo` to `hi` in EUR bn (a cost above zero, a raise under it). An end at nothing
-## says "up to", never "0.0 bn to 40 m".
+## A process's price to the treasury, `lo` to `hi` in EUR bn (a cost above zero, a raise under it), one unit for both
+## ends and "up to" for an end at nothing (EffectsStrip.range_text). A cost's low end keeps its minus: a range that can
+## raise money and cost it.
 static func treasury_range(lo: float, hi: float) -> String:
-	if hi > 0.0:
-		if absf(lo) < EffectsStrip.SUM_ZERO_BN:
-			return Strings.t("Costs the treasury up to %s.") % EffectsStrip.size_text(hi)
-		# The low end keeps its minus: a range that can raise money and cost it.
-		return Strings.t("Costs the treasury %s to %s.") % [EffectsStrip.sum_text(lo).trim_prefix("+"), EffectsStrip.size_text(hi)]
-	if absf(hi) < EffectsStrip.SUM_ZERO_BN:
-		return Strings.t("Raises up to %s for the treasury.") % EffectsStrip.size_text(lo)
-	return Strings.t("Raises %s to %s for the treasury.") % [EffectsStrip.size_text(hi), EffectsStrip.size_text(lo)]
+	if hi >= EffectsStrip.SUM_ZERO_BN:
+		return Strings.t("Costs the treasury %s.") % EffectsStrip.range_text(lo, hi, EffectsStrip.MONEY_PLACES, false)
+	return Strings.t("Raises %s for the treasury.") % EffectsStrip.range_text(-hi, -lo, EffectsStrip.MONEY_PLACES, false)
 
 
 ## A headcount with its thousands apart ("41 200"): the panel's own format. Apart by a no-break space, so a figure

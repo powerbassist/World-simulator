@@ -52,6 +52,24 @@ static func axis(head: Label, figures: Array) -> void:
 		mark.offset_left = PAD
 		mark.offset_right = -PAD
 		head.add_child(mark)
+	var fit := _fit_axis.bind(head)
+	if not head.resized.is_connected(fit):
+		head.resized.connect(fit)
+	# A figure that grows under a still head (another text size or language) is fitted again.
+	if head.get_child_count() >= 3:
+		(head.get_child(2) as Control).minimum_size_changed.connect(fit)
+	_fit_axis(head)
+
+
+## The end figure carries its unit: where a narrow bar leaves less than a letter's height between it and the half mark,
+## the two read as one number ("279 558 bn"), so the half mark gives way.
+static func _fit_axis(head: Label) -> void:
+	if head.get_child_count() < 3:
+		return
+	var half := head.get_child(1) as Label
+	var end := head.get_child(2) as Label
+	var gap := float(half.get_theme_font_size("font_size"))
+	half.visible = half.get_minimum_size().x * 0.5 + end.get_minimum_size().x + gap <= head.size.x * 0.5 - PAD
 
 
 func _init() -> void:

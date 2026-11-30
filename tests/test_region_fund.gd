@@ -323,7 +323,7 @@ func _check_a_small_fund(slider: HSlider, strip) -> void:
 		_fail("small fund: %s bn reads '%s' on the strip and '%s' beside the slider" % [eur, shown, beside])
 	if tone != UiTheme.BAD_TEXT:
 		_fail("small fund: the cost wears '%s'" % tone)
-	if whole.contains("0.0 bn"):
+	if whole.contains("0.0\u00a0bn"):
 		_fail("small fund: a sum on the strip still reads as nothing: '%s'" % whole)
 
 

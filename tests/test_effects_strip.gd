@@ -104,11 +104,11 @@ func _open(channel: String, key: String) -> void:
 ## The author's pick (2026-11-28): a sum's unit scales by itself, bn, m, k, then euros, and a sum that is not zero
 ## never prints as one. An exact zero keeps the old zero, in billions (pass 2 T1 on #468).
 func _check_a_sum_scales_its_unit() -> void:
-	for case in [[-1.26, "-1.3 bn"], [0.1, "+0.1 bn"], [-0.04, "-40 m"], [0.023, "+23 m"], [0.0006, "+0.6 m"],
-			[0.0005, "+500 k"], [0.00001, "+10 k"], [-0.000001, "-1 k"], [0.0000006, "+1 k"], [0.0000005, "+500 €"],
-			[-0.0000004, "-400 €"], [0.000000002, "+2 €"], [0.0, "0.0 bn"],
-			[1e-12, "0.0 bn"], [-1e-12, "0.0 bn"]]:  # float noise from a subtraction is no sum
-		var said := EffectsStrip.sum_text(float(case[0]))
+	for case in [[-1.26, "-1.3 bn €"], [0.1, "+0.1 bn €"], [-0.04, "-40 m €"], [0.023, "+23 m €"], [0.0006, "+0.6 m €"],
+			[0.0005, "+500 k €"], [0.00001, "+10 k €"], [-0.000001, "-1 k €"], [0.0000006, "+1 k €"], [0.0000005, "+500 €"],
+			[-0.0000004, "-400 €"], [0.000000002, "+2 €"], [0.0, "0.0 bn €"],
+			[1e-12, "0.0 bn €"], [-1e-12, "0.0 bn €"]]:  # float noise from a subtraction is no sum
+		var said := _plain(EffectsStrip.sum_text(float(case[0])))
 		if said != String(case[1]):
 			_fail("%.7f bn reads '%s', want '%s'" % [float(case[0]), said, case[1]])
 
@@ -120,7 +120,7 @@ func _check_a_small_sum_wears_its_sign() -> void:
 			[0.0, PanelKit.Tone.PLAIN], [1e-12, PanelKit.Tone.PLAIN], [-1e-12, PanelKit.Tone.PLAIN]]:
 		if EffectsStrip.money_tone(float(case[0])) != case[1]:
 			_fail("%.12f bn takes tone %d, want %d" % [float(case[0]), EffectsStrip.money_tone(float(case[0])), case[1]])
-	if EffectsStrip.cost_text(-0.03) != "-30 m":
+	if _plain(EffectsStrip.cost_text(-0.03)) != "-30 m €":
 		_fail("a one-off 30 m cost reads '%s'" % EffectsStrip.cost_text(-0.03))
 	if EffectsStrip.cost_text(0.0) != "No cost to the treasury.":
 		_fail("no one-off cost reads '%s'" % EffectsStrip.cost_text(0.0))
@@ -132,13 +132,13 @@ func _check_no_small_sum_prints_as_nothing() -> void:
 	var strip := EffectsStrip.new()
 	root.add_child(strip)
 	strip.show_effects(0.02, "", "", true, "", -0.03)
-	_check_says(strip.money_label.text, "+20 m", "show_effects")
+	_check_says(strip.money_label.text, "+20 m €", "show_effects")
 	var cell := Label.new()
 	root.add_child(cell)
 	EffectsStrip.paint({"k": cell}, {"k": -0.03})
-	_check_says(cell.text, "-30 m", "paint")
-	for case in [[-0.03, -0.02, "-30 m to -20 m"], [-0.03, -0.0300001, "-30 m"], [-0.5, -0.04, "-0.5 bn to -40 m"],
-			[-2.0, -1.0, "-2.0 to -1.0 bn"], [-4.12, -4.08, "-4.1 bn"]]:
+	_check_says(cell.text, "-30 m €", "paint")
+	for case in [[-0.03, -0.02, "-30 to -20 m €"], [-0.03, -0.0300001, "-30 m €"], [-0.5, -0.04, "-0.50 to -0.04 bn €"],
+			[-2.0, -1.0, "-2.0 to -1.0 bn €"], [-4.12, -4.08, "-4.1 bn €"]]:
 		_check_says(EffectsStrip.range_text(float(case[0]), float(case[1])), String(case[2]), "range_text")
 	# The company verbs' money, both arms: a process's range, and a subsidy on an economy shrunk until its bill is small.
 	var ns = _state.player()
@@ -150,7 +150,7 @@ func _check_no_small_sum_prints_as_nothing() -> void:
 			if Processes.is_process(action):
 				ranged = true
 				var line: Array = IndustryVerbs.money_line(_state, _loader, ns, company, action, {"price_lo": 0.02, "price_hi": 0.03})
-				_check_says(String(line[1]), "-30 m to -20 m", "money_line, %s" % action.id)
+				_check_says(String(line[1]), "-30 to -20 m €", "money_line, %s" % action.id)
 				continue
 			ns.gdp_eur_bn = gdp * 0.001
 			var preview: Array = Companies.preview(_state, ns, _loader.company_actions, action, String(company.id), _loader)
@@ -168,8 +168,13 @@ func _check_no_small_sum_prints_as_nothing() -> void:
 	cell.queue_free()
 
 
+## A sum is held together by no-break spaces (test_money_scale.gd): read here as plain ones.
+func _plain(said: String) -> String:
+	return said.replace("\u00a0", " ")
+
+
 func _check_says(said: String, want: String, what: String) -> void:
-	if said != want:
+	if _plain(said) != want:
 		_fail("%s reads '%s', want '%s'" % [what, said, want])
 
 

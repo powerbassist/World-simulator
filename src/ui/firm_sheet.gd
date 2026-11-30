@@ -51,8 +51,10 @@ static func build(panel, parent: Control, ns, company) -> void:
 	name.theme_type_variation = UiTheme.LEAD
 
 	# G3 S3: the figures on tiles (the kit's firm sheet).
-	var figures := HBoxContainer.new()
-	figures.add_theme_constant_override("separation", 8)
+	# A flow: under the longest words the third tile drops a line rather than widen the sheet past its column.
+	var figures := HFlowContainer.new()
+	figures.add_theme_constant_override("h_separation", 8)
+	figures.add_theme_constant_override("v_separation", 8)
 	parent.add_child(figures)
 	PanelKit.figure_tile(figures, CompanyVerb.thousands(Companies.headcount(ns, company)), Strings.t("Jobs"))
 	PanelKit.figure_tile(figures, EffectsStrip.size_text(Companies.value_eur_bn(ns, company)), Strings.t("Worth"))

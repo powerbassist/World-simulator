@@ -103,7 +103,7 @@ static func build(panel, parent: Control, ns, sector: String) -> void:
 	box.min_value = 0.0
 	box.max_value = float(prices.max()) * 2.0 + 1.0
 	box.step = 0.01
-	box.suffix = Strings.t("bn a year")
+	box.suffix = EffectsStrip.year_unit()
 	box.custom_minimum_size.x = 170
 	box.set_value_no_signal(float(prices[pick]))
 	box.set_meta("programme_box", sector)

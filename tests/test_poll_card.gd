@@ -208,7 +208,7 @@ func _check_the_whip_count_is_still_sold() -> void:
 		_fail("the assembly poll is not for sale")
 		return
 	# One money scale: the price, 50 000 euros, in thousands.
-	if not whip.text.ends_with("— 50 k"):
+	if not whip.text.ends_with("— 50\u00a0k\u00a0€"):
 		_fail("the assembly poll's price reads '%s'" % whip.text)
 	var key := String(_law.id)
 	whip.pressed.emit()

@@ -105,6 +105,7 @@ func _process(_delta: float) -> bool:
 		5:
 			if absf(_revenue_row_y() - _rows_y) > 0.5:
 				_fail("the rows moved %s px when the forecast settled (QA's B1)" % (_revenue_row_y() - _rows_y))
+			_check_the_lead_reads_whole("once settled")
 			if _panel._ranges.size.y < FinancesPanel.ranges_height(1.0) - 0.5:
 				_fail("the ranges row is %s px, its fixed height is %s" % [_panel._ranges.size.y, FinancesPanel.ranges_height(1.0)])
 			# The first draft move, "computing ..." again, then settled: the rows stay where they were.
@@ -156,6 +157,16 @@ func _process(_delta: float) -> bool:
 
 
 ## The y of the first revenue row, on screen: what a click lands on.
+## The head's sentence is all on screen: every line it wraps to inside its own box, its box inside the head.
+func _check_the_lead_reads_whole(state: String) -> void:
+	var lead: RichTextLabel = _panel._lead
+	var head := (lead.get_parent() as Control).get_global_rect()
+	if lead.get_content_height() > lead.size.y + 0.5 or not head.grow(0.5).encloses(lead.get_global_rect()):
+		_fail("%s the lead is cut: %s px of text in %s, in a head at %s" % [state, lead.get_content_height(), lead.get_global_rect(), head])
+	if not lead.get_parsed_text().ends_with("GDP."):
+		_fail("%s the lead reads '%s'" % [state, lead.get_parsed_text()])
+
+
 func _revenue_row_y() -> float:
 	return (_panel._revenue_box.get_child(0) as Control).global_position.y
 
@@ -297,7 +308,7 @@ func _check_the_editor_never_reads_zero_for_a_sum() -> void:
 	_open(FinanceRows.row_id(FinanceDraft.TAX, "capital_gains"))
 	_editor()._write(FinanceDraft.TAX, "capital_gains", _panel._draft.live(FinanceDraft.TAX, "capital_gains") + 0.1)
 	var said := EffectsStrip.sum_text(_panel._price.balance_bn(_panel._draft.pending()))
-	if not said.ends_with(" m") or not _editor().get_node("Effect").text.contains(said):
+	if not said.ends_with("\u00a0m\u00a0€") or not _editor().get_node("Effect").text.contains(said):
 		_fail("a small change's effect line says '%s', want %s in millions" % [_editor().get_node("Effect").text, said])
 	_panel._draft.revert()
 	# And a tax whose one step yields less than a tenth of a billion.

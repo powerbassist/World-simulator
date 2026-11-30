@@ -116,14 +116,28 @@ func show_lines(caption: String, money: String, gain_bn: float, who := "", when 
 	visible = true
 
 
-## "-4.1 to -4.6 bn", the strip's range (the truth's fog, spec 2.1); one figure
-## when both ends print alike. An end under a tenth of a billion gives each end its own unit.
-static func range_text(lo_bn: float, hi_bn: float) -> String:
-	if sum_text(lo_bn) == sum_text(hi_bn):
-		return sum_text(lo_bn)
-	if minf(absf(lo_bn), absf(hi_bn)) < 0.1:
-		return PanelKit.Strings.t("%s to %s") % [sum_text(lo_bn), sum_text(hi_bn)]
-	return PanelKit.Strings.t("%s to %s bn") % [PanelKit.Num.fs(lo_bn, MONEY_PLACES), PanelKit.Num.fs(hi_bn, MONEY_PLACES)]
+## "-4.6 to -4.1 bn €", the strip's range (the truth's fog, spec 2.1), in ONE unit, the one its larger end needs
+## ("0.10 to 0.13 bn €", never "99 m to 0.13 bn"), one figure where both ends print alike. Where one end is nothing in
+## that unit, a price (unsigned, neither end below zero) reads "up to"; a signed or negative range names its zero,
+## "0 to -40 m €": "up to -40 m" reads as a floor or a ceiling. Unsigned keeps a minus and prints no "+".
+static func range_text(lo_bn: float, hi_bn: float, places := MONEY_PLACES, signed := true) -> String:
+	var unit := _range_unit(lo_bn, hi_bn, places)
+	var lo := _figure(lo_bn, unit, signed)
+	var hi := _figure(hi_bn, unit, signed)
+	if lo == hi:
+		return _sum(unit[0], hi)
+	if _is_nothing(lo_bn, unit) or _is_nothing(hi_bn, unit):
+		var other := _sum(unit[0], hi if _is_nothing(lo_bn, unit) else lo)
+		if not signed and minf(lo_bn, hi_bn) > -SUM_ZERO_BN:
+			return PanelKit.Strings.t("up to %s") % other
+		return PanelKit.Strings.t("%s to %s") % [PanelKit.Num.f(0.0, 0), other]
+	return PanelKit.Strings.t("%s to %s") % [lo, _sum(unit[0], hi)]
+
+
+## One figure printed in the unit of the range `lo_bn` to `hi_bn` it stands in (a range bar's three marks), as a size.
+static func size_in(bn: float, lo_bn: float, hi_bn: float, places := MONEY_PLACES) -> String:
+	var unit := _range_unit(lo_bn, hi_bn, places)
+	return _sum(unit[0], _figure(absf(bn), unit, false))
 
 
 ## Who a verb moves, read off its authored bloc offsets: the blocs it pleases, then
@@ -159,30 +173,84 @@ static func moved_bn(before: Dictionary, after: Dictionary, key: String) -> floa
 		- float(before[key]) * float(before["gdp_eur_bn"])) / 100.0
 
 
-## "+6.0 bn", "-14.5 bn"; a figure that rounds to nothing prints unsigned.
+## "+6.0 bn €", "-14.5 bn €"; a figure that rounds to nothing prints unsigned.
 static func money_text(bn: float, places := MONEY_PLACES) -> String:
 	if absf(bn) < 0.05:
-		return PanelKit.Strings.t("%s bn") % PanelKit.Num.f(0.0, places)
-	return PanelKit.Strings.t("%s bn") % PanelKit.Num.fs(bn, places)
+		return _sum(PanelKit.Strings.t("%s bn €"), PanelKit.Num.f(0.0, places))
+	return _sum(PanelKit.Strings.t("%s bn €"), PanelKit.Num.fs(bn, places))
 
 
 ## A sum that may be small, its unit scaling by itself (the author, 2026-11-28):
-## billions, under a tenth of one millions ("-23 m"; QA's TAKE on #270: a third of
+## billions, under a tenth of one millions ("-23 m €"; QA's TAKE on #270: a third of
 ## the playable majors' buyer searches cost under 0.05 bn), under half a million
-## thousands ("+10 k"), under half a thousand euros. A sum that moved never reads
+## thousands ("+10 k €"), under half a thousand euros. A sum that moved never reads
 ## zero; an exact zero, and float noise, read it in billions. Millions under ten keep one decimal, as billions do
-## ("1.9 m"; the parent's ruling on this card). `places` is the billions' grain: a page whose sums sit close under a
+## ("1.9 m €"; the parent's ruling on this card). `places` is the billions' grain: a page whose sums sit close under a
 ## billion (the register's prices) asks for two.
 static func sum_text(bn: float, places := MONEY_PLACES) -> String:
 	var size := absf(bn)
 	if size >= 0.1 or size < SUM_ZERO_BN:
 		return money_text(bn, places)
+	var unit := _unit_of(bn, places)
+	return _sum(unit[0], PanelKit.Num.fs(bn * unit[1], unit[2]))
+
+
+## The unit a sum of this size is printed in: [the words around the figure, the figure's factor of a billion, its
+## decimals].
+static func _unit_of(bn: float, places: int) -> Array:
+	var size := absf(bn)
+	if size >= 0.1 or size < SUM_ZERO_BN:
+		return [PanelKit.Strings.t("%s bn €"), 1.0, places]
 	if size > 0.0005:
 		# From 9.95 m one decimal would print "10.0".
-		return PanelKit.Strings.t("%s m") % PanelKit.Num.fs(bn * 1000.0, 1 if size < 0.00995 else 0)
+		return [PanelKit.Strings.t("%s m €"), 1000.0, 1 if size < 0.00995 else 0]
 	if size > 0.0000005:
-		return PanelKit.Strings.t("%s k") % PanelKit.Num.fs(bn * 1000000.0, 0)
-	return PanelKit.Strings.t("%s €") % PanelKit.Num.fs(bn * 1000000000.0, 0)
+		return [PanelKit.Strings.t("%s k €"), 1000000.0, 0]
+	return [PanelKit.Strings.t("%s €"), 1000000000.0, 0]
+
+
+## The unit of the larger end; an end that would be printed finer on its own keeps one more figure here (billions two
+## decimals, millions one) when that figure shows it, so it does not read as the other end.
+static func _range_unit(lo_bn: float, hi_bn: float, places: int) -> Array:
+	var wider := absf(lo_bn) > absf(hi_bn)
+	var unit := _unit_of(lo_bn if wider else hi_bn, places)
+	var low := hi_bn if wider else lo_bn
+	if absf(low) >= SUM_ZERO_BN and _unit_of(low, places)[1] > unit[1]:
+		var finer := [unit[0], unit[1], maxi(unit[2], 2 if unit[1] == 1.0 else 1)]
+		if not _is_nothing(low, finer):
+			return finer
+	return unit
+
+
+static func _is_nothing(bn: float, unit: Array) -> bool:
+	return PanelKit.Num.f(absf(bn) * unit[1], unit[2]) == PanelKit.Num.f(0.0, unit[2])
+
+
+## A range's figure without its unit; nothing prints unsigned.
+static func _figure(bn: float, unit: Array, signed: bool) -> String:
+	if _is_nothing(bn, unit):
+		return PanelKit.Num.f(0.0, unit[2])
+	if signed:
+		return PanelKit.Num.fs(bn * unit[1], unit[2])
+	return PanelKit.Num.f(bn * unit[1], unit[2])
+
+
+## A figure in its unit's words, held together by no-break spaces: a sum never wraps between its figure, its unit and
+## its euro.
+static func _sum(words: String, figure: String) -> String:
+	return (words % figure).replace(" ", "\u00a0")
+
+
+## The aid's price a job, in whole euros the caller has printed (to the hundred), beside the same money as a share of
+## a tax point. One sentence, one msgid: a sum translated apart and set inside it doubled the pseudo-locale's padding
+## and pushed the firm sheet past its column.
+static func per_job_text(figure: String, tax_points: String) -> String:
+	return PanelKit.Strings.t("%s € a job · %s tax point").replace(" €", "\u00a0€") % [figure, tax_points]
+
+
+## The unit beside a box that is typed in billions a year (the programme's price): its figure is the box's own.
+static func year_unit() -> String:
+	return PanelKit.Strings.t("bn € a year")
 
 
 ## A total as its size, the word beside it saying which side: unsigned, in the unit its size calls for.
@@ -193,7 +261,7 @@ static func size_text(bn: float, places := MONEY_PLACES) -> String:
 ## A sum on a page kept in millions (a party's books, an offer): its zero reads there too, never in billions; no "+".
 static func millions_text(bn: float) -> String:
 	if absf(bn) < SUM_ZERO_BN:
-		return PanelKit.Strings.t("%s m") % PanelKit.Num.f(0.0, 0)
+		return _sum(PanelKit.Strings.t("%s m €"), PanelKit.Num.f(0.0, 0))
 	return sum_text(bn).trim_prefix("+")
 
 
@@ -201,14 +269,14 @@ static func millions_text(bn: float) -> String:
 ## grain; a minus kept, no "+".
 static func level_text(bn: float) -> String:
 	if absf(bn) >= 9.95:  # one decimal would print "10.0"
-		return PanelKit.Strings.t("%s bn") % PanelKit.Num.f(bn, 0)
+		return _sum(PanelKit.Strings.t("%s bn €"), PanelKit.Num.f(bn, 0))
 	return sum_text(bn).trim_prefix("+")
 
 
-## A total in whole billions, or in the unit its size calls for when whole billions would read "0 bn" for money
+## A total in whole billions, or in the unit its size calls for when whole billions would read "0 bn €" for money
 ## that is there (call 12 on #468).
 static func whole_text(bn: float) -> String:
-	return PanelKit.Strings.t("%s bn") % PanelKit.Num.f(absf(bn), 0) if reads_whole(bn) else size_text(bn)
+	return _sum(PanelKit.Strings.t("%s bn €"), PanelKit.Num.f(absf(bn), 0)) if reads_whole(bn) else size_text(bn)
 
 
 static func reads_whole(bn: float) -> bool:
@@ -216,7 +284,7 @@ static func reads_whole(bn: float) -> bool:
 
 
 ## A one-off sum to or from the treasury, or the words for none: a verb or an
-## answer that moves no money says so rather than printing "0.0 bn".
+## answer that moves no money says so rather than printing "0.0 bn €".
 static func cost_text(bn: float) -> String:
 	if absf(bn) < SUM_ZERO_BN:
 		return PanelKit.Strings.t("No cost to the treasury.")
@@ -241,7 +309,7 @@ static func cell_variation(tone: PanelKit.Tone) -> String:
 
 
 ## The cell that prints one lever's effect, in the column beside its value.
-## Empty until the lever moves; wide enough for "-14.5 bn" so the column does
+## Empty until the lever moves; wide enough for "-14.5 bn €" so the column does
 ## not open under the player's drag and shift the slider they are holding.
 static func cell(grid: Control) -> Label:
 	var label := Label.new()

@@ -239,20 +239,22 @@ func _check_one_bar(state: String) -> void:
 
 
 ## The DRAG head carries the table's one money scale: 0, half and the whole of it, each where every bar under it draws
-## that sum, under the word (level with "Rate" where the head carries no word) and not on one another.
+## that sum, under the word (level with "Rate" where the head carries no word) and not on one another: on a bar too
+## narrow for the three, the half mark alone gives way.
 func _check_axis(box: Control, state: String) -> void:
 	var scale: float = _panel._money_scale()
 	var head: Label = _slot(box, "drag")[0]
-	var marks: Array = head.get_children().filter(func(mark) -> bool: return mark.visible)
+	var all: Array = head.get_children()
+	var marks: Array = all.filter(func(mark) -> bool: return mark.visible)
 	var want := ["0", Num.f(scale * 0.5, 0), FinanceRows.bn_text(scale)]
-	var said := marks.map(func(mark) -> String: return mark.text)
-	if said != want:
+	var said := all.map(func(mark) -> String: return mark.text)
+	if said != want or not (all[0].visible and all[2].visible):
 		_fail("%s: the scale reads %s, wanted %s" % [state, said, want])
 		return
-	var inks := marks.map(func(m) -> float: return m.get_theme_font("font").get_string_size(m.text, HORIZONTAL_ALIGNMENT_LEFT, -1, m.get_theme_font_size("font_size")).x)
-	var from: float = marks[0].global_position.x
-	var middle: float = marks[1].get_global_rect().get_center().x
-	var to: float = marks[2].get_global_rect().end.x
+	var inks := all.map(func(m) -> float: return m.get_theme_font("font").get_string_size(m.text, HORIZONTAL_ALIGNMENT_LEFT, -1, m.get_theme_font_size("font_size")).x)
+	var from: float = all[0].global_position.x
+	var middle: float = all[1].get_global_rect().get_center().x
+	var to: float = all[2].get_global_rect().end.x
 	var bars: Array = _panel._table._row_bars(box).filter(func(bar) -> bool: return bar._per_unit > 0.0)
 	if bars.is_empty():
 		_fail("premise: %s: no bar with money to read the scale against" % state)
@@ -261,8 +263,10 @@ func _check_axis(box: Control, state: String) -> void:
 		if absf(from - drawn[0]) > 1.0 or absf(middle - drawn[1]) > 1.0 or absf(to - drawn[2]) > 1.0:
 			_fail("%s: the scale stands at %.1f %.1f %.1f, a bar draws it at %s" % [state, from, middle, to, drawn])
 			break
-	if from + inks[0] + 4.0 > middle - inks[1] * 0.5 or middle + inks[1] * 0.5 + 4.0 > to - inks[2]:
-		_fail("%s: the scale's figures meet (%s px wide on %.0f)" % [state, inks, to - from])
+	var gap: float = all[1].get_theme_font_size("font_size")
+	var meet: bool = from + inks[0] + 4.0 > middle - inks[1] * 0.5 or middle + inks[1] * 0.5 + gap > to - inks[2]
+	if meet == all[1].visible or from + inks[0] + 4.0 > to - inks[2]:
+		_fail("%s: the scale's figures meet, or the half mark is gone with room for it (%s px wide on %.0f, half shown %s)" % [state, inks, to - from, all[1].visible])
 	var top: float = head.global_position.y + head.get_line_height(0)
 	if head.text == "":
 		top = (_slot(box, "rate")[0] as Control).global_position.y

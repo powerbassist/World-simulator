@@ -131,7 +131,7 @@ func _process(_delta: float) -> bool:
 			_follow.mark_dirty()
 		19:
 			var q: Dictionary = _main._state.player().unit_programmes[0]
-			if q.has("union") and (_with_meta("union_lost", _follow) == null or _text_under(_follow).contains(" 0.00 bn for it")):
+			if q.has("union") and (_with_meta("union_lost", _follow) == null or _text_under(_follow).contains(" 0.00\u00a0bn\u00a0€ for it")):
 				_fail("a lost Union share still reads as held: '%s'" % _text_under(_follow))
 			_check_no_union_line()
 		21:
@@ -604,7 +604,7 @@ func _check_overrun_arrivals() -> void:
 		if not _main._windows.is_open("programmes"):
 			_fail("an overrun card's Open did not show the Building tab")
 	var text := _text_under(_main._hud.inbox)
-	if not text.contains("80 m") or not text.contains("0.12 bn"):
+	if not text.contains("80\u00a0m\u00a0€") or not text.contains("0.12\u00a0bn\u00a0€"):
 		_fail("the default and the lapse are not noted: '%s'" % text.left(300))
 
 

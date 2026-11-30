@@ -240,10 +240,10 @@ func _check_the_count_names_the_undecided_only_when_some_are() -> void:
 ## what the lines miss together is a line of its own, and a side that moves with no line of its own says that line, not
 ## "No change.".
 func _check_each_list_adds_up_to_its_head() -> void:
-	for leg in [["rows that miss", [1.0], 1.4, 0.0, ["<none>", "+0.4 bn"], false],
-			["a side moved with no row", [], 0.02, 0.0, ["<none>", "+20 m"], false],
+	for leg in [["rows that miss", [1.0], 1.4, 0.0, ["<none>", "+0.4\u00a0bn\u00a0€"], false],
+			["a side moved with no row", [], 0.02, 0.0, ["<none>", "+20\u00a0m\u00a0€"], false],
 			["a side nothing moves", [], 0.0, 0.0, ["<none>", "<none>"], true],
-			["the tabled bill alone", [], -3.0, -3.0, ["-3.0 bn", "<none>"], false],
+			["the tabled bill alone", [], -3.0, -3.0, ["-3.0\u00a0bn\u00a0€", "<none>"], false],
 			["rows that add up", [1.0], 1.0, 0.0, ["<none>", "<none>"], false]]:
 		var rows: Array = (leg[1] as Array).map(func(_g: float) -> Dictionary:
 			return {"channel": FinanceDraft.TAX, "key": "vat", "live": 20.0, "draft": 21.0})
@@ -483,7 +483,7 @@ func _check_scope(want: Dictionary, price: FinancePrice, whole: Dictionary, extr
 	# arrow, not the new rows alone; the page's note no longer repeats it (#429 pass 2 T10: each number once).
 	var chart = _panel._foot._chart
 	var rail_ends := "%s → %s" % [chart.figure(0), chart.figure(chart.row_count() - 1)]
-	var sizes := "%s → %s" % [Strings.t("%s bn") % Num.f(absf(deficit_now), 0), Strings.t("%s bn") % Num.f(absf(deficit_after), 0)]
+	var sizes := "%s → %s" % ["%s\u00a0bn\u00a0€" % Num.f(absf(deficit_now), 0), "%s\u00a0bn\u00a0€" % Num.f(absf(deficit_after), 0)]
 	if rail_ends != sizes or not _panel._foot._pct.text.contains(Num.f(deficit_after / gdp * 100.0, 2)):
 		_fail("the rail's waterfall is not the whole bill's (%s): %s, %s" % [arrow, rail_ends, _panel._foot._pct.text])
 	if var_to_str(_panel._forecast._want) != var_to_str(whole):
@@ -839,21 +839,21 @@ func _check_a_surplus_says_surplus() -> void:
 		if (was < 0.0) != words.begins_with("Surplus") or (will < 0.0) != (words.ends_with("surplus") or words == "Surplus"):
 			_fail("premise (%s): the books run %.2f to %.2f %% of GDP" % [words, was, will])
 		var want := [
-			"%s → %s bn" % [Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0)], words + ", a year",
+			"%s → %s\u00a0bn\u00a0€" % [Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0)], words + ", a year",
 			"%s → %s%%" % [Num.f(absf(was), 2), Num.f(absf(will), 2)], words + ", of GDP"]
 		# T9 on #468: the page's lead says the same of today's books, with an unsigned figure.
 		var lead: String = _panel._lead.get_parsed_text()
 		# A figure and its unit never part at a line's end.
-		var side := "the %s is %s\u00a0bn (%s%% of GDP)" % ["surplus" if was < 0.0 else "deficit",
+		var side := "the %s is %s\u00a0bn\u00a0€ (%s%% of GDP)" % ["surplus" if was < 0.0 else "deficit",
 			Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(was), 2)]
 		if not lead.contains(side):
 			_fail("%s: the lead says '%s', want '%s'" % [words, lead, side])
 		# Pass 2 T7 on #468: the rail's line and its folded line say the same word, with the same sizes, and read
 		# one way, today to the bill, as the caption's arrow does.
-		var rail_line := "%s, a year: %s; %s of GDP." % [words, want[0], want[2]]
+		var rail_line := ("%s, a year: %s; %s of GDP." % [words, want[0], want[2]]).replace("\u00a0", " ")
 		# No figure parts from its unit at a line's end (Design R1 on #468).
 		var rail: String = _panel._foot._pct.text
-		if rail.replace(" ", " ") != rail_line or rail.contains(" bn") or rail.contains(" %"):
+		if rail.replace(" ", " ") != rail_line or rail.contains(" bn") or rail.contains(" €") or rail.contains(" %"):
 			_fail("%s: the rail says '%s', want '%s' with its units held to their figures" % [words, rail.c_escape(), rail_line])
 		var folded := "%s, a year: %s" % [words, want[0]]
 		if not _panel._foot._strip.line_text().ends_with(folded):
@@ -867,12 +867,12 @@ func _check_a_surplus_says_surplus() -> void:
 			var pct := float(end[1])
 			var bar: Rect2 = chart.bar_rect(row)
 			var drawn := [chart.label(row), chart.figure(row), chart.sub(row)]
-			var told := [end[3], Strings.t("%s bn") % Num.f(absf(pct * float(end[2]) / 100.0), 0), "%s%% of GDP" % Num.f(absf(pct), 2)]
+			var told := [end[3], "%s\u00a0bn\u00a0€" % Num.f(absf(pct * float(end[2]) / 100.0), 0), "%s%% of GDP" % Num.f(absf(pct), 2)]
 			if drawn != told or (pct < 0.0) != (bar.position.x >= chart.zero_rect().position.x - 1.0):
 				_fail("%s: the balance says %s at %s (zero %s), want %s" % [words, drawn, bar, chart.zero_rect().position.x, told])
 		var sides: Array = chart.side_names().map(func(side: Array) -> String: return side[0])
-		var expected: Array = ["Surplus, bn a year"] if was < 0.0 and will < 0.0 else \
-			(["Deficit, bn a year", "Surplus"] if was < 0.0 or will < 0.0 else ["Deficit, bn a year"])
+		var expected: Array = ["Surplus, bn € a year"] if was < 0.0 and will < 0.0 else \
+			(["Deficit, bn € a year", "Surplus"] if was < 0.0 or will < 0.0 else ["Deficit, bn € a year"])
 		if sides != expected:
 			_fail("%s: the balance names its sides %s, want %s" % [words, sides, expected])
 		# The rail names a total in surplus in its row's name (the author, 2026-11-28), under a title that holds
@@ -905,7 +905,7 @@ func _check_a_small_change_reads_in_millions() -> void:
 	var price := FinancePrice.new()
 	price.setup(_state)
 	var said := EffectsStrip.sum_text(price.row_balance_bn(draft.rows()[0]))
-	if not said.ends_with(" m"):
+	if not said.ends_with("\u00a0m\u00a0€"):
 		_fail("premise: a 0.1 point of capital gains moves %s, not millions" % said)
 	var rail := _panel._foot.find_child("Money_tax_rates_pct_capital_gains", true, false) as Label
 	var listed := _sheet().find_child("SheetRow_tax_rates_pct_capital_gains", true, false).find_child("Money", true, false) as Label
@@ -919,7 +919,7 @@ func _check_a_small_change_reads_in_millions() -> void:
 	# change, has no sum and no bar.
 	var moved: Dictionary = price.moves(draft.pending())
 	var revenue := EffectsStrip.sum_text(float(moved["revenue_bn"]))
-	if not revenue.ends_with(" m"):
+	if not revenue.ends_with("\u00a0m\u00a0€"):
 		_fail("premise: a 0.1 point of capital gains moves revenue %s, not millions" % revenue)
 	_expect_side_texts(["<none>", revenue], "the moved side's")
 	var empty := _sheet().find_child("SheetSpending", true, false)
@@ -958,7 +958,7 @@ func _check_small_changes_share_a_row_on_the_rail() -> void:
 	draft.set_value(FinanceDraft.TAX, "alcohol_duty", draft.live(FinanceDraft.TAX, "alcohol_duty") + 0.1)
 	_panel._on_moved()
 	_panel._process(0.0)
-	if not chart.figure(1).ends_with(" m"):
+	if not chart.figure(1).ends_with("\u00a0m\u00a0€"):
 		_fail("premise: the tabled bill's step reads %s, not millions" % chart.figure(1))
 	var named: Array = range(chart.row_count()).map(func(i) -> String: return chart.label(i))
 	if fold.visible or named.size() != 4 or named[1] != "The bill before the Assembly":
@@ -991,9 +991,9 @@ func _check_britain_has_no_forcing() -> void:
 func _check_a_total_shows_its_size() -> void:
 	var price := FinancePrice.new()
 	price.setup(_state)
-	for case in [[0.023, -0.0000004, ["More spending", "-23 m", "Less revenue", "-400 €"]],
-			[-14.6, 5.7, ["Less spending", "+14.6 bn", "More revenue", "+5.7 bn"]],
-			[0.0, 0.0, ["Spending unchanged", "0 bn", "Revenue unchanged", "0 bn"]]]:
+	for case in [[0.023, -0.0000004, ["More spending", "-23\u00a0m\u00a0€", "Less revenue", "-400\u00a0€"]],
+			[-14.6, 5.7, ["Less spending", "+14.6\u00a0bn\u00a0€", "More revenue", "+5.7\u00a0bn\u00a0€"]],
+			[0.0, 0.0, ["Spending unchanged", "0\u00a0bn\u00a0€", "Revenue unchanged", "0\u00a0bn\u00a0€"]]]:
 		var box := VBoxContainer.new()
 		_panel.add_child(box)
 		var sides := [{"spending": true, "bn": -float(case[0]), "parts": [{"name": "a", "value": -float(case[0])}]},
@@ -1004,22 +1004,22 @@ func _check_a_total_shows_its_size() -> void:
 			_fail("sides of %s and %s bn read %s, want %s" % [case[0], case[1], got, case[2]])
 		_panel.remove_child(box)
 		box.queue_free()
-	if FinanceChangeList.side_text(0.0) != "0 bn":
+	if FinanceChangeList.side_text(0.0) != "0\u00a0bn\u00a0€":
 		_fail("a list's sum of nothing reads '%s'" % FinanceChangeList.side_text(0.0))
 
 
 ## Call 12 on #468: a deficit that is not zero never reads "0 bn", on the totals, the charts' ends or the page's lead.
 func _check_a_whole_never_reads_zero() -> void:
 	var said := FinanceSteps.sizes_bn({"deficit_now_bn": 0.3, "deficit_after_bn": -0.0000004})
-	if said != "0.3 bn → 400 €":
+	if said != "0.3\u00a0bn\u00a0€ → 400\u00a0€":
 		_fail("deficits of 0.3 bn and a 400 € surplus read '%s'" % said)
-	if FinanceSteps.sizes_bn({"deficit_now_bn": 147.2, "deficit_after_bn": 213.6}) != "147 → 214 bn":
+	if FinanceSteps.sizes_bn({"deficit_now_bn": 147.2, "deficit_after_bn": 213.6}) != "147 → 214\u00a0bn\u00a0€":
 		_fail("two whole deficits read '%s', want one unit" % FinanceSteps.sizes_bn({"deficit_now_bn": 147.2, "deficit_after_bn": 213.6}))
 	var total: Dictionary = FinanceSteps._total("Today", "Surplus today", -0.0003)
-	if total["figure"] != "300 k":
+	if total["figure"] != "300\u00a0k\u00a0€":
 		_fail("a chart's end for a 300 k deficit reads '%s'" % total["figure"])
 	var book: Dictionary = _panel._book.duplicate()
-	for case in [[0.3, "the deficit is 0.3 bn ("], [-0.0000004, "the surplus is 400 € ("], [147.2, "the deficit is 147 bn ("]]:
+	for case in [[0.3, "the deficit is 0.3 bn\u00a0€ ("], [-0.0000004, "the surplus is 400\u00a0€ ("], [147.2, "the deficit is 147 bn\u00a0€ ("]]:
 		_panel._book["deficit_bn"] = case[0]
 		_panel._lead.text = _panel._sentence()
 		if not _panel._lead.get_parsed_text().contains(case[1]):
