@@ -113,12 +113,14 @@ static func money_line(state, loader, ns, company, action, est: Dictionary) -> A
 	var preview: Array = Companies.preview(state, ns, loader.company_actions, action, String(company.id), loader)
 	var once := -float((preview[1] as Dictionary).get("price_eur_bn", 0.0))
 	var yearly := -(CompaniesAid.subsidy_bill_pct_gdp(preview[0], loader) - CompaniesAid.subsidy_bill_pct_gdp(ns, loader)) * float(ns.gdp_eur_bn) / 100.0
-	if absf(yearly) >= 0.05 and absf(once) >= 0.05:
-		return [caption, Strings.t("%s once, %s a year") % [EffectsStrip.money_text(once), EffectsStrip.money_text(yearly)], yearly]
-	if absf(yearly) >= 0.05:
-		return [caption, Strings.t("%s a year") % EffectsStrip.money_text(yearly), yearly]
-	if absf(once) >= 0.05:
-		return [caption, Strings.t("%s once") % EffectsStrip.money_text(once), once]
+	var moves_yearly := absf(yearly) >= EffectsStrip.SUM_ZERO_BN
+	var moves_once := absf(once) >= EffectsStrip.SUM_ZERO_BN
+	if moves_yearly and moves_once:
+		return [caption, Strings.t("%s once, %s a year") % [EffectsStrip.sum_text(once), EffectsStrip.sum_text(yearly)], yearly]
+	if moves_yearly:
+		return [caption, Strings.t("%s a year") % EffectsStrip.sum_text(yearly), yearly]
+	if moves_once:
+		return [caption, Strings.t("%s once") % EffectsStrip.sum_text(once), once]
 	# A verb that moves no money says so in words, not as "0.0 bn".
 	return [caption, EffectsStrip.cost_text(0.0), 0.0]
 

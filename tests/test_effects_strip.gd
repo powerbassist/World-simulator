@@ -28,6 +28,10 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Division = preload("res://src/sim/division.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const IndustryVerbs = preload("res://src/ui/industry_verbs.gd")
+const Companies = preload("res://src/sim/companies.gd")
+const Processes = preload("res://src/sim/processes.gd")
+const CompaniesAid = preload("res://src/sim/companies_aid.gd")
 
 ## Half a cent of a billion: the shown and the booked figure are one computation
 ## on the same books, so anything past rounding noise is a different number.
@@ -63,6 +67,7 @@ func _process(_delta: float) -> bool:
 		3:
 			_check_a_sum_scales_its_unit()
 			_check_a_small_sum_wears_its_sign()
+			_check_no_small_sum_prints_as_nothing()
 			_check_untouched()
 			_check_the_spending_lines()
 			_check_the_tax_rates()
@@ -119,6 +124,53 @@ func _check_a_small_sum_wears_its_sign() -> void:
 		_fail("a one-off 30 m cost reads '%s'" % EffectsStrip.cost_text(-0.03))
 	if EffectsStrip.cost_text(0.0) != "No cost to the treasury.":
 		_fail("no one-off cost reads '%s'" % EffectsStrip.cost_text(0.0))
+
+
+## Pass 2 on #483: wherever a sum takes money_tone's colour it is printed in the unit its size calls for, so no
+## printer says "0.0 bn" (or "No cost") for money that moves.
+func _check_no_small_sum_prints_as_nothing() -> void:
+	var strip := EffectsStrip.new()
+	root.add_child(strip)
+	strip.show_effects(0.02, "", "", true, "", -0.03)
+	_check_says(strip.money_label.text, "+20 m", "show_effects")
+	var cell := Label.new()
+	root.add_child(cell)
+	EffectsStrip.paint({"k": cell}, {"k": -0.03})
+	_check_says(cell.text, "-30 m", "paint")
+	for case in [[-0.03, -0.02, "-30 m to -20 m"], [-0.03, -0.0300001, "-30 m"], [-0.5, -0.04, "-0.5 bn to -40 m"],
+			[-2.0, -1.0, "-2.0 to -1.0 bn"], [-4.12, -4.08, "-4.1 bn"]]:
+		_check_says(EffectsStrip.range_text(float(case[0]), float(case[1])), String(case[2]), "range_text")
+	# The company verbs' money, both arms: a process's range, and a subsidy on an economy shrunk until its bill is small.
+	var ns = _state.player()
+	var gdp := float(ns.gdp_eur_bn)  # a job's pay, and so a subsidy's bill, scales with it
+	var ranged := false
+	var priced := false
+	for company in _loader.companies[ns.id]:
+		for action in Companies.available(_state, ns, _loader.company_actions, String(company.id), _loader):
+			if Processes.is_process(action):
+				ranged = true
+				var line: Array = IndustryVerbs.money_line(_state, _loader, ns, company, action, {"price_lo": 0.02, "price_hi": 0.03})
+				_check_says(String(line[1]), "-30 m to -20 m", "money_line, %s" % action.id)
+				continue
+			ns.gdp_eur_bn = gdp * 0.001
+			var preview: Array = Companies.preview(_state, ns, _loader.company_actions, action, String(company.id), _loader)
+			var yearly := -(CompaniesAid.subsidy_bill_pct_gdp(preview[0], _loader)
+				- CompaniesAid.subsidy_bill_pct_gdp(ns, _loader)) * float(ns.gdp_eur_bn) / 100.0
+			if absf(yearly) > EffectsStrip.SUM_ZERO_BN and absf(yearly) < 0.05:
+				priced = true
+				var said := String(IndustryVerbs.money_line(_state, _loader, ns, company, action, {})[1])
+				if not said.contains(EffectsStrip.sum_text(yearly)):
+					_fail("money_line, %s: a yearly bill of %.6f bn reads '%s'" % [action.id, yearly, said])
+			ns.gdp_eur_bn = gdp
+	if not ranged or not priced:
+		_fail("premise: no process verb (%s) or no small yearly bill (%s) to read" % [ranged, priced])
+	strip.queue_free()
+	cell.queue_free()
+
+
+func _check_says(said: String, want: String, what: String) -> void:
+	if said != want:
+		_fail("%s reads '%s', want '%s'" % [what, said, want])
 
 
 ## Nothing moved, nothing printed: an opened row says no effect and a dragged-back one says none either.
@@ -178,8 +230,8 @@ func _check_booked(editor, what: String) -> void:
 		_fail("%s: the fixture moved nothing on the books; pick a bigger step" % what)
 	if absf(shown - booked) > CENT_BN:
 		_fail("%s: shown %.4f bn, booked %.4f bn" % [what, shown, booked])
-	if not text.contains(EffectsStrip.money_text(booked)):
-		_fail("%s: the row reads '%s', the booked change prints '%s'" % [what, text, EffectsStrip.money_text(booked)])
+	if not text.contains(EffectsStrip.sum_text(booked)):
+		_fail("%s: the row reads '%s', the booked change prints '%s'" % [what, text, EffectsStrip.sum_text(booked)])
 	_check_tone(editor.get_node("Effect"), booked, what)
 	_panel.mark_dirty()
 	_panel._process(0.0)

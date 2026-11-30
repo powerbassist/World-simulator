@@ -139,7 +139,7 @@ static func build(panel, parent: Control, ns, sector: String) -> void:
 	strip.price_neutral = true
 	parent.add_child(strip)
 	var change := -(float(prices[pick]) - float(prices[now]))
-	strip.show_lines(Strings.t("Treasury"), Strings.t("%s a year") % EffectsStrip.money_text(change), change,
+	strip.show_lines(Strings.t("Treasury"), Strings.t("%s a year") % EffectsStrip.sum_text(change), change,
 		EffectsStrip.who_text(action.effects.get("bloc_offset", {})), Strings.t("Voted with the finance bill at the month's end."))
 	var go := PanelKit.sized(Button.new())
 	go.text = Strings.t("Put it in the finance bill")

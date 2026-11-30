@@ -311,16 +311,20 @@ func _check_a_small_fund(slider: HSlider, strip) -> void:
 	var eur := -float(strip.money_bn)
 	var shown: String = strip.money_label.text
 	var beside: String = (slider.get_meta("value_label") as Label).text
-	if eur <= 0.0 or eur >= 0.05:
-		_fail("small fund: premise, the shrunk fund costs %s bn a year" % eur)
-	elif not shown.contains(EffectsStrip.sum_text(-eur)) or not beside.contains(EffectsStrip.size_text(eur)):
-		_fail("small fund: %s bn reads '%s' on the strip and '%s' beside the slider" % [eur, shown, beside])
-	if strip.money_label.theme_type_variation != UiTheme.BAD_TEXT:
-		_fail("small fund: the cost wears '%s'" % strip.money_label.theme_type_variation)
-	if _text_under(strip).contains("0.0 bn"):
-		_fail("small fund: a sum on the strip still reads as nothing: '%s'" % _text_under(strip))
+	var tone: String = strip.money_label.theme_type_variation
+	var whole := _text_under(strip)
+	# Put back before any check, so a failure never leaves the shrunk region to what runs after.
 	ns.region_gdp_eur_bn[id] = output
 	slider.value = top
+	if eur <= 0.0 or eur >= 0.05:
+		_fail("small fund: premise, the shrunk fund costs %s bn a year" % eur)
+		return
+	if not shown.contains(EffectsStrip.sum_text(-eur)) or not beside.contains(EffectsStrip.size_text(eur)):
+		_fail("small fund: %s bn reads '%s' on the strip and '%s' beside the slider" % [eur, shown, beside])
+	if tone != UiTheme.BAD_TEXT:
+		_fail("small fund: the cost wears '%s'" % tone)
+	if whole.contains("0.0 bn"):
+		_fail("small fund: a sum on the strip still reads as nothing: '%s'" % whole)
 
 
 func _check_held(verb: String, meta: String) -> void:
