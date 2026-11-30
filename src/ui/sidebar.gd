@@ -27,6 +27,8 @@ const INBOX := "inbox"
 const ENTRY_HEIGHT := 38
 ## The open row's accent bar: 4 px wide, in the pane's padding just left of the row.
 const BAR_WIDTH := 4.0
+## The line's y in its room, near the middle (the room is 13 px high, 12 at text size 90).
+const DIVIDER_Y := 6
 
 var portrait_card: Control
 var _list: VBoxContainer
@@ -35,6 +37,7 @@ var _pills := {}        # domain id -> its count Label
 var _selected := ""
 var _pending: Array = []
 var _bar: ColorRect
+var _divider: ColorRect
 
 
 func _ready() -> void:
@@ -60,8 +63,8 @@ func add_portrait(card: Control) -> void:
 
 
 ## One entry per visible domain, after every tab is registered. The Inbox and
-## the Agenda lead, as on the board; then the heading and the rest in the
-## table's order.
+## the Agenda lead, as on the board; then a line and the rest in the table's
+## order.
 func build(registered: Array) -> void:
 	for child in _list.get_children():
 		if child != portrait_card:
@@ -73,10 +76,7 @@ func build(registered: Array) -> void:
 	var shown := Domains.visible(registered)
 	if shown.has("agenda"):
 		_add_link("agenda", tr(Domains.title("agenda")), Domains.icon_path("agenda"))
-	var heading := Label.new()
-	heading.text = tr("DOMAINS")
-	heading.theme_type_variation = UiTheme.MICRO_CHROME
-	_list.add_child(heading)
+	_add_divider()
 	for id in shown:
 		if id != "agenda":
 			_add_link(id, tr(Domains.title(id)), Domains.icon_path(id))
@@ -145,6 +145,23 @@ func pending_domains() -> Array:
 		if _pills[id].visible:
 			out.append(id)
 	return out
+
+
+## A line, not a word, between the Inbox and Agenda and the domains (the author,
+## 2026-11-29). In the pane's rim colour: the one line already drawn on glass.
+func _add_divider() -> void:
+	# An empty label in the removed heading's style: exactly its height at every
+	# text size, so the domain rows stay where they were.
+	var room := Label.new()
+	room.theme_type_variation = UiTheme.MICRO_CHROME
+	_divider = ColorRect.new()
+	_divider.color = UiTheme.PANE_RIM
+	_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_divider.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	_divider.offset_top = DIVIDER_Y
+	_divider.offset_bottom = DIVIDER_Y + 1
+	room.add_child(_divider)
+	_list.add_child(room)
 
 
 func _add_link(id: String, title: String, icon_path: String) -> void:

@@ -342,7 +342,8 @@ contact shadow of a few px and a faint `SHEET_RIM` on all four sides (elevation 
 author's pick, 2026-11-21: the soft halo was wider than the gap it sat in); tooltips and
 menus are opaque popovers that never blur.
 Things are separated by space and by a change of surface; the only lines G3 keeps are a
-sheet's faint rim and the divider between a table's rows (screens that draw their own lines keep BUREAU's `EDGE`
+sheet's faint rim, the divider between a table's rows and a pane's divider between its groups
+(`PANE_RIM`, the sidebar's, the author's ask, 2026-11-29) (screens that draw their own lines keep BUREAU's `EDGE`
 until their slice). Text never sits on glass over the map without the
 pane's tint, and never on a sheet that is not opaque. `test_ui_theme.gd` fails a
 sheet that is translucent, without its rim or with a wide shadow, a pane that drops its rim, and a pane that
