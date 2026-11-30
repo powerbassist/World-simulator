@@ -38,12 +38,14 @@ var _month := -1
 
 
 func _init() -> void:
-	add_theme_constant_override("separation", 0)
+	# The scroll's own ring room above and below the rows laps the head and the foot.
+	add_theme_constant_override("separation", -RingScroll.ROOM)
 	_head = _column(self)
 	_gutter = MarginContainer.new()
 	_gutter.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(_gutter)
 	_scroll = RingScroll.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL  # the page grows to it while it has room (tab_page.gd)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	# The bar's width is always held, so a bar coming or going never re-wraps a row.
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
@@ -60,14 +62,14 @@ func _init() -> void:
 ## so the rows keep the head's edges.
 func _fit() -> void:
 	custom_minimum_size.x = WIDTH * UiTheme.text_scale()
-	for side in ["left", "top", "bottom"]:
-		_gutter.add_theme_constant_override("margin_%s" % side, -RingScroll.ROOM)
+	_gutter.add_theme_constant_override("margin_left", -RingScroll.ROOM)
 	_gutter.add_theme_constant_override("margin_right",
 		-ceili(_scroll.get_v_scroll_bar().get_combined_minimum_size().x) - RingScroll.ROOM * 2)
 
 
 func _cap() -> void:
-	_gutter.custom_maximum_size.y = _rows.get_combined_minimum_size().y
+	# The ring's room too: a container's maximum holds its child to it as well (4.7).
+	_gutter.custom_maximum_size.y = _rows.get_combined_minimum_size().y + RingScroll.ROOM * 2
 
 
 func _notification(what: int) -> void:

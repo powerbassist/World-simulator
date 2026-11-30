@@ -134,15 +134,20 @@ func _check_society_busy_month(main, where: String) -> void:
 	var view: Rect2 = list._scroll.get_global_rect()
 	if not view.grow(0.5).encloses(last.get_global_rect()):
 		_fail("society (%s): the last door %s stays outside the list's view %s" % [where, last.get_global_rect(), view])
-	# The month turning under the keyboard keeps the place and the door.
-	var read_to: int = list._scroll.scroll_vertical
+	# The month turning under the keyboard keeps the door, in view.
 	var cause := String(last.get_meta("cause"))
 	panel.mark_dirty()
 	await _frames(3)
 	var focus: Control = root.gui_get_focus_owner()
-	if list._scroll.scroll_vertical != read_to or focus == null or String(focus.get_meta("cause", "")) != cause:
-		_fail("society (%s): a repaint moved the list from %d to %d px, or dropped the door" % [where, read_to, list._scroll.scroll_vertical])
+	if focus == null or String(focus.get_meta("cause", "")) != cause 			or not list._scroll.get_global_rect().grow(0.5).encloses(focus.get_global_rect()):
+		_fail("society (%s): a repaint dropped the door, or left it out of view" % where)
 	root.gui_release_focus()
+	# And a player reading the list keeps the place.
+	list._scroll.scroll_vertical = 30
+	panel.mark_dirty()
+	await _frames(3)
+	if list._scroll.scroll_vertical != 30:
+		_fail("society (%s): a repaint moved the list from 30 to %d px" % [where, list._scroll.scroll_vertical])
 	# Another month starts at its head: its biggest causes.
 	panel.pick_month(panel.picked() - 1)
 	await _frames(3)
@@ -163,6 +168,11 @@ func _check_society(main, where: String) -> void:
 	var books: Rect2 = panel._books.get_global_rect()
 	if not view.grow(0.5).encloses(books) or books.size.y < panel._books.custom_minimum_size.y:
 		_fail("society (%s): the street's verb %s is not whole in the page %s" % [where, books, view])
+	# The list takes the tab's free height first: it has a bar of its own only once the dock is full.
+	var full: float = 1080.0 - WindowManager.DOCK_TOP - WindowManager.DOCK_BOTTOM
+	var dock: float = windows.dock().get_global_rect().size.y
+	if panel._list._scroll.get_v_scroll_bar().visible and dock < full - 1.0:
+		_fail("society (%s): the list scrolls while the dock stands %.0f px of %.0f" % [where, dock, full])
 	# The total stands under the last row it totals: no gap when the rows are short, no overlap when long.
 	var list = panel._list
 	var rows: float = list._rows.get_combined_minimum_size().y
