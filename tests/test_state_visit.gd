@@ -101,6 +101,19 @@ func _check_the_row_books_a_visit() -> void:
 	# QA on #70 (TAKE 3): the refusal goes once the day is valid...
 	if String(diary._status.text).contains("cannot be booked") or diary._book_button.disabled:
 		_fail("a valid day kept the refusal line (Book %s, '%s')" % ["held" if diary._book_button.disabled else "live", diary._status.text])
+	# A day another booking holds: the form's note and the press both name its date.
+	var held: Dictionary = diary._entry_from_form()
+	var blocker := Calendar.make_entry(CalendarK.KIND_RESHUFFLE, int(held["year"]), int(held["month"]), 15, "", "", "", "qa_taken", "")
+	Calendar.book(state, blocker)
+	var taken := "those days are already taken -- %s" % DateText.date_long(15, int(held["month"]), int(held["year"]))
+	diary._refresh_travel_note()
+	if not String(diary._status.text).contains("This day cannot be booked: %s." % taken):
+		_fail("the form's note on a held day reads '%s'" % diary._status.text)
+	diary._on_book()
+	if not String(diary._status.text).contains("Refused: %s." % taken):
+		_fail("the press on a held day reads '%s'" % diary._status.text)
+	Calendar.cancel(state, Calendar.verb_key(blocker))
+	diary._refresh_travel_note()
 	diary._on_book()
 	# ...and a booking's confirmation stands over the refresh that follows it.
 	diary._process(0.0)

@@ -11,6 +11,8 @@ extends SceneTree
 const DateText = preload("res://src/ui/date_text.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const LeverWords = preload("res://src/ui/lever_words.gd")
+const BookingWords = preload("res://src/ui/booking_words.gd")
+const CalendarK = preload("res://src/sim/calendar_constants.gd")
 
 ## The short-form date calls each src/ui file may still hold: labels, columns, axes, dropdowns, dated
 ## prefixes. A sentence reads its date in full (G3 decision 4), so a new short label raises its row here.
@@ -56,6 +58,7 @@ func _init() -> void:
 		if LeverWords.when(year * 12 + 12) != "DEC %d" % year or LeverWords.when(year * 12 + 1) != "JAN %d" % year:
 			_fail("when: %s / %s around the turn of %d" % [LeverWords.when(year * 12 + 12), LeverWords.when(year * 12 + 1), year])
 	_check_promise_sentences()
+	_check_booking_refusals()
 	_check_no_private_month_tables()
 	_check_short_dates_stay_labels()
 	_check_local_stamp()
@@ -76,6 +79,49 @@ func _check_promise_sentences() -> void:
 	for what in said:
 		if not String(said[what]).contains("March 2027") or String(said[what]).contains("MAR 2027"):
 			_fail("%s does not read the long month: '%s'" % [what, said[what]])
+
+
+## The diary refuses with a code and data (Calendar.refusal); BookingWords has a sentence for
+## every REFUSE_ const, walked rather than listed, and a date in one reads through DateText.
+func _check_booking_refusals() -> void:
+	var date := {"year": 2027, "month": 5, "day": 1}
+	var constants: Dictionary = (CalendarK as Script).get_script_constant_map()
+	var said := {}
+	for key in constants:
+		if String(key).begins_with("REFUSE_"):
+			var code: String = constants[key]
+			said[code] = BookingWords.refusal({"code": code, "date": date, "months": 12})
+			if said[code] == "" or said[code].contains(code) or said[code].contains("%"):
+				_fail("%s has no sentence: '%s'" % [key, said[code]])
+			elif said.values().count(said[code]) > 1:
+				_fail("%s shares its sentence: '%s'" % [key, said[code]])
+	if said.is_empty():
+		_fail("no REFUSE_ const found: the walk reads nothing")
+	var want := {
+		CalendarK.REFUSE_HORIZON: "further ahead than 12 months",
+		CalendarK.REFUSE_BOOKED: "already booked for 1 May 2027",
+		CalendarK.REFUSE_HOST: "the host received this too recently -- it carries from 1 May 2027",
+		CalendarK.REFUSE_TAKEN: "those days are already taken -- 1 May 2027",
+	}
+	for code in want:
+		if said.get(code, "") != want[code]:
+			_fail("%s reads '%s', want '%s'" % [code, said.get(code, ""), want[code]])
+	var one := BookingWords.refusal({"code": CalendarK.REFUSE_HORIZON, "months": 1})
+	if one != "further ahead than 1 month":
+		_fail("a one-month horizon reads '%s'" % one)
+	if BookingWords.refusal({}) != "" or BookingWords.of({"reason": ""}) != "":
+		_fail("no refusal is worded: '%s' / '%s'" % [BookingWords.refusal({}), BookingWords.of({"reason": ""})])
+	# A row of another system keeps its own words; one carrying the diary's data is worded from it.
+	var taken := {"code": CalendarK.REFUSE_TAKEN, "date": date}
+	if BookingWords.of({"reason": "after the last day they can see you", "refusal": {}}) != "after the last day they can see you":
+		_fail("BookingWords.of lost another system's words")
+	if BookingWords.of({"error": CalendarK.REFUSE_TAKEN, "refusal": taken}, "error") != want[CalendarK.REFUSE_TAKEN]:
+		_fail("BookingWords.of did not word the diary's data")
+	# The month follows the language, as every date does.
+	Strings.set_language("fr")
+	if not BookingWords.refusal(taken).contains(DateText.date_long(1, 5, 2027)) or BookingWords.refusal(taken).contains("May"):
+		_fail("a French refusal's date is not DateText's: '%s'" % BookingWords.refusal(taken))
+	Strings.set_language("en")
 
 
 ## V5.1-c4.1 (QA #48): the save list printed a save's time in UTC -- 20:35 for a

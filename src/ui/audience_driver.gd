@@ -30,6 +30,7 @@ const ProposalNote = preload("res://src/ui/proposal_note.gd")
 const PartyChip = preload("res://src/ui/party_chip.gd")
 const DealWords = preload("res://src/ui/deal_words.gd")
 const MonthPage = preload("res://src/ui/diary_month_page.gd")
+const BookingWords = preload("res://src/ui/booking_words.gd")
 
 const WINDOW := "audience"
 
@@ -422,6 +423,6 @@ static func _answer(main, request_id: String, result: Dictionary) -> void:
 	if bool(result.get("ok", false)):
 		_games[main.get_instance_id()]["answered"][request_id] = true
 	elif String(result.get("error", "")) != "":
-		main._hud.inbox.push(Strings.t("The request"), String(result["error"]))  # i18n: row-ok the sim's refusal
+		main._hud.inbox.push(Strings.t("The request"), BookingWords.of(result, "error"))
 	refresh(main)
 	main._windows.mark_all_dirty()

@@ -662,7 +662,7 @@ func _run_address_roundtrip(loader) -> void:
 	var rule: Dictionary = Address.month_rule(loaded)
 	if int(rule.get("day", 0)) != 10 or int(rule.get("month", 0)) != 3 or String(rule.get("law_id", "")) != String(law.id):
 		_fail("a mid-month reload lost the address record: %s" % [rule])
-	if Address.refusal(loaded, law.id) == "":
+	if Address.refusal(loaded, law.id).is_empty():
 		_fail("a mid-month reload let a second address through")
 	loaded.player().measure_opinion.erase(Address.LAST)
 	if not Address.month_rule(loaded).is_empty():

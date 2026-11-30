@@ -12,6 +12,7 @@ const AudienceTalks = preload("res://src/ui/audience_talks.gd")
 const PhoneDriver = preload("res://src/ui/phone_driver.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const BookingWords = preload("res://src/ui/booking_words.gd")
 const Calendar = preload("res://src/sim/calendar.gd")
 
 
@@ -61,7 +62,7 @@ static func wire(main, game: Dictionary, open_booking: Callable, answer: Callabl
 		if bool(result.get("ok", false)):
 			answer.call(String((result["request"] as Dictionary).get("id", "")), result)
 		else:
-			main._hud.inbox.push(Strings.t("The summons"), Strings.t(String(result.get("error", ""))))  # i18n: row-ok the sim's refusal
+			main._hud.inbox.push(Strings.t("The summons"), BookingWords.of(result, "error"))
 			refresh.call())
 	grid.armed_changed.connect(func() -> void: refresh.call())
 

@@ -274,8 +274,8 @@ func _check_away_line_months(panel, state) -> void:
 	if int(d["month"]) == int(h["month"]):
 		_fail("the multi-month fixture did not actually cross a month boundary")
 		return
-	var dm: String = panel.ClockCluster.MONTH_NAMES[int(d["month"]) - 1].substr(0, 3)
-	var hm: String = panel.ClockCluster.MONTH_NAMES[int(h["month"]) - 1].substr(0, 3)
+	var dm: String = DateText.month(int(d["month"])).substr(0, 3)
+	var hm: String = DateText.month(int(h["month"])).substr(0, 3)
 	if not two.contains(dm) or not two.contains(hm):
 		_fail("a month-crossing trip lost one of its months: '%s'" % two)
 	if not two.contains("–"):
