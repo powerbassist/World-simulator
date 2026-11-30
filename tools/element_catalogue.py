@@ -70,7 +70,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from panel_page import COVER_LIMIT, STYLE, game_drawn, match, overlap, paints_box, predates, redrawn, style_changes
+from panel_page import COVER_LIMIT, STYLE, game_drawn, match, overlap, paints_box, redrawn, style_changes
 from screenshot_all import SIZE_DIR
 
 # A zone by theme variation (ui_theme.gd, control_style.gd): panes, sheets, tiles, popovers.
@@ -79,6 +79,9 @@ ZONE_VARIATION = re.compile(r"^(Pane|Plate|Tile|PopoverPanel)")
 ZONE_MIN = (80, 32)
 FULL = 0.95  # of the window: a node this large is the frame itself, or a shade over it
 BURIED = 0.9  # of a node under opaque panels: nobody sees it
+# What zones and crop read of every node; panel_page.predates() asks less than they do.
+NEEDS = frozenset(("alpha", "behind", "class", "clip", "custom_draw", "image", "index_path", "layer", "material",
+                   "name", "path", "rebuilt", "rect", "script", "text", "variation", "z"))
 HEADINGS = ("Title", "Heading", "Micro", "MicroChrome", "Lead", "Masthead", "Headline")
 KINDS = ("added", "removed", "moved", "resized", "restyled", "retexted", "pixels", "covered-pixels")
 CSS = """body{margin:16px;background:#111;color:#ddd;font:13px sans-serif}
@@ -452,8 +455,9 @@ def load(frame, dump=None, scale=None):
     image = Image.open(frame).convert("RGB")
     if image.size != (data["width"], data["height"]):
         sys.exit("%s is %dx%d, its dump says %dx%d" % (frame, *image.size, data["width"], data["height"]))
-    if predates(data["nodes"]):
-        sys.exit("%s is older than the fields a zone needs (variation, index_path): shoot it again" % path)
+    lacks = sorted(set().union(*(NEEDS - node.keys() for node in data["nodes"])))
+    if lacks:
+        sys.exit("%s is older than the fields a zone needs (it lacks %s): shoot it again" % (path, ", ".join(lacks)))
     folder = SIZE_DIR.match(frame.parent.name)
     head = {"frame": str(frame), "frame_sha256": hashlib.sha256(frame.read_bytes()).hexdigest(),
             "frame_size": list(image.size), "commit": data.get("commit") or None,
@@ -701,7 +705,8 @@ def selftest_zones(temp, node, label, box):
     # hidden: what an opaque panel painted later lies over (more than nine tenths) is seen by nobody
     for number, (over, colour, gone) in enumerate((([0, 0, 100, 60], "rgba(1,1,1,1.000)", True),
                                                    ([0, 0, 100, 60], "rgba(1,1,1,0.500)", False),
-                                                   ([0, 0, 100, 24], "rgba(1,1,1,1.000)", False))):
+                                                   ([0, 0, 100, 24], "rgba(1,1,1,1.000)", False),
+                                                   ([0, 0, 100, 34], "rgba(1,1,1,1.000)", False))):  # three quarters
         stack = [zone([1], "Plate", [4, 4, 80, 40], script="res://src/ui/under.gd"),
                  label([1, 0], [8, 8, 40, 10], "beneath"),
                  label([1, 1], [8, 30, 40, 10], "lower"),
@@ -711,6 +716,8 @@ def selftest_zones(temp, node, label, box):
         got = zones(stacked, stacked.parent / "z")
         assert [z["hidden"] for z in got] == [gone, False], (over, colour, got)
         assert bool(got[0]["crop"]) != gone, got
+        assert [z["covered"] for z in got] == [True, False], got
+        assert "(covered)" in (stacked.parent / "z" / "zones.txt").read_text(encoding="utf-8")
         said = [n["text"] for n in crop(stacked, stacked.parent / "c", rect=[0, 0, 100, 60])["nodes"] if n["text"]]
         assert ("beneath" in said) == (colour != "rgba(1,1,1,1.000)"), (over, colour, said)
         assert ("lower" in said) == (not gone), "only what lies under the panel goes: %s" % said
@@ -774,8 +781,12 @@ def selftest_zones(temp, node, label, box):
     assert by_rect["origin"] == [190, 150] and by_rect["size"] == [10, 10], by_rect
     assert "ghost" not in [n["text"] for n in crop(frame, temp / "crops", zone="a.gd:No change yet.")["nodes"]]
     assert crop(frame, temp / "crops", rect=[10, 10, 5, 5], pad=-20)["size"] == [5, 5], "no negative pad"
-    old = picture(temp / "ancient", "00_z", [{k: v for k, v in n.items() if k != "index_path"} for n in nodes])
-    stops(lambda: crop(old, temp / "crops", zone="approval"), "older")
+    for number, lacks in enumerate((("index_path",), ("behind",), ("rebuilt",), ("behind", "rebuilt"))):
+        old = picture(temp / ("ancient%d" % number), "00_z", [{k: v for k, v in n.items() if k not in lacks} for n in nodes])
+        stops(lambda: crop(old, temp / "crops", zone="approval"), "older", *lacks)
+        stops(lambda: crop(old, temp / "crops", rect=[0, 0, 10, 10]), "older")
+        stops(lambda: zones(old, old.parent / "z"), "older")
+        assert not (old.parent / "z").exists(), "a refused dump leaves nothing behind"
     stops(lambda: crop(frame, temp / "crops", zone="No change"), "a.gd:No change yet.", "a.gd:No change yet. #2")
     stops(lambda: crop(frame, temp / "crops", zone="nowhere"), "side.gd:DOMAINS")
     stops(lambda: crop(frame, temp / "crops", node="@nowhere"), "no node")
@@ -797,7 +808,7 @@ def selftest():
     red, green, blue, grey = (200, 0, 0), (0, 200, 0), (0, 0, 200), (90, 90, 90)
 
     def node(index, cls, rect, **more):
-        base = {"path": "/root/M/@%s@%s" % (cls, "-".join(map(str, index))), "index_path": index, "class": cls,
+        base = {"path": "/root/M/@%s@%s" % (cls, "-".join(map(str, index))), "index_path": index, "class": cls, "name": "",
                 "script": "res://src/ui/a.gd", "variation": "", "rect": rect, "clip": rect, "alpha": 1.0, "layer": 0,
                 "z": 0, "text": "", "custom_draw": False, "material": False, "image": False, "icon": "",
                 "behind": False, "rebuilt": cls in ("Label", "Button", "ColorRect", "PanelContainer")}
