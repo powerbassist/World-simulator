@@ -2,6 +2,8 @@
 
     python tools/element_catalogue.py build FRAME_DIR... --out CAT_DIR
     python tools/element_catalogue.py diff OLD_CAT NEW_CAT --out DIFF_DIR [--any-sets]
+    python tools/element_catalogue.py zones FRAME.png --out DIR
+    python tools/element_catalogue.py crop FRAME.png --zone NAME|--node PATH|--rect x,y,w,h --out DIR [--pad 16]
     python tools/element_catalogue.py --selftest
 
 A frame dir holds screenshot.gd's `<frame>.png` and `<frame>.json` (tools/panel_dump.gd). Nothing is
@@ -34,6 +36,17 @@ is missed when a child changed too. No channel more than one level apart is rend
 change. A node that is covered and differs in pixels only is listed apart (covered-pixels): usually
 what lies on it changed, the map under a sheet whose words moved.
 
+`zones` and `crop` read one frame, so a judge of one item reads that item and not the screen. A zone
+is a pane, sheet, tile or popover by its variation, a plain panel with a box of its own (the modals), or
+a custom-drawn node of 80x32 px or more; it is
+named `<script file>:<heading>` (else its node name, else its first text), `#2` for the second of a
+name, in tree order. zones.txt lists them, a zone's .txt gives the rects and texts inside it, its .png
+is the clip rect cut at native size; zones.json holds all of it. A zone under a dim layer (a shade
+over the whole window: the modal backdrop, a see-through ColorRect that paints), or more than nine tenths under
+opaque panels painted after it, is listed and not cut, and what is so hidden is not read. Every
+coordinate is the whole frame's pixels: a crop's JSON gives `origin`, so a point in the crop is
+origin + that point. Names come from the words shown, so they change with the text or the language.
+
 index.html shows one tile per look in each group (variation, then class) with its images inline, so it
 publishes alone; a look is the node's theme values, plus its script when it draws itself (_draw) or
 has no theme values. diff.html loads
@@ -57,8 +70,19 @@ from pathlib import Path
 
 from PIL import Image, ImageChops
 
-from panel_page import COVER_LIMIT, STYLE, game_drawn, match, overlap, redrawn, style_changes
+from panel_page import COVER_LIMIT, STYLE, game_drawn, match, overlap, paints_box, redrawn, style_changes
+from screenshot_all import SIZE_DIR
 
+# A zone by theme variation (ui_theme.gd, control_style.gd): panes, sheets, tiles, popovers.
+ZONE_VARIATION = re.compile(r"^(Pane|Plate|Tile|PopoverPanel)")
+# A custom-drawn node under this (px) is read inside the zone around it: a meter or a flag is not a chart.
+ZONE_MIN = (80, 32)
+FULL = 0.95  # of the window: a node this large is the frame itself, or a shade over it
+BURIED = 0.9  # of a node under opaque panels: nobody sees it
+# What zones and crop read of every node; panel_page.predates() asks less than they do.
+NEEDS = frozenset(("alpha", "behind", "class", "clip", "custom_draw", "image", "index_path", "layer", "material",
+                   "name", "path", "rebuilt", "rect", "script", "text", "variation", "z"))
+HEADINGS = ("Title", "Heading", "Micro", "MicroChrome", "Lead", "Masthead", "Headline")
 KINDS = ("added", "removed", "moved", "resized", "restyled", "retexted", "pixels", "covered-pixels")
 CSS = """body{margin:16px;background:#111;color:#ddd;font:13px sans-serif}
 .g{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start}
@@ -84,14 +108,19 @@ def figure(crop, caption, title=""):
         crop, html.escape(title), caption)
 
 
+def pixel_box(rect, size):
+    """The whole pixels a rect [x, y, w, h] touches inside the window, as left, top, right, bottom."""
+    x, y, w, h = rect
+    return (max(0, math.floor(round(x, 2))), max(0, math.floor(round(y, 2))),
+            min(size[0], math.ceil(round(x + w, 2))), min(size[1], math.ceil(round(y + h, 2))))
+
+
 def elements(dump, image):
     """(node, pixel box) for every node of one frame that draws something inside the window."""
     for node in dump["nodes"]:
         if node["alpha"] < 0.01 or not (redrawn(node) or game_drawn(node)):
             continue
-        x, y, w, h = node["clip"]
-        box = (max(0, math.floor(round(x, 2))), max(0, math.floor(round(y, 2))),
-               min(image.width, math.ceil(round(x + w, 2))), min(image.height, math.ceil(round(y + h, 2))))
+        box = pixel_box(node["clip"], image.size)
         if box[2] > box[0] and box[3] > box[1]:
             yield node, box
 
@@ -320,11 +349,466 @@ def diff(old, new, out, any_sets=False):
     return result
 
 
+def drawn(node):
+    """It puts pixels of its own on the frame; a blur behind a pane does not count."""
+    return not node["behind"] and node["alpha"] >= 0.01 and (redrawn(node) or game_drawn(node))
+
+
+def read(node):
+    """It shows something a reader can judge: its words, or pixels of its own."""
+    return node["alpha"] >= 0.01 and bool(node["text"] or drawn(node))
+
+
+def buried(nodes):
+    """Per node, True when opaque panels painted later, outside its subtree, take more than BURIED of
+    it: nobody sees it. A material (the modal backdrop) is not opaque, whatever its colour says."""
+    order = sorted(range(len(nodes)), key=lambda i: (nodes[i]["layer"], nodes[i]["z"]))
+    over, out = [], [False] * len(nodes)  # `over`: the opaque painters later than the one at hand
+    for i in reversed(order):
+        node = nodes[i]
+        path, (w, h) = node["index_path"], node["clip"][2:]
+        later = [clip for other, clip in over if other[:len(path)] != path]
+        limit = BURIED * w * h
+        out[i] = sum(overlap(node["clip"], clip) for clip in later) > limit and union_area(node["clip"], later) > limit
+        colour = node.get("box", {}).get("bg")
+        if colour and not node["material"] and not node["behind"] and node["alpha"] * float(
+                colour.rstrip(")").split(",")[-1]) >= 0.9:
+            over.append((path, node["clip"]))
+    return out
+
+
+def dimmed(nodes, size):
+    """Per node, True when a shade is painted after it: a ColorRect over the whole window that blurs
+    (the modal backdrop's material) or is see-through."""
+    order = sorted(range(len(nodes)), key=lambda i: (nodes[i]["layer"], nodes[i]["z"]))
+    out, shaded = [False] * len(nodes), False
+    for i in reversed(order):
+        node = nodes[i]
+        out[i] = shaded
+        if node["class"] == "ColorRect" and node["clip"][2] * node["clip"][3] >= FULL * size[0] * size[1]:
+            opacity = node["alpha"] * float(node["box"]["bg"].rstrip(")").split(",")[-1])
+            # It must paint: a catcher at opacity 0, or a backdrop faded out, darkens nothing.
+            shaded = shaded or (node["alpha"] >= 0.01 and (node["material"] or 0.01 <= opacity < 1))
+    return out
+
+
+def mostly_in(node, area):
+    """Half of what the node shows, or more, lies in the area [x, y, w, h]."""
+    return overlap(node["clip"], area) >= 0.5 * node["clip"][2] * node["clip"][3]
+
+
+def find_zones(nodes, size):
+    """(node index, zone record) for every zone of one frame, in tree order. A zone is a pane, a sheet,
+    a tile or a popover by its theme variation, or a custom-drawn node big enough to be read alone."""
+    picked = []
+    for i, node in enumerate(nodes):
+        w, h = node["clip"][2:]
+        chart = (node["custom_draw"] and not node["material"] and w >= ZONE_MIN[0] and h >= ZONE_MIN[1]
+                 and w * h < FULL * size[0] * size[1])
+        # A panel with a box of its own and no variation: the modals (pause, confirm, settings).
+        plain = node["class"] in ("Panel", "PanelContainer") and not node["variation"] and paints_box(node.get("box"))
+        if chart or plain or ZONE_VARIATION.match(node["variation"]):
+            picked.append(i)
+    zoned = set(picked)
+    painted = [i for i, node in enumerate(nodes) if i in zoned or drawn(node)]
+    marked = dict(zip(painted, covered([nodes[i] for i in painted])))
+    shaded, gone = dimmed(nodes, size), buried(nodes)
+    ids = {}  # index path -> zone id
+    out = []
+    paths = {tuple(nodes[i]["index_path"]) for i in picked}
+    for i in picked:
+        node, path = nodes[i], tuple(nodes[i]["index_path"])
+        inner = {p for p in paths if len(p) > len(path) and p[:len(path)] == path}
+        own = [n for j, n in enumerate(nodes) if tuple(n["index_path"][:len(path)]) == path
+               and read(n) and (gone[i] or not gone[j])  # words seen; a hidden zone keeps its own
+               and not any(tuple(n["index_path"][:len(p)]) == p for p in inner)
+               and any(c.isalnum() for c in n["text"])]  # "<" names nothing
+        heading = next((n["text"] for n in own if n["variation"] in HEADINGS), "")
+        name = "" if node["name"].startswith("@") or node["name"] == node["class"] else node["name"]
+        said = heading or name or (own[0]["text"] if own else "") or node["variation"] or node["class"]
+        file = node["script"].rsplit("/", 1)[-1]
+        base = ident = "%s:%s" % (file, " ".join(said.split())[:40].rstrip())
+        number = 1
+        while ident in ids.values():  # "#2" for the second of a name, and past a heading that ends so
+            number += 1
+            ident = "%s #%d" % (base, number)
+        ids[path] = ident
+        left, top, right, bottom = pixel_box(node["clip"], size)
+        parent = next((ids[path[:n]] for n in range(len(path) - 1, 0, -1) if path[:n] in ids), None)
+        out.append((i, {"id": ident, "file": file, "path": node["path"], "variation": node["variation"],
+                        "class": node["class"], "rect": [left, top, right - left, bottom - top], "parent": parent,
+                        "under_dim": shaded[i], "hidden": gone[i], "covered": marked[i], "crop": None, "text": None}))
+    return out
+
+
+def load(frame, dump=None, scale=None):
+    """A frame's picture, its nodes and what says where both came from. The dump is --dump, `<frame>.json`,
+    or the `dump.json` of a panel_page.py folder."""
+    frame = Path(frame).resolve()
+    own = frame.with_suffix(".json")
+    path = Path(dump) if dump else own if own.exists() else frame.parent / "dump.json"
+    if not frame.exists() or not path.exists():
+        sys.exit("no frame, or no dump beside it: %s (pass --dump)" % frame)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not dump and path != own and data.get("frame") not in (None, frame.name):
+        sys.exit("no dump for %s: %s is the dump of %s" % (frame.name, path, data["frame"]))
+    image = Image.open(frame).convert("RGB")
+    if image.size != (data["width"], data["height"]):
+        sys.exit("%s is %dx%d, its dump says %dx%d" % (frame, *image.size, data["width"], data["height"]))
+    lacks = sorted(set().union(*(NEEDS - node.keys() for node in data["nodes"])))
+    if lacks:
+        sys.exit("%s is older than the fields a zone needs (it lacks %s): shoot it again" % (path, ", ".join(lacks)))
+    folder = SIZE_DIR.match(frame.parent.name)
+    head = {"frame": str(frame), "frame_sha256": hashlib.sha256(frame.read_bytes()).hexdigest(),
+            "frame_size": list(image.size), "commit": data.get("commit") or None,
+            "interface_size": scale if scale else int(folder[1]) / 100 if folder else None}
+    return image, data["nodes"], head
+
+
+def at(rect):
+    return "%g,%g %gx%g" % tuple(round(v, 1) for v in rect)
+
+
+def node_line(node, ident):
+    """One node as text: where it is, what it is, what it says."""
+    parts = [at(node["rect"]), node["variation"] or node["class"]]
+    if ident:
+        parts.append("= zone %s" % ident)
+    elif node["custom_draw"] and not node["text"]:
+        parts.append(node["script"].rsplit("/", 1)[-1])
+    if node["text"]:
+        parts += [word for word in (("", "centre", "right", "fill")[node.get("align") or 0],
+                                    ("", "middle", "bottom", "fill")[node.get("valign") or 0]) if word]
+        if node.get("font_px"):
+            parts.append("%gpx" % round(node["font_px"], 1))
+        parts.append(json.dumps(" ".join(node["text"].split()), ensure_ascii=False))
+    if any(abs(a - b) > 0.5 for a, b in zip(node["rect"], node["clip"])):
+        parts.append("(shown: %s)" % at(node["clip"]))
+    return " ".join(parts)
+
+
+def zones(frame, out, dump=None, scale=None):
+    """The zones of one frame: zones.json (the manifest), zones.txt (the index) and, for each zone no
+    dim layer covers, its crop and its text-only view."""
+    image, nodes, head = load(frame, dump, scale)
+    out = Path(out)
+    if out.exists() and any(out.iterdir()):
+        sys.exit("not empty, nothing written: %s" % out)
+    out.mkdir(parents=True, exist_ok=True)
+    found = find_zones(nodes, image.size)
+    shaded, gone = dimmed(nodes, image.size), buried(nodes)
+    ids = {i: zone["id"] for i, zone in found}
+    listing = ["%s %dx%d, interface size %s, commit %s. Global px: x,y wxh. Zone NN: NN.png its crop, NN.txt its text." % (
+        Path(frame).name, *image.size, head["interface_size"], head["commit"])]
+    depth = {None: -1}
+    for number, (i, zone) in enumerate(found):
+        depth[zone["id"]] = depth[zone["parent"]] + 1
+        stem = "%02d" % number
+        line = "%s %s%d,%d %dx%d %s%s" % (stem, "  " * depth[zone["id"]], *zone["rect"], zone["id"],
+                                          " (covered)" if zone["covered"] else "")
+        x, y, w, h = zone["rect"]
+        why = ("no pixel of it shows" if w <= 0 or h <= 0 else "under a dim layer" if zone["under_dim"]
+               else "hidden under another panel" if zone["hidden"] else "")
+        if why:
+            listing.append("%s | %s, not cut" % (line, why))
+            continue
+        zone["crop"], zone["text"] = stem + ".png", stem + ".txt"
+        image.crop((x, y, x + w, y + h)).save(out / zone["crop"])
+        path = nodes[i]["index_path"]
+        body = ["%s  %d,%d %dx%d  %s%s" % (zone["id"], *zone["rect"], zone["variation"] or zone["class"],
+                                           "  (covered)" if zone["covered"] else "")]
+        body += [node_line(node, ids.get(j)) for j, node in enumerate(nodes)
+                 if j != i and node["index_path"][:len(path)] == path and not gone[j] and not shaded[j]
+                 and (j in ids or read(node)) and mostly_in(node, zone["rect"])]
+        (out / zone["text"]).write_text("\n".join(body) + "\n", encoding="utf-8", newline="\n")
+        listing.append(line)
+    records = [zone for _, zone in found]
+    text = '%s, "zones": [\n%s\n]}\n' % (json.dumps(head)[:-1], ",\n".join(json.dumps(zone) for zone in records))
+    (out / "zones.json").write_text(text, encoding="utf-8", newline="\n")
+    (out / "zones.txt").write_text("\n".join(listing) + "\n", encoding="utf-8", newline="\n")
+    return records
+
+
+def only(wanted, names, kind, exact, partial):
+    """The one index whose name is `wanted`, or the one partial match; else the candidates, and stop."""
+    hits = [i for i, name in names if exact(name)] or [i for i, name in names if partial(name)]
+    if len(hits) != 1:
+        shown = [name for i, name in names if not hits or i in hits][:40]
+        sys.exit("%s %s like %r:\n  %s" % (len(hits) or "no", kind, wanted, "\n  ".join(shown)))
+    return hits[0]
+
+
+def crop(frame, out, zone=None, node=None, rect=None, pad=16, dump=None, scale=None):
+    """One zone, node or rect of a frame at native size, `pad` px around it, and a JSON that places it
+    in the whole frame."""
+    image, nodes, head = load(frame, dump, scale)
+    shaded, gone = dimmed(nodes, image.size), buried(nodes)
+    if zone is not None:
+        found = dict(find_zones(nodes, image.size))
+        i = only(zone, [(i, z["id"]) for i, z in found.items()], "zone",
+                 lambda name: name == zone, lambda name: zone.lower() in name.lower())
+        zone, node, rect = found[i]["id"], nodes[i]["path"], nodes[i]["clip"]
+        if shaded[i]:
+            sys.exit("%s is under a dim layer: --node or --rect cuts its dimmed pixels" % zone)
+        if gone[i]:
+            sys.exit("%s is hidden under another panel: --node or --rect cuts the pixels at its place" % zone)
+        under = False
+    elif node is not None:
+        i = only(node, [(i, n["path"]) for i, n in enumerate(nodes)], "node",
+                 lambda path: path == node, lambda path: path.endswith(node))
+        node, rect, under = nodes[i]["path"], nodes[i]["clip"], shaded[i]
+    box = pixel_box(rect, image.size)
+    if box[2] <= box[0] or box[3] <= box[1]:
+        sys.exit("outside the window: %s" % (rect,))
+    if node is None:  # a bare rect is dimmed when everything that lies wholly in it is
+        within = [shaded[i] for i, n in enumerate(nodes)
+                  if drawn(n) and overlap(n["clip"], [box[0], box[1], box[2] - box[0], box[3] - box[1]])
+                  >= 0.99 * n["clip"][2] * n["clip"][3]]
+        under = bool(within) and all(within)
+    pad = max(0, pad)
+    wide = (max(0, box[0] - pad), max(0, box[1] - pad), min(image.width, box[2] + pad), min(image.height, box[3] + pad))
+    area = [wide[0], wide[1], wide[2] - wide[0], wide[3] - wide[1]]
+    name = "%s_%d_%d_%dx%d_%s.png" % (Path(frame).stem, *area, head["frame_sha256"][:8])
+    got = {**head, "crop": name, "zone": zone, "node": node,
+           "rect": [box[0], box[1], box[2] - box[0], box[3] - box[1]], "origin": area[:2], "size": area[2:],
+           "pad": pad, "under_dim": under,
+           "nodes": [{**{k: n[k] for k in ("path", "class", "variation", "text", "rect", "clip")}, "under_dim": shaded[i]}
+                     for i, n in enumerate(nodes) if read(n) and not gone[i] and mostly_in(n, area)]}
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    image.crop(wide).save(out / name)
+    text = '%s, "nodes": [\n%s\n]}\n' % (json.dumps({k: v for k, v in got.items() if k != "nodes"})[:-1],
+                                         ",\n".join(json.dumps(n) for n in got["nodes"]))
+    (out / name).with_suffix(".json").write_text(text, encoding="utf-8", newline="\n")
+    return got
+
+
+def selftest_zones(temp, node, label, box):
+    """zones and crop: which nodes are zones, their names, the dim layer, and crops that carry their place."""
+    ui = Path(__file__).resolve().parent.parent / "src" / "ui"
+    styles = (ui / "ui_theme.gd").read_text(encoding="utf-8") + (ui / "control_style.gd").read_text(encoding="utf-8")
+    for const in ("PANE", "PLATE", "PLATE_FOLDED", "TILE_PANEL", "POPOVER_PANEL", "TILE_FAILS"):
+        name = re.search(r'^const %s := "(\w+)"' % const, styles, re.M)
+        assert name and ZONE_VARIATION.match(name[1]), "a renamed zone variation: %s" % const
+
+    def zone(index, variation, rect, name="@PanelContainer@5", **more):
+        return node(index, "PanelContainer", rect, variation=variation, name=name,
+                    box=box("rgba(1,1,1,1.000)"), **more)
+
+    def drawn(index, rect, script, name="@Control@7", **more):
+        return node(index, "Control", rect, custom_draw=True, rebuilt=False, name=name,
+                    script="res://src/ui/%s" % script, **more)
+
+    def picture(folder, stem, nodes, dump_name=None, **head):
+        folder.mkdir(parents=True, exist_ok=True)
+        image = Image.new("RGB", (200, 160))
+        image.putdata([(x, y, (x * 7 + y * 13) % 256) for y in range(160) for x in range(200)])
+        image.save(folder / (stem + ".png"))
+        (folder / (dump_name or stem + ".json")).write_text(
+            json.dumps({"width": 200, "height": 160, "nodes": nodes, **head}), encoding="utf-8")
+        return folder / (stem + ".png")
+
+    def stops(call, *words):
+        try:
+            call()
+        except SystemExit as stop:
+            assert all(word in str(stop) for word in words), stop
+        else:
+            raise AssertionError("not refused: %s" % (words,))
+
+    nodes = [
+        drawn([0], [0, 0, 200, 160], "map.gd"),  # the whole window: not a zone
+        zone([1], "Pane", [0, 0, 90, 150], script="res://src/ui/side.gd"),
+        drawn([1, 0], [2, 2, 86, 146], "frost.gd", name="Frost", material=True, behind=True),
+        zone([1, 1], "Plate", [4, 4, 80, 40], script="res://src/ui/card.gd"),
+        label([1, 1, 0], [8, 8, 40, 10], "APPROVAL", variation="Heading"),
+        label([1, 2], [4, 50.4, 60, 10], "DOMAINS", variation="MicroChrome"),
+        zone([2], "Plate", [95.4, 0.6, 100.2, 60.2]),
+        label([2, 0], [100, 5, 60, 10], "No change\n  yet.", align=2),
+        node([2, 1], "ColorRect", [100, 20, 40, 4], box=box("rgba(9,9,9,1.000)")),
+        node([2, 2], "VBoxContainer", [100, 30, 40, 20]),
+        zone([3], "Plate", [95, 62, 100, 40]),
+        label([3, 0], [100, 65, 60, 10], "No change yet."),
+        drawn([4], [95, 104, 90, 40], "chart_line.gd", name="Rates"),
+        drawn([5], [95, 146, 20, 10], "meter_bar.gd"),
+        zone([6], "TileFails", [120, 146, 50, 30], clip=[120, 146, 50, 10]),
+        zone([7], "Chip", [175, 146, 20, 10]),
+        zone([8], "", [150, 104, 40, 30], script="res://src/ui/pause.gd"),  # a modal's plain boxed panel
+        label([8, 0], [152, 106, 8, 8], "<"),
+        node([9], "PanelContainer", [150, 136, 20, 8], rebuilt=True, box=box("rgba(1,1,1,0.000)")),  # layout only
+        node([10], "PanelContainer", [172, 136, 20, 8], box={"bg": "", "border": "", "widths": [0, 0, 0, 0]}),
+        label([2, 3], [100, 40, 20, 5], "ghost", alpha=0.0),  # drawn by nobody
+    ]
+    frame = picture(temp / "t075", "03_books", nodes)
+    out = temp / "zones"
+    found = zones(frame, out)
+    assert [z["id"] for z in found] == [
+        "side.gd:DOMAINS", "card.gd:APPROVAL", "a.gd:No change yet.", "a.gd:No change yet. #2", "chart_line.gd:Rates",
+        "a.gd:TileFails", "pause.gd:PanelContainer"], [z["id"] for z in found]
+    assert [z["parent"] for z in found] == [None, "side.gd:DOMAINS", None, None, None, None, None]
+    assert found[2]["rect"] == [95, 0, 101, 61], "floor and ceil of the clip: %s" % found[2]["rect"]
+    assert found[5]["rect"] == [120, 146, 50, 10], "the clip, not the rect"
+    saved = json.loads((out / "zones.json").read_text(encoding="utf-8"))
+    assert saved["zones"] == found and saved["interface_size"] == 0.75 and saved["commit"] is None
+    assert saved["frame_sha256"] == hashlib.sha256(frame.read_bytes()).hexdigest() and saved["frame_size"] == [200, 160]
+    # reassembly from the written files: each crop pasted at its manifest origin equals the frame there
+    whole, canvas, mask = Image.open(frame).convert("RGB"), Image.new("RGB", (200, 160)), Image.new("L", (200, 160))
+    for z in saved["zones"]:
+        piece = Image.open(out / z["crop"]).convert("RGB")
+        assert piece.size == tuple(z["rect"][2:]), z
+        canvas.paste(piece, tuple(z["rect"][:2]))
+        mask.paste(255, (z["rect"][0], z["rect"][1], z["rect"][0] + piece.width, z["rect"][1] + piece.height))
+    off = ImageChops.difference(whole, canvas)
+    off.paste((0, 0, 0), mask=ImageChops.invert(mask))
+    assert mask.getbbox() and off.getbbox() is None, "a crop is off its place: %s" % (off.getbbox(),)
+    text = (out / found[2]["text"]).read_text(encoding="utf-8")
+    assert "a.gd:No change yet." in text and "95,0 101x61" in text, text
+    assert '100,5 60x10 Label right 12px "No change yet."' in text, text
+    assert "100,20 40x4 ColorRect" in text and "VBoxContainer" not in text, "textless drawn nodes, not layout: %s" % text
+    assert "ghost" not in text, "an invisible node is not read: %s" % text
+    twins = [zone([i], "Plate", [4, 4 + 40 * i, 80, 30]) for i in range(3)]
+    twins += [label([i, 0], [8, 8 + 40 * i, 40, 10], said) for i, said in enumerate(("Seat #2", "Seat", "Seat"))]
+    names = [z["id"] for _, z in find_zones(twins, (200, 160))]
+    assert len(set(names)) == 3, names
+    side = (out / found[0]["text"]).read_text(encoding="utf-8")
+    assert "frost.gd" not in side and "card.gd:APPROVAL" in side and '"APPROVAL"' in side, side
+    listing = (out / "zones.txt").read_text(encoding="utf-8")
+    assert [(z["crop"], z["text"]) for z in found[:2]] == [("00.png", "00.txt"), ("01.png", "01.txt")], found
+    rows = listing.splitlines()[1:]
+    assert [row.split()[0] for row in rows] == ["00", "01", "02", "03", "04", "05", "06"], "a row starts with its files' number"
+    assert rows[0] == "00 0,0 90x150 side.gd:DOMAINS" and rows[1] == "01   4,4 80x40 card.gd:APPROVAL", rows
+    stops(lambda: zones(frame, out), "not empty")
+
+    # a dim layer: a later full-window shade (a material, or a see-through colour) puts what lies under it out
+    sheet = zone([1], "Plate", [4, 4, 80, 40])
+    modal = zone([3], "Plate", [50, 50, 90, 60], script="res://src/ui/modal.gd")
+    shades = (([0, 0, 200, 160], True, "rgba(255,255,255,1.000)", True),
+              ([0, 0, 200, 160], False, "rgba(18,20,23,0.450)", True),
+              ([0, 0, 200, 160], False, "rgba(18,20,23,1.000)", False),
+              ([0, 0, 100, 60], True, "rgba(1,1,1,1.000)", False),
+              ([0, 0, 200, 160], False, "rgba(0,0,0,0.000)", False),  # an input catcher: it paints nothing
+              ([0, 0, 200, 160], False, "rgba(0,0,0,0.005)", False))
+    for number, (rect, material, colour, dim) in enumerate(shades):
+        shade = node([2], "ColorRect", rect, material=material, box=box(colour))
+        shaded = picture(temp / ("dim%d" % number), "00_modal", [sheet, shade, modal])
+        got = zones(shaded, shaded.parent / "z")
+        assert [z["under_dim"] for z in got] == [dim, False], (shade, got)
+        gone = number == 2  # the opaque one is no shade: it hides what it lies on
+        assert [z["hidden"] for z in got] == [gone, False], (shade, got)
+        assert [bool(z["crop"] and z["text"]) for z in got] == [not (dim or gone), True], "not cut: %s" % got
+        if dim:
+            assert "under a dim layer" in (shaded.parent / "z" / "zones.txt").read_text(encoding="utf-8")
+            stops(lambda: crop(shaded, shaded.parent / "c", zone=got[0]["id"]), "under a dim layer")
+            assert crop(shaded, shaded.parent / "c", rect=[4, 4, 80, 40])["under_dim"]
+            assert not crop(shaded, shaded.parent / "c", zone="modal")["under_dim"]
+
+    # hidden: what an opaque panel painted later lies over (more than nine tenths) is seen by nobody
+    for number, (over, colour, gone) in enumerate((([0, 0, 100, 60], "rgba(1,1,1,1.000)", True),
+                                                   ([0, 0, 100, 60], "rgba(1,1,1,0.500)", False),
+                                                   ([0, 0, 100, 24], "rgba(1,1,1,1.000)", False),
+                                                   ([0, 0, 100, 34], "rgba(1,1,1,1.000)", False))):  # three quarters
+        stack = [zone([1], "Plate", [4, 4, 80, 40], script="res://src/ui/under.gd"),
+                 label([1, 0], [8, 8, 40, 10], "beneath"),
+                 label([1, 1], [8, 30, 40, 10], "lower"),
+                 zone([2], "PopoverPanel", over, rebuilt=True)]
+        stack[-1]["box"] = box(colour)
+        stacked = picture(temp / ("hid%d" % number), "00_card", stack)
+        got = zones(stacked, stacked.parent / "z")
+        assert [z["hidden"] for z in got] == [gone, False], (over, colour, got)
+        assert bool(got[0]["crop"]) != gone, got
+        assert [z["covered"] for z in got] == [True, False], got
+        assert "(covered)" in (stacked.parent / "z" / "zones.txt").read_text(encoding="utf-8")
+        said = [n["text"] for n in crop(stacked, stacked.parent / "c", rect=[0, 0, 100, 60])["nodes"] if n["text"]]
+        assert ("beneath" in said) == (colour != "rgba(1,1,1,1.000)"), (over, colour, said)
+        assert ("lower" in said) == (not gone), "only what lies under the panel goes: %s" % said
+        if gone:
+            assert "hidden under another panel" in (stacked.parent / "z" / "zones.txt").read_text(encoding="utf-8")
+            stops(lambda: crop(stacked, stacked.parent / "c", zone="under"), "hidden under")
+            assert crop(stacked, stacked.parent / "c", node=stack[0]["path"])["size"]
+        elif colour == "rgba(1,1,1,1.000)":
+            text = (stacked.parent / "z" / got[0]["text"]).read_text(encoding="utf-8")
+            assert '"lower"' in text and '"beneath"' not in text, text
+
+    unseen = node([2], "ColorRect", [0, 0, 200, 160], material=True, alpha=0.0, box=box("rgba(255,255,255,1.000)"))
+    assert dimmed([sheet, unseen, modal], (200, 160)) == [False, False, False], "a backdrop faded out dims nothing"
+
+    # a zone is named by words seen on it: not an invisible label's, not what an opaque tile lies over
+    tile = zone([1, 2], "TilePanel", [8, 8, 60, 12])
+    named = [zone([1], "Plate", [4, 4, 80, 60]),
+             label([1, 0], [8, 30, 40, 5], "Ghost", variation="Heading", alpha=0.0),
+             label([1, 1], [10, 10, 40, 5], "Buried", variation="Heading"),
+             tile,
+             label([1, 3], [8, 40, 40, 5], "Seen", variation="Heading")]
+    assert find_zones(named, (200, 160))[0][1]["id"] == "a.gd:Seen", find_zones(named, (200, 160))
+    # a hidden zone keeps its words for a name: it is listed, never cut
+    under = [zone([1], "Plate", [4, 4, 80, 40]), label([1, 0], [8, 8, 40, 5], "Kept", variation="Heading"),
+             zone([2], "PopoverPanel", [0, 0, 100, 60])]
+    assert find_zones(under, (200, 160))[0][1]["id"] == "a.gd:Kept", find_zones(under, (200, 160))
+
+    # a zone that shows no whole pixel is listed, and the rest of the frame is still written
+    flat = picture(temp / "flat", "00_scroll", [zone([1], "TilePanel", [120, 150, 50, 20], clip=[120, 150, 50, 0.001]),
+                                                sheet | {"index_path": [2]}])
+    got = zones(flat, flat.parent / "z")
+    assert [bool(z["crop"]) for z in got] == [False, True] and got[0]["rect"][3] == 0, got
+    assert "no pixel of it shows" in (flat.parent / "z" / "zones.txt").read_text(encoding="utf-8")
+    stops(lambda: crop(flat, flat.parent / "c", zone=got[0]["id"]), "outside")
+
+    # a zone's text holds the words its crop shows, not what a sheet that does not clip lets run past it
+    spill = picture(temp / "spill", "00_spill", [zone([1], "Plate", [4, 4, 80, 40]),
+                                                 label([1, 0], [8, 8, 40, 10], "within"),
+                                                 label([1, 1], [8, 100, 40, 10], "overflow"),
+                                                 label([1, 2], [70, 30, 40, 10], "half out")])
+    got = zones(spill, spill.parent / "z")
+    text = (spill.parent / "z" / got[0]["text"]).read_text(encoding="utf-8")
+    assert '"within"' in text and "overflow" not in text and "half out" not in text, text
+
+    # crop: by zone, node or rect; padded, clamped to the window, with its place and what lies inside
+    got = crop(frame, temp / "crops", zone="a.gd:No change yet.", pad=16)
+    assert got["rect"] == [95, 0, 101, 61] and got["origin"] == [79, 0] and got["size"] == [121, 77], got
+    assert got["interface_size"] == 0.75 and got["pad"] == 16 and got["zone"] == "a.gd:No change yet."
+    file = temp / "crops" / got["crop"]
+    assert json.loads(file.with_suffix(".json").read_text(encoding="utf-8")) == got
+    assert ImageChops.difference(Image.open(file).convert("RGB"), whole.crop((79, 0, 200, 77))).getbbox() is None
+    inside = {n["path"]: n for n in got["nodes"]}
+    assert nodes[7]["path"] in inside and nodes[11]["path"] in inside and nodes[10]["path"] not in inside, sorted(inside)
+    assert inside[nodes[7]["path"]]["rect"] == [100, 5, 60, 10] and nodes[2]["path"] not in inside
+    assert nodes[0]["path"] not in inside, "what only passes under the crop is not inside it"
+    assert crop(frame, temp / "crops", zone="approval")["zone"] == "card.gd:APPROVAL", "a unique part of a name"
+    assert crop(frame, temp / "crops", zone="approval", scale=1.0)["interface_size"] == 1.0
+    by_node = crop(frame, temp / "crops", node=nodes[8]["path"][-8:], pad=0)
+    assert by_node["origin"] == [100, 20] and by_node["size"] == [40, 4] and by_node["node"] == nodes[8]["path"], by_node
+    by_rect = crop(frame, temp / "crops", rect=[190, 150, 40, 40], pad=0)
+    assert by_rect["origin"] == [190, 150] and by_rect["size"] == [10, 10], by_rect
+    assert "ghost" not in [n["text"] for n in crop(frame, temp / "crops", zone="a.gd:No change yet.")["nodes"]]
+    assert crop(frame, temp / "crops", rect=[10, 10, 5, 5], pad=-20)["size"] == [5, 5], "no negative pad"
+    for number, lacks in enumerate((("index_path",), ("behind",), ("rebuilt",), ("behind", "rebuilt"))):
+        old = picture(temp / ("ancient%d" % number), "00_z", [{k: v for k, v in n.items() if k not in lacks} for n in nodes])
+        stops(lambda: crop(old, temp / "crops", zone="approval"), "older", *lacks)
+        stops(lambda: crop(old, temp / "crops", rect=[0, 0, 10, 10]), "older")
+        stops(lambda: zones(old, old.parent / "z"), "older")
+        assert not (old.parent / "z").exists(), "a refused dump leaves nothing behind"
+    stops(lambda: crop(frame, temp / "crops", zone="No change"), "a.gd:No change yet.", "a.gd:No change yet. #2")
+    stops(lambda: crop(frame, temp / "crops", zone="nowhere"), "side.gd:DOMAINS")
+    stops(lambda: crop(frame, temp / "crops", node="@nowhere"), "no node")
+    stops(lambda: crop(frame, temp / "crops", rect=[300, 300, 5, 5]), "outside")
+    # the dump: --dump, the frame's own, or a page folder's dump.json; its commit goes along
+    page = picture(temp / "page", "00_x", nodes, dump_name="dump.json", commit="2e172274", frame="00_x.png")
+    assert crop(page, temp / "crops", zone="approval")["commit"] == "2e172274"
+    assert crop(page, temp / "crops", zone="approval")["interface_size"] is None, "the folder names no size"
+    shutil.copyfile(page, page.with_name("00_x_bare.png"))  # a page folder's text-stripped frame
+    stops(lambda: crop(page.with_name("00_x_bare.png"), temp / "crops", zone="approval"), "is the dump of 00_x.png")
+    moved = picture(temp / "elsewhere", "00_y", nodes, dump_name="other.json")
+    stops(lambda: crop(moved, temp / "crops", zone="approval"), "no dump")
+    assert crop(moved, temp / "crops", zone="approval", dump=moved.parent / "other.json")["zone"]
+    Image.new("RGB", (50, 50)).save(moved)
+    stops(lambda: crop(moved, temp / "crops", zone="approval", dump=moved.parent / "other.json"), "50x50")
+
+
 def selftest():
     red, green, blue, grey = (200, 0, 0), (0, 200, 0), (0, 0, 200), (90, 90, 90)
 
     def node(index, cls, rect, **more):
-        base = {"path": "/root/M/@%s@%s" % (cls, "-".join(map(str, index))), "index_path": index, "class": cls,
+        base = {"path": "/root/M/@%s@%s" % (cls, "-".join(map(str, index))), "index_path": index, "class": cls, "name": "",
                 "script": "res://src/ui/a.gd", "variation": "", "rect": rect, "clip": rect, "alpha": 1.0, "layer": 0,
                 "z": 0, "text": "", "custom_draw": False, "material": False, "image": False, "icon": "",
                 "behind": False, "rebuilt": cls in ("Label", "Button", "ColorRect", "PanelContainer")}
@@ -528,7 +1012,15 @@ def selftest():
         entry = result["kinds"]["pixels"][0]
         assert (temp / "delta" / entry["old"]["crop"]).exists() and (temp / "delta" / entry["new"]["crop"]).exists()
         assert "inserted" in page and "only-old" in page and "http" not in page
+        selftest_zones(temp / "zoned", node, label, box)
     print("element_catalogue selftest ok")
+
+
+def rect_of(text):
+    parts = [float(v) for v in text.split(",")]
+    if len(parts) != 4:
+        raise argparse.ArgumentTypeError("x,y,w,h")
+    return parts
 
 
 def main():
@@ -543,6 +1035,19 @@ def main():
     two.add_argument("--any-sets", action="store_true", help="compare two catalogues whose one set has another name")
     for command in (one, two):
         command.add_argument("--out", required=True, type=Path, help="created; must be empty")
+    three = commands.add_parser("zones", help="one frame's zones: manifest, a text view and a crop of each")
+    three.add_argument("--out", required=True, type=Path, help="created; must be empty")
+    four = commands.add_parser("crop", help="one zone, node or rect of a frame, with its place in the frame")
+    four.add_argument("--out", required=True, type=Path, help="created if missing; names carry the rect and the frame")
+    target = four.add_mutually_exclusive_group(required=True)
+    target.add_argument("--zone", help="a zone's name from zones.txt, or a part of it that only one has")
+    target.add_argument("--node", help="a node path, or an ending only one node has")
+    target.add_argument("--rect", type=rect_of, help="x,y,w,h in the frame's pixels")
+    four.add_argument("--pad", type=int, default=16, help="px kept around the target (default 16)")
+    for command in (three, four):
+        command.add_argument("frame", type=Path, help="the frame's PNG")
+        command.add_argument("--dump", type=Path, help="its dump, when not <frame>.json or a page folder's dump.json")
+        command.add_argument("--scale", type=float, help="the interface size, when the folder (t100, t075) does not say")
     args = parser.parse_args()
     started = time.time()
     if args.selftest:
@@ -555,13 +1060,21 @@ def main():
         print("%s: %d frames with elements, %d elements, %d distinct crops, %d groups, %.0f s" % (
             args.out / "index.html", len({(r["set"], r["frame"]) for r in rows}), len(rows),
             len({r["hash"] for r in rows}), len({(r["variation"], r["class"]) for r in rows}), time.time() - started))
+    elif args.command == "zones":
+        found = zones(args.frame, args.out, args.dump, args.scale)
+        print("%s: %d zones, %d under a dim layer, %.0f s" % (
+            args.out / "zones.txt", len(found), sum(z["under_dim"] for z in found), time.time() - started))
+    elif args.command == "crop":
+        got = crop(args.frame, args.out, args.zone, args.node, args.rect, args.pad, args.dump, args.scale)
+        print("%s: %dx%d at %d,%d%s" % (args.out / got["crop"], *got["size"], *got["origin"],
+                                        ", under a dim layer" if got["under_dim"] else ""))
     elif args.command == "diff":
         result = diff(args.old, args.new, args.out, args.any_sets)
         print("%s: %d shared states (%d only old, %d only new), %s, %.0f s" % (
             args.out / "diff.html", result["shared"], len(result["only_old"]), len(result["only_new"]),
             ", ".join("%s %d" % (k, len(result["kinds"].get(k, []))) for k in KINDS), time.time() - started))
     else:
-        parser.error("build, diff or --selftest")
+        parser.error("build, diff, zones, crop or --selftest")
 
 
 if __name__ == "__main__":
