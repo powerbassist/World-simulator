@@ -13,22 +13,22 @@ const DateText = preload("res://src/ui/date_text.gd")
 static func refusal(why: Dictionary) -> String:
 	match String(why.get("code", "")):
 		K.REFUSE_KIND:
-			return Strings.t("not a bookable kind of act")
+			return Strings.t("the diary does not take this")
 		K.REFUSE_PASSED:
 			return Strings.t("that date has passed")
 		K.REFUSE_HORIZON:
 			var months := int(why["months"])
-			return Strings.tn("further ahead than %d month", "further ahead than %d months", months) % months
+			return Strings.tn("more than %d month ahead", "more than %d months ahead", months) % months
 		K.REFUSE_BOOKED:
 			return Strings.t("already booked for %s") % _date(why["date"])
 		K.REFUSE_FULL:
 			return Strings.t("the diary is full")
 		K.REFUSE_DEPARTURE:
-			return Strings.t("the journey would have to leave in the past")
+			return Strings.t("no time left to make the trip")
 		K.REFUSE_HOST:
-			return Strings.t("the host received this too recently -- it carries from %s") % _date(why["date"])
+			return Strings.t("they cannot host this again before %s") % _date(why["date"])
 		K.REFUSE_TAKEN:
-			return Strings.t("those days are already taken -- %s") % _date(why["date"])
+			return Strings.t("taken by the booking on %s") % _date(why["date"])
 	return ""
 
 

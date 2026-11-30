@@ -505,7 +505,7 @@ func _blocker() -> Dictionary:
 
 func _check_a_taken_day_says_which() -> void:
 	var date := DateText.date_long(int(_held["day"]), int(_held["month"]), int(_held["year"]))
-	if not _air().disabled or "Not today: those days are already taken -- %s." % date not in _detail_text():
+	if not _air().disabled or "Not today: taken by the booking on %s." % date not in _detail_text():
 		_fail("a taken day does not say which booking holds it: %s" % _detail_text())
 
 
