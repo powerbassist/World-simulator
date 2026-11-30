@@ -68,6 +68,7 @@ func _fit() -> void:
 
 
 func _cap() -> void:
+	_fit()  # the bar takes the game's theme after this node does: its width is read again with the rows laid
 	# The ring's room too: a container's maximum holds its child to it as well (4.7).
 	_gutter.custom_maximum_size.y = _rows.get_combined_minimum_size().y + RingScroll.ROOM * 2
 

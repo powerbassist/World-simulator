@@ -168,6 +168,11 @@ func _check_society(main, where: String) -> void:
 	var books: Rect2 = panel._books.get_global_rect()
 	if not view.grow(0.5).encloses(books) or books.size.y < panel._books.custom_minimum_size.y:
 		_fail("society (%s): the street's verb %s is not whole in the page %s" % [where, books, view])
+	# A scrolled row ends where the total does: the ring's room and the bar stand outside the column.
+	var door_end: float = panel._list._doors[0].get_global_rect().end.x
+	var total_end: float = panel._list._foot.get_global_rect().end.x
+	if absf(door_end - total_end) > 0.5:
+		_fail("society (%s): a door ends at %.0f, the total's column at %.0f" % [where, door_end, total_end])
 	# The list takes the tab's free height first: it has a bar of its own only once the dock is full.
 	var full: float = 1080.0 - WindowManager.DOCK_TOP - WindowManager.DOCK_BOTTOM
 	var dock: float = windows.dock().get_global_rect().size.y
