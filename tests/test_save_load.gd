@@ -50,6 +50,7 @@ const ChambersK = preload("res://src/sim/chambers_constants.gd")
 const Judiciary = preload("res://src/sim/judiciary.gd")
 const JudiciaryK = preload("res://src/sim/judiciary_constants.gd")
 const Economy = preload("res://src/sim/economy.gd")
+const WorldMonth = preload("res://src/sim/world_month.gd")
 const Budget = preload("res://src/sim/budget.gd")
 const Opinion = preload("res://src/sim/opinion.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
@@ -183,6 +184,7 @@ func _init() -> void:
 	_check_energy_absences(loader)
 	_check_programme_fields(loader)
 	_check_approval_causes_absent(loader)
+	_check_growth_terms_absent(loader)
 	_check_offset_by_source_absent(loader)
 	_run_character_roundtrip(loader)
 	_run_commodity_roundtrip(loader)
@@ -239,6 +241,32 @@ func _check_approval_causes_absent(loader) -> void:
 		if not Opinion.causes_of(e).is_empty() or not Opinion.bloc_causes_of(e).is_empty():
 			_fail("an entry saved before the split reads as a split: %s" % [Opinion.causes_of(e)])
 
+
+
+## A history entry carries the addends Economy summed for the month's growth
+## (`growth_terms`, the History step's). It earns NO bump: an entry saved before it
+## has no key, and Economy.growth_causes reads that as no causes -- never a month in
+## which every term rose from zero. Present terms survive the save.
+func _check_growth_terms_absent(loader) -> void:
+	var state = GameState.new_game(loader, "FRA")
+	state.year = 2026
+	state.month = 1
+	for _i in range(2):
+		state.month += 1
+		WorldMonth.tick_month(state, loader)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(state.to_dict()))
+	var kept = GameState.from_dict(saved.duplicate(true))
+	var said: Array = Economy.growth_causes(state.history[-2], state.history[-1])
+	var read: Array = Economy.growth_causes(kept.history[-2], kept.history[-1])
+	if said.is_empty() or read.size() != said.size() or read[0]["term"] != said[0]["term"]:
+		_fail("growth_terms did not survive the save: %s then %s" % [said, read])
+	(saved["history"][-2] as Dictionary).erase("growth_terms")
+	var older = GameState.from_dict(saved)
+	if older == null or older.history.size() != state.history.size():
+		_fail("a save whose history lacks growth terms did not load whole")
+		return
+	if not Economy.growth_causes(older.history[-2], older.history[-1]).is_empty():
+		_fail("a month with no earlier terms reads as having causes")
 
 
 ## Call A PR 2: offset_by_source survives a save, and a save from before it (the key

@@ -24,8 +24,9 @@ extends RefCounted
 ##   division          Division.divide's result, {} when nothing was tabled (V5.2 b+ R2)
 ##   queue             BillQueue.promote's results, the queue's heads tabled or refused at
 ##                     this close, in order; absent when nothing was queued (V5.3 e PR 2)
+##   growth_terms      the player's growth addends as Economy summed them (Economy.growth_causes)
 ##   history_entry     Budget.snapshot merged with Opinion.snapshot, plus Opinion.bloc_causes
-##                     (approval_causes_by_bloc, the month's own split), undated
+##                     (approval_causes_by_bloc, the month's own split) and growth_terms, undated
 ##   character_acts    Characters.tick_month's acts (Array)
 ##   audience_requests Audiences.tick_month's {arrived, lapsed} (V5.2b)
 ##   commitments       Levers.tick_month's {kept, broken} (V5.2b b2)
@@ -235,7 +236,7 @@ static func _step(month: Month, step: String) -> Array:
 		"Energy":
 			Energy.tick_month(state, loader, month.access_by_nation)
 		"Economy":
-			return Economy.month_units(state)
+			return Economy.month_units(state, month.report)
 		# V4.6. Immediately AFTER Economy, from which it derives every nation's capacity
 		# off the `sector_output` that call just settled -- a tick before it would price
 		# this month's production off last month's mix. BEFORE Opinion, so a figure this
@@ -318,6 +319,7 @@ static func _step(month: Month, step: String) -> Array:
 			# Untrimmed, the by-bloc split grows a save ~+3 KB a month (~0.5 MB over a full term set): accepted.
 			if state.player() != null:  # right after Opinion: the month's own split, by bloc (call A; the national is derived)
 				entry["approval_causes_by_bloc"] = Opinion.bloc_causes(state.player())
+				entry["growth_terms"] = month.report.get("growth_terms", {})  # Economy's own addends (Economy.growth_causes)
 			state.append_history(entry)
 			month.report["history_entry"] = entry
 		# U6a prunes resolved bookings older than the strip can reach. The register is
