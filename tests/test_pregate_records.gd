@@ -5,9 +5,10 @@ extends SceneTree
 ##
 ## V5.2 pre-gate B, QA's Interface RECORDs (.superpowers/sdd/v5.2-pregate-b-report.md),
 ## each on the surface that showed it:
-##   1. the Budget, Polling and Legislature titles name the nation, not its id;
-##   2. Polling's change column compares with the previous published poll on the
-##      FIRST view (the history), not only with a poll this panel happened to show;
+##   1. the Budget and Legislature titles name the nation, not its id (the Society
+##      tab's own title left with approval screen C: the window names the nation);
+##   2. a change reads off the history's published polls on the first view: the bloc
+##      tiles' band, test_approval_record.gd;
 ##   4. a hold line comes down when what it named is answered on a paused clock;
 ##   5. the person card shows rapport, the register a decline or a lapse writes;
 ##   7. a promise already given shows ITS date on the greyed Promise row;
@@ -15,12 +16,10 @@ extends SceneTree
 ##   9. a call with nothing to ask opens without an empty line.
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
-const PollNoise = preload("res://src/ui/poll_noise.gd")
 const PersonCard = preload("res://src/ui/person_card.gd")
 const AudienceVerbs = preload("res://src/ui/audience_verbs.gd")
 const PhoneDialog = preload("res://src/ui/phone_dialog.gd")
 const Words = preload("res://src/ui/lever_words.gd")
-const K = preload("res://src/sim/opinion_constants.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -41,7 +40,6 @@ func _process(_delta: float) -> bool:
 	match _frame:
 		3:
 			_check_titles()
-			_check_poll_change()
 			_check_hold_line_clears()
 			_stage_card()
 			_stage_promise_row()
@@ -68,36 +66,10 @@ func _check_titles() -> void:
 	var name: String = _main._loader.nation_name(id)
 	if name == id:
 		_fail("premise: the loader has no name for %s" % id)
-	for panel in [_main._polling_panel, _main._law_panel]:
+	for panel in [_main._law_panel]:
 		var title: String = panel._title.text
 		if not title.ends_with("— " + name):
 			_fail("RECORD 1: a title reads '%s', not the nation's name %s" % [title, name])
-
-
-## A previous month in the history with each bloc ten points away: the column
-## must read the move between the two published polls on the first refresh.
-func _check_poll_change() -> void:
-	var state = _main._state
-	var ns = state.player()
-	var id := PollNoise.poll_id(state.year, state.month)
-	var prev_year := floori((id - 1 - 1) / 12.0)
-	var before := {}
-	for bloc in K.BLOC_KEYS:
-		before[bloc] = clampf(float(ns.bloc_approval.get(bloc, 0.0)) - 10.0, 0.0, 100.0)
-	state.history.append({"year": prev_year, "month": id - 1 - prev_year * 12, "bloc_approval": before,
-		"overall_approval_pct": float(ns.overall_approval_pct)})
-	var panel = _main._polling_panel
-	panel.show()
-	panel._refresh()
-	for bloc in K.BLOC_KEYS:
-		var now := PollNoise.displayed(id, bloc, float(ns.bloc_approval.get(bloc, 0.0)))
-		var then := PollNoise.displayed(id - 1, bloc, float(before[bloc]))
-		var moved := roundf(now - then)
-		var want := "0" if moved == 0.0 else "%+.0f" % moved
-		var got := _bloc_cell(panel, String(K.BLOC_LABEL[bloc]), 3)
-		if got != want:
-			_fail("RECORD 2: %s's change reads '%s' on the first view; the polls moved %s" % [bloc, got, want])
-	state.history.pop_back()
 
 
 ## A clock the player paused, a hold line left from an event: the answer's door
@@ -171,16 +143,6 @@ func _check_refused_answer_looks_refused() -> void:
 		_fail("RECORD 8: a refused card answer is drawn in the live answer's colour")
 	if not theme.has_stylebox("disabled", UiTheme.SUBROW_BUTTON):
 		_fail("RECORD 8: a refused card answer falls back to the slab button's disabled fill")
-
-
-func _bloc_cell(panel: Node, wanted: String, column: int) -> String:
-	for grid in panel.find_children("*", "GridContainer", true, false):
-		var columns: int = grid.columns
-		var cells: Array = grid.get_children()
-		for i in range(0, cells.size(), columns):
-			if cells[i] is Label and cells[i].text == wanted and i + column < cells.size():
-				return (cells[i + column] as Label).text
-	return ""
 
 
 func _text(node: Node) -> String:

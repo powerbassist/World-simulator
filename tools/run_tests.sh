@@ -32,6 +32,7 @@ tests=(
   tests/test_sector_warning_view.gd
   tests/test_opinion.gd
   tests/test_polling_panel.gd
+  tests/test_approval_record.gd
   tests/test_state_copy.gd
   tests/test_nation_fields.gd
   tests/test_tick_levers.gd

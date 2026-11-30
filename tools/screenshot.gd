@@ -127,6 +127,11 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --mid-term --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --programme-file offer   (or: booked)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 18 --open overview
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open society
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 18 --open society
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 18 --open society --pick-month 0
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 18 --open society --pick-month 1
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 18 --open society --pick-month middle
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:-0.2 --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:0.5 --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --goal prog_jobs_first:-0.2 --goal prog_maastricht_letter:0.4 --open overview
@@ -493,6 +498,9 @@ var _mood := -1.0
 ## --mid-term: seven months into the term with nothing chosen, the page a loaded
 ## game shows (the Overview's programme row, "No programme goal this term.").
 var _mid_term := false
+## --pick-month N|middle: the Society screen's month picked (0 is the month the term
+## opened in); without it the screen shows today.
+var _pick_month := ""
 ## V5.2-0a, --months N: N real months on the clock first, so the charts have a
 ## history to draw.
 var _months := 0
@@ -1375,6 +1383,8 @@ func _init() -> void:
 			_console = "errors"
 		elif args[i] == "--mid-term":
 			_mid_term = true
+		elif args[i] == "--pick-month" and i + 1 < args.size():
+			_pick_month = args[i + 1]
 		elif args[i] == "--speaker":
 			_speaker = true
 		elif args[i] == "--broken-word":
@@ -1507,6 +1517,12 @@ func _process(_delta: float) -> bool:
 		_apply_view()
 	# Two frames ahead: the panel states what it proposes, the projections run to
 	# the end, and the settled panel redraws in time for the capture.
+	if _frame == _frames_wanted - 2 and _pick_month != "" and not _menu:
+		var society = _main._polling_panel
+		var count: int = society._months.size()
+		society.pick_month(count / 2 if _pick_month == "middle" else int(_pick_month))
+		if count == 0:
+			push_error("--pick-month needs --open society")
 	if _frame == _frames_wanted - 2 and not _menu and not _forecast_computing 			and _main._windows.is_open("finances"):
 		_main._windows.frame("finances")._content._process(0.0)
 		_main._windows.frame("finances")._content._forecast.drain()
