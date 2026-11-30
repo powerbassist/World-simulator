@@ -26,10 +26,10 @@ const HOLDS_WITHIN := 0.5
 
 ## A row's name by its key; time in office, the issues and an unknown source are read below.
 const NAMES := {
-	"competence": "Your record", "programme": "Programme delivered", "unrest": "The street",  # i18n: msgid
-	"clamp": "At the limit", "direct:start": "Where you started", "direct:acts": "People's acts",  # i18n: msgid
+	"competence": "Your record", "programme": "Programme results", "unrest": "The street",  # i18n: msgid
+	"clamp": "Swing limit", "direct:start": "Where you started", "direct:acts": "Others' actions",  # i18n: msgid
 	"direct:addresses": "Your addresses", "direct:laws": "Laws passed", "direct:events": "Events",  # i18n: msgid
-	"direct:earlier": "Before records began", "direct:bound": "Held at the limit",  # i18n: msgid
+	"direct:earlier": "Before records began", "direct:bound": "Limit on decisions",  # i18n: msgid
 	"direct:programme": "Programme choices", "direct:units": "New services",  # i18n: msgid
 	"direct:diplomacy": "Diplomacy", "direct:campaign": "Campaign actions", "direct:firms": "Companies",  # i18n: msgid
 	"direct:energy": "Energy", "direct:investment": "Investment", "direct:pledges": "Pledges",  # i18n: msgid
@@ -49,7 +49,7 @@ const CAUSE_DOORS := {  # i18n: ok row keys and window ids
 ## Row key -> why it has no door. Any other `direct` row is a decision already taken.
 const NOTES := {
 	"direct:start": "came with the office", "competence": "since you took office",  # i18n: msgid
-	"clamp": "opinion's limit", "direct:bound": "opinion's limit",  # i18n: msgid
+	"clamp": "fixed rule", "direct:bound": "fixed rule",  # i18n: msgid
 }
 ## Window id -> the door's words and where it leads.
 const DOORS := {
@@ -150,7 +150,7 @@ static func points_text(value: float) -> String:
 ## The poll against where the causes pull.
 static func headline(poll: float, target: float) -> String:
 	if target > poll + HOLDS_WITHIN:
-		return Strings.t("Polls say %s. The causes pull opinion up, toward %s.") % [Num.f(poll, 0), Num.f(target, 0)]
+		return Strings.t("Polls say %s. The causes pull higher, toward %s.") % [Num.f(poll, 0), Num.f(target, 0)]
 	if target < poll - HOLDS_WITHIN:
-		return Strings.t("Polls say %s. The causes pull opinion down, toward %s.") % [Num.f(poll, 0), Num.f(target, 0)]
-	return Strings.t("Polls say %s, and the causes hold it there.") % Num.f(poll, 0)
+		return Strings.t("Polls say %s. The causes pull lower, toward %s.") % [Num.f(poll, 0), Num.f(target, 0)]
+	return Strings.t("Polls say %s, close to where the causes pull.") % Num.f(poll, 0)
