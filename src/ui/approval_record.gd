@@ -102,7 +102,8 @@ static func _month(entry: Dictionary, families: Dictionary) -> Dictionary:
 ## The picked month's families, biggest pull first: {family, pts, causes
 ## [{key, pts, shown, door, text, tip}], rest, rest_pts, single}. A family whose one
 ## printed cause is all that moved it is `single`: one line, the cause's name on it.
-## `rest` counts every other row that moved it, those too small to print included.
+## `rest` counts every other row that moved it, those too small to print included,
+## unless all of those together still print as nothing.
 static func blocks(record: Dictionary, families: Dictionary) -> Array:
 	var out: Array = []
 	for family in families.get("families", []):
@@ -128,6 +129,8 @@ static func blocks(record: Dictionary, families: Dictionary) -> Array:
 		for cause in causes.slice(CAUSES_SHOWN):
 			rest += 1
 			rest_pts += float(cause["pts"])
+		if causes.size() <= CAUSES_SHOWN and absf(rest_pts) < SHOWN_PTS:
+			rest = 0  # crumbs adding to nothing are no line
 		out.append({"family": String(family["id"]), "pts": sum, "causes": causes.slice(0, CAUSES_SHOWN),
 			"rest": rest, "rest_pts": rest_pts, "single": causes.size() == 1 and rest == 0})
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absf(a["pts"]) > absf(b["pts"]))

@@ -7,8 +7,10 @@ extends "res://src/ui/approval_chart.gd"
 const ApprovalRecord = preload("res://src/ui/approval_record.gd")
 
 const HEIGHT := 168.0
-## The plot's bottom edge; the month labels sit under it.
+## The plot's bottom edge; the labels sit under it.
 const PLOT_END := 146.0
+## The row a vote in view adds under the plot, so its label never fights a month's.
+const VOTE_ROW := 15.0
 const BAR_MAX := 34.0
 ## A part under this many points, or this many pixels tall, is not drawn.
 const PART_PTS := 0.03
@@ -19,7 +21,13 @@ var _looks: Dictionary = {}
 
 
 func fit() -> void:
-	custom_minimum_size = Vector2(MIN_WIDTH, HEIGHT) * UiTheme.text_scale()
+	var voted := _months.any(func(m: Dictionary) -> bool: return m["vote"])
+	custom_minimum_size = Vector2(MIN_WIDTH, HEIGHT + (VOTE_ROW if voted else 0.0)) * UiTheme.text_scale()
+
+
+func show_months(months: Array, index: int) -> void:
+	super(months, index)
+	fit()
 
 
 func plot_end() -> float:
@@ -102,26 +110,30 @@ func draw_marks() -> void:
 	_draw_months()
 
 
-## The picked month, the votes, then January and July; a label that would touch another
-## is left out.
+## The votes on their row under the plot; under that the picked month, then January
+## and July. A label that would touch another on its row is left out.
 func _draw_months() -> void:
-	var font := get_theme_default_font()
-	var taken: Array[Vector2] = []
+	var votes: Array[Vector2] = []
+	var months: Array[Vector2] = []
 	var order: Array = [_picked]
 	for i in _months.size():
-		if _months[i]["vote"] and not i in order:
-			order.append(i)
-	for i in _months.size():
-		if int(_months[i]["month"]) in [1, 7] and not i in order:
+		if _months[i]["vote"]:
+			_axis_label(i, votes, true)
+		if i != _picked and int(_months[i]["month"]) in [1, 7]:
 			order.append(i)
 	for i in order:
-		var words := DateText.mon_year(_months[i]["month"], _months[i]["year"])
-		if _months[i]["vote"]:
-			words = Strings.t("Vote %s") % words
-		var w := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px()).x
-		var x := clampf(column_x(i) - w * 0.5, 0.0, maxf(size.x - w, 0.0))
-		var span := Vector2(x - 6.0, x + w + 6.0)
-		if taken.any(func(t: Vector2) -> bool: return span.x < t.y and t.x < span.y):
-			continue
-		taken.append(span)
-		text(Vector2(x, size.y - scaled(5.0)), words, UiTheme.TEXT if i == _picked else UiTheme.TEXT_DIM)
+		_axis_label(i, months)
+
+
+func _axis_label(i: int, taken: Array[Vector2], vote := false) -> void:
+	var words := DateText.mon_year(_months[i]["month"], _months[i]["year"])
+	if vote:
+		words = Strings.t("Vote %s") % words
+	var w := get_theme_default_font().get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px()).x
+	var x := clampf(column_x(i) - w * 0.5, 0.0, maxf(size.x - w, 0.0))
+	var span := Vector2(x - 6.0, x + w + 6.0)
+	if taken.any(func(t: Vector2) -> bool: return span.x < t.y and t.x < span.y):
+		return
+	taken.append(span)
+	var y := plot_end() + scaled(VOTE_ROW) if vote else size.y - scaled(5.0)
+	text(Vector2(x, y), words, UiTheme.TEXT if i == _picked and not vote else UiTheme.TEXT_DIM)

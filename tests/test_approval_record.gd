@@ -74,6 +74,7 @@ func _process(_delta: float) -> bool:
 		5:
 			_check_doors()
 			_check_colours()
+			_check_a_vote_has_its_row()
 			_books_lose_focus_to_a_street_door()
 		9:
 			_check_landed_on_the_street()
@@ -159,6 +160,8 @@ func _check_list_blocks() -> void:
 	_equal("the rest are counted, the one too small to print included", int(budget["rest"]), 3)
 	_near("and summed", float(budget["rest_pts"]), 0.17)
 	_check(bool(blocks[0]["single"]) and bool(blocks[4]["single"]) and not bool(blocks[1]["single"]), "a one-member family is one line")
+	var crumbs: Array = ApprovalRecord.blocks({"rows": {"issue:health": 0.3, "issue:europe": 0.01}}, _families())
+	_check(crumbs.size() == 1 and bool(crumbs[0]["single"]) and int(crumbs[0]["rest"]) == 0, "crumbs that add to nothing are no row: %s" % [crumbs])
 	# One printable cause among small ones: the family's sum never stands under its name.
 	var mixed: Array = ApprovalRecord.blocks({"rows": {"issue:health": 0.06, "issue:defence": -0.04,
 		"issue:pensions": -0.04, "issue:education": -0.04, "issue:europe": -0.04}}, _families())
@@ -341,6 +344,21 @@ func _check_doors() -> void:
 			_asked.clear()
 			door.pressed.emit()
 			_equal("the Economy door", _asked, [["economy", ""]])
+
+
+## A vote in view adds the label's own row under the causes.
+func _check_a_vote_has_its_row() -> void:
+	var before: float = _panel._causes_chart.custom_minimum_size.y
+	var served = _state.player().terms_served
+	_state.player().terms_served = 1
+	var keep = _state.player().months_in_term
+	_state.player().months_in_term = 2
+	_panel._refresh()
+	_check(_panel._causes_chart.custom_minimum_size.y > before, "the chart makes room for the vote's label")
+	_state.player().terms_served = served
+	_state.player().months_in_term = keep
+	_panel._refresh()
+	_check(is_equal_approx(_panel._causes_chart.custom_minimum_size.y, before), "and gives it back")
 
 
 ## The street's door stays on this screen: it lands on Books, and asks for no tab.
