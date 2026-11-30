@@ -3265,6 +3265,8 @@ func _tick_months(months: int) -> void:
 	if _main._election_panel != null and _main._election_panel.visible:
 		_main._election_panel.hide()
 		_main._clock.paused = false
+	# So does a month's front page. Cleared with no note: a note would open the inbox beside the page.
+	_main._hud.front_page.clear()
 	_main._update_top_bar()
 
 
