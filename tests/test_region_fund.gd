@@ -156,7 +156,7 @@ func _check_strip(region) -> void:
 		var eur_text: String = (eur_slider.get_meta("value_label") as Label).text
 		var years_text: String = (years_slider.get_meta("value_label") as Label).text
 		# #316's ask: the money beside the slider too, the sim's estimate at its level.
-		if eur_text != Strings.t("%s %% of the region's output: %s a year") % [Num.f(share, 1), EffectsStrip.size_text(eur)]:
+		if eur_text != Strings.t("%s%% of the region's output: %s a year") % [Num.f(share, 1), EffectsStrip.size_text(eur)]:
 			_fail("fund: the yearly sum reads '%s', not the share and the sim's %s bn" % [eur_text, Num.f(eur, 2)])
 		if years_text != Strings.tn("%d year", "%d years", years) % years:
 			_fail("fund: the years read '%s'" % years_text)
@@ -194,7 +194,7 @@ func _check_since(_copy: Dictionary) -> void:
 		_fail("snapshot: the opened row has no start figure")
 		return
 	var said = _live_since()
-	var want: String = Strings.t("Unemployment here since it began: %s -> %s %%.") % [Num.f(at, 1),
+	var want: String = Strings.t("Unemployment here since it began: %s -> %s%%.") % [Num.f(at, 1),
 		Num.f(RegionFunds.unemployment_here(_main._state, ns, String(row["region_id"])), 1)]
 	if said == null or (said as Label).text != want:
 		_fail("snapshot: the row reads '%s', not '%s'" % [said.text if said != null else "<none>", want])

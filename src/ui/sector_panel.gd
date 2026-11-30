@@ -339,8 +339,8 @@ func _head(ns) -> void:
 	split.add_child(figures)
 	PanelKit.figure_tile(figures, EffectsStrip.whole_text(float(reading["output"])), tr("Output"))
 	PanelKit.figure_tile(figures, CompanyVerb.thousands(float(reading["jobs"])), tr("Jobs"))
-	PanelKit.figure_tile(figures, tr("%s %%") % Num.fs(float(reading["trend"]), 1), tr("Trend a year"))
-	PanelKit.figure_tile(figures, tr("%s %%") % Num.f(float(reading["of_gdp"]), 1), tr("Of GDP"))
+	PanelKit.figure_tile(figures, tr("%s%%") % Num.fs(float(reading["trend"]), 1), tr("Trend a year"))
+	PanelKit.figure_tile(figures, tr("%s%%") % Num.f(float(reading["of_gdp"]), 1), tr("Of GDP"))
 	SectorProgramme.build(self, box, ns, sector)
 
 

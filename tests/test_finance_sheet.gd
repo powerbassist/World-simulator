@@ -476,7 +476,7 @@ func _check_scope(want: Dictionary, price: FinancePrice, whole: Dictionary, extr
 	if ends != [EffectsStrip.whole_text(deficit_now), EffectsStrip.whole_text(deficit_after)]:
 		_fail("the sheet's deficit is not today -> the whole bill: %s" % [ends])
 	# The "% of GDP" figure is the whole bill's too (QA's surviving mutant on #368: the programme path's cost).
-	var pct := Num.f(deficit_after / gdp * 100.0, 2) + " % of GDP"
+	var pct := Num.f(deficit_after / gdp * 100.0, 2) + "% of GDP"
 	if drawn.sub(last) != pct:
 		_fail("the sheet's deficit in %% of GDP is not the whole bill's: '%s', wanted '%s'" % [drawn.sub(last), pct])
 	# One screen, one figure (the parent's ruling after #368): the rail's waterfall runs the same bill as the sheet's
@@ -840,11 +840,11 @@ func _check_a_surplus_says_surplus() -> void:
 			_fail("premise (%s): the books run %.2f to %.2f %% of GDP" % [words, was, will])
 		var want := [
 			"%s → %s bn" % [Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0)], words + ", a year",
-			"%s → %s %%" % [Num.f(absf(was), 2), Num.f(absf(will), 2)], words + ", of GDP"]
+			"%s → %s%%" % [Num.f(absf(was), 2), Num.f(absf(will), 2)], words + ", of GDP"]
 		# T9 on #468: the page's lead says the same of today's books, with an unsigned figure.
 		var lead: String = _panel._lead.get_parsed_text()
 		# A figure and its unit never part at a line's end.
-		var side := "the %s is %s\u00a0bn (%s\u00a0%% of GDP)" % ["surplus" if was < 0.0 else "deficit",
+		var side := "the %s is %s\u00a0bn (%s%% of GDP)" % ["surplus" if was < 0.0 else "deficit",
 			Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(was), 2)]
 		if not lead.contains(side):
 			_fail("%s: the lead says '%s', want '%s'" % [words, lead, side])
@@ -867,7 +867,7 @@ func _check_a_surplus_says_surplus() -> void:
 			var pct := float(end[1])
 			var bar: Rect2 = chart.bar_rect(row)
 			var drawn := [chart.label(row), chart.figure(row), chart.sub(row)]
-			var told := [end[3], Strings.t("%s bn") % Num.f(absf(pct * float(end[2]) / 100.0), 0), "%s %% of GDP" % Num.f(absf(pct), 2)]
+			var told := [end[3], Strings.t("%s bn") % Num.f(absf(pct * float(end[2]) / 100.0), 0), "%s%% of GDP" % Num.f(absf(pct), 2)]
 			if drawn != told or (pct < 0.0) != (bar.position.x >= chart.zero_rect().position.x - 1.0):
 				_fail("%s: the balance says %s at %s (zero %s), want %s" % [words, drawn, bar, chart.zero_rect().position.x, told])
 		var sides: Array = chart.side_names().map(func(side: Array) -> String: return side[0])

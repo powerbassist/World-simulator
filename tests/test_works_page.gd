@@ -235,7 +235,7 @@ func _check_figures() -> void:
 	if said != _page.tr_n("%s would open %d month after your term ends.", "%s would open %d months after your term ends.", 5) % [picked["name"], 5]:
 		_fail("an offer opening five months after the term reads '%s'" % said)
 	var with := Num.f(WorksRows.bill_at(rows, _now(), String(picked["id"])), 2)
-	if not _text_under(_with_meta("works_sheet", _page)).contains(_page.tr("Works' bill: %s %% of GDP. No vote.") % with):
+	if not _text_under(_with_meta("works_sheet", _page)).contains(_page.tr("Works' bill: %s%% of GDP. No vote.") % with):
 		_fail("the sheet's works' bill is not %s with the picked offer" % with)
 	if not _text_under(_with_meta("works_sheet", _page)).contains(_page.tr("It takes a free slot.")):
 		_fail("with every slot free the sheet does not say it takes a free slot")
@@ -342,7 +342,7 @@ func _check_apart(control: Control, where: String) -> void:
 ## One work building, an offer picked: the head's bill is the register's, the sheet takes the last slot.
 func _check_one_free() -> void:
 	var ns = _state().player()
-	var bill: String = _page.tr("%s %%") % Num.f(Projects.bill_pct_gdp(ns, _main._loader), 3)
+	var bill: String = _page.tr("%s%%") % Num.f(Projects.bill_pct_gdp(ns, _main._loader), 3)
 	if Projects.bill_pct_gdp(ns, _main._loader) <= 0.0 or not _text_under(_page).contains(bill + " "):
 		_fail("the head's bill tile does not read %s" % bill)
 	var sheet = _with_meta("works_sheet", _page)

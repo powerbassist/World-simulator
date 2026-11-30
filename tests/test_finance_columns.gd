@@ -501,8 +501,9 @@ func _check_rate_words() -> void:
 	if FinanceRows.change_figures(ns, row) != "index\u00a0100 → 105":
 		_fail("the change reads '%s'" % FinanceRows.change_figures(ns, row))
 	row = {"channel": FinanceDraft.TAX, "key": "vat", "live": 20.0, "draft": 21.0}
-	if not FinanceRows.change_figures(ns, row).ends_with("\u00a0%") or FinanceRows.change_figures(ns, row).count("%") != 1:
-		_fail("a percentage's change reads '%s'" % FinanceRows.change_figures(ns, row))
+	var shown := FinanceRows.change_figures(ns, row)
+	if not shown.ends_with("%") or not shown.trim_suffix("%").right(1).is_valid_int() or shown.count("%") != 1:
+		_fail("a percentage's change reads '%s'" % shown)
 	_panel._draft.drop(FinanceDraft.TAX, "alcohol_duty")
 	# The editor's step line names an index step the same way: "index 10", never a bare 10.
 	await _open(FinanceDraft.TAX, "alcohol_duty")

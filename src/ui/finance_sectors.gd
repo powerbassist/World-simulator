@@ -36,6 +36,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
+const FinanceUnits = preload("res://src/ui/finance_units.gd")
 const FinanceLever = preload("res://src/ui/finance_lever.gd")
 
 ## The share a move takes, in points of the line: one to ten.
@@ -138,13 +139,13 @@ func _sector_row(dns, sector: Dictionary, share: float, warned: bool) -> void:
 	name.custom_minimum_size.x = FinanceRows.NAME_WIDTH * UiTheme.text_scale()
 	name.autowrap_mode = TextServer.AUTOWRAP_OFF
 	name.set_meta("sector", id)
-	var figure := PanelKit.plain_line(row, Strings.t("%s %s") % [quantity_text(Sectors.quantity(dns, _loader, _line, id)), unit_text(sector)], PanelKit.Tone.DIM)
+	var figure := PanelKit.plain_line(row, quantity_text(Sectors.quantity(dns, _loader, _line, id)) + FinanceUnits.after(unit_text(sector)), PanelKit.Tone.DIM)
 	figure.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	figure.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a second line where the sheet is a column, never cut
 	figure.custom_minimum_size.x = FinanceRows.CAPTION_MIN * UiTheme.text_scale()  # wrapped, never a word a line
 	figure.tooltip_text = figure.text
 	figure.mouse_filter = Control.MOUSE_FILTER_PASS
-	var pct := PanelKit.plain_line(row, Strings.t("%s %% of the line") % Num.f(100.0 * share, 0), PanelKit.Tone.PLAIN)
+	var pct := PanelKit.plain_line(row, Strings.t("%s%% of the line") % Num.f(100.0 * share, 0), PanelKit.Tone.PLAIN)
 	pct.autowrap_mode = TextServer.AUTOWRAP_OFF
 	pct.custom_minimum_size.x = FinanceRows.PCT_WIDTH * UiTheme.text_scale()
 	# The share as a bar in the line's own colour (decision 5: never the accent), on a 0-100 % scale: a locked lever.
@@ -195,7 +196,7 @@ func _chip(dns, why_of: Dictionary) -> void:
 	if target <= drafted_pct:
 		return  # the slider's reach is spent: its caption says where it ends
 	var chip := PanelKit.sized(Button.new())
-	chip.text = Strings.t("Raise to %s %%") % Num.f(target, 1)
+	chip.text = Strings.t("Raise to %s%%") % Num.f(target, 1)
 	chip.set_meta("raise_line", _line)
 	chip.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	ActsOn.tag(chip, subjects)
@@ -303,14 +304,14 @@ func _price(dns, sectors: Array, strip, move: Button, refusal: Label) -> void:
 	var parts := PackedStringArray()
 	for id in [from_id, to_id]:
 		var sector := _sector(sectors, id)
-		parts.append(Strings.t("%s %s -> %s %s.") % [SectorWarningView.sector_name(sector), quantity_text(Sectors.quantity(dns, _loader, _line, id)),
-			quantity_text(Sectors.quantity(cns, _loader, _line, id)), unit_text(sector)])
+		parts.append(Strings.t("%s %s -> %s%s.") % [SectorWarningView.sector_name(sector), quantity_text(Sectors.quantity(dns, _loader, _line, id)),
+			quantity_text(Sectors.quantity(cns, _loader, _line, id)), FinanceUnits.after(unit_text(sector))])
 	# Paying from a warned sector is the tradeoff (the parent's ruling on #290): said here.
 	if SectorWarnings.warning(dns, _loader, _line, from_id) != "":
 		parts.append(Strings.t("Slipping too: %s.") % SectorWarningView.sector_name(_sector(sectors, from_id)))
 	var change := 100.0 * (Sectors.factor(cns, _line) / maxf(Sectors.factor(dns, _line), 0.000001) - 1.0)
 	strip.show_lines(Strings.t("Treasury"), EffectsStrip.cost_text(0.0), 0.0, " ".join(parts),
-		Strings.t("Effect on %s, for the same money: %s %%.") % [Strings.t(String(CHANNEL.get(_line, ""))), Num.fs(change, 1)])
+		Strings.t("Effect on %s, for the same money: %s%%.") % [Strings.t(String(CHANNEL.get(_line, ""))), Num.fs(change, 1)])
 
 
 ## A quantity as the tile prints it: two decimals under ten (5.34 beds), one at or above (100.9, an index), so the figure

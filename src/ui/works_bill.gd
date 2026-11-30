@@ -154,5 +154,5 @@ func _get_tooltip(at: Vector2) -> String:
 	var m := _first + roundi(at.x / maxf(size.x, 1.0) * float(_last - _first))
 	var when := DateText.mon_year((m - 1) % 12 + 1, (m - 1) / 12)
 	if _with == "":
-		return tr("%s: %s %% of GDP a year") % [when, Num.f(WorksRows.bill_at(_rows, m), 2)]
-	return tr("%s: %s %% of GDP a year; %s with %s") % [when, Num.f(WorksRows.bill_at(_rows, m), 2), Num.f(_at(m, _with), 2), _with_name]
+		return tr("%s: %s%% of GDP a year") % [when, Num.f(WorksRows.bill_at(_rows, m), 2)]
+	return tr("%s: %s%% of GDP a year; %s with %s") % [when, Num.f(WorksRows.bill_at(_rows, m), 2), Num.f(_at(m, _with), 2), _with_name]

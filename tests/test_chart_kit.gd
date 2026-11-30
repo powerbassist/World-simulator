@@ -346,7 +346,7 @@ func _check_waterfall() -> void:
 		_fail("the waterfall's tones are wrong: %s %s %s" % [chart.bar_color(0), chart.bar_color(1), chart.bar_color(2)])
 	# Pass 1 on #443: a long step name is cut to its column with an ellipsis, never drawn over its bar.
 	var font := chart.get_theme_default_font()
-	var cut: String = ChartWaterfall.fit(font, "Creation of Retail turnover tax, 0.0 → 2.0 %", 80.0, 13)
+	var cut: String = ChartWaterfall.fit(font, "Creation of Retail turnover tax, 0.0 → 2.0%", 80.0, 13)
 	if not cut.ends_with("…") or font.get_string_size(cut, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x > 80.0:
 		_fail("a long waterfall label is not cut to its column: '%s'" % cut)
 	if ChartWaterfall.fit(font, "Today", 80.0, 13) != "Today":
@@ -457,7 +457,7 @@ func _check_small_steps_fold() -> void:
 func _check_a_long_figure_is_never_cut() -> void:
 	var chart := ChartWaterfall.new()
 	_box.add_child(chart)
-	var tails := {1: ", 11.0 → 11.5 % of GDP", 3: ", 7.4 → 7.5 € a passenger", 4: ", 4.0 → 4.1 pt"}
+	var tails := {1: ", 11.0 → 11.5% of GDP", 3: ", 7.4 → 7.5 € a passenger", 4: ", 4.0 → 4.1 pt"}
 	var names := {1: "Health", 3: "Air passenger tax", 4: "High-income surcharge"}
 	chart.unfolded = true
 	chart.setup({"label": "Today", "value": 147.0}, [{"label": names[1], "tail": tails[1], "value": -14.6},

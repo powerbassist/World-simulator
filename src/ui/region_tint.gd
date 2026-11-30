@@ -48,7 +48,7 @@ static func rows(state, ns, regions: Array, access: Dictionary, measure: String)
 		match measure:
 			"per_head":
 				var index := Regions.gdp_per_head_index(ns, regions, id, Migration.region_share(ns, id))
-				out[id] = _row(1.0 / index if index > 0.0 else 0.0, LEVEL_WORSE, LEVEL_MUCH_WORSE, "%s %%" % Num.f(index * 100.0, 0))
+				out[id] = _row(1.0 / index if index > 0.0 else 0.0, LEVEL_WORSE, LEVEL_MUCH_WORSE, Strings.t("%s%%") % Num.f(index * 100.0, 0))
 			"change":
 				if not (moved["here"] as Dictionary).has(id):
 					out[id] = {"tone": NONE, "label": ""}
@@ -62,7 +62,7 @@ static func rows(state, ns, regions: Array, access: Dictionary, measure: String)
 					out[id] = _row(rel, CHANGE_WORSE, CHANGE_MUCH_WORSE, text)
 			_:
 				var u := Regions.unemployment_pct(ns, regions, id, access, sited)
-				out[id] = _row(u / nation if nation > 0.0 else 0.0, LEVEL_WORSE, LEVEL_MUCH_WORSE, "%s %%" % Num.f(u, 1))
+				out[id] = _row(u / nation if nation > 0.0 else 0.0, LEVEL_WORSE, LEVEL_MUCH_WORSE, Strings.t("%s%%") % Num.f(u, 1))
 	return out
 
 

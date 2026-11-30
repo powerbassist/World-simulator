@@ -154,7 +154,7 @@ func _check_the_chip() -> void:
 	if chip == null or chip.disabled:
 		_fail("raise: no live chip")
 		return
-	var want: String = Strings.t("Raise to %s %%") % Num.f(target, 1)
+	var want: String = Strings.t("Raise to %s%%") % Num.f(target, 1)
 	if (chip as Button).text != want:
 		_fail("raise: the chip reads '%s', the largest restore inside the slider's reach is '%s'" % [(chip as Button).text, want])
 	(chip as Button).pressed.emit()
@@ -167,7 +167,7 @@ func _check_the_chip() -> void:
 func _check_the_chip_writes_its_figure(named: String) -> void:
 	var held: float = _panel._draft.value(FinanceDraft.SPENDING, LINE)
 	var step: float = _panel._editor.LINE_STEP
-	if named != Strings.t("Raise to %s %%") % Num.f(held, 1) or not is_equal_approx(held, snappedf(held, step)):
+	if named != Strings.t("Raise to %s%%") % Num.f(held, 1) or not is_equal_approx(held, snappedf(held, step)):
 		_fail("raise: the chip named '%s', the shared draft holds %s" % [named, held])
 	if String(_panel._editor._box.text) != Num.f(held, 1):
 		_fail("raise: the editor's box reads '%s', the chip wrote %s" % [_panel._editor._box.text, Num.f(held, 1)])

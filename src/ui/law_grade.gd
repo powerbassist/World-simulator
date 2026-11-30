@@ -23,6 +23,7 @@ const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
+const FinanceUnits = preload("res://src/ui/finance_units.gd")
 
 const CHIP_META := "grade"
 const STRIP_META := "grade_strip"
@@ -31,7 +32,7 @@ const STRIP_META := "grade_strip"
 ## "400 lycees": the row's size at a grade, with no decimal when it has none.
 static func size_text(law, scale: float) -> String:
 	var value := float(law.magnitude["value"]) * scale
-	return "%s %s" % [Num.f(value, 0 if is_equal_approx(value, roundf(value)) else 1), Strings.law_unit(law)]
+	return Num.f(value, 0 if is_equal_approx(value, roundf(value)) else 1) + FinanceUnits.after(Strings.law_unit(law))
 
 
 ## A bill as the page reads it at a grade. The tabled bill stays the row: forecast_counts reads

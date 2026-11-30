@@ -102,7 +102,7 @@ static func readout_lines(state, loader, nation_id: String, plant_id: String) ->
 		var left := int(entry.get("months_left", 0))
 		status = Strings.t("Under construction")
 		if nation_id == String(state.player_nation_id):
-			status = Strings.tn("Under construction: %s %% built, %d month left", "Under construction: %s %% built, %d months left", left) % [
+			status = Strings.tn("Under construction: %s%% built, %d month left", "Under construction: %s%% built, %d months left", left) % [
 				Num.f(progress(entry, loader) * 100.0, 0), left]
 	return [["%s · %s" % [title, where] if where != "" else title, UITheme.SIZE_SMALL], [status, UITheme.SIZE_MICRO]]
 

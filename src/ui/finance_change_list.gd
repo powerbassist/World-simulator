@@ -239,7 +239,7 @@ func _change(parent: Control, row: Dictionary, gain: float) -> void:
 	# The side's head says "% of GDP" once; the row keeps the sign of a share.
 	var rate := FinanceRows.change_figures(ns, row)
 	if channel == FinanceDraft.SPENDING:
-		rate = rate.replace(Strings.t(" % of GDP"), " %")  # i18n: ok a unit's sign
+		rate = rate.replace(Strings.t("% of GDP"), Strings.t("%"))  # i18n: ok a unit's sign
 	_word(second, rate, UiTheme.CAPTION)
 	if not born and not abolished:
 		_who_line(second, channel, key, float(row["draft"]) > float(row["live"]))

@@ -43,8 +43,8 @@ static func build(parent: Control, r: Dictionary, rows: Array, now: int, free_sl
 	if kind != WorksRows.DONE:
 		var months := int(r["left"]) if kind == WorksRows.BUILDING else int(r["months"])
 		_figure(tiles, Strings.tn("%d month", "%d months", months) % months, Strings.t("opens %s") % _mon(opens))
-		_figure(tiles, EffectsStrip.size_text(float(r["cost_bn"])), Strings.t("a year · %s %% of GDP") % Num.f(float(r["cost_pct"]), 3))
-	_figure(tiles, Strings.t("+%s %%") % Num.f(float(r["growth_pct"]), 3), Strings.t("growth a year, once open"))
+		_figure(tiles, EffectsStrip.size_text(float(r["cost_bn"])), Strings.t("a year · %s%% of GDP") % Num.f(float(r["cost_pct"]), 3))
+	_figure(tiles, Strings.t("+%s%%") % Num.f(float(r["growth_pct"]), 3), Strings.t("growth a year, once open"))
 	if kind != WorksRows.DONE:
 		_figure(tiles, EffectsStrip.size_text(float(r["all_bn"])), Strings.t("in all, over the build"))
 	if kind == WorksRows.OFFER:
@@ -63,7 +63,7 @@ static func build(parent: Control, r: Dictionary, rows: Array, now: int, free_sl
 static func _if_started(body: Control, r: Dictionary, rows: Array, now: int, free_slots: int) -> void:
 	PanelKit.heading(body, Strings.t("If you start it"))
 	AnswerRow.fill_who(AnswerRow.who_box(body), r["blocs"])
-	PanelKit.plain_line(body, Strings.t("Works' bill: %s %% of GDP. No vote.") % Num.f(WorksRows.bill_at(rows, now, String(r["id"])), 2),
+	PanelKit.plain_line(body, Strings.t("Works' bill: %s%% of GDP. No vote.") % Num.f(WorksRows.bill_at(rows, now, String(r["id"])), 2),
 		PanelKit.Tone.PLAIN)
 	PanelKit.plain_line(body, Strings.t("It takes the last free slot.") if free_slots == 1 else Strings.t("It takes a free slot."))
 	PanelKit.plain_line(body, Strings.t("Its growth arrives over five years."))

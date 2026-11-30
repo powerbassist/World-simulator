@@ -54,7 +54,7 @@ static func build(box: VBoxContainer, key: String, counters: Array, fill: Callab
 		chance.get_meta("chart").setup(lo, (lo + hi) / 2.0, hi, {"track": [0.0, 100.0], "places": 0})
 	for option in counters:
 		var chip := PanelKit.sized(Button.new())
-		chip.text = Strings.t("%d %%") % roundi(100.0 * float(option["counter"]))
+		chip.text = Strings.t("%d%%") % roundi(100.0 * float(option["counter"]))
 		PanelKit.toggle(chip)
 		chip.button_group = group
 		chip.button_pressed = String(option["id"]) == String(shown["id"])
@@ -70,4 +70,4 @@ static func build(box: VBoxContainer, key: String, counters: Array, fill: Callab
 
 ## An answer id's words: negotiate_N is "Counter N %".
 static func label(id: String) -> String:
-	return Strings.t("Counter %d %%") % int(id.trim_prefix("negotiate_"))
+	return Strings.t("Counter %d%%") % int(id.trim_prefix("negotiate_"))

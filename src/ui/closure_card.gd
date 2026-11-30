@@ -65,12 +65,12 @@ static func result(box: Control, loader, ns, line: Dictionary) -> void:
 ## #286: the reason is true).
 static func reason(row: Dictionary) -> String:
 	var months := int(row["window_months"])
-	var fell := Strings.tn("Its output fell %s %% in %d month.", "Its output fell %s %% in %d months.", months) % [
+	var fell := Strings.tn("Its output fell %s%% in %d month.", "Its output fell %s%% in %d months.", months) % [
 		Num.f(100.0 * float(row["fall"]), 0), months]
 	var gap := float(row.get("gap_pct", 0.0))
 	if gap > -GAP_SAID_PCT:
 		return fell
-	return fell + " " + Strings.t("The economy was %s %% below its potential.") % Num.f(-gap, 1)
+	return fell + " " + Strings.t("The economy was %s%% below its potential.") % Num.f(-gap, 1)
 
 
 ## A closure: announced, its card and answers; searching, its months left. `titled`: the
@@ -146,7 +146,7 @@ static func region_line(state, loader, ns, row: Dictionary) -> String:
 	for region in loader.regions.get(ns.id, []):
 		if String(region.id) == name:
 			name = String(region.region_name)
-	return Strings.t("%s unemployment %s %% → %s %% when it shuts.") % [name, Num.f(float(move["before_pct"]), 1), Num.f(float(move["after_pct"]), 1)]
+	return Strings.t("%s unemployment %s%% → %s%% when it shuts.") % [name, Num.f(float(move["before_pct"]), 1), Num.f(float(move["after_pct"]), 1)]
 
 
 ## [text, gain]: a close books nothing; a buyer search its losses now and the
@@ -180,7 +180,7 @@ static func jobs_text(option: Dictionary) -> String:
 			return Strings.t("%s jobs lost.") % jobs
 		"buyer":
 			var months := int(option["months"])
-			return Strings.tn("A buyer keeps the jobs: %d %% chance, in %d month.", "A buyer keeps the jobs: %d %% chance, in %d months.", months) % [roundi(100.0 * float(option["chance"])), months]
+			return Strings.tn("A buyer keeps the jobs: %d%% chance, in %d month.", "A buyer keeps the jobs: %d%% chance, in %d months.", months) % [roundi(100.0 * float(option["chance"])), months]
 		"rescue":
 			var term := int(option["months"])
 			return Strings.tn("Jobs kept %d month, then reviewed.", "Jobs kept %d months, then reviewed.", term) % term
@@ -214,6 +214,6 @@ static func _strip(strip, option: Dictionary) -> String:
 	strip.show_lines("", String(sums[0]), float(sums[1]))
 	# The chance of a buyer is the track under it (CounterChips, Design's T8); the prose budget (at
 	# most 100 words on the announced card, the parent's ruling) keeps this to what a counter adds.
-	return Strings.t("In %d to %d months. Refused, it returns at %s, or walks (%d %% of refusals). No deal, the jobs are lost.") % [
+	return Strings.t("In %d to %d months. Refused, it returns at %s, or walks (%d%% of refusals). No deal, the jobs are lost.") % [
 		int(option["months"]), int(option["months_hi"]),
 		EffectsStrip.sum_text(-float(option["back_sweetener_eur_bn"])), roundi(100.0 * float(option["walk"]))]

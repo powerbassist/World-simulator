@@ -30,7 +30,7 @@ const WORDS := {
 }
 ## The lead sentence: the sector's trend, then the nation's. The verdict is the tag
 ## beside the name, so the sentence does not say it twice (the text diet).
-const LEAD := "%s %% a year against %s %% for the nation."  # i18n: msgid
+const LEAD := "%s%% a year against %s%% for the nation."  # i18n: msgid
 
 
 ## behind, slower, pace or ahead, for a gap in points a year (sector less nation).

@@ -51,8 +51,8 @@ static func build(panel, box: Control, ns, region, regions: Array, access: Dicti
 	var jobless := Regions.unemployment_pct(ns, regions, region.id, access, sited)
 	# One-word captions: a figure's box is as wide as its value, and a longer caption wraps
 	# to a column of words (the first frame). The nation's figures are in the problem line.
-	PanelKit.figure(figures, "%s %%" % Num.f(jobless, 1), Strings.t("Jobless"))
-	PanelKit.figure(figures, "%s %%" % Num.f(Regions.gdp_per_head_index(ns, regions, region.id, share) * 100.0, 0), Strings.t("Per head"))
+	PanelKit.figure(figures, Strings.t("%s%%") % Num.f(jobless, 1), Strings.t("Jobless"))
+	PanelKit.figure(figures, Strings.t("%s%%") % Num.f(Regions.gdp_per_head_index(ns, regions, region.id, share) * 100.0, 0), Strings.t("Per head"))
 	PanelKit.figure(figures, PanelKit.pop_text(float(ns.population) * share), Strings.t("People"))
 	_trend(box, ns, regions, String(region.id))
 	PanelKit.heading(box, Strings.t("Who speaks for it"))

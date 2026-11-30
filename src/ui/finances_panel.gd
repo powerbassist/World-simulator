@@ -292,9 +292,9 @@ func _sentence() -> String:
 	var big := int(round(UiTheme.SIZE_FIGURE * UiTheme.text_scale()))
 	var f := func(text: String) -> String: return "[font_size=%d][b]%s[/b][/font_size]" % [big, text]
 	# A surplus is never a negative deficit (the author, 2026-11-28): its own sentence, and the sizes unsigned.
-	var words := Strings.t("Revenue is %s and spending %s: the deficit is %s (%s %% of GDP). Debt stands at %s %% of GDP.")
+	var words := Strings.t("Revenue is %s and spending %s: the deficit is %s (%s%% of GDP). Debt stands at %s%% of GDP.")
 	if float(_book["deficit_bn"]) < 0.0:
-		words = Strings.t("Revenue is %s and spending %s: the surplus is %s (%s %% of GDP). Debt stands at %s %% of GDP.")
+		words = Strings.t("Revenue is %s and spending %s: the surplus is %s (%s%% of GDP). Debt stands at %s%% of GDP.")
 	# Each sum brings its own unit, only its figure set large: under half a billion it keeps a decimal or goes
 	# smaller, never "0 bn".
 	var sum := func(key: String) -> String:

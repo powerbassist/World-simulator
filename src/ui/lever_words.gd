@@ -78,7 +78,7 @@ static func reason(why: String) -> String:
 ## A range, never a point: what the president cannot know about the person is the
 ## width (B4). Text tokens only -- odds are no good or bad news.
 static func odds_text(lo: float, hi: float) -> String:
-	return Strings.t("%s–%s %%") % [Num.f(lo * 100.0, 0), Num.f(hi * 100.0, 0)]
+	return Strings.t("%s–%s%%") % [Num.f(lo * 100.0, 0), Num.f(hi * 100.0, 0)]
 
 
 ## An absolute month (year x 12 + month) in its short form.

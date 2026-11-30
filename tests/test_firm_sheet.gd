@@ -110,7 +110,7 @@ func _check_default_and_closure() -> void:
 		_fail("the sheet's closure has no region line (move: %s)" % move)
 	else:
 		# Before, then after (QA's T2 on #381): the order is the sentence's meaning.
-		var arrow := "%s %% → %s %%" % [Num.f(float(move["before_pct"]), 1), Num.f(float(move["after_pct"]), 1)]
+		var arrow := "%s%% → %s%%" % [Num.f(float(move["before_pct"]), 1), Num.f(float(move["after_pct"]), 1)]
 		if not String(region[0].text).contains(arrow):
 			_fail("the region line '%s' does not read '%s'" % [region[0].text, arrow])
 

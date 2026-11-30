@@ -359,12 +359,12 @@ func _build_ledger(ns) -> void:
 	box.add_child(fold)
 	if _open_ledger == "":
 		return
-	PanelKit.row(box, tr("Subsidy bill"), tr("%s %% of GDP") % Num.f(ns.subsidy_bill_pct_gdp, 3))
+	PanelKit.row(box, tr("Subsidy bill"), tr("%s%% of GDP") % Num.f(ns.subsidy_bill_pct_gdp, 3))
 	# V1.4c. On the same ledger and not on a second one, because it is the same
 	# register read from the other side of the budget -- and it lags a month, like the
 	# bill above it, so a firm nationalised this month shows 0.000 until the next tick.
-	PanelKit.row(box, tr("Dividend income"), tr("%s %% of GDP") % Num.f(ns.dividend_revenue_pct_gdp, 3))
-	PanelKit.row(box, tr("Growth effect"), tr("%s %%/yr") % Num.fs(ns.firm_impulse_pct, 3))
+	PanelKit.row(box, tr("Dividend income"), tr("%s%% of GDP") % Num.f(ns.dividend_revenue_pct_gdp, 3))
+	PanelKit.row(box, tr("Growth effect"), tr("%s%%/yr") % Num.fs(ns.firm_impulse_pct, 3))
 	# Signed the way the player reads it -- jobs, not unemployment points -- because
 	# the stored figure is an offset ADDED to structural unemployment and a positive
 	# number there is bad news. Flipping it here rather than storing it flipped keeps
@@ -373,12 +373,12 @@ func _build_ledger(ns) -> void:
 	# V1.6e, on the same ledger as the subsidy bill because it is the other half of
 	# one question -- what the state is spending on the productive economy -- and it
 	# lags a month for the same reason.
-	PanelKit.row(box, tr("Investment bill"), tr("%s %% of GDP") % Num.f(ns.investment_bill_pct_gdp, 3))
+	PanelKit.row(box, tr("Investment bill"), tr("%s%% of GDP") % Num.f(ns.investment_bill_pct_gdp, 3))
 	# The trend the capital has BOUGHT, not the growth it is producing this month.
 	# Those are different quantities and the difference is the whole lever: the bill
 	# lands immediately and this number takes years to arrive, which is why both are
 	# printed rather than one summary of them.
-	PanelKit.row(box, tr("Trend bought"), tr("%s %%/yr") % Num.fs(Investment.national_trend_shift_pct(ns), 3))
+	PanelKit.row(box, tr("Trend bought"), tr("%s%%/yr") % Num.fs(Investment.national_trend_shift_pct(ns), 3))
 
 
 ## A programme is a finance-bill row (firm_commands.gd, shared with the sector tabs).
