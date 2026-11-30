@@ -24,7 +24,6 @@ const CK = preload("res://src/sim/companies_constants.gd")
 const ConfirmCard = preload("res://src/ui/confirm_card.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const Num = preload("res://src/ui/num.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 

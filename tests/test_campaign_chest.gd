@@ -121,8 +121,10 @@ func _check_unpayable() -> void:
 	for label in ["Public funding a year", "Running costs a year", net_label]:
 		if not text.contains(label):
 			_fail("the purse lacks '%s': '%s'" % [label, text])
-	if not text.contains(EffectsStrip.size_text(absf(net) / 1000.0)):
+	if absf(net) >= 0.005 and not text.contains(EffectsStrip.size_text(absf(net) / 1000.0)):
 		_fail("the purse's net is not printed as money")
+	if text.contains("0.0 bn"):
+		_fail("the party's chest, kept in millions, prints a zero in billions: '%s'" % text)
 	var buttons := _start_buttons()
 	if buttons.is_empty():
 		_fail("no start button on the campaign panel inside the run-up")

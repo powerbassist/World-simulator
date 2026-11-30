@@ -26,7 +26,6 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
-const Num = preload("res://src/ui/num.gd")
 
 const FACE := Vector2(48, 62)
 ## The sheet's width, in px at text size 100: about a third of the page (Design's T3 on #441).

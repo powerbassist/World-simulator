@@ -8,7 +8,6 @@ const Strings = preload("res://src/ui/strings.gd")
 const Industry = preload("res://src/sim/industry.gd")
 const Programme = preload("res://src/sim/programme.gd")
 const ProgrammeK = preload("res://src/sim/programme_constants.gd")
-const Num = preload("res://src/ui/num.gd")
 const Feelings = preload("res://src/ui/feelings.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 

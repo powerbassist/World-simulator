@@ -15,7 +15,6 @@ const PartyMoney = preload("res://src/sim/party_money.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const ResultTone = preload("res://src/ui/result_tone.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const Num = preload("res://src/ui/num.gd")
 const ConfirmCard = preload("res://src/ui/confirm_card.gd")
 const Pledges = preload("res://src/sim/pledges.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
@@ -36,7 +35,7 @@ static func build(body: Control, ns, loader) -> void:
 	# under 5 000 EUR it says it breaks even rather than "gains" a crumb.
 	var net := float(purse["net"])
 	if absf(net) < 0.005:
-		PanelKit.row(body, Strings.t("The party breaks even"), _eur(0.0))
+		PanelKit.row(body, Strings.t("The party breaks even"), PanelKit.MISSING)  # no sum: the formatter's zero reads in bn
 	elif net < 0.0:
 		PanelKit.row(body, Strings.t("The party loses a year"), _eur(-net), PanelKit.Tone.BAD)
 	else:

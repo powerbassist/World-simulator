@@ -8,7 +8,6 @@ extends Control
 ## The caller passes the sim's quote; the bars are its numbers spread over the calendar.
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
-const Num = preload("res://src/ui/num.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 const BUILD := UiTheme.NEUTRAL_BAR  ## capital, neutral; the running cost wears its spending line's hue

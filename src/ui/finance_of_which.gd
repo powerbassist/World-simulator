@@ -12,7 +12,6 @@ extends RefCounted
 
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const Num = preload("res://src/ui/num.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 

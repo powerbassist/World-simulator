@@ -10,7 +10,6 @@ extends RefCounted
 ## live state (again on a load) and the card column it pushes to.
 
 const Industry = preload("res://src/sim/industry.gd")
-const Num = preload("res://src/ui/num.gd")
 const DataLoader = preload("res://src/core/data_loader.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
