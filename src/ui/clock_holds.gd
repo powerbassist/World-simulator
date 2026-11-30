@@ -1,10 +1,15 @@
 extends RefCounted
 
 ## Who may run the clock. The player runs it; whatever interrupts it -- an arrival, a
-## scene, a system screen -- takes a hold here and gives it back, and the last release
-## restores what the player had before the first hold: a paused clock stays paused.
-## The one place main.gd and its drivers write Clock.paused (a load pauses in game_reload.gd). Four patches to
-## "set it back to running" at each site is why (the 5.3 closing gate, pain 3).
+## scene, a system screen -- takes a hold here and gives it back. A modal the player
+## opened (save and load, the bill document, the phone) gives back what they had: a
+## paused clock stays paused, a running one runs. A scene the game opened (an audience,
+## a state visit, an interrupt) holds with `stay` and leaves it paused: the player has
+## just read it, and a clock that ran again read as time restarting by itself.
+##
+## The one place main.gd and its drivers write Clock.paused, but for the pause a load
+## sets in game_reload.gd. Setting it back to running at each site is what let it start
+## by itself (the 5.3 closing gate, pain 3).
 
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 
@@ -17,9 +22,12 @@ func _init(clock: Node) -> void:
 	_clock = clock
 
 
-func hold(reason: String) -> void:
+## `stay`: when the last hold goes, the clock stays paused whatever ran before.
+func hold(reason: String, stay := false) -> void:
 	if _reasons.is_empty():
 		_before = _clock.paused
+	if stay:
+		_before = true
 	_reasons[reason] = true
 	_clock.paused = true
 
@@ -35,7 +43,7 @@ func by_hand() -> void:
 	_reasons.clear()
 
 
-## Stopped, with nothing to give it back: a new or loaded game, a load that failed.
+## Stopped, with nothing to give it back: a new game.
 func stop() -> void:
 	_reasons.clear()
 	_clock.paused = true

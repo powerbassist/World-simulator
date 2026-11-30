@@ -1407,7 +1407,7 @@ func _open_summit(target_id: String, arrival_before: Dictionary) -> void:
 	_windows.open("summit")
 	# V5.1-d1b2 (QA on #70, the parent's ruling): a booked scene is modal, so the
 	# clock holds while it is open; the summit window's close lets it go.
-	_holds.hold("summit")
+	_holds.hold("summit", true)
 	_summit_panel.show_summit(summit)
 	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
 
@@ -1449,7 +1449,6 @@ func _on_load_requested(slot: String) -> Node:
 		# path -- _ready() has already built a new game by then, so without this a
 		# failed Continue starts a fresh France and says nothing at all.
 		_save_load_panel.show()
-		_holds.stop()
 		return self
 	return GameReload.swap(self, result, slot)
 
@@ -1488,7 +1487,7 @@ func _enforce_interrupt() -> void:
 ## a scene or a system screen; _on_stack_top_changed() slides it when that goes.
 func _hold_for_decision() -> void:
 	_paused_for_decision = true
-	_holds.hold("decision")
+	_holds.hold("decision", Events.interrupt_pending(_state.player()))
 	if _stack != null and _stack.top() < ScreenStack.SCENE:
 		_hud.inbox.slide_in()
 	# V5.1-d1b3: every hold says why, where the clock is, and raises its card.

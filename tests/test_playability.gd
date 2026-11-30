@@ -142,15 +142,16 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 		_main._hud.inbox.dismiss(card_id)
 		if not clock.paused or ns.event_queue.is_empty():
 			_fail("X dismissal released clock or removed interrupt still on desk")
-		# And the ANSWER must still let the clock go: the X dropped the card, not
+		# And the ANSWER must still settle the pause: the X dropped the card, not
 		# the interrupt, so the arrival flag has to survive it or no later answer
-		# has a pause left to release (pass 12's find).
+		# has a pause left to release (pass 12's find). An interrupt leaves the
+		# clock paused for the player's press.
 		var answered: Dictionary = Events.answer(_main._state, _main._loader, String(interrupt_ev.id), String(interrupt_ev.choices[0]["id"]))
 		if answered.is_empty():
 			_fail("could not answer the interrupt after its card was dismissed")
 		_main._resume_if_decision_settled()
-		if clock.paused:
-			_fail("answering an interrupt whose card was X-closed left the clock paused")
+		if _main._paused_for_decision or not clock.paused:
+			_fail("answering an X-closed interrupt kept its flag, or started the clock")
 
 	ns.event_queue.clear()
 	_main._unseen_events.clear()
@@ -212,6 +213,11 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 	_main._close_pause_menu()
 	if clock.paused:
 		_fail("the pause menu's Resume re-paused a clock the player had running")
+	# Any system screen, not the menu alone: the save dialog over the same interrupt.
+	_main._save_load_panel.show()
+	_main._save_load_panel.close()
+	if clock.paused:
+		_fail("leaving Save / Load re-paused a clock the player had running past an interrupt")
 	ns.event_queue.clear()
 
 	_main._state.player().event_queue.clear()
@@ -268,8 +274,8 @@ func _check_programme_then_interrupt_releases_the_clock() -> void:
 	if answered.is_empty():
 		_fail("could not answer the interrupt after the programme was chosen")
 	_main._resume_if_decision_settled()
-	if clock.paused:
-		_fail("answering the interrupt after the programme choice left the clock paused")
+	if _main._paused_for_decision or not clock.paused:
+		_fail("answering the interrupt after the programme choice kept its flag, or started the clock")
 
 	ns.event_queue.clear()
 	_main._unseen_events.clear()

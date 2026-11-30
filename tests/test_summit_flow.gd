@@ -74,8 +74,8 @@ func _process(_delta: float) -> bool:
 			if _main._windows.is_open("summit"):
 				_fail("Continue on the closing line did not end the summit: '%s'" % panel._line_label.text)
 				return _finish()
-			if _main._clock.paused:
-				_fail("the concluded summit did not release the clock")
+			if not _main._clock.paused:
+				_fail("the concluded summit started the clock again")
 			if _main._pending_effects.size() != _effects_before + 1:
 				_fail("the summit's choice was not applied%s (%d effects queued)" % [" in translation" if _pass == 1 else "", _main._pending_effects.size() - _effects_before])
 			if _pass == 1 and not String(_main._summit_panel.chosen_label).begins_with("«"):

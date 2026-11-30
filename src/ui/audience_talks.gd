@@ -52,7 +52,7 @@ static func open(main, game: Dictionary, row: Dictionary) -> bool:
 	view["opening_title"] = String(view["money"]["title"]) if not (view["money"] as Dictionary).is_empty() \
 		else DialogueLines.opening_title(ns, Audiences.request(ns, String(row["id"])))
 	main._windows.open(WINDOW)
-	main._holds.hold("audience")
+	main._holds.hold("audience", true)
 	game["scene"].open(view)
 	main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main))
 	return true

@@ -4,11 +4,14 @@ extends SceneTree
 ## Non-zero exit on any failure.
 ##
 ## The clock runs only because the player pressed play (clock_holds.gd; the 5.3 closing
-## gate, pains 3 and 4). Whatever holds it gives back what the player had before:
+## gate, pains 3 and 4). A scene the GAME opened -- a booked audience, a state visit, an
+## interrupt -- leaves it paused whatever ran before; a modal the PLAYER opened gives back
+## what it found:
 ##   1. the term's programme chosen at boot leaves the clock paused;
-##   2. an audience left leaves a paused clock paused, and a running one running;
+##   2. an audience, a state visit and an answered interrupt leave it paused, and no
+##      play press runs it behind the first two;
 ##   3. Save / Load holds the clock while it is open, from either door, and a failed
-##      load leaves it paused;
+##      load changes nothing more;
 ##   4. the first Space after a scene closes is the clock's: no button eats it (a guard,
 ##      green before clock_holds.gd too: the gate's late stop did not reproduce here).
 ## The presses are real (pushed through the viewport), so focus is part of the check.
@@ -16,6 +19,8 @@ extends SceneTree
 const Audiences = preload("res://src/sim/audiences.gd")
 const WantTerms = preload("res://src/sim/want_terms.gd")
 const AudienceDriver = preload("res://src/ui/audience_driver.gd")
+const Events = preload("res://src/sim/events.gd")
+const Trends = preload("res://src/ui/trends.gd")
 const Click = preload("res://tests/click.gd")
 
 var _failures: Array[String] = []
@@ -38,6 +43,8 @@ func _process(_delta: float) -> bool:
 			_main._clock.set_process(false)
 			_check_the_programme_choice()
 			_check_save_load()
+			_check_the_state_visit()
+			_check_the_interrupt()
 			_main._clock.paused = true
 			_open_an_audience()
 		5:
@@ -52,17 +59,19 @@ func _process(_delta: float) -> bool:
 			_expect(false, "Space after an audience left paused did not play")
 			_open_an_audience()  # on the running clock that press left
 		13:
-			_expect(true, "the audience did not hold the clock")
+			_check_no_press_runs_it("an audience")
 			_end_in_sim()
 		15:
 			_press_leave(true)
 		17:
 			_press_leave(false)
 		19:
-			_expect_left(false, "an audience opened on a running clock")
+			_expect_left(true, "an audience opened on a running clock")
 			_day = _main._clock.day
 			_space()
-			_expect(true, "the first Space after an audience closed did not stop the clock")
+			_expect(false, "the first Space after an audience closed did not play")
+			_space()
+			_expect(true, "the second Space did not stop the clock")
 			if _main._clock.day != _day:
 				_fail("the day moved under that press")
 			_finish()
@@ -101,10 +110,57 @@ func _check_save_load() -> void:
 	_expect(true, "the clock runs behind the pause menu the dialog came back to")
 	_main._close_pause_menu()
 	_expect(false, "leaving the pause menu did not give the running clock back")
-	# A load that fails leaves the clock stopped, the dialog closed too.
+	# A load that fails changes nothing more: the dialog's own hold stops the clock and
+	# gives it back.
 	_main._on_load_requested("test_clock_holds_no_such_slot")
+	_expect(true, "the clock runs behind a failed load's dialog")
 	_main._save_load_panel.close()
-	_expect(true, "a failed load left the clock running")
+	_expect(false, "a failed load did not leave the running clock as it was")
+
+
+## The player has pressed play: no hold is left and time runs.
+func _running() -> void:
+	_main._holds.by_hand()
+	_main._clock.paused = false
+
+
+## Space and the cluster's play, under a scene: refused, so its hold stands.
+func _check_no_press_runs_it(under: String) -> void:
+	_expect(true, "%s did not hold the clock" % under)
+	_space()
+	_main._hud.clock_cluster.pause_toggled.emit()
+	_expect(true, "a play press ran the clock behind %s" % under)
+
+
+func _check_the_state_visit() -> void:
+	_running()
+	_main._open_summit("DEU", Trends.snapshot_now(_main._state))
+	if not _main._windows.is_open("summit"):
+		_fail("premise: no summit opened for Germany")
+		return
+	_check_no_press_runs_it("a state visit")
+	_main._windows.close("summit")
+	_expect(true, "closing a state visit started the clock")
+
+
+func _check_the_interrupt() -> void:
+	var state = _main._state
+	var ns = state.player()
+	var ev = Events.event_by_id(_main._loader, "blackout_night")
+	if ev == null or not bool(ev.interrupt):
+		_fail("premise: blackout_night missing or not an interrupt")
+		return
+	ns.event_queue.clear()
+	_main._unseen_events.clear()
+	_running()
+	Events.announce(ns, ev, int(state.year) * 12 + int(state.month), Events.region_names(ns, _main._loader))
+	_main._enforce_interrupt()
+	_expect(true, "an interrupt did not hold the clock")
+	if Events.answer(state, _main._loader, String(ev.id), String(ev.choices[0]["id"])).is_empty():
+		_fail("premise: could not answer the interrupt")
+	_main._resume_if_decision_settled()
+	_expect(true, "answering an interrupt started the clock")
+	ns.event_queue.clear()
 
 
 ## One request, booked through the sim's command on its first free day, and that day
