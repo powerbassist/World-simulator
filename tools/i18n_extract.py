@@ -119,6 +119,8 @@ TRANSLATABLE = {
 # to TRANSLATABLE.
 UNWIRED = [
     ("summit names and summaries (summit_panel.gd shows them raw)", "data/summits/*.json", ["name", "summary"]),
+    # No screen shows them yet: the one that does moves the kind to TRANSLATABLE.
+    ("approval cause family names (no screen yet)", "data/cause-families.json", ["name"]),
 ]
 
 # How src/ui displays a row field (V5.1b3): the Strings accessors, read off the source
@@ -368,7 +370,8 @@ def unwired_texts():
         n = 0
         for path in sorted(glob.glob(os.path.join(ROOT, pattern))):
             doc = json.load(open(path, encoding="utf-8"))
-            n += sum(1 for f in fields if isinstance(doc.get(f), str) and doc[f].strip())
+            for row in doc.get("families", [doc]):  # one row a file, or the family table's list
+                n += sum(1 for f in fields if isinstance(row.get(f), str) and row[f].strip())
         out.append((what, n))
     out.append(("summit responses (the French pass has not reached them; their effects are keyed by id, so a translation is safe)", len(summit_responses())))
     return out

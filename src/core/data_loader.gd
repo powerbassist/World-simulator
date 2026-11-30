@@ -41,6 +41,7 @@ const DiplomacyLoader = preload("res://src/core/loaders/diplomacy_loader.gd")
 const GeoLoader = preload("res://src/core/loaders/geo_loader.gd")
 const EventsLoader = preload("res://src/core/loaders/events_loader.gd")
 const TaxesLoader = preload("res://src/core/loaders/taxes_loader.gd")
+const CauseFamiliesLoader = preload("res://src/core/loaders/cause_families_loader.gd")
 
 
 ## Read through DataLoader by the surfaces; declared beside its validator.
@@ -164,6 +165,10 @@ var investment_actions: Array[InvestmentAction] = []
 ## V2.8. id -> EnergySource. A global flat catalogue, not per-nation: see
 ## data/energy-sources.json's own note about why U6c's objection does not apply.
 var energy_sources: Dictionary = {}
+
+## Approval causes: {families (ordered rows {id, name, rows}), rules (row key or kind ->
+## family id), fallback, baseline}, data/cause-families.json. Read by Opinion.family_of.
+var cause_families: Dictionary = {}
 
 ## V2.8's verbs, on the ninth effect channel. Ordered, not keyed by id, for
 ## project_actions' reason.
@@ -317,7 +322,7 @@ var unit_warnings: Array[String] = []
 var label_points: Dictionary = {}
 
 
-func load_all(nations_dir := "res://data/nations", geo_path := "res://data/geo/europe.geojson", parties_dir := "res://data/parties", laws_dir := "res://data/laws", political_systems_dir := "res://data/political-systems", scenarios_dir := "res://data/scenarios", diplomatic_actions_dir := "res://data/diplomatic-actions", world_path := "res://data/geo/world.geojson", bloc_proposals_dir := "res://data/bloc-proposals", people_dir := "res://data/people", companies_dir := "res://data/companies", company_actions_dir := "res://data/company-actions", outlets_dir := "res://data/outlets", investment_actions_dir := "res://data/investment-actions", project_actions_dir := "res://data/project-actions", campaign_actions_dir := "res://data/campaign-actions", pledges_dir := "res://data/pledges", events_dir := "res://data/events", regions_dir := "res://data/regions", regions_geo_path := "res://data/geo/regions.geojson", regions_graph_path := "res://data/geo/region_graph.json", summits_dir := "res://data/summits", energy_sources_path := "res://data/energy-sources.json", energy_actions_dir := "res://data/energy-actions", orgs_dir := "res://data/orgs", programme_dir := "res://data/programme", commodities_dir := "res://data/commodities", world_dir := "res://data/world", voices_path := "res://data/voices/archetypes.json", domains_dir := "res://data/domains", industry_dir := "res://data/industry", region_fund_path := "res://data/region-actions/fund.json", taxes_dir := "res://data/taxes", units_dir := "res://data/units") -> void:
+func load_all(nations_dir := "res://data/nations", geo_path := "res://data/geo/europe.geojson", parties_dir := "res://data/parties", laws_dir := "res://data/laws", political_systems_dir := "res://data/political-systems", scenarios_dir := "res://data/scenarios", diplomatic_actions_dir := "res://data/diplomatic-actions", world_path := "res://data/geo/world.geojson", bloc_proposals_dir := "res://data/bloc-proposals", people_dir := "res://data/people", companies_dir := "res://data/companies", company_actions_dir := "res://data/company-actions", outlets_dir := "res://data/outlets", investment_actions_dir := "res://data/investment-actions", project_actions_dir := "res://data/project-actions", campaign_actions_dir := "res://data/campaign-actions", pledges_dir := "res://data/pledges", events_dir := "res://data/events", regions_dir := "res://data/regions", regions_geo_path := "res://data/geo/regions.geojson", regions_graph_path := "res://data/geo/region_graph.json", summits_dir := "res://data/summits", energy_sources_path := "res://data/energy-sources.json", energy_actions_dir := "res://data/energy-actions", orgs_dir := "res://data/orgs", programme_dir := "res://data/programme", commodities_dir := "res://data/commodities", world_dir := "res://data/world", voices_path := "res://data/voices/archetypes.json", domains_dir := "res://data/domains", industry_dir := "res://data/industry", region_fund_path := "res://data/region-actions/fund.json", taxes_dir := "res://data/taxes", units_dir := "res://data/units", cause_families_path := "res://data/cause-families.json") -> void:
 	nations.clear()
 	party_funding.clear()
 	parties.clear()
@@ -337,6 +342,7 @@ func load_all(nations_dir := "res://data/nations", geo_path := "res://data/geo/e
 	campaign_actions.clear()
 	events.clear()
 	summits.clear()
+	cause_families = {}
 	pledges.clear()
 	programme.clear()
 	laws.clear()
@@ -418,6 +424,7 @@ func load_all(nations_dir := "res://data/nations", geo_path := "res://data/geo/e
 	VerbActionsLoader.load_projects(self, project_actions_dir)
 	EnergyLoader.load_energy_sources(self, energy_sources_path)
 	EnergyLoader.load_energy_actions(self, energy_actions_dir)
+	CauseFamiliesLoader.load_cause_families(self, cause_families_path)
 	CampaignLoader.load_campaign_actions(self, campaign_actions_dir)
 	EventsLoader.load_events(self, events_dir)
 	EventsLoader.load_summits(self, summits_dir)
