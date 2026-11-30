@@ -142,7 +142,7 @@ func _check_in_region_rule() -> void:
 	var b := PackedVector2Array([Vector2(0, -3), Vector2(4, -3), Vector2(4, 0), Vector2(0, 0)])
 	probe.setup(FakeMap.new(), ["A", "B"], {"A": [a], "B": [b]})
 	probe.set_avoid({"A": [Vector2(2.0, 0.5)]})
-	probe.set_tint({"A": {"tone": UiTheme.BAD, "label": "▲ 9.5 %"}})
+	probe.set_tint({"A": {"tone": UiTheme.BAD, "label": "▲ 9.5%"}})
 	var chip: Rect2 = probe.label_rects().get("A", Rect2())
 	var map := FakeMap.new()
 	var centre := chip.get_center()
@@ -160,7 +160,7 @@ func _check_in_region_rule() -> void:
 	var h := PackedVector2Array([Vector2(0, 0), Vector2(6, 0), Vector2(6, 6), Vector2(0, 6)])
 	var c := PackedVector2Array([Vector2(2, 2), Vector2(4, 2), Vector2(4, 4), Vector2(2, 4)])
 	holed.setup(FakeMap.new(), ["H", "C"], {"H": [h], "C": [c]}, {"H": [[h, c]], "C": [[c]]})
-	holed.set_tint({"H": {"tone": UiTheme.BAD, "label": "▲ 9.5 %"}})
+	holed.set_tint({"H": {"tone": UiTheme.BAD, "label": "▲ 9.5%"}})
 	var at: Rect2 = holed.label_rects().get("H", Rect2())
 	var mid := Vector2((at.get_center().x - 400.0) / 20.0, (400.0 - at.get_center().y) / 20.0)
 	if Geometry2D.is_point_in_polygon(mid, c) or not Geometry2D.is_point_in_polygon(mid, h):

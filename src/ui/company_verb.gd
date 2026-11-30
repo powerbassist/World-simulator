@@ -129,16 +129,16 @@ static func process_question(state, loader, ns, company, action) -> String:
 				CK.PROCESS_OFFER_MONTHS, CK.PROCESS_TRANSITION_MONTHS])
 			# V5.3 a, the author's call on #272: a part-held firm is bought outright.
 			if float(est.get("share_bought", 1.0)) < 1.0:
-				lines.append(Strings.t("The state buys the remaining %d %%.") % roundi(100.0 * float(est["share_bought"])))
+				lines.append(Strings.t("The state buys the remaining %d%%.") % roundi(100.0 * float(est["share_bought"])))
 		"break_up":
-			lines.append(Strings.t("The competition authority investigates for %d to %d months, then rules: a %d to %d %% chance it orders the break-up.") % [
+			lines.append(Strings.t("The competition authority investigates for %d to %d months, then rules: a %d to %d%% chance it orders the break-up.") % [
 				CK.PROCESS_INVESTIGATION_MONTHS.x, CK.PROCESS_INVESTIGATION_MONTHS.y,
 				roundi(100.0 * float(est["odds_lo"])), roundi(100.0 * float(est["odds_hi"]))])
 			var rivals: Array[String] = []
 			for other in Companies.majors_of(loader, ns.id):
 				if other.id != company.id and other.sector == company.sector and not bool(ns.companies.get(other.id, {}).get("failed", false)):
 					rivals.append(String(other.company_name))
-			lines.append(Strings.t("If it does, after a %d-month remedy its rivals (%s) take %d %% of its market and the %s jobs at %s end.") % [
+			lines.append(Strings.t("If it does, after a %d-month remedy its rivals (%s) take %d%% of its market and the %s jobs at %s end.") % [
 				CK.PROCESS_REMEDY_MONTHS, ", ".join(rivals), roundi(100.0 * CK.BREAK_UP_ABSORBED),
 				thousands(Companies.headcount(ns, company)), company.company_name])
 		"privatisation":

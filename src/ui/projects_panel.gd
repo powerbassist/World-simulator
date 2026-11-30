@@ -154,8 +154,8 @@ func _head(ns, rows: Array, term: int) -> VBoxContainer:
 	line.add_child(lede)
 	lede.add_child(lead)
 	var bill := Projects.bill_pct_gdp(ns, _loader)
-	PanelKit.figure_tile(line, tr("%s %%") % Num.f(bill, 3), tr("of GDP a year · %s") % EffectsStrip.size_text(bill / 100.0 * float(ns.gdp_eur_bn)))
-	PanelKit.figure_tile(line, tr("+%s %%") % Num.f(ns.project_potential_target_pct, 3), tr("growth a year bought"))
+	PanelKit.figure_tile(line, tr("%s%%") % Num.f(bill, 3), tr("of GDP a year · %s") % EffectsStrip.size_text(bill / 100.0 * float(ns.gdp_eur_bn)))
+	PanelKit.figure_tile(line, tr("+%s%%") % Num.f(ns.project_potential_target_pct, 3), tr("growth a year bought"))
 	PanelKit.figure_tile(line, tr("%d of %d") % [Projects.building_count(ns), WorksRows.slots(_loader)], tr("works being built"))
 	return lede
 
@@ -309,11 +309,11 @@ func _sub(r: Dictionary) -> String:
 	var growth := Num.f(float(r["growth_pct"]), 3)
 	match String(r["state"]):
 		WorksRows.BUILDING:
-			return tr("%d of %d months built · +%s %%/yr") % [int(r["months"]) - int(r["left"]), int(r["months"]), growth]
+			return tr("%d of %d months built · +%s%%/yr") % [int(r["months"]) - int(r["left"]), int(r["months"]), growth]
 		WorksRows.OFFER:
-			return tr("on offer · %s %% of GDP · +%s %%/yr") % [Num.f(float(r["cost_pct"]), 2), growth]
+			return tr("on offer · %s%% of GDP · +%s%%/yr") % [Num.f(float(r["cost_pct"]), 2), growth]
 		_:
-			return tr("finished · +%s %%/yr") % growth
+			return tr("finished · +%s%%/yr") % growth
 
 
 ## Cancelling recovers nothing (Projects: no partial motorway), so it asks first.

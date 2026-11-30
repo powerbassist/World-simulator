@@ -54,7 +54,7 @@ func _card(micro: String, title: String, ok: bool, lines := []) -> Dictionary:
 
 
 func _view(struck: bool) -> Dictionary:
-	var counter := _card("Counter", "The same word, later", true, [{"glyph": "%", "tone": "", "text": "0–36 % they agree"}, {"glyph": "=", "tone": "", "text": "The same terms, judged on 1 April 2027", "live": true}])
+	var counter := _card("Counter", "The same word, later", true, [{"glyph": "%", "tone": "", "text": "0–36% they agree"}, {"glyph": "=", "tone": "", "text": "The same terms, judged on 1 April 2027", "live": true}])
 	counter["earliest"] = 2027 * 12 + 1
 	counter["latest"] = 2027 * 12 + 12
 	return {"request_id": "req_1", "person_id": "", "name": "Cécile Aumont", "ask": "the pension age held",

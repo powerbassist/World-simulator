@@ -173,7 +173,7 @@ static func money_risk(money: Dictionary) -> String:
 		return Strings.t("The vote is this month: nothing is found before it.")
 	var taken := Num.f(float(money.get("found_by_the_vote", 0.0)) * 100.0, 0)
 	var left := Num.f(float(money.get("found_by_the_vote_without", 0.0)) * 100.0, 0)
-	return Strings.tn("Found before the vote, in %d month: %s %% if you take it, %s %% if you do not.", "Found before the vote, in %d months: %s %% if you take it, %s %% if you do not.", months) % [months, taken, left]
+	return Strings.tn("Found before the vote, in %d month: %s%% if you take it, %s%% if you do not.", "Found before the vote, in %d months: %s%% if you take it, %s%% if you do not.", months) % [months, taken, left]
 
 
 ## The band after Leave: what turning the money down cost (the render's line), one fixed sentence,
@@ -193,9 +193,9 @@ static func taken_lines(money: Dictionary) -> Array:
 	var months := int(money.get("months_to_vote", -1))
 	var risk := Strings.t("The vote is this month: nothing is found before it.")
 	if months < 0:
-		risk = Strings.t("Found within a year: %s %%") % Num.f(float(money.get("found_in_a_year", 0.0)) * 100.0, 0)
+		risk = Strings.t("Found within a year: %s%%") % Num.f(float(money.get("found_in_a_year", 0.0)) * 100.0, 0)
 	elif months > 0:
-		risk = Strings.tn("Found before the vote, in %d month: %s %%", "Found before the vote, in %d months: %s %%", months) % [months, Num.f(float(money.get("found_by_the_vote", 0.0)) * 100.0, 0)]
+		risk = Strings.tn("Found before the vote, in %d month: %s%%", "Found before the vote, in %d months: %s%%", months) % [months, Num.f(float(money.get("found_by_the_vote", 0.0)) * 100.0, 0)]
 	return [line(UP, GOOD, money_terms(money)), line(DOWN, BAD, risk)]
 
 

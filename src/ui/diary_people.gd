@@ -306,7 +306,7 @@ func _show_file(row: Dictionary, armed: bool) -> void:
 	var given: Dictionary = row.get("delegate", {})
 	var keeps := tr("%d in 10") % roundi(float(given["chance"]) * 10.0) if given.has("chance") and String(given.get("why", "")) == "" else tr("✕ none")
 	var delegate := _verb(id, "Delegate", tr("Delegate"), given,  # i18n: ok a node-name key
-		["○", tr("▼ %d %% of a no") % grudge, keeps, "○"], tr("a minister gives their word"))
+		["○", tr("▼ %d%% of a no") % grudge, keeps, "○"], tr("a minister gives their word"))
 	delegate.tooltip_text = String(row.get("delegate_hint", ""))  # i18n: row-ok worded by lever_words.delegate_hint
 	delegate.pressed.connect(func() -> void: delegate_requested.emit(id))
 	var price := String(row.get("price", ""))

@@ -179,8 +179,8 @@ func _check_strip(from_id: String, to_id: String, amount: float) -> void:
 	# The channel's figure, sign included (QA's B4 on #278): the copy's factor over the live one's.
 	var ns = _main._state.player()
 	var change := 100.0 * (Sectors.factor(cns, LINE) / Sectors.factor(ns, LINE) - 1.0)
-	if not text.contains(": %s %%." % Num.fs(change, 1)):
-		_fail("strip: '%s' does not carry the channel's change %s %%" % [text, Num.fs(change, 1)])
+	if not text.contains(": %s%%." % Num.fs(change, 1)):
+		_fail("strip: '%s' does not carry the channel's change %s%%" % [text, Num.fs(change, 1)])
 
 
 ## A move is a draft: the live shares stand, the tile's bars read the draft.
@@ -367,7 +367,7 @@ func _check_a_warned_line() -> void:
 	if chip == null:
 		_fail("raise: no chip on the opened slipping line")
 		return
-	if not (chip as Button).text.begins_with(Strings.t("Raise to %s %%").split("%s")[0]):
+	if not (chip as Button).text.begins_with(Strings.t("Raise to %s%%").split("%s")[0]):
 		_fail("raise: the chip reads '%s'" % (chip as Button).text)
 	if not ActsOn.acts_on(chip, "health|hospitals"):
 		_fail("raise: the chip is not tagged for the sector's Go")

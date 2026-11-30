@@ -80,9 +80,9 @@ static func _in_bill_line(box: Control, ns, text: String) -> void:
 ## says so (0.8 times), the line invents no problem.
 static func problem_text(p: Dictionary) -> String:
 	if String(p["kind"]) == "unemployment":
-		return Strings.t("Unemployment %s %%, %s times the nation's %s %%.") % [
+		return Strings.t("Unemployment %s%%, %s times the nation's %s%%.") % [
 			Num.f(float(p["value"]), 1), Num.f(float(p["ratio"]), 1), Num.f(float(p["nation"]), 1)]
-	return Strings.t("Output per head %s %% of the nation's.") % Num.f(100.0 * float(p["value"]), 0)
+	return Strings.t("Output per head %s%% of the nation's.") % Num.f(100.0 * float(p["value"]), 0)
 
 
 ## A fund already running here: what it pays and for how long, and its Stop.
@@ -110,7 +110,7 @@ static func _running(panel, box: Control, ns, row: Dictionary) -> void:
 	# What the money has done: the figure the month it began against now. A fund opened
 	# before the snapshot existed has none, and says nothing rather than a wrong change.
 	if row.has("unemployment_at_start"):
-		var since := PanelKit.plain_line(box, Strings.t("Unemployment here since it began: %s -> %s %%.") % [
+		var since := PanelKit.plain_line(box, Strings.t("Unemployment here since it began: %s -> %s%%.") % [
 			Num.f(float(row["unemployment_at_start"]), 1), Num.f(RegionFunds.unemployment_here(panel._state, ns, String(row["region_id"])), 1)], PanelKit.Tone.PLAIN)
 		since.set_meta("fund_since", true)
 	# What Stop costs, read before the press: RegionFunds.stop() takes back part of
@@ -216,7 +216,7 @@ static func _price(panel, ns, region, strip, go: Button, refusal: Label) -> void
 	strip.show_lines(Strings.t("Treasury"),
 		Strings.tn("%s a year for %d year", "%s a year for %d years", years) % [EffectsStrip.sum_text(-eur), years], -eur,
 		who,
-		Strings.t("Unemployment here: %s %% now, %s %% with the fund. The other regions lose %s of output a year. Paid from next month; the lift to demand reverses when it ends.") % [
+		Strings.t("Unemployment here: %s%% now, %s%% with the fund. The other regions lose %s of output a year. Paid from next month; the lift to demand reverses when it ends.") % [
 			Num.f(float(est["unemployment_now"]), 1), Num.f(float(est["unemployment_after"]), 1),
 			EffectsStrip.size_text(float(est.get("others_eur_bn", 0.0)))])
 
@@ -227,8 +227,8 @@ static func _price(panel, ns, region, strip, go: Button, refusal: Label) -> void
 static func _share_text(panel, ns, region, share: float) -> String:
 	var est: Dictionary = RegionFunds.estimate(panel._state, ns, panel._loader, String(region.id), share, int(panel._game.fund_years))
 	if not bool(est.get("ok", false)):
-		return Strings.t("%s %% of the region's output a year") % Num.f(share, 1)
-	return Strings.t("%s %% of the region's output: %s a year") % [Num.f(share, 1),
+		return Strings.t("%s%% of the region's output a year") % Num.f(share, 1)
+	return Strings.t("%s%% of the region's output: %s a year") % [Num.f(share, 1),
 		EffectsStrip.size_text(float(est["eur_bn_per_year"]))]
 
 

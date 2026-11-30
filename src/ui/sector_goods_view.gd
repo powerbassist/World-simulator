@@ -69,7 +69,7 @@ static func _good_row(grid: GridContainer, row: Dictionary) -> void:
 		short.theme_type_variation = UiTheme.WARN_TEXT
 	var change := float(row["change"])
 	var price := Label.new()
-	price.text = PanelKit.MISSING if is_nan(change) else Strings.t("%s %%") % Num.fs(change, 1)
+	price.text = PanelKit.MISSING if is_nan(change) else Strings.t("%s%%") % Num.fs(change, 1)
 	grid.add_child(price)
 	var trade := float(row["trade_eur_bn_year"])
 	var trade_label := Label.new()

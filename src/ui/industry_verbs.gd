@@ -138,9 +138,9 @@ static func when_text(action, est: Dictionary) -> String:
 			out.append(Strings.t("Lands in %d to %d months.") % [lo, hi])
 		# V5.3 a, the author's call on #272: a part-held firm is bought outright.
 		if float(est.get("share_bought", 1.0)) < 1.0:
-			out.append(Strings.t("Buys the remaining %d %%.") % roundi(100.0 * float(est["share_bought"])))
+			out.append(Strings.t("Buys the remaining %d%%.") % roundi(100.0 * float(est["share_bought"])))
 		if est.has("odds_lo"):
-			out.append(Strings.t("%d to %d %% odds it is ordered.") % [
+			out.append(Strings.t("%d to %d%% odds it is ordered.") % [
 				roundi(100.0 * float(est["odds_lo"])), roundi(100.0 * float(est["odds_hi"]))])
 	else:
 		out.append(Strings.t("Takes effect at once."))

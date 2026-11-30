@@ -90,7 +90,7 @@ func _check_plant_readout() -> void:
 	if map._hovered_plant != [String(ns.id), "nuclear_epr#91"]:
 		_fail("the cursor on the player's plant glyph did not hover it: %s" % [map._hovered_plant])
 	var mine := " ".join(_texts(MapPlants.readout_lines(state, _main._loader, String(ns.id), "nuclear_epr#91")))
-	for want in [String(region.region_name), "33 % built", "80 months left"]:
+	for want in [String(region.region_name), "33% built", "80 months left"]:
 		if not mine.contains(want):
 			_fail("the plant readout '%s' does not say '%s'" % [mine, want])
 	var deu = state.nations["DEU"]

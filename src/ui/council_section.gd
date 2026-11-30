@@ -273,7 +273,7 @@ static func _decision_line(body: VBoxContainer, loader, org, pending: Dictionary
 	if rule == CouncilK.DECISION_UNANIMITY:
 		PanelKit.line(body, Strings.t("A [g=treaty]treaty[/g]: one [g=veto]veto[/g] kills it, then %d months to [g=ratification]ratify[/g].") % CouncilK.RATIFY_WINDOW_MONTHS)
 	else:
-		PanelKit.line(body, Strings.t("[g=qualified_majority]Qualified majority[/g]: %d %% of the seats cast; abstaining lowers the bar.") % roundi(BK.PASS_SEAT_FRACTION * 100.0))
+		PanelKit.line(body, Strings.t("[g=qualified_majority]Qualified majority[/g]: %d%% of the seats cast; abstaining lowers the bar.") % roundi(BK.PASS_SEAT_FRACTION * 100.0))
 
 
 static func _lobbying_line(body: VBoxContainer, loader, pending: Dictionary) -> void:
@@ -351,4 +351,4 @@ static func _aid_line(body: VBoxContainer, state, ns, org) -> void:
 	for a in (state.orgs[org.id].get("aid", []) as Array):
 		if String(a.get("payer", "")) == ns.id:
 			left = maxi(left, int(a.get("months_left", 0)) + 1)
-	PanelKit.line(body, Strings.t("You are paying %s %% of GDP in side-payments to this council (%d months left).") % [Num.f(pct, 2), left])
+	PanelKit.line(body, Strings.t("You are paying %s%% of GDP in side-payments to this council (%d months left).") % [Num.f(pct, 2), left])
