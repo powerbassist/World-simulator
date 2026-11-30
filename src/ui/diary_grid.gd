@@ -47,6 +47,7 @@ const Audiences = preload("res://src/sim/audiences.gd")
 const President = preload("res://src/sim/president.gd")
 const ActsOn = preload("res://src/ui/acts_on.gd")
 const DealWords = preload("res://src/ui/deal_words.gd")
+const BookingWords = preload("res://src/ui/booking_words.gd")
 
 ## Monday first, as a European diary is ruled.
 const WEEKDAYS := ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]  # i18n: msgid
@@ -288,7 +289,7 @@ func _render() -> void:
 		# Only a day that books takes the tint: a taken day of the window read as free (#431 R10).
 		cell.tinted = offered.has(d) and bool((offered[d][0]["date"] as Dictionary).get("free", false))
 		cell.offer = place if cell.tinted else ""
-		cell.taken = Strings.t(String((offered[d][0]["date"] as Dictionary).get("reason", ""))) if offered.has(d) and not cell.tinted else ""  # i18n: row-ok the sim's reason, its English the msgid
+		cell.taken = BookingWords.of(offered[d][0]["date"]) if offered.has(d) and not cell.tinted else ""
 		cell.fresh = not _fresh.is_empty() and int(_fresh["at"]) == _month_abs and int(_fresh["day"]) == d
 		cell.fresh_person = String(_fresh.get("person", ""))
 		cell.drain = float(_fresh.get("drain", 0.0)) if cell.fresh else 1.0  # no grey frame before the drain
@@ -298,9 +299,9 @@ func _render() -> void:
 			texts.append(String(e["text"]))
 		for o in offered.get(d, []):
 			# A refused day of the window says why on its hover, as the day list does.
-			var why := String((o["date"] as Dictionary).get("reason", ""))
+			var why := BookingWords.of(o["date"])
 			if why != "":
-				texts.append("%s: %s" % [String(armed["person"]), Strings.t(why)])  # i18n: row-ok the sim's reason, its English the msgid
+				texts.append("%s: %s" % [String(armed["person"]), why])
 		cell.tooltip_text = "\n".join(texts)
 		cell.picked.connect(_on_day)
 		_days.add_child(cell)
@@ -533,9 +534,8 @@ func _render_list(entries: Array, offered: Array) -> void:
 		PanelKit.line(day_list, tr("Nothing on this day."))
 	# A day of the armed person's window the diary cannot take: why, under the date.
 	for o in offered:
-		var why := String((o["date"] as Dictionary).get("reason", ""))
-		if why != "":
-			PanelKit.plain_line(day_list, "%s: %s" % [String(armed["person"]), Strings.t(why)], PanelKit.Tone.DIM)  # i18n: row-ok the sim's reason, its English the msgid
+		var why := BookingWords.of(o["date"])
+		if why != "": PanelKit.plain_line(day_list, "%s: %s" % [String(armed["person"]), why], PanelKit.Tone.DIM)
 	for e in entries:
 		var row := HBoxContainer.new()
 		day_list.add_child(row)

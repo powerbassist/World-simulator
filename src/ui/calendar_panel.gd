@@ -24,7 +24,7 @@ extends PanelContainer
 const ResultTone = preload("res://src/ui/result_tone.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
-const ClockCluster = preload("res://src/ui/clock_cluster.gd")
+const BookingWords = preload("res://src/ui/booking_words.gd")
 const Calendar = preload("res://src/sim/calendar.gd")
 const K = preload("res://src/sim/calendar_constants.gd")
 const Diplomacy = preload("res://src/sim/diplomacy.gd")
@@ -548,7 +548,7 @@ func _on_book() -> void:
 		# The refusal reason, printed rather than swallowed. A booking that
 		# refuses silently is docs/trade-model.md's unread `refused_by_partner`,
 		# which this project has now shipped twice.
-		ResultTone.say(_status, tr("Refused: %s.") % Strings.t(String(result["error"])), ResultTone.BLOCKED)  # i18n: row-ok the sim's reason, its English the msgid
+		ResultTone.say(_status, tr("Refused: %s.") % BookingWords.of(result, "error"), ResultTone.BLOCKED)
 
 
 func _on_cancel(key: String) -> void:

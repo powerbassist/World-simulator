@@ -134,14 +134,14 @@ func _check_booking(interval: int) -> void:
 	host.diplo_hosted_months[VERB] = 2
 	var travel: int = Diplomacy.travel_days(_loader, "FRA", "DEU")
 	var inside: Dictionary = Calendar.make_entry(CalendarK.KIND_DIPLOMATIC, START_YEAR, 4, 20, VERB, "DEU", "", "", "", "", travel)
-	var reason: String = Calendar.refusal_reason(state, inside)
-	if not reason.contains("01/05/%d" % START_YEAR):
-		_fail("a visit inside the host's window was not refused with its first day: '%s'" % reason)
+	var why: Dictionary = Calendar.refusal(state, inside)
+	if why != {"code": CalendarK.REFUSE_HOST, "date": {"year": START_YEAR, "month": 5, "day": 1}}:
+		_fail("a visit inside the host's window was not refused with its first day: %s" % [why])
 	var first: Dictionary = Calendar.make_entry(CalendarK.KIND_DIPLOMATIC, START_YEAR, 5, 1, VERB, "DEU", "", "", "", "", travel)
 	if not bool(Calendar.book(state, first)["ok"]):
 		_fail("the first day out of the host's window did not book: '%s'" % Calendar.refusal_reason(state, first))
 	var elsewhere: Dictionary = Calendar.make_entry(CalendarK.KIND_DIPLOMATIC, START_YEAR, 4, 20, VERB, "ITA", "", "", "", "", 0)
-	if Calendar.refusal_reason(state, elsewhere).contains("too recently"):
+	if Calendar.refusal_reason(state, elsewhere) == CalendarK.REFUSE_HOST:
 		_fail("another host was refused on Germany's window")
 	for m in [4, 5]:
 		state.month = m

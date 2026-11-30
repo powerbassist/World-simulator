@@ -19,6 +19,7 @@ const CalendarK = preload("res://src/sim/calendar_constants.gd")
 const Diplomacy = preload("res://src/sim/diplomacy.gd")
 const Cooldowns = preload("res://src/sim/diplomacy_cooldowns.gd")
 const DateText = preload("res://src/ui/date_text.gd")
+const BookingWords = preload("res://src/ui/booking_words.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const President = preload("res://src/sim/president.gd")
 
@@ -64,7 +65,7 @@ static func leader_of(state, target_id: String) -> String:
 
 
 ## The first day `target_id` may receive `action` again, {year, month, day}, or {}
-## while nothing holds it -- Calendar.refusal_reason's day: the host register (#74)
+## while nothing holds it -- Calendar.refusal's day: the host register (#74)
 ## counts down in the month tick, so N months left is free from the 1st of month N.
 static func host_free_day(state, action, target_id: String) -> Dictionary:
 	var left := int(Cooldowns.hosted(state, target_id).get(String(action.id), 0))
@@ -153,6 +154,7 @@ static func form_note(state, entry: Dictionary) -> Dictionary:
 		else:
 			note["travel"] = Strings.t("Away %d %s – %d %s (%d days' travel each way).") % [
 				int(depart["day"]), out, int(home["day"]), back, travel]
-	if not Calendar.can_book(state, entry):
-		note["refusal"] = Strings.t("This day cannot be booked: %s.") % Calendar.refusal_reason(state, entry)
+	var why: Dictionary = Calendar.refusal(state, entry)
+	if not why.is_empty():
+		note["refusal"] = Strings.t("This day cannot be booked: %s.") % BookingWords.refusal(why)
 	return note

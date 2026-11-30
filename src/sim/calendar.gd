@@ -102,11 +102,9 @@ static func make_entry(
 ## --- booking ---------------------------------------------------------------
 
 static func can_book(state, entry: Dictionary) -> bool:
-	return refusal_reason(state, entry).is_empty()
+	return refusal(state, entry).is_empty()
 
 
-## The can_book()/refusal_reason() pair dissolution.gd established, so a panel
-## never re-derives the rule it is greying a button for.
 ## Today's day of the month. The month can advance before the day does (main.gd moves the
 ## month at the close and the day on the next tick), so a stale day past this month's end
 ## reads as its last day -- the date the player is actually on. The one copy (#431 R13).
@@ -114,28 +112,36 @@ static func today(state) -> int:
 	return mini(int(state.day), days_in_month(int(state.year), int(state.month)))
 
 
+## The refusal's code alone, "" when the day books.
 static func refusal_reason(state, entry: Dictionary) -> String:
+	return String(refusal(state, entry).get("code", ""))
+
+
+## Why `entry` cannot be booked, {} when it can: {"code": K.REFUSE_*}, with "date" or "months"
+## where the sentence needs one. Data, never words (src/ui/booking_words.gd words it), and the
+## one rule, so a panel never re-derives what it is greying a button for.
+static func refusal(state, entry: Dictionary) -> Dictionary:
 	if not K.KINDS.has(String(entry.get("kind", ""))):
-		return "not a bookable kind of act"
+		return {"code": K.REFUSE_KIND}
 
 	var now := ordinal(state.year, state.month, today(state))
 	var when := entry_ordinal(entry)
 	if when < now:
-		return "that date has passed"
+		return {"code": K.REFUSE_PASSED}
 
 	var horizon := _add_months(state.year, state.month, K.BOOKING_HORIZON_MONTHS)
 	if when > ordinal(int(horizon["year"]), int(horizon["month"]), 31):
-		return "further ahead than %d months" % K.BOOKING_HORIZON_MONTHS
+		return {"code": K.REFUSE_HORIZON, "months": K.BOOKING_HORIZON_MONTHS}
 
 	var key := verb_key(entry)
 	for e in state.appointments:
 		if String(e.get("status", "")) != K.STATUS_BOOKED:
 			continue
 		if verb_key(e) == key:
-			return "already booked for %s" % _date_text(e)
+			return {"code": K.REFUSE_BOOKED, "date": _date_of(e)}
 
 	if state.appointments.size() >= K.MAX_APPOINTMENTS:
-		return "the diary is full"
+		return {"code": K.REFUSE_FULL}
 
 	# V2.4a. The block checks need real day numbers on BOTH sides. A state with
 	# no date on it (new_game() leaves year/month at 0 -- the clock owns the
@@ -156,7 +162,7 @@ static func refusal_reason(state, entry: Dictionary) -> String:
 			int(entry.get("year", 0)), int(entry.get("month", 0)), int(entry.get("day", 1))
 		)
 		if meet_dn - int(entry.get("travel_days", 0)) < now_dn:
-			return "the journey would have to leave in the past"
+			return {"code": K.REFUSE_DEPARTURE}
 
 		# One thing at a time. The refusal IS the scarcity: U6a cut the day
 		# budget because a ceiling priced against legality binds in every
@@ -176,7 +182,7 @@ static func refusal_reason(state, entry: Dictionary) -> String:
 				var free := _add_months(state.year, state.month, left)
 				var first := {"year": int(free["year"]), "month": int(free["month"]), "day": 1}
 				if when < entry_ordinal(first):
-					return "the host received this too recently -- it carries from %s" % _date_text(first)
+					return {"code": K.REFUSE_HOST, "date": first}
 
 		var start_dn := meet_dn - int(entry.get("travel_days", 0))
 		var end_dn := meet_dn + int(entry.get("travel_days", 0))
@@ -188,18 +194,19 @@ static func refusal_reason(state, entry: Dictionary) -> String:
 			)
 			var other_travel := int(e.get("travel_days", 0))
 			if start_dn <= other_meet + other_travel and other_meet - other_travel <= end_dn:
-				return "those days are already taken -- %s" % _date_text(e)
+				return {"code": K.REFUSE_TAKEN, "date": _date_of(e)}
 
-	return ""
+	return {}
 
 
 ## The player command, the Budget.commit() / Legislature.propose() shape.
 ## Returns {"ok": bool, "error": String} rather than pushing an error, because
-## the panel prints the reason and the headless tests assert on it.
+## the panel prints the reason and the headless tests assert on it. A refusal's
+## "error" is the code; "refusal" is refusal()'s data, for the UI to word.
 static func book(state, entry: Dictionary) -> Dictionary:
-	var reason := refusal_reason(state, entry)
-	if not reason.is_empty():
-		return {"ok": false, "error": reason}
+	var why := refusal(state, entry)
+	if not why.is_empty():
+		return {"ok": false, "error": why["code"], "refusal": why}
 	state.appointments.append(entry.duplicate(true))
 	return {"ok": true, "error": ""}
 
@@ -608,7 +615,5 @@ static func _add_months(year: int, month: int, delta: int) -> Dictionary:
 	return {"year": total / 12, "month": total % 12 + 1}
 
 
-static func _date_text(entry: Dictionary) -> String:
-	return "%02d/%02d/%d" % [
-		int(entry.get("day", 1)), int(entry.get("month", 1)), int(entry.get("year", 0)),
-	]
+static func _date_of(entry: Dictionary) -> Dictionary:
+	return {"year": int(entry.get("year", 0)), "month": int(entry.get("month", 1)), "day": int(entry.get("day", 1))}
