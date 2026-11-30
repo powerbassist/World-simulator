@@ -22,7 +22,7 @@
   "energy_networks.name": "Réseaux énergétiques",
   "energy_networks.quantity.unit": "indice",
   "digital.name": "Réseaux numériques",
-  "digital.quantity.unit": "% des ménages",
+  "digital.quantity.unit": " % des ménages",
   "basic_pension.name": "Pension de base",
   "basic_pension.quantity.unit": "ratio",
   "minimum_income.name": "Revenu minimum",

@@ -26,6 +26,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const Num = preload("res://src/ui/num.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const FinanceUnits = preload("res://src/ui/finance_units.gd")
 
 ## Months on a card's curve (the picture's 18).
 const CURVE_MONTHS := 18
@@ -35,8 +36,8 @@ const CURVE_WIDTH := 130.0
 ## The chip glyph on a sector under the economy's pace and on a waiting card.
 const GLYPH := "warning"  # i18n: ok an icon file name
 ## The lead: the largest sector by share, then, when one lags, the one furthest under the nation's trend.
-const LEAD := "%s: %s %% of output. Slowest against the economy: %s."  # i18n: msgid
-const LEAD_ALONE := "%s: %s %% of output."  # i18n: msgid
+const LEAD := "%s: %s%% of output. Slowest against the economy: %s."  # i18n: msgid
+const LEAD_ALONE := "%s: %s%% of output."  # i18n: msgid
 const VERDICT_CHIPS := {
 	"behind": UiTheme.CHIP_BAD, "slower": UiTheme.CHIP, "pace": UiTheme.CHIP_GOOD, "ahead": UiTheme.CHIP_GOOD,
 }
@@ -85,10 +86,10 @@ static func charts(parent: Control, state, loader, ns, open_tab: Callable) -> La
 	# Neutral bars: the door's amber "N wait" says what waits (Design's T5 on #441); the titles
 	# are headings as everywhere on the page (T10).
 	PanelKit.heading(row, Strings.t("Share of output"))
-	var share_box := ChartKit.bars(row, "", share_rows, {"unit": " %", "marked": marked})
+	var share_box := ChartKit.bars(row, "", share_rows, {"unit": FinanceUnits.suffix("%"), "marked": marked})
 	share_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	share_box.get_child(1).set_meta("overview", "share")
-	PanelKit.heading(row, Strings.t("Trend a year, against the economy (%s %%)") % Num.fs(float(ns.trend_annual_pct), 1))
+	PanelKit.heading(row, Strings.t("Trend a year, against the economy (%s%%)") % Num.fs(float(ns.trend_annual_pct), 1))
 	var dots := ChartKit.dots(row, "",
 		dot_rows, {"reference": float(ns.trend_annual_pct), "places": 1})
 	dots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -130,7 +131,7 @@ static func _door(parent: Control, ns, sector: String, head: Dictionary, waiting
 		var wait := PanelKit.chip(top, Strings.tn("%d waits", "%d wait", waiting) % waiting, UiTheme.CHIP_WARN, "event")  # i18n: ok an icon file name
 		wait.set_meta("decision_chip", sector)
 		_unwrapped(wait)
-	PanelKit.plain_line(words, Strings.t("%s output · %s %% a year, nation %s") % [EffectsStrip.whole_text(float(head["output"])),
+	PanelKit.plain_line(words, Strings.t("%s output · %s%% a year, nation %s") % [EffectsStrip.whole_text(float(head["output"])),
 		Num.fs(float(head["trend"]), 1), Num.fs(float(head["nation"]), 1)], PanelKit.Tone.PLAIN)
 	# The sector's regulation burden: the public account's net rows name the sectors that carry one.
 	var burden: float = Companies.regulation_burden_of(ns, sector)

@@ -308,9 +308,11 @@ func _check_a_books_row_keeps_its_unit() -> void:
 func _check_the_euro_stays_with_its_figure() -> void:
 	for said in [EffectsStrip.money_text(6.0), EffectsStrip.sum_text(-0.04), EffectsStrip.sum_text(0.000005),
 			EffectsStrip.sum_text(0.0000008), EffectsStrip.level_text(40.0), EffectsStrip.whole_text(40.0),
-			EffectsStrip.millions_text(0.0), EffectsStrip.euros_text("15 100")]:
+			EffectsStrip.millions_text(0.0)]:
 		if not said.ends_with("\u00a0€") or said.contains(" "):
 			_fail("'%s' can wrap inside itself" % said)
+	if not EffectsStrip.per_job_text("15 100", "0.13").begins_with("15 100\u00a0€ "):
+		_fail("the price a job does not hold its euro: '%s'" % EffectsStrip.per_job_text("15 100", "0.13"))
 
 
 ## A sum as the formatter writes it, the words around it left as typed: figure, unit and euro joined by no-break

@@ -72,7 +72,7 @@ static func balance(parent: Control, price, whole: Dictionary, sides: Array, ame
 		steps.append({"label": _side_name(spending, bn), "sub": sub, "value": bn, "tip": tip, "parts": side["parts"]})
 	var now := -float(whole["deficit_now_bn"])
 	var after := -float(whole["deficit_after_bn"])
-	var share := func(pct: float) -> String: return Strings.t("%s %% of GDP") % Num.f(absf(pct), 2)
+	var share := func(pct: float) -> String: return Strings.t("%s%% of GDP") % Num.f(absf(pct), 2)
 	return ChartKit.balance(parent, {"label": Strings.t("Today"), "sub": share.call(float(price.now().get("deficit_pct_gdp", 0.0))),
 			"value": now, "figure": EffectsStrip.whole_text(now)}, steps,
 		{"label": Strings.t("With the bill"), "sub": share.call(float(whole["deficit_after_pct"])), "value": after, "figure": EffectsStrip.whole_text(after)},

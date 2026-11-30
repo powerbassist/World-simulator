@@ -315,8 +315,8 @@ func _check_ask() -> void:
 func _check_counter(option: Dictionary) -> void:
 	var counter := roundi(100.0 * float(option["counter"]))
 	var chip = _button_with_meta("counter_id", String(option["id"]))
-	if chip == null or (chip as Button).text != Strings.t("%d %%") % counter:
-		_fail("counter: no '%d %%' chip (%s)" % [counter, chip.text if chip != null else "<none>"])
+	if chip == null or (chip as Button).text != Strings.t("%d%%") % counter:
+		_fail("counter: no '%d%%' chip (%s)" % [counter, chip.text if chip != null else "<none>"])
 		return
 	(chip as Button).pressed.emit()
 	_read_counter_strip(option)
@@ -381,7 +381,7 @@ func _read_counter_strip(option: Dictionary) -> void:
 	if chart == null or roundi(chart._lo) != roundi(100.0 * float(option["odds_lo"])) or roundi(chart._hi) != roundi(100.0 * float(option["odds_hi"])):
 		_fail("counter %d %%: the chance track does not show its odds range" % counter)
 	var range_text := ""
-	var walk := "%d %% of refusals" % roundi(100.0 * float(option["walk"]))
+	var walk := "%d%% of refusals" % roundi(100.0 * float(option["walk"]))
 	if strip.money_label.text != EffectsStrip.cost_text(-float(option["debt_eur_bn"])) or not text.contains(walk):
 		_fail("counter %d %%: the strip reads '%s', expected its price, %s and %s" % [counter, text, range_text, walk])
 
@@ -421,7 +421,7 @@ func _check_countered() -> void:
 			booked = String(row.get("answer", ""))
 	if booked != _counter_made:
 		_fail("counter: '%s' was picked and made, the row booked '%s'" % [_counter_made, booked])
-	var said: String = _panel.tr("Answered: %s.") % (_panel.tr("Counter %d %%") % int(_counter_made.trim_prefix("negotiate_")))
+	var said: String = _panel.tr("Answered: %s.") % (_panel.tr("Counter %d%%") % int(_counter_made.trim_prefix("negotiate_")))
 	if not _text_under(_panel._side).contains(said):
 		_fail("counter: the row does not say '%s'" % said)
 	var lines := {"back": _panel.tr("Your counter was refused: the old price is asked again."),

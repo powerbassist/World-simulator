@@ -83,7 +83,7 @@ static func _when(panel, body: Control, ns, quote: Dictionary) -> void:
 	glyph.texture = Icon.load_icon("res://assets/icons/material/warning.svg", UiTheme.BAD, roundi(UiTheme.SIZE_SMALL * UiTheme.text_scale()))
 	glyph.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	risk.add_child(glyph)
-	var odds := PanelKit.plain_line(risk, Strings.t("%s %% chance of one overrun ask during the build") % Num.f(100.0 * float(quote["odds"]), 0), PanelKit.Tone.PLAIN)
+	var odds := PanelKit.plain_line(risk, Strings.t("%s%% chance of one overrun ask during the build") % Num.f(100.0 * float(quote["odds"]), 0), PanelKit.Tone.PLAIN)
 	odds.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	odds.set_meta("odds", true)
 	RegisterLines.union(body, panel._state, ns, panel._loader, {"type": panel._type, "rows": panel.rows()}, quote)
@@ -92,7 +92,7 @@ static func _when(panel, body: Control, ns, quote: Dictionary) -> void:
 	for id in surcharge:
 		# A warning only when it rounds to 1 % or more (the parent's ruling): the range carries the rest.
 		if roundi(100.0 * float(surcharge[id])) >= 1:
-			PanelKit.chip(body, Strings.t("+%s %% on the price in %s: many units there within a year") % [
+			PanelKit.chip(body, Strings.t("+%s%% on the price in %s: many units there within a year") % [
 				Num.f(100.0 * float(surcharge[id]), 0), panel._region_name(String(id))]).set_meta("surcharge", String(id))
 
 

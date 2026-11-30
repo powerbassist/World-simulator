@@ -157,7 +157,7 @@ func _check_shape() -> void:
 		var output := Num.f(float(ns.sector_output.get(s, 0.0)), 0)
 		if not text.contains(output):
 			_fail("%s door does not print its output %s bn: '%s'" % [s, output, text])
-		var trend := "%s %% a year, nation %s" % [Num.fs(Economy.sector_trend_pct(_main._state, ns, String(s)), 1), Num.fs(float(ns.trend_annual_pct), 1)]
+		var trend := "%s%% a year, nation %s" % [Num.fs(Economy.sector_trend_pct(_main._state, ns, String(s)), 1), Num.fs(float(ns.trend_annual_pct), 1)]
 		if not text.contains(trend):
 			_fail("%s door does not read '%s': '%s'" % [s, trend, text])
 		if _with_meta("open_tab", SectorNeeds.tab_of(String(s))) == null:

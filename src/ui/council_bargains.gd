@@ -143,7 +143,7 @@ static func _member_row(inner: VBoxContainer, panel, state, loader, ns, org, pen
 	buttons.add_theme_constant_override("separation", 6)
 	var labels := {
 		CouncilK.CURRENCY_FAVOUR: Strings.t("Favour (%d goodwill)") % roundi(CouncilK.FAVOUR_RELATIONS_COST),
-		CouncilK.CURRENCY_AID: Strings.t("Aid (%s %% GDP, %d months)") % [Num.f(CouncilK.AID_PCT_GDP, 2), CouncilK.AID_MONTHS],
+		CouncilK.CURRENCY_AID: Strings.t("Aid (%s%% GDP, %d months)") % [Num.f(CouncilK.AID_PCT_GDP, 2), CouncilK.AID_MONTHS],
 		CouncilK.CURRENCY_VOTE_TRADE: Strings.t("Vote trade"),
 	}
 	for currency in [CouncilK.CURRENCY_FAVOUR, CouncilK.CURRENCY_AID, CouncilK.CURRENCY_VOTE_TRADE]:

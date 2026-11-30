@@ -12,7 +12,8 @@ static func suffix(code: String) -> String:
 		"", "index":
 			return ""
 		"%":
-			return " %"
+			# Not a "%" msgid: Godot would translate a lone "%" glyph with it (audience_words.gd).
+			return Strings.t("%s%%") % ""
 		"pt":
 			return Strings.t(" pt")
 		"EUR/l":
@@ -24,6 +25,11 @@ static func suffix(code: String) -> String:
 		"EUR/passenger":
 			return Strings.t(" € a passenger")
 	return " " + code
+
+
+## A unit after its figure: "% of households" is written against it (French brings its own non-breaking space).
+static func after(unit: String) -> String:
+	return unit if unit.begins_with("%") or unit.begins_with("\u00a0") else " " + unit
 
 
 ## A rate's step, as a size of move: points of rate for a percentage ("5 %" read as five percent of the money, G14).

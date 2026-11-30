@@ -51,12 +51,14 @@ static func build(panel, parent: Control, ns, company) -> void:
 	name.theme_type_variation = UiTheme.LEAD
 
 	# G3 S3: the figures on tiles (the kit's firm sheet).
-	var figures := HBoxContainer.new()
-	figures.add_theme_constant_override("separation", 8)
+	# A flow: under the longest words the third tile drops a line rather than widen the sheet past its column.
+	var figures := HFlowContainer.new()
+	figures.add_theme_constant_override("h_separation", 8)
+	figures.add_theme_constant_override("v_separation", 8)
 	parent.add_child(figures)
 	PanelKit.figure_tile(figures, CompanyVerb.thousands(Companies.headcount(ns, company)), Strings.t("Jobs"))
 	PanelKit.figure_tile(figures, EffectsStrip.size_text(Companies.value_eur_bn(ns, company)), Strings.t("Worth"))
-	PanelKit.figure_tile(figures, Strings.t("%s %%") % Num.f(100.0 * Companies.state_share_of(ns, company.id), 0), Strings.t("State"))
+	PanelKit.figure_tile(figures, Strings.t("%s%%") % Num.f(100.0 * Companies.state_share_of(ns, company.id), 0), Strings.t("State"))
 
 	# What the state holds and pays, and its chair (moved here with the overview's firm card, G3 S3).
 	var held := standing(loader, ns, company)
@@ -97,11 +99,11 @@ static func standing(loader, ns, company) -> String:
 	var parts := PackedStringArray()
 	var held := Companies.state_share_of(ns, company.id)
 	if held > 0.0:
-		parts.append(Strings.t("Public %.0f %%, %s a year to the treasury") % [
+		parts.append(Strings.t("Public %.0f%%, %s a year to the treasury") % [
 			100.0 * held, EffectsStrip.size_text(held * Companies.output_eur_bn(ns, company) * CompaniesK.DIVIDEND_YIELD, 2)])
 	var intensity := Companies.subsidy_of(ns, company.id)
 	if intensity > 0.0:
-		parts.append(Strings.t("Subsidised %.0f %%") % (100.0 * intensity))
+		parts.append(Strings.t("Subsidised %.0f%%") % (100.0 * intensity))
 	var chair := String(ns.companies.get(company.id, {}).get("board_chair", ""))
 	if chair != "":
 		var chair_name: String = loader.person_name(chair)

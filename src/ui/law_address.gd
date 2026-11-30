@@ -178,4 +178,4 @@ static func delta_text(yes: int, no: int) -> String:
 static func _cost_text(worth: float) -> String:
 	if worth >= 1.0:
 		return Strings.t("Takes today. Fades over %d months.") % AddressK.FADE_MONTHS
-	return Strings.t("Takes today. Fades over %d months. Worth %d %% of the first.") % [AddressK.FADE_MONTHS, roundi(100.0 * worth)]
+	return Strings.t("Takes today. Fades over %d months. Worth %d%% of the first.") % [AddressK.FADE_MONTHS, roundi(100.0 * worth)]

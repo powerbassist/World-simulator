@@ -180,7 +180,7 @@ static func _process_strip(strip, option: Dictionary) -> String:
 	# The cost stands in the costs' column and who it pleases is the glyph lines (CounterChips, T13);
 	# its chance of acceptance is the track under them (T8 on #441).
 	strip.show_lines("", EffectsStrip.cost_text(-float(option["debt_eur_bn"])), -float(option["debt_eur_bn"]))
-	return Strings.t("Refused, the old price stands, or they walk away: %d %% of refusals.") % roundi(100.0 * float(option["walk"]))
+	return Strings.t("Refused, the old price stands, or they walk away: %d%% of refusals.") % roundi(100.0 * float(option["walk"]))
 
 
 ## A process the month end just closed, for that one month (the parent's ruling on

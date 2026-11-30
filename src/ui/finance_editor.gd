@@ -81,7 +81,7 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 	_lo = float(reach["lo"])
 	_hi = float(reach["hi"])
 	var code := String(ns.tax_library[key]["unit"]) if channel == FinanceDraft.TAX else ""
-	var unit := FinanceUnits.suffix(code) if channel == FinanceDraft.TAX else Strings.t(" % of GDP")
+	var unit := FinanceUnits.suffix(code) if channel == FinanceDraft.TAX else Strings.t("% of GDP")
 	var in_force: bool = channel != FinanceDraft.TAX or ns.tax_rates_pct.has(key)
 	if channel == FinanceDraft.TAX and in_force and autumn and _draft.is_abolished(key):
 		# An abolished kind has no rate to set: the editor says so and offers the way back.

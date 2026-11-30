@@ -245,7 +245,7 @@ func _build_turnout(ns) -> void:
 			moved = true
 		PanelKit.row(_body, 
 			tr(String(BLOC_LABEL.get(bloc, bloc))),
-			"%s %%   %s" % [Num.f(now * 100.0, 1), "—" if is_zero_approx(delta) else Num.fs((delta * 100.0), 1)],
+			"%s   %s" % [Strings.t("%s%%") % Num.f(now * 100.0, 1), "—" if is_zero_approx(delta) else Num.fs((delta * 100.0), 1)],
 		)
 	if not moved:
 		PanelKit.line(_body, tr("Nobody mobilised yet."))
@@ -520,10 +520,10 @@ func _promise_text(entry: Dictionary) -> String:
 
 func _field_value(field: String, value: float) -> String:
 	if field.begins_with("tax_") or field.begins_with("spending_"):
-		return "%s %%" % Num.f(value, 1)
+		return Strings.t("%s%%") % Num.f(value, 1)
 	if field == "debt_to_gdp_pct" or field == "deficit_pct_gdp":
-		return tr("%s %% of GDP") % Num.f(value, 1)
-	return "%s %%" % Num.f(value, 1)
+		return tr("%s%% of GDP") % Num.f(value, 1)
+	return Strings.t("%s%%") % Num.f(value, 1)
 
 
 ## What standing broken costs, per month, in the same points of approval every other

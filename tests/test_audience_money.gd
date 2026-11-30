@@ -124,10 +124,10 @@ func _check_the_words() -> void:
 	var money := {"currency": "party_money", "amount_eur_m": 1.0, "evidence": 1.0, "found_in_a_year": 0.02, "found_in_a_year_without": 0.0,
 		"months_to_vote": 16, "found_by_the_vote": 0.0637, "found_by_the_vote_without": 0.0, "take": {"ok": true, "why_not": ""}}
 	var term: String = AudienceWords.money_risk(money)
-	if not term.contains("16") or not term.contains("6 %") or term.contains("year"):
+	if not term.contains("16") or not term.contains("6%") or term.contains("year"):
 		_fail("the money's risk is not read over the term: '%s'" % term)
 	var year: String = AudienceWords.money_risk(money.merged({"months_to_vote": -1, "found_by_the_vote": -1.0, "found_by_the_vote_without": -1.0}, true))
-	if not year.contains("year") or not year.contains("2 %"):
+	if not year.contains("year") or not year.contains("2%"):
 		_fail("with no vote on the clock the risk falls back to the year: '%s'" % year)
 	var now: String = AudienceWords.money_risk(money.merged({"months_to_vote": 0, "found_by_the_vote": 0.0}, true))
 	if not now.contains("this month"):
@@ -179,7 +179,7 @@ func _check_the_money_holds_the_cards() -> void:
 		_fail("the cards or the talk are up while the money is open")
 	if not scene.money_rows.visible or _row_button(scene.money_rows, "money_take") == null or _row_button(scene.money_rows, "money_leave") == null:
 		_fail("the money's two answers are not on the screen")
-	if not String(scene._result.text).contains("m "):
+	if not String(scene._result.text).contains("m\u00a0€"):
 		_fail("the money's terms are not in the band: '%s'" % scene._result.text)
 	if scene._tone.text != "On the table":
 		_fail("the offer's band head reads '%s', not On the table" % scene._tone.text)
@@ -227,7 +227,7 @@ func _check_taking_the_money() -> void:
 		for child in cell.get_children():
 			if child is Label:
 				said.append(child.text)
-	if not said.any(func(t: String) -> bool: return t.contains("m to ")):
+	if not said.any(func(t: String) -> bool: return t.contains("m\u00a0€ to ")):
 		_fail("the struck band does not name the money taken: %s" % [said])
 
 

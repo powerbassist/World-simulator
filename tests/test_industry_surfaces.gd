@@ -311,7 +311,7 @@ func _check_break_up_asks(state, loader, ns, panel) -> void:
 	# their ranges.
 	var est: Dictionary = Processes.estimate(state, ns, loader, breakup, String(first.id))
 	for figure in ["%d to %d months" % [CompaniesK.PROCESS_INVESTIGATION_MONTHS.x, CompaniesK.PROCESS_INVESTIGATION_MONTHS.y],
-			"%d to %d %%" % [roundi(100.0 * float(est["odds_lo"])), roundi(100.0 * float(est["odds_hi"]))]]:
+			"%d to %d%%" % [roundi(100.0 * float(est["odds_lo"])), roundi(100.0 * float(est["odds_hi"]))]]:
 		if not asked.contains(figure):
 			_fail("the break-up's question does not read the process's estimate (%s): '%s'" % [figure, asked])
 	card._no.pressed.emit()

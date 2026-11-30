@@ -262,7 +262,7 @@ static func columns(box: Control, title: String, who: String, named: bool, ctx: 
 	_cell(row, title.to_upper(), UiTheme.MICRO, NAME_WIDTH + INDENT / UiTheme.text_scale()).clip_text = false
 	_cell(row, who.to_upper(), UiTheme.MICRO, CAPTION_MIN, "who").size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Spending's figures are shares, so its head says of what; Revenue's "Rate" is finance_columns.gd's.
-	_cell(row, Strings.t("% of GDP").to_upper() if named else "", UiTheme.MICRO, PCT_WIDTH, "rate")
+	_cell(row, Strings.t("% of GDP").to_upper().trim_prefix("\u00a0") if named else "", UiTheme.MICRO, PCT_WIDTH, "rate")
 	# Two lines: the column's name, and under it the money scale every bar of the table is drawn to.
 	var head := Strings.t("Drag").to_upper() + SCALE_LINE if named else ""
 	var bar := _cell(row, head, UiTheme.MICRO, BAR_MIN, "drag")
@@ -428,9 +428,9 @@ static func paint_rates(ctx: Dictionary) -> void:
 		elif channel == FinanceDraft.TAX and (draft.is_created(key) or (tabled.has(id) and not draft.in_force(key))):
 			label.text = Strings.t("new, at %s") % FinanceUnits.rate(LedgerBox.text(target, places), code)
 		elif target == live:
-			label.text = Strings.t("%s %%") % Num.f(live, 1) if spending else FinanceUnits.rate(was, code)
+			label.text = Strings.t("%s%%") % Num.f(live, 1) if spending else FinanceUnits.rate(was, code)
 		elif spending:
-			label.text = Strings.t("from %s to %s %%") % [was, LedgerBox.text(target, places)]
+			label.text = Strings.t("from %s to %s%%") % [was, LedgerBox.text(target, places)]
 		else:
 			label.text = FinanceUnits.moving(was, LedgerBox.text(target, places), code)
 	_paint_levers(ctx)
@@ -503,5 +503,5 @@ static func change_figures(ns, row: Dictionary) -> String:
 	var was := LedgerBox.text(float(row["live"]), places)
 	var to := LedgerBox.text(float(row["draft"]), places)
 	if String(row["channel"]) == FinanceDraft.SPENDING:
-		return "%s → %s%s" % [was, to, Strings.t(" % of GDP")]
+		return "%s → %s%s" % [was, to, Strings.t("% of GDP")]
 	return FinanceUnits.arrow(was, to, code)

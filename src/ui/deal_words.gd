@@ -41,13 +41,13 @@ static func card(loader, ns, answers: Dictionary, feel: Dictionary, wants: Strin
 static func risk(money: Dictionary) -> String:
 	if money.is_empty():
 		return ""
-	return Strings.t("Found within a year: %s %% if you take it, %s %% if you do not.") % [
+	return Strings.t("Found within a year: %s%% if you take it, %s%% if you do not.") % [
 		Num.f(float(money.get("found_in_a_year", 0.0)) * 100.0, 0), Num.f(float(money.get("found_in_a_year_without", 0.0)) * 100.0, 0)]
 
 
 ## A corrupt approach's risk, beside its price.
 static func act_risk(row: Dictionary) -> String:
-	return Strings.t("Found within a year: %s %% if you do this, %s %% if you do not.") % [
+	return Strings.t("Found within a year: %s%% if you do this, %s%% if you do not.") % [
 		Num.f(float(row.get("found_in_a_year", 0.0)) * 100.0, 0), Num.f(float(row.get("found_in_a_year_without", 0.0)) * 100.0, 0)]
 
 

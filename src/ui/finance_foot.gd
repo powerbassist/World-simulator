@@ -401,7 +401,7 @@ func _list(ns, draft, price, whole: Dictionary) -> void:
 		money.theme_type_variation = ControlStyle.STRONG  # a price is neutral with its sign (gate T4 on #443)
 	# Sizes under the document's caption for which side each stands on (pass 2 T7 on #468), today to the bill
 	# throughout, the way the caption's arrow reads.
-	_pct.text = _no_break(Strings.t("%s: %s; %s → %s %% of GDP.") % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole),
+	_pct.text = _no_break(Strings.t("%s: %s; %s → %s%% of GDP.") % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole),
 		Num.f(absf(float(price.now().get("deficit_pct_gdp", 0.0))), 2), Num.f(absf(float(whole["deficit_after_pct"])), 2)])
 	if _dropped_at >= 0:
 		var marks_now := []

@@ -794,8 +794,8 @@ func _test_the_strips_say_the_remaining_share() -> void:
 	(ns.companies[firm] as Dictionary)["state_share"] = 0.4
 	var strip := IndustryVerbs.when_text(action, Processes.estimate(state, ns, _loader, action, firm))
 	var question := CompanyVerb.process_question(state, _loader, ns, company, action)
-	if not strip.contains("Buys the remaining 60 %.") or not question.contains("The state buys the remaining 60 %."):
-		_fail("a 40 %%-held firm's strip reads '%s' and its question '%s', not the remaining 60 %%" % [strip, question])
+	if not strip.contains("Buys the remaining 60%.") or not question.contains("The state buys the remaining 60%."):
+		_fail("a 40%%-held firm's strip reads '%s' and its question '%s', not the remaining 60%%" % [strip, question])
 	(ns.companies[firm] as Dictionary)["state_share"] = 0.0
 	strip = IndustryVerbs.when_text(action, Processes.estimate(state, ns, _loader, action, firm))
 	question = CompanyVerb.process_question(state, _loader, ns, company, action)

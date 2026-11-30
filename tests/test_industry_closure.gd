@@ -112,20 +112,20 @@ func _check_card() -> void:
 		_fail("card: '%s' names neither %s nor its city" % [text, _major.company_name])
 	# The author's call on #286: the reason is what the record kept, the firm's own fall
 	# and the economy's gap, as literals over what this test staged (a 20 % fall).
-	var fell := Strings.tn("Its output fell %s %% in %d month.", "Its output fell %s %% in %d months.", int(row["window_months"])) % ["20", int(row["window_months"])]
+	var fell := Strings.tn("Its output fell %s%% in %d month.", "Its output fell %s%% in %d months.", int(row["window_months"])) % ["20", int(row["window_months"])]
 	if not text.contains(fell):
 		_fail("card: '%s' does not say what fell: %s" % [text, fell])
-	var below := Strings.t("The economy was %s %% below its potential.") % Num.f(-float(row["gap_pct"]), 1)
+	var below := Strings.t("The economy was %s%% below its potential.") % Num.f(-float(row["gap_pct"]), 1)
 	if text.contains(below) != (float(row["gap_pct"]) <= -0.05):
 		_fail("card: the economy's clause and the record's gap %s disagree: '%s'" % [row["gap_pct"], text])
 	# The sentence, whole: a gap that rounds to nothing is no reason to give (pass 1 on
 	# #286), a real one is said in the past, as the record's month it is.
-	var six := Strings.tn("Its output fell %s %% in %d month.", "Its output fell %s %% in %d months.", 6) % ["20", 6]
+	var six := Strings.tn("Its output fell %s%% in %d month.", "Its output fell %s%% in %d months.", 6) % ["20", 6]
 	var flat := ClosureCard.reason({"window_months": 6, "fall": 0.2, "gap_pct": -0.03})
 	if flat != six:
 		_fail("card: a gap of -0.03 reads '%s', not '%s'" % [flat, six])
 	var slump := ClosureCard.reason({"window_months": 6, "fall": 0.2, "gap_pct": -2.0})
-	var said := six + " " + Strings.t("The economy was %s %% below its potential.") % Num.f(2.0, 1)
+	var said := six + " " + Strings.t("The economy was %s%% below its potential.") % Num.f(2.0, 1)
 	if slump != said:
 		_fail("card: a gap of -2.0 reads '%s', not '%s'" % [slump, said])
 	var answers: Array = Closures.answers(state, ns, loader, _closure_id)
@@ -307,8 +307,8 @@ func _make_the_counter() -> void:
 	var track = _with_meta("counter_chance", "true")
 	var chart = track.get_meta("chart") if track != null else null
 	if chart == null or roundi(chart._lo) != roundi(100.0 * float(option["odds_lo"])) or roundi(chart._hi) != roundi(100.0 * float(option["odds_hi"])):
-		_fail("counter: the chance track does not show %d to %d %%" % [roundi(100.0 * float(option["odds_lo"])), roundi(100.0 * float(option["odds_hi"]))])
-	for want in ["(%d %% of refusals)" % roundi(100.0 * float(option["walk"])), EffectsStrip.sum_text(-float(option["back_sweetener_eur_bn"]))]:
+		_fail("counter: the chance track does not show %d to %d%%" % [roundi(100.0 * float(option["odds_lo"])), roundi(100.0 * float(option["odds_hi"]))])
+	for want in ["(%d%% of refusals)" % roundi(100.0 * float(option["walk"])), EffectsStrip.sum_text(-float(option["back_sweetener_eur_bn"]))]:
 		if not text.contains(want):
 			_fail("counter: the strip '%s' does not carry %s" % [text, want])
 	_counter_id = String(option["id"])
@@ -319,7 +319,7 @@ func _check_countered() -> void:
 	var row := _row_of_third()
 	if String(row.get("answer", "")) != _counter_id or String(row.get("status", "")) != Closures.SEARCHING:
 		_fail("counter made: the row is %s / '%s', expected searching on '%s'" % [row.get("status", ""), row.get("answer", ""), _counter_id])
-	var said := Strings.t("Answered: %s.") % (Strings.t("Counter %d %%") % int(_counter_id.trim_prefix("negotiate_")))
+	var said := Strings.t("Answered: %s.") % (Strings.t("Counter %d%%") % int(_counter_id.trim_prefix("negotiate_")))
 	if not _text_under(_panel._side).contains(said):
 		_fail("counter made: the searching row does not say '%s'" % said)
 

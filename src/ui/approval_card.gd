@@ -17,6 +17,7 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
 const RingScroll = preload("res://src/ui/ring_scroll.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
+const Strings = preload("res://src/ui/strings.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 const TOGGLE_KEY := KEY_H
@@ -277,7 +278,7 @@ func _head(read: Dictionary) -> void:
 	close_button.pressed.connect(close)
 	top.add_child(close_button)
 	var figure := _line(_body, GAP)
-	_label(figure, "%s %%" % Num.f(read["poll"], 0), UiTheme.FIGURE)
+	_label(figure, Strings.t("%s%%") % Num.f(read["poll"], 0), UiTheme.FIGURE)
 	_wrapped(figure, tr("a poll, %d points either way") % roundi(PollNoise.NOISE_MAX_PCT), UiTheme.CAPTION)
 	var track := ApprovalDraw.Track.new()
 	_body.add_child(track)

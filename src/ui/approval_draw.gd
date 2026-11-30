@@ -87,7 +87,7 @@ class Track extends Control:
 		if not is_nan(pull) and at.y <= (MARK_TIP + 2.0) * UiTheme.text_scale() and absf(at.x - x_of(pull)) <= (MARK_HALF + 3.0) * UiTheme.text_scale():
 			return Strings.t("Where the causes pull: %s") % Num.f(pull, 1)
 		if at.x >= x_of(poll - margin) and at.x <= x_of(poll + margin):
-			return Strings.t("The poll says %s %%. Opinion is somewhere from %s to %s") % [Num.f(poll, 0),
+			return Strings.t("The poll says %s%%. Opinion is somewhere from %s to %s") % [Num.f(poll, 0),
 				Num.f(maxf(poll - margin, 0.0), 0), Num.f(minf(poll + margin, 100.0), 0)]
 		return ""
 

@@ -239,9 +239,11 @@ static func _sum(words: String, figure: String) -> String:
 	return (words % figure).replace(" ", "\u00a0")
 
 
-## A whole number of euros the caller has printed (a price a job, to the hundred).
-static func euros_text(figure: String) -> String:
-	return _sum(PanelKit.Strings.t("%s €"), figure)
+## The aid's price a job, in whole euros the caller has printed (to the hundred), beside the same money as a share of
+## a tax point. One sentence, one msgid: a sum translated apart and set inside it doubled the pseudo-locale's padding
+## and pushed the firm sheet past its column.
+static func per_job_text(figure: String, tax_points: String) -> String:
+	return PanelKit.Strings.t("%s € a job · %s tax point").replace(" €", "\u00a0€") % [figure, tax_points]
 
 
 ## The unit beside a box that is typed in billions a year (the programme's price): its figure is the box's own.
