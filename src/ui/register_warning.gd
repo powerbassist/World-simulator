@@ -25,6 +25,7 @@ const UnitPrice = preload("res://src/sim/unit_price.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## What the Open acts on (acts_on.gd), before "type|region" or the programme's id.
 const SUBJECT := "register_warning|"
@@ -45,11 +46,11 @@ static func arrive(main, report: Dictionary) -> void:
 			"overrun_landed":
 				_ask(main, String(note["id"]))
 			"overrun_defaulted":
-				main._hud.inbox.push(Strings.t("Overrun paid"), Strings.t("%s: no answer by its date, so the builders' %s bn were paid.") % [
-					_programme_name(main, _programme(ns, String(note["id"]))), Num.f(float(note["eur_m"]) / 1000.0, 2)])
+				main._hud.inbox.push(Strings.t("Overrun paid"), Strings.t("%s: no answer by its date, so the builders' %s were paid.") % [
+					_programme_name(main, _programme(ns, String(note["id"]))), EffectsStrip.size_text(float(note["eur_m"]) / 1000.0, 2)])
 			"lapse_warning":
-				main._hud.inbox.push(Strings.t("Union money lapsing"), Strings.t("%s bn of the Union's envelope is lost unless voted by the end of %d.") % [
-					Num.f(float(note["eur_m"]) / 1000.0, 2), int(note["year"])])
+				main._hud.inbox.push(Strings.t("Union money lapsing"), Strings.t("%s of the Union's envelope is lost unless voted by the end of %d.") % [
+					EffectsStrip.size_text(float(note["eur_m"]) / 1000.0, 2), int(note["year"])])
 
 
 ## A main built from a save: what still waits, raised again (the inbox is not saved).
@@ -107,8 +108,8 @@ static func _ask(main, programme_id: String) -> void:
 	if p.is_empty() or not p.has("ask"):
 		return
 	var last := int(p["ask"]["due"]) - 1  # the last month to answer: UnitOverrun.tick pays on the due month
-	_push(main, OVERRUN + programme_id, Strings.t("Overrun ask"), Strings.t("%s: the builders need %s bn more. Answer by %s, or it is paid.") % [
-		_programme_name(main, p), Num.f(float(p["ask"]["eur_m"]) / 1000.0, 2), DateText.month_long_year((last - 1) % 12 + 1, (last - 1) / 12)],
+	_push(main, OVERRUN + programme_id, Strings.t("Overrun ask"), Strings.t("%s: the builders need %s more. Answer by %s, or it is paid.") % [
+		_programme_name(main, p), EffectsStrip.size_text(float(p["ask"]["eur_m"]) / 1000.0, 2), DateText.month_long_year((last - 1) % 12 + 1, (last - 1) / 12)],
 		{"kind": "overrun", "id": programme_id})
 
 

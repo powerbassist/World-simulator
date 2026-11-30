@@ -14,6 +14,7 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## [snapshot key, name] per side, in the order the Budget printed them.
 const SPENDING := [
@@ -60,7 +61,7 @@ static func build(box: Control, parts: Array, id: String, ctx: Dictionary) -> vo
 	if (ctx["open_groups"] as Dictionary).has(id):
 		var lines := VBoxContainer.new()
 		for part in parts:
-			var text := Strings.t("of which %s: %s bn") % [Strings.t(String(part["part"])), Num.fs(float(part["bn"]), 0 if absf(float(part["bn"])) >= 10.0 else (1 if absf(float(part["bn"])) >= 1.0 else 2))]
+			var text := Strings.t("of which %s: %s") % [Strings.t(String(part["part"])), EffectsStrip.sum_text(float(part["bn"]), 2 if absf(float(part["bn"])) < 1.0 else 1)]
 			PanelKit.plain_line(lines, text, PanelKit.Tone.DIM)
 		gap.add_child(lines)
 	else:

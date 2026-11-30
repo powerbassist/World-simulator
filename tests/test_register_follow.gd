@@ -603,7 +603,7 @@ func _check_overrun_arrivals() -> void:
 		if not _main._windows.is_open("programmes"):
 			_fail("an overrun card's Open did not show the Building tab")
 	var text := _text_under(_main._hud.inbox)
-	if not text.contains(Num.f(0.08, 2)) or not text.contains(Num.f(0.12, 2)):
+	if not text.contains("80 m") or not text.contains("0.12 bn"):
 		_fail("the default and the lapse are not noted: '%s'" % text.left(300))
 
 

@@ -26,6 +26,7 @@ const ClosureCard = preload("res://src/ui/closure_card.gd")
 const IndustryVerbs = preload("res://src/ui/industry_verbs.gd")
 const BillButton = preload("res://src/ui/bill_button.gd")
 const Portrait = preload("res://src/ui/portrait.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 const FACE := Vector2(56, 72)
 
@@ -54,7 +55,7 @@ static func build(panel, parent: Control, ns, company) -> void:
 	figures.add_theme_constant_override("separation", 8)
 	parent.add_child(figures)
 	PanelKit.figure_tile(figures, CompanyVerb.thousands(Companies.headcount(ns, company)), Strings.t("Jobs"))
-	PanelKit.figure_tile(figures, Strings.t("%s bn") % Num.f(Companies.value_eur_bn(ns, company), 1), Strings.t("Worth"))
+	PanelKit.figure_tile(figures, EffectsStrip.size_text(Companies.value_eur_bn(ns, company)), Strings.t("Worth"))
 	PanelKit.figure_tile(figures, Strings.t("%s %%") % Num.f(100.0 * Companies.state_share_of(ns, company.id), 0), Strings.t("State"))
 
 	# What the state holds and pays, and its chair (moved here with the overview's firm card, G3 S3).
@@ -96,8 +97,8 @@ static func standing(loader, ns, company) -> String:
 	var parts := PackedStringArray()
 	var held := Companies.state_share_of(ns, company.id)
 	if held > 0.0:
-		parts.append(Strings.t("Public %.0f %%, %s bn a year to the treasury") % [
-			100.0 * held, Num.f(held * Companies.output_eur_bn(ns, company) * CompaniesK.DIVIDEND_YIELD, 2)])
+		parts.append(Strings.t("Public %.0f %%, %s a year to the treasury") % [
+			100.0 * held, EffectsStrip.size_text(held * Companies.output_eur_bn(ns, company) * CompaniesK.DIVIDEND_YIELD, 2)])
 	var intensity := Companies.subsidy_of(ns, company.id)
 	if intensity > 0.0:
 		parts.append(Strings.t("Subsidised %.0f %%") % (100.0 * intensity))

@@ -292,15 +292,17 @@ func _sentence() -> String:
 	var big := int(round(UiTheme.SIZE_FIGURE * UiTheme.text_scale()))
 	var f := func(text: String) -> String: return "[font_size=%d][b]%s[/b][/font_size]" % [big, text]
 	# A surplus is never a negative deficit (the author, 2026-11-28): its own sentence, and the sizes unsigned.
-	var words := Strings.t("Revenue is %s bn and spending %s bn: the deficit is %s (%s %% of GDP). Debt stands at %s %% of GDP.")
+	var words := Strings.t("Revenue is %s and spending %s: the deficit is %s (%s %% of GDP). Debt stands at %s %% of GDP.")
 	if float(_book["deficit_bn"]) < 0.0:
-		words = Strings.t("Revenue is %s bn and spending %s bn: the surplus is %s (%s %% of GDP). Debt stands at %s %% of GDP.")
-	# The deficit brings its own unit: under half a billion it keeps a decimal or goes smaller, never "0 bn".
-	var gap := EffectsStrip.whole_text(float(_book["deficit_bn"]))
-	var unit := gap.rfind(" ") if " " in gap else gap.length()  # a language may set no space before the unit
-	var said := words % [
-		f.call(Num.f(float(_book["revenue_bn"]), 0)), f.call(Num.f(float(_book["spending_bn"]), 0)),
-		f.call(gap.left(unit)) + gap.substr(unit), Num.f(absf(float(_book["deficit_pct"])), 2), f.call(Num.f(float(_book["debt_pct"]), 0))]
+		words = Strings.t("Revenue is %s and spending %s: the surplus is %s (%s %% of GDP). Debt stands at %s %% of GDP.")
+	# Each sum brings its own unit, only its figure set large: under half a billion it keeps a decimal or goes
+	# smaller, never "0 bn".
+	var sum := func(key: String) -> String:
+		var text := EffectsStrip.whole_text(float(_book[key]))
+		var unit := text.rfind(" ") if " " in text else text.length()  # a language may set no space before the unit
+		return f.call(text.left(unit)) + text.substr(unit)
+	var said := words % [sum.call("revenue_bn"), sum.call("spending_bn"), sum.call("deficit_bn"),
+		Num.f(absf(float(_book["deficit_pct"])), 2), f.call(Num.f(float(_book["debt_pct"]), 0))]
 	# No break between a figure and its unit.
 	return "[font_size=%d]%s[/font_size]" % [lead, said.replace("[/font_size] ", "[/font_size]\u00a0").replace(" %", "\u00a0%")]
 

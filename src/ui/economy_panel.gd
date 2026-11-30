@@ -34,6 +34,7 @@ const PanelCharts = preload("res://src/ui/panel_charts.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const Num = preload("res://src/ui/num.gd")
 const StripReadings = preload("res://src/ui/strip_readings.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## Widest sector bar, in pixels. The bar is a share of GDP drawn to scale; the
 ## figure beside it is the one to read precisely.
@@ -132,7 +133,7 @@ func _refresh() -> void:
 		for child in body.get_children():
 			child.queue_free()
 
-	PanelKit.figure(_headline, tr("EUR %.0fbn") % ns.gdp_eur_bn, tr("GDP"))
+	PanelKit.figure(_headline, EffectsStrip.whole_text(ns.gdp_eur_bn), tr("GDP"))
 	PanelKit.figure(_headline, StripReadings.growth_text(ns), tr("growth"))
 	_headline_note.text = tr("Against a trend of %s%%. %s") % [
 		Num.fs(ns.trend_annual_pct, 2), _gap_sentence(Economy.output_gap_pct(ns))
@@ -332,7 +333,7 @@ func _fill_sectors(ns) -> void:
 		row.add_child(share_label)
 
 		var value_label := Label.new()
-		value_label.text = tr("EUR %.0fbn") % value
+		value_label.text = EffectsStrip.whole_text(value)
 		value_label.theme_type_variation = UiTheme.CAPTION
 		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		row.add_child(value_label)

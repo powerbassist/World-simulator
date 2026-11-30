@@ -11,6 +11,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 
 static func build(panel, parent: Control, ns) -> void:
@@ -72,10 +73,10 @@ static func _good_row(grid: GridContainer, row: Dictionary) -> void:
 	grid.add_child(price)
 	var trade := float(row["trade_eur_bn_year"])
 	var trade_label := Label.new()
-	if absf(trade) < 0.05:
+	if absf(trade) < EffectsStrip.SUM_ZERO_BN:
 		trade_label.text = PanelKit.MISSING
 	else:
-		trade_label.text = (Strings.t("surplus %s bn") if trade > 0.0 else Strings.t("deficit %s bn")) % Num.f(absf(trade), 1)
+		trade_label.text = (Strings.t("surplus %s") if trade > 0.0 else Strings.t("deficit %s")) % EffectsStrip.size_text(trade)
 		trade_label.theme_type_variation = UiTheme.GOOD_TEXT if trade > 0.0 else UiTheme.BAD_TEXT
 	grid.add_child(trade_label)
 	var makers := PackedStringArray()

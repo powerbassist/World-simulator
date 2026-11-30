@@ -207,6 +207,9 @@ func _check_the_whip_count_is_still_sold() -> void:
 	if whip == null or whip.disabled:
 		_fail("the assembly poll is not for sale")
 		return
+	# One money scale: the price, 50 000 euros, in thousands.
+	if not whip.text.ends_with("— 50 k"):
+		_fail("the assembly poll's price reads '%s'" % whip.text)
 	var key := String(_law.id)
 	whip.pressed.emit()
 	if not (_ns().poll_purchases.get(key, {}) as Dictionary).has("assembly"):
@@ -245,6 +248,9 @@ func _check_the_strip_reads_the_tier(tier: String) -> void:
 		_fail("%s: the strip's margin reads '%s'" % [tier, strip._who.text])
 	if strip.money_bn >= 0.0:
 		_fail("%s: the price does not read as a cost" % tier)
+	# G3 decision 1: a price is neutral, its sign saying which way the money goes.
+	if strip.money_label.theme_type_variation != &"":
+		_fail("%s: the price wears the tone %s" % [tier, strip.money_label.theme_type_variation])
 	if not _chip(tier).button_pressed:
 		_fail("%s: the picked chip is not pressed" % tier)
 

@@ -14,6 +14,7 @@ const Trends = preload("res://src/ui/trends.gd")
 const Num = preload("res://src/ui/num.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const StripSeries = preload("res://src/ui/strip_series.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 const WINDOW := Trends.TREND_MONTHS
 
@@ -43,7 +44,7 @@ static func change(id: String, state) -> Dictionary:
 	if absf(moved) < (_noticed_bn(state) if money else NOTICED_PT):
 		return {"text": Strings.t("= steady"), "good": false, "steady": true}
 	var good: bool = (moved > 0.0) == bool(spec["good_when_rising"])
-	var amount := Strings.t("%s bn") % Num.f(absf(moved), 1) if money else Strings.t("%s pt") % Num.f(absf(moved), 2)
+	var amount := EffectsStrip.size_text(moved) if money else Strings.t("%s pt") % Num.f(absf(moved), 2)
 	var figure := "%s %s" % ["▲" if moved > 0.0 else "▼", amount]  # i18n: ok a glyph and a figure
 	return {"text": Strings.t("%s better") % figure if good else Strings.t("%s worse") % figure, "good": good}
 

@@ -20,7 +20,7 @@ const PartyMoney = preload("res://src/sim/party_money.gd")
 const President = preload("res://src/sim/president.gd")
 const Inbox = preload("res://src/ui/inbox.gd")
 const HoldReason = preload("res://src/ui/hold_reason.gd")
-const Num = preload("res://src/ui/num.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -121,7 +121,7 @@ func _check_unpayable() -> void:
 	for label in ["Public funding a year", "Running costs a year", net_label]:
 		if not text.contains(label):
 			_fail("the purse lacks '%s': '%s'" % [label, text])
-	if not text.contains("€%s m" % Num.f(absf(float(purse["net"])), 2)):
+	if not text.contains(EffectsStrip.size_text(absf(net) / 1000.0)):
 		_fail("the purse's net is not printed as money")
 	var buttons := _start_buttons()
 	if buttons.is_empty():
@@ -131,7 +131,7 @@ func _check_unpayable() -> void:
 		var price := Campaign.price_eur_m(_ns, _main._loader, String(pair[1].effects["campaign"]["effort_id"]))
 		if not button.disabled:
 			_fail("'%s' is enabled with an empty chest" % button.text)
-		if not button.tooltip_text.begins_with("The party cannot pay for it: it costs €%s m a month, and the party has −€" % Num.f(price, 2)):
+		if not button.tooltip_text.begins_with("The party cannot pay for it: it costs %s a month, and the party has -1.0 m" % EffectsStrip.size_text(price / 1000.0)):
 			_fail("'%s' does not say why, with its price: '%s'" % [button.text, button.tooltip_text])
 
 

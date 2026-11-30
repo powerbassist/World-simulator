@@ -40,6 +40,7 @@ const UnrestK = preload("res://src/sim/unrest_constants.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const StripSeries = preload("res://src/ui/strip_series.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## Strip order: standing, money, the economy, the country, the assembly, the clock,
 ## the desk, the world. People left at V4.8b: a count of people the term has moved is
@@ -194,11 +195,11 @@ static func _deficit(state, ns) -> Dictionary:
 	var lines: Array = [
 		_line(Strings.t("A deficit of %s%% of GDP over a year.") % share if balance < 0.0
 			else Strings.t("A surplus of %s%% of GDP over a year.") % share),
-		_line(Strings.t("Debt %.0f Bn, %.0f%% of GDP, %s over %d months.") % [
-			ns.debt_eur_bn, ns.debt_to_gdp_pct(), Trends.change_text(debt_change), WINDOW,
+		_line(Strings.t("Debt %s, %.0f%% of GDP, %s over %d months.") % [
+			EffectsStrip.whole_text(ns.debt_eur_bn), ns.debt_to_gdp_pct(), Trends.change_text(debt_change), WINDOW,
 		], "debt"),
 	]
-	var r := _reading_lines(Strings.t("%s bn €") % Num.f(_snap(absf(balance), 0.05), 1), lines)
+	var r := _reading_lines(EffectsStrip.size_text(balance), lines)
 	r["caption"] = Strings.t("Deficit, this month") if balance < 0.0 else Strings.t("Surplus, this month")
 	# The flash and the curve follow the signed balance; the figure is its size.
 	r["signed"] = balance
@@ -223,11 +224,11 @@ static func growth_text(ns) -> String:
 
 ## Growth on the tile, the GDP level beside its change: the curve under it is growth's.
 static func _gdp(state, ns) -> Dictionary:
-	var tip := Strings.t("GDP %.0f Bn; growth %s over %d months.") % [
-		ns.gdp_eur_bn, Trends.change_text(Trends.delta(state, "growth_annual_pct", WINDOW)), WINDOW,
+	var tip := Strings.t("GDP %s; growth %s over %d months.") % [
+		EffectsStrip.whole_text(ns.gdp_eur_bn), Trends.change_text(Trends.delta(state, "growth_annual_pct", WINDOW)), WINDOW,
 	]
 	var r := _reading(growth_text(ns), tip)
-	r["note"] = Strings.t("GDP %s bn") % Num.f(ns.gdp_eur_bn, 0)
+	r["note"] = Strings.t("GDP %s") % EffectsStrip.whole_text(ns.gdp_eur_bn)
 	return r
 
 

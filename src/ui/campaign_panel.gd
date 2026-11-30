@@ -45,6 +45,7 @@ const Num = preload("res://src/ui/num.gd")
 const CampaignChest = preload("res://src/ui/campaign_chest.gd")
 const CampaignProgramme = preload("res://src/ui/campaign_programme.gd")
 const Events = preload("res://src/sim/events.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## The six blocs as a player thinks of them. election_constants.gd and
 ## opinion_constants.gd both key on the bare ids and neither carries a display name;
@@ -266,7 +267,7 @@ func _build_live(ns, effort_id: String) -> void:
 
 	PanelKit.line(block, Strings.noun("campaign-actions", _loader.campaign_actions, "campaign", "effort_id", effort_id, "effort_name", Campaign.name_of(_loader, effort_id)), PanelKit.Tone.PLAIN)
 
-	PanelKit.line(block, tr("€%s m · %s") % [Num.f(Campaign.price_eur_m(ns, _loader, effort_id), 2), _reach_text(terms)], PanelKit.Tone.GOOD)
+	PanelKit.line(block, "%s · %s" % [EffectsStrip.size_text(Campaign.price_eur_m(ns, _loader, effort_id) / 1000.0), _reach_text(terms)], PanelKit.Tone.GOOD)
 
 	PanelKit.line(block, _site_text(ns, effort_id), PanelKit.Tone.PLAIN)
 

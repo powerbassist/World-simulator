@@ -35,6 +35,7 @@ const WorksRows = preload("res://src/ui/works_rows.gd")
 const WorksLane = preload("res://src/ui/works_lane.gd")
 const WorksBill = preload("res://src/ui/works_bill.gd")
 const WorksSheet = preload("res://src/ui/works_sheet.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## The words column of the lanes and the bill, at text size 100 (the picture's 250).
 const TEXT_WIDTH := 250.0
@@ -153,7 +154,7 @@ func _head(ns, rows: Array, term: int) -> VBoxContainer:
 	line.add_child(lede)
 	lede.add_child(lead)
 	var bill := Projects.bill_pct_gdp(ns, _loader)
-	PanelKit.figure_tile(line, tr("%s %%") % Num.f(bill, 3), tr("of GDP a year · %s bn") % Num.f(bill / 100.0 * float(ns.gdp_eur_bn), 1))
+	PanelKit.figure_tile(line, tr("%s %%") % Num.f(bill, 3), tr("of GDP a year · %s") % EffectsStrip.size_text(bill / 100.0 * float(ns.gdp_eur_bn)))
 	PanelKit.figure_tile(line, tr("+%s %%") % Num.f(ns.project_potential_target_pct, 3), tr("growth a year bought"))
 	PanelKit.figure_tile(line, tr("%d of %d") % [Projects.building_count(ns), WorksRows.slots(_loader)], tr("works being built"))
 	return lede

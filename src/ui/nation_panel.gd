@@ -34,6 +34,7 @@ const VisitBooking = preload("res://src/ui/visit_booking.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const ForeignReading = preload("res://src/ui/foreign_reading.gd")
 const President = preload("res://src/sim/president.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 signal closed
 
@@ -172,7 +173,7 @@ func _refresh() -> void:
 		PanelKit.line(_body, tr("Simulated nation — not playable"), PanelKit.Tone.DIM)
 	var who := President.leader_id(ns)
 	PanelKit.rich(_body, tr("Leader: %s (%s)") % [PanelKit.person(who, _loader.person_name(who)), President.leader_title(ns)], PanelKit.Tone.PLAIN)
-	PanelKit.line(_body, tr("GDP: EUR %.0fbn   growth %s%%") % [ns.gdp_eur_bn, Num.fs(ns.growth_annual_pct, 2)], PanelKit.Tone.PLAIN)
+	PanelKit.line(_body, tr("GDP: %s   growth %s%%") % [EffectsStrip.whole_text(ns.gdp_eur_bn), Num.fs(ns.growth_annual_pct, 2)], PanelKit.Tone.PLAIN)
 	PanelKit.line(_body, tr("Unemployment: %s%%") % Num.f(ns.unemployment_pct, 1), PanelKit.Tone.PLAIN)
 	PanelKit.line(_body, tr("Debt: %s%% of GDP") % Num.f(ns.debt_to_gdp_pct(), 1), PanelKit.Tone.PLAIN)
 

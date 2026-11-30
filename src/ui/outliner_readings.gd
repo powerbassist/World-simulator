@@ -10,6 +10,7 @@ const Programme = preload("res://src/sim/programme.gd")
 const ProgrammeK = preload("res://src/sim/programme_constants.gd")
 const Num = preload("res://src/ui/num.gd")
 const Feelings = preload("res://src/ui/feelings.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## V4.8b. The outliner of pinned things as a REGISTER, the shape strip_readings.gd
 ## gave the strip: SECTIONS is the list, CAPTIONS its words, INPUTS the NationState
@@ -120,8 +121,8 @@ static func _firms(state, ns, loader) -> Array:
 		return rows
 	var bid: Dictionary = Industry.pending_bid(state, ns, loader)
 	if not bid.is_empty():
-		rows.append(_row(Strings.t("%s bids %s bn for %s — %d months left") % [
-			loader.nation_name(String(bid["bidder_nation"])), Num.f(float(bid["price_eur_bn"]), 1),
+		rows.append(_row(Strings.t("%s bids %s for %s — %d months left") % [
+			loader.nation_name(String(bid["bidder_nation"])), EffectsStrip.size_text(float(bid["price_eur_bn"])),
 			loader.firm_name(ns.id, String(bid["company_id"])), int(bid["months_left"])],
 			PanelKit.Tone.BAD, "companies"))
 	for failure in Industry.failing(state, ns, loader):

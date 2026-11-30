@@ -12,6 +12,7 @@ const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const AnswerRow = preload("res://src/ui/answer_row.gd")
 const WorksRows = preload("res://src/ui/works_rows.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## The sheet's width at text size 100: the picture's 390.
 const WIDTH := 390.0
@@ -42,10 +43,10 @@ static func build(parent: Control, r: Dictionary, rows: Array, now: int, free_sl
 	if kind != WorksRows.DONE:
 		var months := int(r["left"]) if kind == WorksRows.BUILDING else int(r["months"])
 		_figure(tiles, Strings.tn("%d month", "%d months", months) % months, Strings.t("opens %s") % _mon(opens))
-		_figure(tiles, Strings.t("%s bn") % Num.f(float(r["cost_bn"]), 1), Strings.t("a year · %s %% of GDP") % Num.f(float(r["cost_pct"]), 3))
+		_figure(tiles, EffectsStrip.size_text(float(r["cost_bn"])), Strings.t("a year · %s %% of GDP") % Num.f(float(r["cost_pct"]), 3))
 	_figure(tiles, Strings.t("+%s %%") % Num.f(float(r["growth_pct"]), 3), Strings.t("growth a year, once open"))
 	if kind != WorksRows.DONE:
-		_figure(tiles, Strings.t("%s bn") % Num.f(float(r["all_bn"]), 1), Strings.t("in all, over the build"))
+		_figure(tiles, EffectsStrip.size_text(float(r["all_bn"])), Strings.t("in all, over the build"))
 	if kind == WorksRows.OFFER:
 		_if_started(body, r, rows, now, free_slots)
 	if kind == WorksRows.OFFER and r["start"] != null:

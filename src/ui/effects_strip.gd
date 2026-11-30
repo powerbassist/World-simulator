@@ -160,31 +160,42 @@ static func moved_bn(before: Dictionary, after: Dictionary, key: String) -> floa
 
 
 ## "+6.0 bn", "-14.5 bn"; a figure that rounds to nothing prints unsigned.
-static func money_text(bn: float) -> String:
+static func money_text(bn: float, places := MONEY_PLACES) -> String:
 	if absf(bn) < 0.05:
-		return PanelKit.Strings.t("%s bn") % PanelKit.Num.f(0.0, MONEY_PLACES)
-	return PanelKit.Strings.t("%s bn") % PanelKit.Num.fs(bn, MONEY_PLACES)
+		return PanelKit.Strings.t("%s bn") % PanelKit.Num.f(0.0, places)
+	return PanelKit.Strings.t("%s bn") % PanelKit.Num.fs(bn, places)
 
 
 ## A sum that may be small, its unit scaling by itself (the author, 2026-11-28):
 ## billions, under a tenth of one millions ("-23 m"; QA's TAKE on #270: a third of
 ## the playable majors' buyer searches cost under 0.05 bn), under half a million
 ## thousands ("+10 k"), under half a thousand euros. A sum that moved never reads
-## zero; an exact zero, and float noise, read it in billions.
-static func sum_text(bn: float) -> String:
+## zero; an exact zero, and float noise, read it in billions. Millions under ten keep one decimal, as billions do
+## ("1.9 m"; the parent's ruling on this card). `places` is the billions' grain: a page whose sums sit close under a
+## billion (the register's prices) asks for two.
+static func sum_text(bn: float, places := MONEY_PLACES) -> String:
 	var size := absf(bn)
 	if size >= 0.1 or size < SUM_ZERO_BN:
-		return money_text(bn)
-	if size > 0.0005:  # at exactly half a million "%.0f" would round to 0 m
-		return PanelKit.Strings.t("%s m") % PanelKit.Num.fs(bn * 1000.0, 0)
+		return money_text(bn, places)
+	if size > 0.0005:
+		# From 9.95 m one decimal would print "10.0".
+		return PanelKit.Strings.t("%s m") % PanelKit.Num.fs(bn * 1000.0, 1 if size < 0.00995 else 0)
 	if size > 0.0000005:
 		return PanelKit.Strings.t("%s k") % PanelKit.Num.fs(bn * 1000000.0, 0)
 	return PanelKit.Strings.t("%s €") % PanelKit.Num.fs(bn * 1000000000.0, 0)
 
 
 ## A total as its size, the word beside it saying which side: unsigned, in the unit its size calls for.
-static func size_text(bn: float) -> String:
-	return sum_text(absf(bn)).trim_prefix("+")
+static func size_text(bn: float, places := MONEY_PLACES) -> String:
+	return sum_text(absf(bn), places).trim_prefix("+")
+
+
+## A level in a table or a sentence (a yield, a line's year): whole billions from ten, else sum_text's unit and
+## grain; a minus kept, no "+".
+static func level_text(bn: float) -> String:
+	if absf(bn) >= 9.95:  # one decimal would print "10.0"
+		return PanelKit.Strings.t("%s bn") % PanelKit.Num.f(bn, 0)
+	return sum_text(bn).trim_prefix("+")
 
 
 ## A total in whole billions, or in the unit its size calls for when whole billions would read "0 bn" for money
@@ -274,15 +285,6 @@ static func books(state, pending: Dictionary) -> Dictionary:
 	var ns = sim.player()
 	return {"deficit_pct_gdp": ns.deficit_pct_gdp, "gdp_eur_bn": ns.gdp_eur_bn,
 		"revenue_lines": ns.revenue_pct_gdp.duplicate()}
-
-
-## A row's yield in EUR bn a year on `books_now`; an em dash for a row with no
-## revenue line of its own (the brackets, which shape income's base).
-static func yield_text(books_now: Dictionary, key: String) -> String:
-	var lines: Dictionary = books_now["revenue_lines"]
-	if not lines.has(key):
-		return PanelKit.MISSING
-	return "%.0f" % (float(lines[key]) / 100.0 * float(books_now["gdp_eur_bn"]))
 
 
 ## Writes each lever's cell: its effect, toned, or nothing while it is unmoved.

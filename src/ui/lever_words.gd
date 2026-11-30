@@ -14,6 +14,7 @@ const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const LK = preload("res://src/sim/lever_constants.gd")
 const Feelings = preload("res://src/ui/feelings.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 const LEVER_LABEL := {
 	"argue": "Argue", "bargain": "Bargain", "promise_date": "Promise a date",  # i18n: msgid
@@ -150,10 +151,10 @@ static func paid_text(spent: Dictionary, effects: Dictionary, name_of: Callable,
 ## An offer's money and where it goes (Offers' {currency, amount_eur_m}), the same
 ## words on the table and once taken.
 static func offer_terms(offer: Dictionary) -> String:
-	var amount := Num.f(float(offer.get("amount_eur_m", 0.0)), 1)
+	var amount := EffectsStrip.size_text(float(offer.get("amount_eur_m", 0.0)) / 1000.0)
 	if String(offer.get("currency", "")) == "party_money":
-		return Strings.t("€%s m to your party's accounts") % amount
-	return Strings.t("€%s m to you, off the books") % amount
+		return Strings.t("%s to your party's accounts") % amount
+	return Strings.t("%s to you, off the books") % amount
 
 
 ## What a lie costs if it is caught (Lies.reveal's price), in the words it would

@@ -21,6 +21,7 @@ const UnitPrice = preload("res://src/sim/unit_price.gd")
 const UnitBuild = preload("res://src/sim/unit_build.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 const WIDTH := 360.0
 
@@ -53,12 +54,12 @@ static func _money(panel, body: Control, row: Dictionary, quote: Dictionary) -> 
 	var hi := float(quote["hi_eur_m"]) / 1000.0
 	var months := int(quote["build_months"])
 	var running := float(quote["running_eur_m_year"]) / 1000.0
-	var line := PanelKit.plain_line(body, Strings.t("%s to %s bn over %d months, then %s bn a year for good.") % [
-		Num.f(lo, 2), Num.f(hi, 2), months, Num.f(running, 2)], PanelKit.Tone.PLAIN)
+	var line := PanelKit.plain_line(body, Strings.t("%s to %s over %d months, then %s a year for good.") % [
+		EffectsStrip.size_text(lo, 2), EffectsStrip.size_text(hi, 2), months, EffectsStrip.size_text(running, 2)], PanelKit.Tone.PLAIN)
 	line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	line.set_meta("money", true)
-	ChartKit.range_bar(body, Strings.t("Price range, bn"), lo, float(quote["estimate_eur_m"]) / 1000.0, hi).set_meta("range", true)
-	PanelKit.plain_line(body, Strings.t("By year, bn"), PanelKit.Tone.DIM).theme_type_variation = UiTheme.CAPTION
+	ChartKit.range_bar(body, Strings.t("Price range"), lo, float(quote["estimate_eur_m"]) / 1000.0, hi, {"text": EffectsStrip.size_text.bind(2)}).set_meta("range", true)
+	PanelKit.plain_line(body, Strings.t("By year"), PanelKit.Tone.DIM).theme_type_variation = UiTheme.CAPTION
 	var cash = RegisterMoney.new()
 	cash.set_meta("cash", true)
 	# Its running cost lands on a spending line: that line's hue, never the accent (Diane's R4 on #443).
@@ -140,5 +141,5 @@ static func landing(panel, row: Dictionary, quote: Dictionary) -> Dictionary:
 	var n: int = panel._sum()
 	var where: String = panel._region_name(String(rows[0]["region"])) if rows.size() == 1 else Strings.tn("%d region", "%d regions", rows.size()) % rows.size()
 	return {"title": Strings.tn("%s · %s · %d lands here", "%s · %s · %d land here", n) % [Strings.row_name("units", row), where, n],
-		"line": Strings.t("%s to %s bn over %d months, then %s bn a year") % [Num.f(float(quote["lo_eur_m"]) / 1000.0, 2),
-			Num.f(float(quote["hi_eur_m"]) / 1000.0, 2), int(quote["build_months"]), Num.f(float(quote["running_eur_m_year"]) / 1000.0, 2)]}
+		"line": Strings.t("%s to %s over %d months, then %s a year") % [EffectsStrip.size_text(float(quote["lo_eur_m"]) / 1000.0, 2),
+			EffectsStrip.size_text(float(quote["hi_eur_m"]) / 1000.0, 2), int(quote["build_months"]), EffectsStrip.size_text(float(quote["running_eur_m_year"]) / 1000.0, 2)]}

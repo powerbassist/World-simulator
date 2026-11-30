@@ -30,6 +30,7 @@ const EventsK = preload("res://src/sim/events_constants.gd")
 const OpinionK = preload("res://src/sim/opinion_constants.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## Issue key -> [now field, start field] on NationState, for the issues that are a
 ## delta of one plain field against its start. The tax and spending issues read a
@@ -148,7 +149,7 @@ static func _surplus_operands(now: float, base: float) -> String:
 ## Debt-to-GDP now and back along the history Trends reads; a month history does
 ## not reach is a dash, never a zero.
 static func _debt(state, ns) -> Dictionary:
-	var lines: Array = [Strings.t("Now: %s%% of GDP (%.0f Bn).") % [Num.f(ns.debt_to_gdp_pct(), 1), ns.debt_eur_bn]]
+	var lines: Array = [Strings.t("Now: %s%% of GDP (%s).") % [Num.f(ns.debt_to_gdp_pct(), 1), EffectsStrip.whole_text(ns.debt_eur_bn)]]
 	for months in DEBT_PATH_MONTHS:
 		var entry: Dictionary = Trends.entry_at(state, months)
 		if entry.is_empty() or not entry.has("debt_to_gdp_pct"):

@@ -59,6 +59,7 @@ static func build(box: Control, state, loader, key: String, commission: Callable
 	inset.add_child(segments)
 	row.add_child(ground)
 	var strip := EffectsStrip.new()
+	strip.price_neutral = true  # G3 decision 1: a price is neutral, its sign saying which way the money goes
 	strip.set_meta(STRIP_META, true)
 	var go := PanelKit.sized(Button.new())
 	go.text = Strings.t("Commission")
