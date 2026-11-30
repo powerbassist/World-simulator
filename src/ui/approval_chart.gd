@@ -19,7 +19,6 @@ const TOP := 8.0
 const MIN_WIDTH := 320.0
 ## A young term keeps its columns narrow and fills from the left.
 const MAX_STEP := 60.0
-const HOVER := Color(1, 1, 1, 0.08)
 
 var _months: Array = []
 var _picked := 0
@@ -99,7 +98,7 @@ func _draw() -> void:
 	if _months.is_empty():
 		return
 	if _hover >= 0 and _hover < _months.size():
-		draw_rect(column_rect(_hover), HOVER)
+		draw_rect(column_rect(_hover), UiTheme.TILE_HOVER)
 	for i in _months.size():
 		if _months[i]["vote"]:
 			draw_line(Vector2(column_x(i), scaled(TOP)), Vector2(column_x(i), plot_end()), UiTheme.NEUTRAL_BAR, 1.0)

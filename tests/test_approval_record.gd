@@ -71,6 +71,9 @@ func _process(_delta: float) -> bool:
 			_check_pick_drives_the_list()
 			_check_keys_and_click()
 			_check_tiles_name_their_rows()
+			_check_list_tip_holds_booked_causes()
+			_check_a_refused_street_is_dropped()
+			_check_no_loader_keeps_the_tiles()
 		5:
 			_check_doors()
 			_check_colours()
@@ -324,6 +327,47 @@ func _check_tiles_name_their_rows() -> void:
 			"row %d takes the hover over its swatch" % i)
 	for name in names:
 		_check(not _text(_panel._below).contains(name), "no tile prints '%s'" % name)
+
+
+## The list's family hover is the legend's: the causes this game booked included.
+func _check_list_tip_holds_booked_causes() -> void:
+	var splits: Dictionary = _state.history[-1]["approval_causes_by_bloc"]
+	var keep := splits.duplicate(true)
+	for bloc in splits:
+		splits[bloc]["rows"]["direct:diplomacy"] = 0.6
+		splits[bloc]["rows"]["direct:events"] = -0.4
+	_panel._refresh()
+	_panel.pick_month(MONTHS)
+	var tips: Array = _panel._list.find_children("*", "Label", true, false).filter(
+		func(label: Label) -> bool: return not label.is_queued_for_deletion() and label.tooltip_text.contains("Your record"))
+	_check(tips.size() == 1 and tips[0].tooltip_text.contains("Diplomacy"),
+		"the list's family hover holds a booked cause: %s" % [tips.map(func(l: Label) -> String: return l.tooltip_text)])
+	_state.history[-1]["approval_causes_by_bloc"] = keep
+	_panel._refresh()
+
+
+## A door whose tab never opened (a scene up) leaves nothing waiting for the next visit.
+func _check_a_refused_street_is_dropped() -> void:
+	_panel.hide()
+	_panel.show_street()
+	_check(not _panel._to_street, "a street door on a page that did not open is dropped")
+	_panel.show()
+	_panel.show_street()
+	_panel.setup(_state, _loader)
+	_check(not _panel._to_street, "another game owes no jump to the street")
+	_panel._refresh()
+
+
+func _check_no_loader_keeps_the_tiles() -> void:
+	var bare = PollingPanel.new()
+	root.add_child(bare)
+	bare.setup(_state)
+	bare._refresh()
+	var words := _text(bare._below)
+	_check(bare._books != null and words.containsn("Approval by bloc") and words.containsn("What calms the street"),
+		"with no loader the tiles and the street's verbs still stand: %s" % words.left(80))
+	root.remove_child(bare)
+	bare.free()
 
 
 func _press(chart: Control, action: String) -> void:

@@ -52,6 +52,8 @@ var _laws: Button
 ## A door asked for the street: land on it at the next draw.
 var _to_street := false
 var _months: Array = []
+## The families' names, colours and causes: one copy for the legend, the list and the tiles.
+var _looks := {}
 ## The picked month's poll id; -1 follows today.
 var _picked_id := -1
 var _dirty := true
@@ -122,7 +124,7 @@ func _ready() -> void:
 ## instead of a hand-written list. B3 (playtest 2026-09-16): the loader names the
 ## chamber when given, so this countdown and the top bar's executive one stop
 ## reading as a contradiction. The families' table is the loader's: without one there
-## is no screen to draw.
+## is no record to draw, only the tiles and the street.
 func setup(state, loader = null) -> void:
 	_state = state
 	_loader = loader
@@ -131,6 +133,7 @@ func setup(state, loader = null) -> void:
 		_chamber = String(loader.nations[state.player().id].chamber_name)
 	_picked_id = -1  # another game's month
 	_months = []
+	_to_street = false
 	_dirty = true
 
 
@@ -174,17 +177,17 @@ func _refresh() -> void:
 	_headline.set_marked(tr("[g=approval]Approval[/g]"))
 	_figure.text = "%.0f%%" % PollNoise.displayed(PollNoise.poll_id(_state.year, _state.month), HEADLINE_KEY, ns.overall_approval_pct)
 	_election_countdown.text = tr("Next %s election: %s") % [_chamber, _months_until_text(ns)]
-	if _loader == null:
-		return  # the families' table is the loader's: no record to draw without it
-	var families: Dictionary = _loader.cause_families
-	_months = ApprovalRecord.months(_state, families)
-	var looks := ApprovalRecord.family_looks(families, _months)
-	var recorded := _months.any(func(m: Dictionary) -> bool: return m["recorded"])
-	for part in [_causes_head, _causes_chart, _legend] + _pull_legend:
-		part.visible = recorded  # no axis over nothing: the list says why there is none
-	_causes_chart.set_looks(looks)
-	_build_legend(looks)
-	_show_picked()
+	var families: Dictionary = {} if _loader == null else _loader.cause_families
+	if _loader != null:
+		_months = ApprovalRecord.months(_state, families)
+	_looks = ApprovalRecord.family_looks(families, _months)
+	if _loader != null:  # the families' table is the loader's: no record without it
+		var recorded := _months.any(func(m: Dictionary) -> bool: return m["recorded"])
+		for part in [_causes_head, _causes_chart, _legend] + _pull_legend:
+			part.visible = recorded  # no axis over nothing: the list says why there is none
+		_causes_chart.set_looks(_looks)
+		_build_legend()
+		_show_picked()
 
 	var focus := get_viewport().gui_get_focus_owner()
 	var held := [_books, _laws].find(focus) if focus != null else -1
@@ -192,7 +195,7 @@ func _refresh() -> void:
 		_below.remove_child(child)
 		child.queue_free()
 	var tiles := ApprovalRecord.blocs(_state, families)
-	ApprovalBlocs.build(_below, tiles, looks)
+	ApprovalBlocs.build(_below, tiles, _looks)
 	_build_calm(ns, tiles)
 	if held >= 0:
 		[_books, _laws][held].grab_focus()
@@ -204,15 +207,15 @@ func _show_picked() -> void:
 	_causes_chart.show_months(_months, i)
 	var month: Dictionary = _months[i]
 	_list.show_month(month, ApprovalRecord.blocks(month, _loader.cause_families),
-		ApprovalRecord.family_looks(_loader.cause_families), month["id"] == PollNoise.poll_id(_state.year, _state.month))
+		_looks, month["id"] == PollNoise.poll_id(_state.year, _state.month))
 
 
 ## What each family holds, on its swatch and name.
-func _build_legend(looks: Dictionary) -> void:
+func _build_legend() -> void:
 	for child in _legend.get_children():
 		_legend.remove_child(child)
 		child.queue_free()
-	for look in looks.values():
+	for look in _looks.values():
 		var item := HBoxContainer.new()
 		item.add_theme_constant_override("separation", 6)
 		item.tooltip_text = look["holds"]  # i18n: row-ok worded by family_looks()
@@ -234,8 +237,11 @@ func _on_door(window_id: String) -> void:
 
 
 ## Lands on "What calms the street", its first verb focused and in view: the list's
-## door, the approval card's and the briefing's unrest Go (briefing_driver.gd).
+## door, the approval card's and the briefing's unrest Go (briefing_driver.gd). The
+## caller opens the tab first: if that was refused, nothing waits for the next visit.
 func show_street() -> void:
+	if not is_visible_in_tree():
+		return
 	_to_street = true
 	_dirty = true
 
