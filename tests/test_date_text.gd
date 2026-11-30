@@ -101,7 +101,7 @@ func _check_booking_refusals() -> void:
 		CalendarK.REFUSE_HORIZON: "more than 12 months ahead",
 		CalendarK.REFUSE_BOOKED: "already booked for 1 May 2027",
 		CalendarK.REFUSE_HOST: "they cannot host this again before 1 May 2027",
-		CalendarK.REFUSE_TAKEN: "it overlaps the booking on 1 May 2027",
+		CalendarK.REFUSE_TAKEN: "taken by the booking on 1 May 2027",
 	}
 	for code in want:
 		if said.get(code, "") != want[code]:

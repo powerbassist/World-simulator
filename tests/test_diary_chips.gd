@@ -300,7 +300,7 @@ func _check_taken_not_rebooked() -> void:
 
 ## What every door says of a day held by a booking on that same day.
 func _taken_words(day: Dictionary) -> String:
-	return "it overlaps the booking on %s" % DateText.date_long(int(day["day"]), int(day["month"]), int(day["year"]))
+	return "taken by the booking on %s" % DateText.date_long(int(day["day"]), int(day["month"]), int(day["year"]))
 
 
 func _check_new_card_says(before: Array, words: String, what: String) -> void:

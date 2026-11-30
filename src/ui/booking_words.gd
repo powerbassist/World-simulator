@@ -28,7 +28,7 @@ static func refusal(why: Dictionary) -> String:
 		K.REFUSE_HOST:
 			return Strings.t("they cannot host this again before %s") % _date(why["date"])
 		K.REFUSE_TAKEN:
-			return Strings.t("it overlaps the booking on %s") % _date(why["date"])
+			return Strings.t("taken by the booking on %s") % _date(why["date"])
 	return ""
 
 
