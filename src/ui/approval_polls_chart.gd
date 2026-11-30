@@ -7,7 +7,7 @@ extends "res://src/ui/approval_chart.gd"
 const PollNoise = preload("res://src/ui/poll_noise.gd")
 const Num = preload("res://src/ui/num.gd")
 
-const HEIGHT := 150.0
+const HEIGHT := 134.0
 const GRID_PTS := 10.0
 const DOT_R := 4.0
 ## The pull's dots, centre to centre.
