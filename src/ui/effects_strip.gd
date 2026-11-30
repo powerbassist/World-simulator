@@ -190,6 +190,13 @@ static func size_text(bn: float, places := MONEY_PLACES) -> String:
 	return sum_text(absf(bn), places).trim_prefix("+")
 
 
+## A sum on a page kept in millions (a party's books, an offer): its zero reads there too, never in billions; no "+".
+static func millions_text(bn: float) -> String:
+	if absf(bn) < SUM_ZERO_BN:
+		return PanelKit.Strings.t("%s m") % PanelKit.Num.f(0.0, 0)
+	return sum_text(bn).trim_prefix("+")
+
+
 ## A level in a table or a sentence (a yield, a line's year): whole billions from ten, else sum_text's unit and
 ## grain; a minus kept, no "+".
 static func level_text(bn: float) -> String:

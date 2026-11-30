@@ -267,7 +267,7 @@ func _build_live(ns, effort_id: String) -> void:
 
 	PanelKit.line(block, Strings.noun("campaign-actions", _loader.campaign_actions, "campaign", "effort_id", effort_id, "effort_name", Campaign.name_of(_loader, effort_id)), PanelKit.Tone.PLAIN)
 
-	PanelKit.line(block, "%s · %s" % [EffectsStrip.size_text(Campaign.price_eur_m(ns, _loader, effort_id) / 1000.0), _reach_text(terms)], PanelKit.Tone.GOOD)
+	PanelKit.line(block, "%s · %s" % [EffectsStrip.millions_text(Campaign.price_eur_m(ns, _loader, effort_id) / 1000.0), _reach_text(terms)], PanelKit.Tone.GOOD)
 
 	PanelKit.line(block, _site_text(ns, effort_id), PanelKit.Tone.PLAIN)
 

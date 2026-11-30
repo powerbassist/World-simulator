@@ -151,7 +151,7 @@ static func paid_text(spent: Dictionary, effects: Dictionary, name_of: Callable,
 ## An offer's money and where it goes (Offers' {currency, amount_eur_m}), the same
 ## words on the table and once taken.
 static func offer_terms(offer: Dictionary) -> String:
-	var amount := EffectsStrip.size_text(float(offer.get("amount_eur_m", 0.0)) / 1000.0)
+	var amount := EffectsStrip.millions_text(float(offer.get("amount_eur_m", 0.0)) / 1000.0)
 	if String(offer.get("currency", "")) == "party_money":
 		return Strings.t("%s to your party's accounts") % amount
 	return Strings.t("%s to you, off the books") % amount

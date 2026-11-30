@@ -11,6 +11,11 @@ extends SceneTree
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
+const President = preload("res://src/sim/president.gd")
+const PartyMoney = preload("res://src/sim/party_money.gd")
+const CampaignChest = preload("res://src/ui/campaign_chest.gd")
+const ChartRange = preload("res://src/ui/chart_range.gd")
+const CompanyVerb = preload("res://src/ui/company_verb.gd")
 const EconomyPanel = preload("res://src/ui/economy_panel.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const FinanceOfWhich = preload("res://src/ui/finance_of_which.gd")
@@ -26,10 +31,13 @@ const FORMATTER := "effects_strip.gd"
 ## on an axis) passes.
 const BY_HAND := [
 	"%[-+ 0-9.]*[sdf][\\s\\x{a0}]*(bn|Bn|BN)\\b",
-	"%s[ \\x{a0}][mk]\\b",  # "%.0f k" is a headcount (PanelKit.pop_text)
+	"%[-+ 0-9.]*[sdf][ \\x{a0}][mk]\\b",
 	"(€|EUR)\\s*%",
 	"\"\\s+(bn|Bn)\"",
 ]
+
+## A headcount in thousands, not money (PanelKit.pop_text): the one line the walk lets through, in that file only.
+const HEADCOUNT := ["panel_kit.gd", "return \"%.0f k\" % (pop / 1_000.0)"]
 
 var _failures: Array[String] = []
 var _loader
@@ -66,6 +74,9 @@ func _process(_delta: float) -> bool:
 			_check_millions_on_an_offer()
 			_check_millions_on_the_strip()
 			_check_small_parts_of_the_books()
+			_check_a_party_with_nothing()
+			_check_a_price_range_from_nothing()
+			_check_range_labels_stay_inside()
 			_finish()
 	return false
 
@@ -101,7 +112,7 @@ func _by_hand(line: String, rules: Array[RegEx]) -> bool:
 func _check_the_lint_catches() -> void:
 	var rules := _lint()
 	for bad in ["x = Strings.t(\"%s bn\") % a", "tr(\"EUR %.0fbn\")", "tr(\"€%s m · %s\")", "tr(\"poll — €%s k\")",
-			"\"Debt %.0f Bn, %.0f%% of GDP\"", "\"%s bn €\"", "t(\"%s to %s m\")", "t(\"%s m\")",
+			"\"Debt %.0f Bn, %.0f%% of GDP\"", "\"%.1f m\"", "\"%d m\"", "\"%.0f k €\"", "\"%s bn €\"", "t(\"%s to %s m\")", "t(\"%s m\")",
 "Num.f(a, 1) + \" bn\""]:
 		if not _by_hand(bad, rules):
 			_fail("the lint misses %s" % bad)
@@ -125,6 +136,8 @@ func _check_no_unit_by_hand() -> void:
 			seen += 1
 			var lines := FileAccess.get_file_as_string(folder.path_join(file)).split("\n")
 			for i in lines.size():
+				if file == HEADCOUNT[0] and lines[i].strip_edges() == HEADCOUNT[1]:
+					continue
 				if _by_hand(lines[i], rules) or lines[i].contains("EffectsStrip.money_text("):
 					_fail("%s:%d writes money by hand: %s" % [file, i + 1, lines[i].strip_edges()])
 	if seen < 100:
@@ -194,6 +207,47 @@ func _check_small_parts_of_the_books() -> void:
 		if not words.contains(figure):
 			_fail("the books' parts do not read '%s': %s" % [figure, words])
 	box.free()
+
+
+## The party's books are kept in millions: an empty chest reads "0 m", never "0.0 bn".
+func _check_a_party_with_nothing() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	var ns = state.player()
+	President.adjust_party_money_eur_m(ns, _loader, String(ns.incumbent_party_id), -PartyMoney.money_eur_m(ns, _loader))
+	var box := VBoxContainer.new()
+	root.add_child(box)
+	CampaignChest.build(box, ns, _loader)
+	var words := _words_of(box)
+	if words.contains("0.0 bn") or not words.contains("| 0 m |"):
+		_fail("an empty chest reads: %s" % words)
+	box.free()
+	if EffectsStrip.millions_text(-0.0019) != "-1.9 m" or EffectsStrip.millions_text(1e-12) != "0 m":
+		_fail("millions_text reads '%s' and '%s'" % [EffectsStrip.millions_text(-0.0019), EffectsStrip.millions_text(1e-12)])
+
+
+## A range with an end at nothing says "up to": never "0.0 bn to 40 m".
+func _check_a_price_range_from_nothing() -> void:
+	for case in [[0.0, 0.04, "Costs the treasury up to 40 m."], [0.02, 0.04, "Costs the treasury 20 m to 40 m."],
+			[-1.0, 2.0, "Costs the treasury -1.0 bn to 2.0 bn."], [-0.04, 0.0, "Raises up to 40 m for the treasury."],
+			[-0.04, -0.02, "Raises 20 m to 40 m for the treasury."]]:
+		var said := CompanyVerb.treasury_range(float(case[0]), float(case[1]))
+		if said != String(case[2]):
+			_fail("a price from %s to %s reads '%s'" % [case[0], case[1], said])
+
+
+## A wide figure under an end mark is moved in, never drawn past the chart's edges.
+func _check_range_labels_stay_inside() -> void:
+	var chart := ChartRange.new()
+	root.add_child(chart)
+	chart.setup(1.0, 1.1, 1.25)
+	chart.size = Vector2(240.0, 40.0)
+	for value in [1.0, 1.1, 1.25]:
+		var left: float = chart.label_left(value, 110.0)
+		if left < 0.0 or left + 110.0 > 240.0:
+			_fail("the label of %s starts at %s, past a 240 px chart" % [value, left])
+	if absf(chart.label_left(1.1, 20.0) + 10.0 - chart.tick_x()) > 0.5:
+		_fail("a label with room is not centred on its mark")
+	chart.free()
 
 
 func _fail(message: String) -> void:

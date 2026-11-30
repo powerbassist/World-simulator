@@ -67,7 +67,13 @@ func _draw() -> void:
 	for pair in [[_lo, UiTheme.TEXT_DIM], [_mid, UiTheme.TEXT], [_hi, UiTheme.TEXT_DIM]]:
 		var word := _word(float(pair[0]))
 		var wide := maxf(LABEL_W, font.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)  # i18n: row-ok chart data
-		draw_string(font, Vector2(_x(float(pair[0])) - wide * 0.5, y), word, HORIZONTAL_ALIGNMENT_CENTER, wide, fs, pair[1])  # i18n: row-ok chart data
+		draw_string(font, Vector2(label_left(float(pair[0]), wide), y), word, HORIZONTAL_ALIGNMENT_CENTER, wide, fs, pair[1])  # i18n: row-ok chart data
+
+
+## Where a printed value `wide` px starts: centred under its mark, moved in rather than drawn past an edge (the
+## axis's margin is sized for LABEL_W, and a sum with its unit at a large text size is wider).
+func label_left(value: float, wide: float) -> float:
+	return clampf(_x(value) - wide * 0.5, 0.0, maxf(size.x - wide, 0.0))
 
 
 func _get_tooltip(_at: Vector2) -> String:

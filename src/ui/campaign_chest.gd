@@ -35,7 +35,7 @@ static func build(body: Control, ns, loader) -> void:
 	# under 5 000 EUR it says it breaks even rather than "gains" a crumb.
 	var net := float(purse["net"])
 	if absf(net) < 0.005:
-		PanelKit.row(body, Strings.t("The party breaks even"), PanelKit.MISSING)  # no sum: the formatter's zero reads in bn
+		PanelKit.row(body, Strings.t("The party breaks even"), _eur(0.0))
 	elif net < 0.0:
 		PanelKit.row(body, Strings.t("The party loses a year"), _eur(-net), PanelKit.Tone.BAD)
 	else:
@@ -62,7 +62,7 @@ static func build(body: Control, ns, loader) -> void:
 ## forecast -- a months line there read as an invitation to a start that does not exist
 ## (QA's TAKE on #184) -- and says why it has no button.
 static func offer_lines(block: Control, ns, loader, effort_id: String, reach: String) -> void:
-	PanelKit.line(block, "%s · %s" % [EffectsStrip.size_text(Campaign.price_eur_m(ns, loader, effort_id) / 1000.0), reach])
+	PanelKit.line(block, "%s · %s" % [_eur(Campaign.price_eur_m(ns, loader, effort_id)), reach])
 	if Campaign.has_started(ns, effort_id) and not Campaign.is_running(ns, effort_id):
 		PanelKit.line(block, Strings.t("Already used: one run per run-up."))
 
@@ -139,4 +139,4 @@ static func note_stopped(inbox, stopped: Array, state, loader) -> String:
 ## `amount` is EUR m, the party books' unit. A party in debt (running costs can take it below zero, section 3) keeps
 ## its minus.
 static func _eur(amount: float) -> String:
-	return EffectsStrip.sum_text(amount / 1000.0).trim_prefix("+")
+	return EffectsStrip.millions_text(amount / 1000.0)
