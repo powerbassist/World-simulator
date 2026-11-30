@@ -156,7 +156,7 @@ func _check_strip(region) -> void:
 		var eur_text: String = (eur_slider.get_meta("value_label") as Label).text
 		var years_text: String = (years_slider.get_meta("value_label") as Label).text
 		# #316's ask: the money beside the slider too, the sim's estimate at its level.
-		if eur_text != Strings.t("%s %% of the region's output: %s a year") % [Num.f(share, 1), Strings.t("%s bn") % Num.f(eur, EffectsStrip.MONEY_PLACES)]:
+		if eur_text != Strings.t("%s %% of the region's output: %s a year") % [Num.f(share, 1), EffectsStrip.size_text(eur)]:
 			_fail("fund: the yearly sum reads '%s', not the share and the sim's %s bn" % [eur_text, Num.f(eur, 2)])
 		if years_text != Strings.tn("%d year", "%d years", years) % years:
 			_fail("fund: the years read '%s'" % years_text)
@@ -293,9 +293,32 @@ func _check_redrawn() -> void:
 		_fail("fund: the slider's track does not show on the panel (%s)" % track)
 	# The money beside the slider follows the drag too (#316's ask), at the new level.
 	var beside: String = ((slider as HSlider).get_meta("value_label") as Label).text
-	var money := Strings.t("%s bn") % Num.f(eur, EffectsStrip.MONEY_PLACES)
+	var money := EffectsStrip.size_text(eur)
 	if not beside.contains(money):
 		_fail("redraw: the money beside the slider did not follow the level to %s %%: '%s', the sim's %s" % [top, beside, money])
+	_check_a_small_fund(slider as HSlider, strip)
+
+
+## A fund under a tenth of a billion reads in millions, in the strip and beside its slider, in the loss tone: never a
+## toned "0.0 bn" (the kit card after #478, R9). The region's output is shrunk for the one repaint and put back.
+func _check_a_small_fund(slider: HSlider, strip) -> void:
+	var ns = _main._state.player()
+	var id: String = _panel._game.open_region
+	var output := float(ns.region_gdp_eur_bn[id])
+	var top := slider.value
+	ns.region_gdp_eur_bn[id] = 1.0
+	slider.value = slider.min_value
+	var eur := -float(strip.money_bn)
+	var shown: String = strip.money_label.text
+	var beside: String = (slider.get_meta("value_label") as Label).text
+	if eur <= 0.0 or eur >= 0.05:
+		_fail("small fund: premise, the shrunk fund costs %s bn a year" % eur)
+	elif not shown.contains(EffectsStrip.sum_text(-eur)) or not beside.contains(EffectsStrip.size_text(eur)):
+		_fail("small fund: %s bn reads '%s' on the strip and '%s' beside the slider" % [eur, shown, beside])
+	if strip.money_label.theme_type_variation != UiTheme.BAD_TEXT:
+		_fail("small fund: the cost wears '%s'" % strip.money_label.theme_type_variation)
+	ns.region_gdp_eur_bn[id] = output
+	slider.value = top
 
 
 func _check_held(verb: String, meta: String) -> void:

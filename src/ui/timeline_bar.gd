@@ -156,7 +156,7 @@ func _draw_mark(r: Rect2) -> void:
 		draw_line(Vector2(r.end.x - 1.0, r.position.y - 2.0), Vector2(r.end.x - 1.0, r.end.y + 2.0), UiTheme.TEXT, 2.0)
 	elif style == RUNNING:
 		var tip := Vector2(r.end.x, r.position.y + radius)
-		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-radius, -radius - 2.0), tip + Vector2(-radius, radius + 2.0)]), UiTheme.TEXT_DIM)
+		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-radius, -radius - 2.0), tip + Vector2(-radius, radius + 2.0)]), UiTheme.TEXT)
 	if style == DUE:
 		var c := Vector2(r.end.x, r.position.y + radius)
 		var d := DIAMOND * UiTheme.text_scale()

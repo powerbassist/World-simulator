@@ -22,8 +22,7 @@ const Budget = preload("res://src/sim/budget.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Labels = preload("res://src/ui/labels.gd")
 
-## The money line's grain: a tenth of a billion, which is also the boundary of
-## its tone -- a figure that prints as zero wears no colour.
+## The money line's grain: a tenth of a billion.
 const MONEY_PLACES := 1
 
 ## Under a euro a sum is a subtraction's float noise, the only thing sum_text prints as zero.
@@ -199,18 +198,17 @@ static func reads_whole(bn: float) -> bool:
 ## A one-off sum to or from the treasury, or the words for none: a verb or an
 ## answer that moves no money says so rather than printing "0.0 bn".
 static func cost_text(bn: float) -> String:
-	if absf(bn) < 0.05:
+	if absf(bn) < SUM_ZERO_BN:
 		return PanelKit.Strings.t("No cost to the treasury.")
-	return money_text(bn)
+	return sum_text(bn)
 
 
-## GOOD only on a gain to the balance (band B1), BAD on a loss, plain at zero.
+## GOOD only on a gain to the balance (band B1), BAD on a loss, plain only at zero: sum_text prints every other
+## sum, however small, so it wears its sign (the kit card after #478).
 static func money_tone(gain_bn: float) -> PanelKit.Tone:
-	if gain_bn >= 0.05:
-		return PanelKit.Tone.GOOD
-	if gain_bn <= -0.05:
-		return PanelKit.Tone.BAD
-	return PanelKit.Tone.PLAIN
+	if absf(gain_bn) < SUM_ZERO_BN:
+		return PanelKit.Tone.PLAIN
+	return PanelKit.Tone.GOOD if gain_bn > 0.0 else PanelKit.Tone.BAD
 
 
 static func cell_variation(tone: PanelKit.Tone) -> String:

@@ -25,6 +25,7 @@ const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Division = preload("res://src/sim/division.gd")
 const Strings = preload("res://src/ui/strings.gd")
 
@@ -61,6 +62,7 @@ func _process(_delta: float) -> bool:
 			_panel.setup(_state, _loader)
 		3:
 			_check_a_sum_scales_its_unit()
+			_check_a_small_sum_wears_its_sign()
 			_check_untouched()
 			_check_the_spending_lines()
 			_check_the_tax_rates()
@@ -81,7 +83,7 @@ func _target(value: float, low: float, high: float, step: float) -> float:
 
 
 func _check_tone(label: Label, gain: float, what: String) -> void:
-	var want := UiTheme.GOOD_TEXT if gain >= 0.05 else (UiTheme.BAD_TEXT if gain <= -0.05 else "")
+	var want := "" if absf(gain) < EffectsStrip.SUM_ZERO_BN else (UiTheme.GOOD_TEXT if gain > 0.0 else UiTheme.BAD_TEXT)
 	if label.theme_type_variation != want:
 		_fail("%s: a balance effect of %.3f bn wears '%s', expected '%s' (GOOD only on a gain)" % [
 			what, gain, label.theme_type_variation, want])
@@ -104,6 +106,19 @@ func _check_a_sum_scales_its_unit() -> void:
 		var said := EffectsStrip.sum_text(float(case[0]))
 		if said != String(case[1]):
 			_fail("%.7f bn reads '%s', want '%s'" % [float(case[0]), said, case[1]])
+
+
+## The kit card after #478 (R9): no plain band. Any sum that sum_text prints as one wears its sign's tone, only a zero
+## (and a subtraction's float noise) stays plain; a one-off sum that small is printed, never "no cost".
+func _check_a_small_sum_wears_its_sign() -> void:
+	for case in [[0.014, PanelKit.Tone.GOOD], [-0.014, PanelKit.Tone.BAD], [0.000000002, PanelKit.Tone.GOOD],
+			[0.0, PanelKit.Tone.PLAIN], [1e-12, PanelKit.Tone.PLAIN], [-1e-12, PanelKit.Tone.PLAIN]]:
+		if EffectsStrip.money_tone(float(case[0])) != case[1]:
+			_fail("%.12f bn takes tone %d, want %d" % [float(case[0]), EffectsStrip.money_tone(float(case[0])), case[1]])
+	if EffectsStrip.cost_text(-0.03) != "-30 m":
+		_fail("a one-off 30 m cost reads '%s'" % EffectsStrip.cost_text(-0.03))
+	if EffectsStrip.cost_text(0.0) != "No cost to the treasury.":
+		_fail("no one-off cost reads '%s'" % EffectsStrip.cost_text(0.0))
 
 
 ## Nothing moved, nothing printed: an opened row says no effect and a dragged-back one says none either.

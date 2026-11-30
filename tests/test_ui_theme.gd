@@ -42,8 +42,21 @@ func _process(_delta: float) -> bool:
 	_check_icon_button()
 	_check_text_scale()
 	_check_type_steps()
+	_check_neutral_bar()
 	_finish()
 	return false
+
+
+## The kit card after #478 (R8): a neutral bar is a graphic a figure is read from, so 3:1 (WCAG 1.4.11) on the sheet
+## and on the tile a picked row's bar sits on; the words drawn inside a bar (register lanes, the timeline) keep AA.
+func _check_neutral_bar() -> void:
+	for pair in [["the sheet", UiTheme.SHEET], ["a tile", UiTheme.TILE]]:
+		var ratio := AccentRule.contrast(UiTheme.NEUTRAL_BAR, pair[1])
+		if ratio < 3.0:
+			_fail("the neutral bar is %.2f:1 on %s, under 3:1" % [ratio, pair[0]])
+	var words := AccentRule.contrast(UiTheme.TEXT, UiTheme.NEUTRAL_BAR)
+	if words < AccentRule.MIN_CONTRAST:
+		_fail("words inside a neutral bar are %.2f:1, under AA" % words)
 
 
 ## V5.1-d2, G11 (the play gate's "text proportions odd"; author: "Oui, dans d"):
