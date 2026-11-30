@@ -8,7 +8,7 @@ extends SceneTree
 ## 40 m cost never reads "0.0 bn" on one screen and "-40 m" on another. Pinned: no file of src/ui/ but that one writes
 ## a money unit into a format string (a walk of the folder, no list of files), and each tier reads through a real row.
 ## Every sum carries the euro on its right (the author, 2026-11-30), figure, unit and euro held together by no-break
-## spaces, and a range is printed in one unit.
+## spaces, and a range is printed in one unit. The Books scale gives up its half mark when its end figure grows into it.
 ## The assembly poll's price (thousands) and the poll strip's neutral price are test_poll_card.gd's.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
@@ -20,6 +20,7 @@ const ChartRange = preload("res://src/ui/chart_range.gd")
 const CompanyVerb = preload("res://src/ui/company_verb.gd")
 const EconomyPanel = preload("res://src/ui/economy_panel.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const FinanceLever = preload("res://src/ui/finance_lever.gd")
 const FinanceOfWhich = preload("res://src/ui/finance_of_which.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const LeverWords = preload("res://src/ui/lever_words.gd")
@@ -49,6 +50,7 @@ var _loader
 var _state
 var _panel
 var _finances
+var _head: Label
 var _frame := 0
 
 
@@ -75,6 +77,10 @@ func _process(_delta: float) -> bool:
 			_panel.setup(_state, _loader)
 			_finances.show()
 			_finances.setup(_state, _loader)
+			_head = Label.new()
+			root.add_child(_head)
+			_head.size = Vector2(240.0, 40.0)
+			FinanceLever.axis(_head, ["0", "279", "558"])
 		3:
 			_check_the_lint_catches()
 			_check_no_unit_by_hand()
@@ -91,6 +97,12 @@ func _process(_delta: float) -> bool:
 			_check_a_total_rounds()
 			_check_a_books_row_keeps_its_unit()
 			_check_the_euro_stays_with_its_figure()
+			if not (_head.get_child(1) as Label).visible:
+				_fail("premise: a short scale on a 240 px head hides its half mark")
+			(_head.get_child(2) as Label).text = "558 000 000 000 bn €"
+		6:
+			if (_head.get_child(1) as Label).visible or _head.size.x != 240.0:
+				_fail("an end figure grown under a still head leaves the half mark beside it (head %s)" % _head.size)
 			_finish()
 	return false
 
@@ -270,7 +282,8 @@ func _check_a_range_takes_one_unit() -> void:
 	for case in [[0.099, 0.13, 2, false, "0.10 to 0.13 bn €"], [-0.5, -0.04, 1, true, "-0.50 to -0.04 bn €"],
 			[-0.03, -0.02, 1, true, "-30 to -20 m €"], [-0.03, -0.0300001, 1, true, "-30 m €"],
 			[-2.0, -1.0, 1, true, "-2.0 to -1.0 bn €"], [-4.12, -4.08, 1, true, "-4.1 bn €"],
-			[0.0, 0.04, 1, false, "up to 40 m €"], [-0.04, 0.0, 1, true, "up to -40 m €"],
+			[0.0, 0.04, 1, false, "up to 40 m €"], [-0.04, 0.0, 1, true, "0 to -40 m €"],
+			[0.0, 0.04, 1, true, "0 to +40 m €"], [-0.04, 0.0, 1, false, "0 to -40 m €"], [0.0, -2.0, 1, true, "0 to -2.0 bn €"],
 			[0.004, 2.0, 1, false, "up to 2.0 bn €"], [0.0004, 0.02, 1, false, "0.4 to 20.0 m €"],
 			[0.0, 0.0, 1, true, "0.0 bn €"], [0.1004, 0.099, 2, false, "0.10 bn €"]]:
 		var got := EffectsStrip.range_text(float(case[0]), float(case[1]), int(case[2]), bool(case[3]))

@@ -117,18 +117,20 @@ func show_lines(caption: String, money: String, gain_bn: float, who := "", when 
 
 
 ## "-4.6 to -4.1 bn €", the strip's range (the truth's fog, spec 2.1), in ONE unit, the one its larger end needs
-## ("0.10 to 0.13 bn €", never "99 m to 0.13 bn"): "up to" where the other end is nothing in that unit, one figure
-## where both ends print alike. Unsigned keeps a minus and prints no "+" (a price in a sentence).
+## ("0.10 to 0.13 bn €", never "99 m to 0.13 bn"), one figure where both ends print alike. Where one end is nothing in
+## that unit, a price (unsigned, neither end below zero) reads "up to"; a signed or negative range names its zero,
+## "0 to -40 m €": "up to -40 m" reads as a floor or a ceiling. Unsigned keeps a minus and prints no "+".
 static func range_text(lo_bn: float, hi_bn: float, places := MONEY_PLACES, signed := true) -> String:
 	var unit := _range_unit(lo_bn, hi_bn, places)
 	var lo := _figure(lo_bn, unit, signed)
 	var hi := _figure(hi_bn, unit, signed)
 	if lo == hi:
 		return _sum(unit[0], hi)
-	if _is_nothing(lo_bn, unit):
-		return PanelKit.Strings.t("up to %s") % _sum(unit[0], hi)
-	if _is_nothing(hi_bn, unit):
-		return PanelKit.Strings.t("up to %s") % _sum(unit[0], lo)
+	if _is_nothing(lo_bn, unit) or _is_nothing(hi_bn, unit):
+		var other := _sum(unit[0], hi if _is_nothing(lo_bn, unit) else lo)
+		if not signed and minf(lo_bn, hi_bn) > -SUM_ZERO_BN:
+			return PanelKit.Strings.t("up to %s") % other
+		return PanelKit.Strings.t("%s to %s") % [PanelKit.Num.f(0.0, 0), other]
 	return PanelKit.Strings.t("%s to %s") % [lo, _sum(unit[0], hi)]
 
 

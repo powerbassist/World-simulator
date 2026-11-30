@@ -53,6 +53,9 @@ const SCALE_ROOM := 1.15
 const RANGES_CAPTION_LINES := 2
 const RANGES_FIGURE_LINE := 1.8
 const RANGES_CAPTION_LINE := 1.5
+## The widest figure each range shows (the value and its decimals): its box is that wide from the first paint, so the
+## lead keeps one width while the forecast computes, settles and updates, and the rows under it stay put (QA's B1).
+const RANGES_WIDEST := {"proj_growth": [-8.88, 2], "proj_unemployment": [88.88, 2], "proj_debt": [188.8, 1]}
 
 var _state
 var _loader
@@ -278,7 +281,8 @@ func _paint(ns) -> void:
 	var rows: Dictionary = _forecast.rows(ns)
 	for entry in [["proj_growth", Strings.t("Growth, 2 years")], ["proj_unemployment", Strings.t("Unemployment, 2 years")], ["proj_debt", Strings.t("Debt, 2 years")]]:
 		var pair: Array = rows.get(entry[0], ["…", "…"])
-		PanelKit.figure(_ranges, String(pair[1] if drafted or _draft.has_moves() else pair[0]), entry[1])
+		var box := PanelKit.figure(_ranges, String(pair[1] if drafted or _draft.has_moves() else pair[0]), entry[1])
+		box.custom_minimum_size.x = range_width(box.get_child(0) as Label, String(entry[0]))
 
 
 ## The width the page stops at in columns (window_manager.gd reads it); INF as one table.
@@ -416,6 +420,15 @@ func _on_discard() -> void:
 	_open_id = ""
 	_stamp = ""
 	_on_structure_changed()  # the note goes with the draft, and the rows are built again
+
+
+## A range's box, wide enough for its widest figure while it updates (the forecast's own words), in `figure`'s font.
+static func range_width(figure: Label, key: String) -> float:
+	var worst: Array = RANGES_WIDEST[key]
+	var said := Num.f(float(worst[0]), int(worst[1]))
+	var widest := Strings.t("%s to %s%%") % [said, said] + Forecast.UPDATING
+	var font := figure.get_theme_font("font")
+	return ceilf(font.get_string_size(widest, HORIZONTAL_ALIGNMENT_LEFT, -1, figure.get_theme_font_size("font_size")).x)
 
 
 ## The ranges row's height at a text size.
