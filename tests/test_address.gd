@@ -246,8 +246,12 @@ func _check_the_verb_refuses_with_no_effect() -> void:
 		_fail("an address on no bill: %s" % [no_such])
 	Calendar.book(state, Calendar.make_entry(CalendarK.KIND_LAW, 2026, 3, 10, "", "", "another"))
 	var taken: Dictionary = Address.give(state, _loader, law.id)
-	if bool(taken.get("ok", true)) or String(taken.get("error", "")) == "":
+	if bool(taken.get("ok", true)) or String(taken.get("error", "")) != CalendarK.REFUSE_TAKEN:
 		_fail("an address on a taken day: %s" % [taken])
+	# The same data before the press: the diary's code and date, for the UI to word.
+	var held := {"code": CalendarK.REFUSE_TAKEN, "date": {"year": 2026, "month": 3, "day": 10}}
+	if Address.refusal(state, law.id) != {"reason": CalendarK.REFUSE_TAKEN, "refusal": held}:
+		_fail("a taken day reads %s before the press" % [Address.refusal(state, law.id)])
 	if not ns.measure_opinion.is_empty() or str(ns.bloc_offset) != offsets or state.appointments.size() != 1:
 		_fail("a refusal left a mark: %s, %d appointments" % [ns.measure_opinion, state.appointments.size()])
 
@@ -394,7 +398,7 @@ func _check_one_address_per_bill_a_month_on_the_day_path() -> void:
 		var rule: Dictionary = Address.month_rule(state)
 		if String(rule.get("kind", "")) != "month" or int(rule.get("day", 0)) != 10 or int(rule.get("month", 0)) != 3:
 			_fail("day %d: the month rule reads %s, not the address of 10 March" % [state.day, rule])
-		if Address.refusal(state, law.id) == "":
+		if Address.refusal(state, law.id) != {"reason": Address.REFUSED_MONTH}:
 			_fail("day %d: the bill is not refused" % state.day)
 		var again: Dictionary = Address.give(state, _loader, law.id)
 		if bool(again.get("ok", false)) or (again.get("month_rule", {}) as Dictionary).is_empty():
@@ -406,7 +410,7 @@ func _check_one_address_per_bill_a_month_on_the_day_path() -> void:
 		_fail("a refused address moved the bill's opinion")
 	while state.month == 3:
 		clock.advance_one_day()
-	if Address.refusal(state, law.id) != "":
+	if not Address.refusal(state, law.id).is_empty():
 		_fail("in April the bill is still refused: %s" % Address.refusal(state, law.id))
 	var april: Dictionary = Address.give(state, _loader, law.id)
 	# The repeat discount is untouched: the second in the window is worth 0.6.

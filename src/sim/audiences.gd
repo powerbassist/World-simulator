@@ -131,7 +131,7 @@ static func decline_price(ns, loader, request_id: String) -> Dictionary:
 # --- Commands -------------------------------------------------------------------------
 
 ## Book any day from tomorrow to the last day of the deadline month the diary can
-## place (audience_dates.gd; a chief's ends a month earlier). A refusal carries `code` (K.BOOK_*) and `reason`, the words.
+## place (audience_dates.gd; a chief's ends a month earlier). A refusal carries `code` (K.BOOK_*) and `reason` (audience_dates.refusal).
 static func book(state, ns, loader, request_id: String, date: Dictionary) -> Dictionary:
 	var row := _row(ns, request_id)
 	if row.is_empty() or String(row["status"]) != K.STATUS_PENDING:

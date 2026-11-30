@@ -103,13 +103,15 @@ static func give(state, loader, law_id: String) -> Dictionary:
 	return {"ok": true, "error": "", "shifts": moved, "worth": worth_now}
 
 
-## What stops an address today, "" when nothing does: read before the press, so a panel never
-## re-derives the rule it is greying a button for. The month rule comes first; a panel that
-## wants its date reads month_rule() (data, the UI words it).
-static func refusal(state, law_id: String) -> String:
+## What stops an address today, {} when nothing does: read before the press, so a panel never
+## re-derives the rule it is greying a button for. {"reason"}: the month rule's words, or the
+## diary's code with its data under "refusal" (booking_words.gd words both). The month rule comes
+## first; a panel that wants its date reads month_rule() (data, the UI words it).
+static func refusal(state, law_id: String) -> Dictionary:
 	if not month_rule(state).is_empty():
-		return REFUSED_MONTH
-	return Calendar.refusal_reason(state, _entry(state, law_id))
+		return {"reason": REFUSED_MONTH}
+	var why := Calendar.refusal(state, _entry(state, law_id))
+	return {} if why.is_empty() else {"reason": why["code"], "refusal": why}
 
 
 ## ONE ADDRESS TO THE NATION PER CALENDAR MONTH, all bills together (G3-25; the author's call

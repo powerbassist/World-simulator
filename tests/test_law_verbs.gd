@@ -109,6 +109,13 @@ func _process(_delta: float) -> bool:
 			_press(_fold())
 		60:
 			_check_the_month_turning_lifts_the_rule()
+			Calendar.book(_main._state, _blocker())
+			_list().select(String(_plain.id))
+		64:
+			_check_a_taken_day_says_which()
+			Calendar.cancel(_main._state, Calendar.verb_key(_blocker()))
+			_list().select(String(_plain.id))
+		68:
 			_check_a_new_game_drops_the_picks()
 			_check_the_strip_is_not_offered_a_dead_verb()
 			_finish()
@@ -453,7 +460,7 @@ func _check_the_address_moved_the_forecast() -> void:
 func _check_the_bill_addressed_says_so() -> void:
 	if not _in_detail(func(n: Node) -> bool: return n is Button and n.has_meta(LawAddress.GO_META)).is_empty():
 		_fail("a second address the same day is offered on the bill just addressed")
-	if Address.refusal(_main._state, String(_law.id)) == "":
+	if Address.refusal(_main._state, String(_law.id)).is_empty():
 		_fail("premise: the day is taken")
 
 
@@ -486,6 +493,17 @@ func _check_the_month_turning_lifts_the_rule() -> void:
 		_fail("premise: the column had room, so nothing here tests the scroll")
 	if not scroll.get_global_rect().encloses(_air().get_global_rect()):
 		_fail("the opened strip's button is out of the column's view")
+
+
+## A booking of today that is not an address: the button greys and names its date (DateText).
+func _blocker() -> Dictionary:
+	return Calendar.make_entry(CalendarK.KIND_RESHUFFLE, int(_main._state.year), int(_main._state.month), int(_main._state.day), "", "", "", "qa_taken", "")
+
+
+func _check_a_taken_day_says_which() -> void:
+	var date := DateText.date_long(int(_main._state.day), int(_main._state.month), int(_main._state.year))
+	if not _air().disabled or "Not today: those days are already taken -- %s." % date not in _detail_text():
+		_fail("a taken day does not say which booking holds it: %s" % _detail_text())
 
 
 func _check_a_new_game_drops_the_picks() -> void:

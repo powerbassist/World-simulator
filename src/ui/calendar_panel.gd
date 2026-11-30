@@ -548,7 +548,7 @@ func _on_book() -> void:
 		# The refusal reason, printed rather than swallowed. A booking that
 		# refuses silently is docs/trade-model.md's unread `refused_by_partner`,
 		# which this project has now shipped twice.
-		ResultTone.say(_status, tr("Refused: %s.") % Strings.t(String(result["error"])), ResultTone.BLOCKED)  # i18n: row-ok the sim's reason, its English the msgid
+		ResultTone.say(_status, tr("Refused: %s.") % preload("res://src/ui/booking_words.gd").of(result, "error"), ResultTone.BLOCKED)
 
 
 func _on_cancel(key: String) -> void:

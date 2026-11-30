@@ -75,7 +75,7 @@ static func summon(state, ns, loader, person_id: String, date: Dictionary) -> Di
 	var day := {"year": int(date["year"]), "month": int(date["month"]), "day": int(date["day"])}
 	var booked: Dictionary = Calendar.book(state, Dates.entry(row, day))
 	if not bool(booked.get("ok", false)):
-		return _no(K.BOOK_TAKEN, String(booked.get("error", ""))).merged({"ok": false, "request": {}})
+		return _no(K.BOOK_TAKEN, String(booked["error"])).merged({"ok": false, "request": {}, "refusal": booked["refusal"]})
 	row["status"] = K.STATUS_BOOKED
 	row["date"] = day
 	# No acted_month: the briefing counts that stamp as a request answered, and nobody asked.

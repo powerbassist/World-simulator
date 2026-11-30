@@ -231,7 +231,7 @@ func _occupancy_table(loader) -> void:
 					fired_this_month.append(entry.duplicate(true))
 					break
 				var err := String(result["error"])
-				if err.begins_with("those days are already taken"):
+				if err == K.REFUSE_TAKEN:
 					if probe_day == 15:
 						conflicts_at_choice += 1
 					continue

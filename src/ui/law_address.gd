@@ -13,6 +13,7 @@ extends RefCounted
 ## would grade twice.
 
 const Address = preload("res://src/sim/address.gd")
+const BookingWords = preload("res://src/ui/booking_words.gd")
 const WindowManager = preload("res://src/ui/window_manager.gd")
 const LawGrade = preload("res://src/ui/law_grade.gd")
 const PollStrip = preload("res://src/ui/poll_strip.gd")
@@ -92,12 +93,12 @@ static func build(list, box: Control, ns, law, row: Control = null) -> void:
 	var go := PanelKit.sized(Button.new())
 	go.text = Strings.t("Go on air")
 	go.set_meta(GO_META, true)
-	var reason := Address.refusal(state, String(law.id))
-	go.disabled = reason != ""
+	var why := Address.refusal(state, String(law.id))
+	go.disabled = not why.is_empty()
 	box.add_child(go)
 	go.pressed.connect(give.bind(list, law), CONNECT_DEFERRED)
-	if reason != "":
-		PanelKit.plain_line(box, Strings.t("Not today: %s.") % Strings.t(reason))  # i18n: row-ok the sim's reason, its English the msgid
+	if not why.is_empty():
+		PanelKit.plain_line(box, Strings.t("Not today: %s.") % BookingWords.of(why))
 		_watch_the_day(list, box, state)
 
 

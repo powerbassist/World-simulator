@@ -50,6 +50,7 @@ static func _walk(state, row: Dictionary, first_only: bool) -> Array[Dictionary]
 		var why := refusal(state, row, date)
 		date["free"] = why.is_empty()
 		date["reason"] = String(why.get("reason", ""))
+		date["refusal"] = why.get("refusal", {})
 		if first_only and not bool(date["free"]):
 			d += 1
 			continue
@@ -62,7 +63,8 @@ static func _walk(state, row: Dictionary, first_only: bool) -> Array[Dictionary]
 
 ## Why `date` cannot be booked for `row`: {} when it can, else {code, reason, error} -- the
 ## code one of K.BOOK_*, the reason and the error the words (TAKE 8: codes under `code`, words
-## under `reason`, as offered() and answers() carry them).
+## under `reason`, as offered() and answers() carry them). A day the diary refuses carries its
+## data under `refusal` for booking_words.gd, and its code, not words, under reason and error.
 static func refusal(state, row: Dictionary, date: Dictionary) -> Dictionary:
 	var today := _today(state)
 	var y := int(date.get("year", 0))
@@ -75,8 +77,8 @@ static func refusal(state, row: Dictionary, date: Dictionary) -> Dictionary:
 		return _no(K.BOOK_PASSED, "that day has passed")
 	if y * 12 + m > last_month(row):
 		return _no(K.BOOK_DEADLINE, "after the last day they can see you")
-	var taken := Calendar.refusal_reason(state, entry(row, date))
-	return {} if taken.is_empty() else _no(K.BOOK_TAKEN, taken)
+	var taken := Calendar.refusal(state, entry(row, date))
+	return {} if taken.is_empty() else _no(K.BOOK_TAKEN, taken["code"]).merged({"refusal": taken})
 
 
 ## The last month a day can be booked in (absolute): the deadline month ("Fin du mois limite").
