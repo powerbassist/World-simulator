@@ -316,11 +316,11 @@ func _check_the_bar_after_the_rebuild() -> void:
 	if not RegEx.create_from_string("^[A-Z][a-z]{2} \\d{1,2} [A-Z][a-z]+ \\d{4}$").search(date):
 		_fail("the clock's date '%s' is not 'Tue 3 March 2026'" % date)
 	# Approval's reason went with it: the portrait card's number answers a hover.
-	var label: Label = hud.portrait_card._approval_label
+	var label: Button = hud.portrait_card.approval_button  # behind the figure, and the card's door
 	label.mouse_entered.emit()
 	if not String(label.tooltip_text).contains(StripReadings.read("approval", _main._state, _main._loader)["lines"][0]["text"]):
 		_fail("the portrait card's approval has no tip (it lost its reason when it left the strip): '%s'" % label.tooltip_text)
-	if label.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+	if label.mouse_filter == Control.MOUSE_FILTER_IGNORE or hud.portrait_card._approval_label.mouse_filter == Control.MOUSE_FILTER_IGNORE:
 		_fail("the approval figure ignores the mouse; its tip can never show")
 
 

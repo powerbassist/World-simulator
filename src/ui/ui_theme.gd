@@ -110,6 +110,9 @@ const MAP_NEUTRAL := Color(0.827, 0.851, 0.878)  ## #D3D9E0
 ## A chart's neutral fill (ChartKit.range_bar, the bars a year): 3:1 on a sheet and on a tile (WCAG 1.4.11),
 ## while TEXT written inside a bar holds AA -- the two bounds leave a narrow band, so check both before moving it.
 const NEUTRAL_BAR := Color("#636E78")
+## A chart's quiet ink (the approval card's axis, poll band, trace and zero line): 3:1 or more on a sheet, a
+## tile and a popover (WCAG 1.4.11). Brighter than NEUTRAL_BAR, which holds no text and is 2.9:1 on a popover.
+const CHART_QUIET := Color("#75818C")
 ## What the accent is when there is no nation to take it from (the menu), and when
 ## no band of the flag passes accent_rule.gd's floors. A cool azure, deliberately
 ## not a flag colour of its own.
@@ -633,7 +636,7 @@ static func _buttons(theme: Theme) -> void:
 		"chip_good": CHIP_GOOD, "chip_warn": CHIP_WARN, "chip_bad": CHIP_BAD, "ghost": GHOST, "picked": PICKED, "picked_row": PICKED_ROW, "picked_name": PICKED_NAME, "lever": LEVER}, _button_box,
 		{"control": CONTROL, "hover": CONTROL_HOVER, "pressed": CONTROL_PRESSED, "line": LINE_STRONG,
 		"text": TEXT, "dim": TEXT_DIM, "off": TEXT_OFF, "good": GOOD, "warn": WARN, "bad": BAD,
-		"fill": accent_fill(), "on_fill": on_accent_fill(), "tile": TILE, "ring": _ring(), "bold": _face(WEIGHT_BOLD), "base_px": _px(SIZE_BASE), "lead_px": _px(SIZE_LEAD)},
+		"fill": accent_fill(), "on_fill": on_accent_fill(), "tile": TILE, "ring": _ring(), "bold": _face(WEIGHT_BOLD), "figures": _face(WEIGHT_BOLD, 0, true), "base_px": _px(SIZE_BASE), "lead_px": _px(SIZE_LEAD)},
 		_px(SIZE_SMALL), _face(WEIGHT_MEDIUM))
 
 
