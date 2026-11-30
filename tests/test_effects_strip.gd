@@ -168,9 +168,9 @@ func _check_no_small_sum_prints_as_nothing() -> void:
 	cell.queue_free()
 
 
-## The euro is held to its figure by a no-break space (test_money_scale.gd): read here as a plain one.
+## A sum is held together by no-break spaces (test_money_scale.gd): read here as plain ones.
 func _plain(said: String) -> String:
-	return said.replace("\u00a0€", " €")
+	return said.replace("\u00a0", " ")
 
 
 func _check_says(said: String, want: String, what: String) -> void:

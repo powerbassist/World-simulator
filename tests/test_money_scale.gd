@@ -7,8 +7,8 @@ extends SceneTree
 ## effects_strip.gd, in billions, millions, thousands or euros as its size calls for, each with its own unit, so a
 ## 40 m cost never reads "0.0 bn" on one screen and "-40 m" on another. Pinned: no file of src/ui/ but that one writes
 ## a money unit into a format string (a walk of the folder, no list of files), and each tier reads through a real row.
-## Every sum carries the euro on its right (the author, 2026-11-30), held to its unit by a no-break space, and a range
-## is printed in one unit.
+## Every sum carries the euro on its right (the author, 2026-11-30), figure, unit and euro held together by no-break
+## spaces, and a range is printed in one unit.
 ## The assembly poll's price (thousands) and the poll strip's neutral price are test_poll_card.gd's.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
@@ -186,7 +186,7 @@ func _words_of(node: Node) -> String:
 
 func _check_billions_on_the_economy_page() -> void:
 	var gdp := EffectsStrip.whole_text(float(_state.player().gdp_eur_bn))
-	if not gdp.ends_with(_nb(" bn €")):
+	if not gdp.ends_with("\u00a0bn\u00a0€"):
 		_fail("premise: France's GDP reads '%s'" % gdp)
 	var words := _words_of(_panel)
 	if not words.contains(gdp + " | "):
@@ -232,7 +232,7 @@ func _check_a_party_with_nothing() -> void:
 	root.add_child(box)
 	CampaignChest.build(box, ns, _loader)
 	var words := _words_of(box)
-	if words.contains("0.0 bn") or not words.contains(_nb("| 0 m € |")):
+	if words.contains("0.0\u00a0bn") or not words.contains(_nb("| 0 m € |")):
 		_fail("an empty chest reads: %s" % words)
 	box.free()
 	if EffectsStrip.millions_text(-0.0019) != _nb("-1.9 m €") or EffectsStrip.millions_text(1e-12) != _nb("0 m €"):
@@ -294,7 +294,7 @@ func _check_a_total_rounds() -> void:
 ## Every row of the Books prints its money with its own unit and the euro, never a bare figure under a header's unit
 ## (QA's lead 7 on #489).
 func _check_a_books_row_keeps_its_unit() -> void:
-	var unit := RegEx.create_from_string(_nb("^-?[0-9.]+( bn| m| k)? €$"))
+	var unit := RegEx.create_from_string("^-?[0-9.]+\\x{a0}(bn|m|k)\\x{a0}€$")
 	var levers: Array = _finances.find_children("Lever_*", "", true, false)
 	for lever in levers:
 		var cell := (lever as Node).get_parent().get_child((lever as Node).get_index() + 1) as Label
@@ -304,18 +304,19 @@ func _check_a_books_row_keeps_its_unit() -> void:
 		_fail("premise: only %d rows on the Books" % levers.size())
 
 
-## The euro never wraps to a line of its own.
+## A sum never wraps between its figure, its unit and its euro.
 func _check_the_euro_stays_with_its_figure() -> void:
 	for said in [EffectsStrip.money_text(6.0), EffectsStrip.sum_text(-0.04), EffectsStrip.sum_text(0.000005),
 			EffectsStrip.sum_text(0.0000008), EffectsStrip.level_text(40.0), EffectsStrip.whole_text(40.0),
 			EffectsStrip.millions_text(0.0), EffectsStrip.euros_text("15 100")]:
-		if not said.ends_with("\u00a0€"):
-			_fail("'%s' does not hold its euro to the figure" % said)
+		if not said.ends_with("\u00a0€") or said.contains(" "):
+			_fail("'%s' can wrap inside itself" % said)
 
 
-## A sum as the formatter writes it: the euro held to what is before it by a no-break space.
+## A sum as the formatter writes it, the words around it left as typed: figure, unit and euro joined by no-break
+## spaces.
 func _nb(said: String) -> String:
-	return said.replace(" €", "\u00a0€")
+	return RegEx.create_from_string(" (bn|m|k) €").sub(said, "\u00a0$1\u00a0€", true).replace(" €", "\u00a0€")
 
 
 func _fail(message: String) -> void:

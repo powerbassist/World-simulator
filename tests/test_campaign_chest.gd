@@ -123,7 +123,7 @@ func _check_unpayable() -> void:
 			_fail("the purse lacks '%s': '%s'" % [label, text])
 	if absf(net) >= 0.005 and not text.contains(EffectsStrip.size_text(absf(net) / 1000.0)):
 		_fail("the purse's net is not printed as money")
-	if text.contains("0.0 bn"):
+	if text.contains("0.0\u00a0bn"):
 		_fail("the party's chest, kept in millions, prints a zero in billions: '%s'" % text)
 	var buttons := _start_buttons()
 	if buttons.is_empty():
@@ -133,7 +133,7 @@ func _check_unpayable() -> void:
 		var price := Campaign.price_eur_m(_ns, _main._loader, String(pair[1].effects["campaign"]["effort_id"]))
 		if not button.disabled:
 			_fail("'%s' is enabled with an empty chest" % button.text)
-		if not button.tooltip_text.begins_with("The party cannot pay for it: it costs %s a month, and the party has -1.0 m" % EffectsStrip.size_text(price / 1000.0)):
+		if not button.tooltip_text.begins_with("The party cannot pay for it: it costs %s a month, and the party has -1.0\u00a0m\u00a0€" % EffectsStrip.size_text(price / 1000.0)):
 			_fail("'%s' does not say why, with its price: '%s'" % [button.text, button.tooltip_text])
 
 

@@ -386,11 +386,11 @@ func _check_waterfall() -> void:
 	var units := ChartWaterfall.new()
 	units.setup({"label": "a", "value": -147.0}, [{"label": "b", "value": -143.6}, {"label": "c", "value": 0.023}],
 		{"label": "d", "value": -290.6}, {"step_text": EffectsStrip.sum_text})
-	if units.figure(1) != "-143.6 bn\u00a0€" or units.figure(2) != "+23 m\u00a0€":
+	if units.figure(1) != "-143.6\u00a0bn\u00a0€" or units.figure(2) != "+23\u00a0m\u00a0€":
 		_fail("the waterfall's steps read %s and %s, want their units" % [units.figure(1), units.figure(2)])
 	units.free()
 	var size := roundi(UiTheme.SIZE_SMALL * UiTheme.text_scale())
-	for longest in ["-888.8 bn\u00a0€", "+888 m\u00a0€", "+888 k\u00a0€"]:
+	for longest in ["-888.8\u00a0bn\u00a0€", "+888\u00a0m\u00a0€", "+888\u00a0k\u00a0€"]:
 		var wide := 6.0 + font.get_string_size(longest, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		if wide > ChartWaterfall.FIGURE_W * UiTheme.text_scale():
 			_fail("'%s' needs %s px, the figure column is %s" % [longest, wide, ChartWaterfall.FIGURE_W * UiTheme.text_scale()])
@@ -419,11 +419,11 @@ func _check_small_steps_fold() -> void:
 	var h := chart.row_height()
 	if fold.get_rect() != Rect2(0.0, 2.0 * h, 480.0, h):
 		_fail("the fold's button is not on its row: %s" % fold.get_rect())
-	if chart.figure(2) != "+8.4 m\u00a0€" or absf(chart.bar_rect(3).end.x - chart.x_of(147.0 + 43.6 + 0.0084)) > 0.5:
+	if chart.figure(2) != "+8.4\u00a0m\u00a0€" or absf(chart.bar_rect(3).end.x - chart.x_of(147.0 + 43.6 + 0.0084)) > 0.5:
 		_fail("the fold reads %s and the next step starts at %s, want its sum" % [chart.figure(2), chart.bar_rect(3).end.x])
 	fold.pressed.emit()
 	_expect_rows(chart, "unfolded", ["Today", "A", "▾ 3 small changes", "B", "C", "E", "D", "With the bill"])
-	if [chart.figure(2), chart.figure(3), chart.figure(4), chart.figure(5)] != ["+8.4 m\u00a0€", "+12 m\u00a0€", "-4.0 m\u00a0€", "+400 k\u00a0€"]:
+	if [chart.figure(2), chart.figure(3), chart.figure(4), chart.figure(5)] != ["+8.4\u00a0m\u00a0€", "+12\u00a0m\u00a0€", "-4.0\u00a0m\u00a0€", "+400\u00a0k\u00a0€"]:
 		_fail("unfolded, the figures read %s %s %s %s" % [chart.figure(2), chart.figure(3), chart.figure(4), chart.figure(5)])
 	# Under their fold, each walks from where the fold starts; the step after them starts where the fold ends.
 	if absf(chart.bar_rect(3).position.x - chart.x_of(190.6)) > 0.5 or absf(chart.bar_rect(6).end.x - chart.x_of(190.6084)) > 0.5:

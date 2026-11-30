@@ -49,7 +49,7 @@ const PCT_WIDTH := 124.0
 const FIGURE_WIDTH := 64.0
 ## G3 S4 (Books in C): the row's balance a year while the draft moves it, and the bar's least width.
 const BALANCE_WIDTH := 76.0
-const BAR_MIN := 140.0
+const BAR_MIN := 160.0  # room for the scale's three figures, the end one with its unit
 ## The DRAG head's second line, left blank under its name for the money scale's figures.
 const SCALE_LINE := "\n "
 const SWATCH := 10.0

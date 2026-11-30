@@ -233,9 +233,10 @@ static func _figure(bn: float, unit: Array, signed: bool) -> String:
 	return PanelKit.Num.f(bn * unit[1], unit[2])
 
 
-## A figure in its unit's words, the euro held to what is before it: it never wraps to a line of its own.
+## A figure in its unit's words, held together by no-break spaces: a sum never wraps between its figure, its unit and
+## its euro.
 static func _sum(words: String, figure: String) -> String:
-	return (words % figure).replace(" €", " €")
+	return (words % figure).replace(" ", "\u00a0")
 
 
 ## A whole number of euros the caller has printed (a price a job, to the hundred).

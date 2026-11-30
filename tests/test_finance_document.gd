@@ -653,7 +653,7 @@ func _check_the_list_reads_as_designed() -> void:
 				var want := UiTheme.GOOD_TEXT if sum.text.begins_with("+") else UiTheme.BAD_TEXT
 				if String(sum.theme_type_variation) != want:
 					_fail("%s: '%s' wears '%s', want %s" % [side, sum.text, sum.theme_type_variation, want])
-				if sum.text.ends_with(" m\u00a0€"):
+				if sum.text.ends_with("\u00a0m\u00a0€"):
 					small[sum.text.left(1)] = true
 		if ends.size() < 2 or ends.max() - ends.min() > 1.0:
 			_fail("%s: the money does not end on one edge (%s)" % [side, ends])

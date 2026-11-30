@@ -263,7 +263,8 @@ func _check_axis(box: Control, state: String) -> void:
 		if absf(from - drawn[0]) > 1.0 or absf(middle - drawn[1]) > 1.0 or absf(to - drawn[2]) > 1.0:
 			_fail("%s: the scale stands at %.1f %.1f %.1f, a bar draws it at %s" % [state, from, middle, to, drawn])
 			break
-	var meet: bool = from + inks[0] + 4.0 > middle - inks[1] * 0.5 or middle + inks[1] * 0.5 + 4.0 > to - inks[2]
+	var gap: float = all[1].get_theme_font_size("font_size")
+	var meet: bool = from + inks[0] + 4.0 > middle - inks[1] * 0.5 or middle + inks[1] * 0.5 + gap > to - inks[2]
 	if meet == all[1].visible or from + inks[0] + 4.0 > to - inks[2]:
 		_fail("%s: the scale's figures meet, or the half mark is gone with room for it (%s px wide on %.0f, half shown %s)" % [state, inks, to - from, all[1].visible])
 	var top: float = head.global_position.y + head.get_line_height(0)
