@@ -77,8 +77,14 @@ static func refusal(state, row: Dictionary, date: Dictionary) -> Dictionary:
 		return _no(K.BOOK_PASSED, "that day has passed")
 	if y * 12 + m > last_month(row):
 		return _no(K.BOOK_DEADLINE, "after the last day they can see you")
-	var taken := Calendar.refusal(state, entry(row, date))
-	return {} if taken.is_empty() else _no(K.BOOK_TAKEN, taken["code"]).merged({"refusal": taken})
+	var why := Calendar.refusal(state, entry(row, date))
+	return {} if why.is_empty() else taken(why)
+
+
+## A day the diary refuses (Calendar.refusal's `why`) as a booking's refusal here: BOOK_TAKEN,
+## the data under `refusal`. The one wrapping, for the check and for both commands' own book().
+static func taken(why: Dictionary) -> Dictionary:
+	return _no(K.BOOK_TAKEN, why["code"]).merged({"refusal": why})
 
 
 ## The last month a day can be booked in (absolute): the deadline month ("Fin du mois limite").

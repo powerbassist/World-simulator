@@ -37,6 +37,8 @@ var _click_at := -1
 var _before := {}
 var _diary_repaints := 0
 var _strip_before := {}
+## The booking staged at frame 60, cancelled at 64.
+var _held := {}
 
 
 func _init() -> void:
@@ -109,11 +111,12 @@ func _process(_delta: float) -> bool:
 			_press(_fold())
 		60:
 			_check_the_month_turning_lifts_the_rule()
-			Calendar.book(_main._state, _blocker())
+			_held = _blocker()
+			Calendar.book(_main._state, _held)
 			_list().select(String(_plain.id))
 		64:
 			_check_a_taken_day_says_which()
-			Calendar.cancel(_main._state, Calendar.verb_key(_blocker()))
+			Calendar.cancel(_main._state, Calendar.verb_key(_held))
 			_list().select(String(_plain.id))
 		68:
 			_check_a_new_game_drops_the_picks()
@@ -501,7 +504,7 @@ func _blocker() -> Dictionary:
 
 
 func _check_a_taken_day_says_which() -> void:
-	var date := DateText.date_long(int(_main._state.day), int(_main._state.month), int(_main._state.year))
+	var date := DateText.date_long(int(_held["day"]), int(_held["month"]), int(_held["year"]))
 	if not _air().disabled or "Not today: those days are already taken -- %s." % date not in _detail_text():
 		_fail("a taken day does not say which booking holds it: %s" % _detail_text())
 

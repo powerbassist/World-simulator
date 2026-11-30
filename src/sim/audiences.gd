@@ -149,7 +149,7 @@ static func book(state, ns, loader, request_id: String, date: Dictionary) -> Dic
 		# (pre-gate B4): no rule reads it, so it moves no number, and an absent
 		# stamp reads -1, "not booked", which every older save's rows were.
 		row["acted_month"] = _now(state)
-	return result
+	return result if bool(result["ok"]) else Dates.taken(result["refusal"]).merged({"ok": false})
 
 
 static func delegate(state, ns, loader, request_id: String) -> Dictionary:

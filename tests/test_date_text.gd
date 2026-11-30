@@ -106,6 +106,9 @@ func _check_booking_refusals() -> void:
 	for code in want:
 		if said.get(code, "") != want[code]:
 			_fail("%s reads '%s', want '%s'" % [code, said.get(code, ""), want[code]])
+	var one := BookingWords.refusal({"code": CalendarK.REFUSE_HORIZON, "months": 1})
+	if one != "further ahead than 1 month":
+		_fail("a one-month horizon reads '%s'" % one)
 	if BookingWords.refusal({}) != "" or BookingWords.of({"reason": ""}) != "":
 		_fail("no refusal is worded: '%s' / '%s'" % [BookingWords.refusal({}), BookingWords.of({"reason": ""})])
 	# A row of another system keeps its own words; one carrying the diary's data is worded from it.
