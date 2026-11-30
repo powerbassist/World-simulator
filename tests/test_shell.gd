@@ -100,6 +100,7 @@ func _run() -> void:
 	_check_every_panel_registered_and_reachable()
 	_check_panel_content()
 	_check_sidebar_routes_to_every_domain()
+	_check_sidebar_divides_with_a_line()
 	_check_keyboard_still_reaches_every_panel()
 	_check_sidebar_marks_the_open_domain()
 	_check_sidebar_marks_what_awaits()
@@ -476,6 +477,31 @@ func _check_sidebar_routes_to_every_domain() -> void:
 	if _main._hud.inbox.visible:
 		_fail("the Inbox entry did not slide the inbox back")
 	_main._windows.close_all()
+
+
+## The author, 2026-11-29 (the #477 page): the "DOMAINS" label goes, a thin line
+## takes its place, between the Agenda and the first domain.
+func _check_sidebar_divides_with_a_line() -> void:
+	var sidebar = _main._hud.sidebar
+	var UiTheme = load("res://src/ui/ui_theme.gd")
+	for child in sidebar._list.get_children():
+		if child is Label:
+			_fail("the sidebar still holds a section label: '%s'" % child.text)
+	var line = sidebar.get("_divider")
+	if line == null:
+		_fail("the sidebar holds no divider")
+		return
+	if line.color != UiTheme.PANE_RIM or line.size.y != 1.0:
+		_fail("the sidebar's divider is %s high in %s, not 1 px of the pane's rim" % [line.size.y, line.color])
+	var holder: Control = line.get_parent()
+	if holder.get_parent() != sidebar._list or not line.is_visible_in_tree():
+		_fail("the sidebar's divider is not shown in the list")
+		return
+	var listed: Array = sidebar.entry_ids()  # the Inbox, the Agenda, then the domains
+	var above: Control = sidebar._entries["agenda"]
+	var below: Control = sidebar._entries[listed[listed.find("agenda") + 1]]
+	if holder.get_index() != above.get_index() + 1 or below.get_index() != holder.get_index() + 1:
+		_fail("the sidebar's divider does not stand between the Agenda and the first domain")
 
 
 ## U2's letters still work, every window has a route, and the map from key to
