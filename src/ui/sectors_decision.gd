@@ -26,7 +26,6 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
-const Num = preload("res://src/ui/num.gd")
 
 const FACE := Vector2(48, 62)
 ## The sheet's width, in px at text size 100: about a third of the page (Design's T3 on #441).
@@ -107,7 +106,7 @@ static func _tiles(body: Control, state, ns, row: Dictionary, company) -> void:
 		var first: Dictionary = source["ask"]["answers"][0]
 		PanelKit.figure_tile(tiles, EffectsStrip.cost_text(-float(first["debt_eur_bn"])), Strings.t("Price"))
 	elif kind == "bid":
-		PanelKit.figure_tile(tiles, Strings.t("%s bn") % Num.f(float(source["price_eur_bn"]), 1), Strings.t("Offer"))
+		PanelKit.figure_tile(tiles, EffectsStrip.size_text(float(source["price_eur_bn"])), Strings.t("Offer"))
 	elif String(row.get("money", "")) != "":
 		PanelKit.figure_tile(tiles, String(row["money"]), Strings.t("Cost"))
 	if kind in ["closure", "search", "rescue"]:
@@ -115,7 +114,7 @@ static func _tiles(body: Control, state, ns, row: Dictionary, company) -> void:
 	elif company != null and kind != "failing":
 		PanelKit.figure_tile(tiles, CompanyVerb.thousands(Companies.headcount(ns, company)), Strings.t("Jobs"))
 	if company != null and kind != "failing":
-		PanelKit.figure_tile(tiles, Strings.t("%s bn") % Num.f(Companies.value_eur_bn(ns, company), 1), Strings.t("Worth"))
+		PanelKit.figure_tile(tiles, EffectsStrip.size_text(Companies.value_eur_bn(ns, company)), Strings.t("Worth"))
 	if int(row["due"]) < 0 and int(row["ends"]) >= 0:
 		PanelKit.figure_tile(tiles, SectorsTimeline.date_in(state, int(row["ends"])), Strings.t("Ends"))
 
@@ -139,8 +138,8 @@ static func _answers(panel, body: Control, state, loader, ns, row: Dictionary, c
 			if action != null and company != null:
 				_verb_row(panel, AnswerRow.list(body), state, loader, ns, company, action)
 		"bid":
-			PanelKit.plain_line(body, Strings.t("%s offers %s bn for %s -- %d months left.") % [
-				loader.nation_name(String(source["bidder_nation"])), Num.f(float(source["price_eur_bn"]), 1),
+			PanelKit.plain_line(body, Strings.t("%s offers %s for %s -- %d months left.") % [
+				loader.nation_name(String(source["bidder_nation"])), EffectsStrip.size_text(float(source["price_eur_bn"])),
 				loader.firm_name(ns.id, String(source["company_id"])), int(source["months_left"])])
 			# available() is the door execute() refuses through: a verb it does not offer is not drawn.
 			var offered: Array = Companies.available(state, ns, loader.company_actions, String(source["company_id"]), loader)

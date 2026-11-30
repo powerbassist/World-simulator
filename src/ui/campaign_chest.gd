@@ -15,9 +15,9 @@ const PartyMoney = preload("res://src/sim/party_money.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const ResultTone = preload("res://src/ui/result_tone.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const Num = preload("res://src/ui/num.gd")
 const ConfirmCard = preload("res://src/ui/confirm_card.gd")
 const Pledges = preload("res://src/sim/pledges.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 
 ## The chest's rows: the party's money, its purse a year (public funding, running
@@ -32,7 +32,7 @@ static func build(body: Control, ns, loader) -> void:
 	PanelKit.row(body, Strings.t("Running costs a year"), _eur(float(purse["running"])))
 	# The net in words, never by colour alone: which way the money goes is the label.
 	# Zero before any election (running costs are sized to the start's funding), and
-	# below the cent it prints as zero, so it says so rather than "gains €0.00 m".
+	# under 5 000 EUR it says it breaks even rather than "gains" a crumb.
 	var net := float(purse["net"])
 	if absf(net) < 0.005:
 		PanelKit.row(body, Strings.t("The party breaks even"), _eur(0.0))
@@ -62,7 +62,7 @@ static func build(body: Control, ns, loader) -> void:
 ## forecast -- a months line there read as an invitation to a start that does not exist
 ## (QA's TAKE on #184) -- and says why it has no button.
 static func offer_lines(block: Control, ns, loader, effort_id: String, reach: String) -> void:
-	PanelKit.line(block, Strings.t("€%s m · %s") % [Num.f(Campaign.price_eur_m(ns, loader, effort_id), 2), reach])
+	PanelKit.line(block, "%s · %s" % [_eur(Campaign.price_eur_m(ns, loader, effort_id)), reach])
 	if Campaign.has_started(ns, effort_id) and not Campaign.is_running(ns, effort_id):
 		PanelKit.line(block, Strings.t("Already used: one run per run-up."))
 
@@ -136,8 +136,7 @@ static func note_stopped(inbox, stopped: Array, state, loader) -> String:
 	return ResultTone.push(inbox, Strings.t("Campaign stopped"), body, ResultTone.BAD)
 
 
-## A party in debt (running costs can take it below zero, section 3) reads "−€1.00 m".
+## `amount` is EUR m, the party books' unit. A party in debt (running costs can take it below zero, section 3) keeps
+## its minus.
 static func _eur(amount: float) -> String:
-	if amount < 0.0:
-		return Strings.t("−€%s m") % Num.f(-amount, 2)
-	return Strings.t("€%s m") % Num.f(amount, 2)
+	return EffectsStrip.millions_text(amount / 1000.0)

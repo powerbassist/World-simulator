@@ -31,6 +31,7 @@ const Statute = preload("res://src/sim/statute.gd")
 const StatuteK = preload("res://src/sim/statute_constants.gd")
 const PollStrip = preload("res://src/ui/poll_strip.gd")
 const MeasurePolls = preload("res://src/sim/measure_polls.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 var _state = null
 var _loader = null
@@ -172,7 +173,7 @@ func polls(box: Control, assembly_text := "") -> void:
 func _whip_count(section: Control) -> void:
 	var whip := PanelKit.sized(Button.new())
 	whip.name = "AssemblyPoll"  # i18n: ok a node name, found by tests
-	whip.text = tr("Commission an assembly poll — €%s k") % Num.f(StatuteK.poll_cost_eur_bn(StatuteK.POLL_KIND_ASSEMBLY) * 1.0e6, 0)
+	whip.text = tr("Commission an assembly poll — %s") % EffectsStrip.size_text(StatuteK.poll_cost_eur_bn(StatuteK.POLL_KIND_ASSEMBLY))
 	if (_ns.poll_purchases.get(_bill_key, {}) as Dictionary).has(StatuteK.POLL_KIND_ASSEMBLY):
 		whip.disabled = true
 		whip.tooltip_text = tr("Commissioned — the figures it bought are fixed.")

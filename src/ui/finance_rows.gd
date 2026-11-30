@@ -72,7 +72,7 @@ static func group_name(group_id: String) -> String:
 
 
 static func bn_text(value: float) -> String:
-	return Strings.t("%s bn") % Num.f(value, 0 if absf(value) >= 10.0 else 1)
+	return EffectsStrip.level_text(value)
 
 
 ## The revenue column: every group (largest first) with its kinds, then what no row sets.
@@ -268,7 +268,8 @@ static func columns(box: Control, title: String, who: String, named: bool, ctx: 
 	var bar := _cell(row, head, UiTheme.MICRO, BAR_MIN, "drag")
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var scale := float(ctx.get("scale_bn", 1.0))
-	FinanceLever.axis(bar, ["0", Num.f(scale * 0.5, 0 if scale >= 20.0 else 1), bn_text(scale)])
+	var mid := Num.f(scale * 0.5, 0 if scale >= 20.0 else 1) if scale >= 0.2 else bn_text(scale * 0.5)  # under it, "0.0" of a bn
+	FinanceLever.axis(bar, ["0", mid, bn_text(scale)])
 	_cell(row, Strings.t("A year").to_upper() if named else "", UiTheme.MICRO, FIGURE_WIDTH, "year").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_cell(row, Strings.t("Balance").to_upper() if named else "", UiTheme.MICRO, BALANCE_WIDTH, "balance").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	for cell in row.get_children():
@@ -322,7 +323,7 @@ static func _fold_button(folded: Array, on_press: Callable) -> Control:
 	var sum := 0.0
 	for kind in folded:
 		sum += float(kind["yield_bn"])
-	button.text = Strings.tn("%d other kind, %s bn", "%d other kinds, %s bn", folded.size()) % [folded.size(), Num.f(sum, 0 if sum >= 10.0 else 1)] + "  ▸"  # i18n: ok a glyph
+	button.text = Strings.tn("%d other kind, %s", "%d other kinds, %s", folded.size()) % [folded.size(), bn_text(sum)] + "  ▸"  # i18n: ok a glyph
 	button.pressed.connect(on_press)
 	var gap := MarginContainer.new()
 	gap.add_theme_constant_override("margin_left", int(SWATCH + 8.0))
@@ -469,8 +470,8 @@ static func _paint_levers(ctx: Dictionary) -> void:
 ## begins so that revenue equals the nation's real figure, and what the laws in force add.
 static func _other_revenue_tip(ctx: Dictionary) -> String:
 	var parts: Array = ctx["parts"]["revenue"]
-	return Strings.t("%s bn of it is revenue no rate here sets (social contributions, local taxes), and %s bn is what laws in force add. Tariffs and dividends are listed under it when there are any; the rest is not split.") % [
-		Num.f(float(parts[0]["bn"]), 0), Num.f(float(parts[1]["bn"]), 1)]
+	return Strings.t("%s of it is revenue no rate here sets (social contributions, local taxes), and %s is what laws in force add. Tariffs and dividends are listed under it when there are any; the rest is not split.") % [
+		bn_text(float(parts[0]["bn"])), bn_text(float(parts[1]["bn"]))]
 
 
 ## A drafted change's name (finance_draft.gd's rows()): a line, a tax, a kind put in force or abolished, the brackets.

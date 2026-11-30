@@ -15,6 +15,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const UnitWarnings = preload("res://src/sim/unit_warnings.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 
 ## `warning` is {type, region, month}; `panel` the register (its rows, its press).
@@ -36,8 +37,8 @@ static func bar(panel, parent: Control, state, loader, warning: Dictionary) -> v
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	box.add_child(row)
-	_answer(row, Strings.t("Build here"), Strings.tn("%d unit: %s bn of debt, then %s %% of GDP a year.", "%d units: %s bn of debt, then %s %% of GDP a year.", band_units) % [
-		band_units, Num.f(float(build["debt_eur_bn"]), 2), Num.f(running, 3)], "warning_build", func() -> void:
+	_answer(row, Strings.t("Build here"), Strings.tn("%d unit: %s of debt, then %s %% of GDP a year.", "%d units: %s of debt, then %s %% of GDP a year.", band_units) % [
+		band_units, EffectsStrip.size_text(float(build["debt_eur_bn"]), 2), Num.f(running, 3)], "warning_build", func() -> void:
 			panel.place(region, band_units)
 			# Refused (a law holds the slot): the warning and its answers stay, the refusal said.
 			if panel.table_programme():

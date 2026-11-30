@@ -25,6 +25,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const Num = preload("res://src/ui/num.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## Months on a card's curve (the picture's 18).
 const CURVE_MONTHS := 18
@@ -129,7 +130,7 @@ static func _door(parent: Control, ns, sector: String, head: Dictionary, waiting
 		var wait := PanelKit.chip(top, Strings.tn("%d waits", "%d wait", waiting) % waiting, UiTheme.CHIP_WARN, "event")  # i18n: ok an icon file name
 		wait.set_meta("decision_chip", sector)
 		_unwrapped(wait)
-	PanelKit.plain_line(words, Strings.t("%s bn output · %s %% a year, nation %s") % [Num.f(float(head["output"]), 0),
+	PanelKit.plain_line(words, Strings.t("%s output · %s %% a year, nation %s") % [EffectsStrip.whole_text(float(head["output"])),
 		Num.fs(float(head["trend"]), 1), Num.fs(float(head["nation"]), 1)], PanelKit.Tone.PLAIN)
 	# The sector's regulation burden: the public account's net rows name the sectors that carry one.
 	var burden: float = Companies.regulation_burden_of(ns, sector)

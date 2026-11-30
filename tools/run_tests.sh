@@ -12,6 +12,8 @@ tests=(
   tests/test_effects_strip.gd
   tests/test_finance_sectors.gd
   tests/test_finance_of_which.gd
+  # One money scale: every money figure through effects_strip.gd, each tier on a row.
+  tests/test_money_scale.gd
   tests/test_industry_tab.gd
   tests/test_sectors_overview.gd
   tests/test_sectors_timeline.gd

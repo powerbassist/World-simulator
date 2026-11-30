@@ -8,7 +8,7 @@ extends Control
 ## The caller passes the sim's quote; the bars are its numbers spread over the calendar.
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
-const Num = preload("res://src/ui/num.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 const BUILD := UiTheme.NEUTRAL_BAR  ## capital, neutral; the running cost wears its spending line's hue
 const CASH_H := 72.0
@@ -111,4 +111,4 @@ func _get_tooltip(at: Vector2) -> String:
 	if _years.is_empty():
 		return ""
 	var i := clampi(int(at.x / (size.x / float(_years.size()))), 0, _years.size() - 1)
-	return "%d  %s + %s" % [int(_years[i][0]), Num.f(float(_years[i][1]), 2), Num.f(float(_years[i][2]), 2)]  # i18n: row-ok chart data
+	return "%d  %s + %s" % [int(_years[i][0]), EffectsStrip.size_text(float(_years[i][1]), 2), EffectsStrip.size_text(float(_years[i][2]), 2)]  # i18n: row-ok chart data

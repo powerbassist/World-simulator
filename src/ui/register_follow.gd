@@ -16,7 +16,6 @@ signal closed
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const Units = preload("res://src/sim/units.gd")
 const UK = preload("res://src/sim/units_constants.gd")
@@ -30,6 +29,7 @@ const RegisterUnits = preload("res://src/ui/register_units.gd")
 const FinanceRowsUi = preload("res://src/ui/finance_rows.gd")
 const WindowManager = preload("res://src/ui/window_manager.gd")
 const AnswerRow = preload("res://src/ui/answer_row.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const HOURGLASS := "res://assets/icons/ui/hourglass.svg"
 
 ## The empty page's next step (Design T5 on #448): regions_shell opens Register on it.
@@ -171,7 +171,7 @@ func _lane(p: Dictionary, due: int) -> Dictionary:
 	var paid := float(p["paid_eur_m"]) / 1000.0
 	return {"label": _name(p), "start": int(p["voted"]), "opens": UnitPrice.opens_at(p), "due": due,
 		"tag": tr("answer by %s") % _month(due) if due > 0 else "",
-		"sub": tr("paid %s of %s bn") % [Num.f(paid, 2), Num.f(paid + float(p["capital_month_eur_m"]) * left / 1000.0, 2)],
+		"sub": tr("paid %s of %s") % [EffectsStrip.size_text(paid, 2), EffectsStrip.size_text(paid + float(p["capital_month_eur_m"]) * left / 1000.0, 2)],
 		"bar_text": tr("building · %d of %d months") % [built, built + left]}
 
 
@@ -203,8 +203,8 @@ func _programme(parent: Control, p: Dictionary) -> void:
 		if float(union["reserved_eur_m"]) <= 0.0 or UnitEnvelope.year_of(opens) > int(union["pays_until"]):
 			PanelKit.plain_line(box, tr("The Union's share for it is lost."), PanelKit.Tone.DIM).set_meta("union_lost", true)
 		else:
-			PanelKit.plain_line(box, tr("The Union holds %s bn for it, paid after the opening if it opens by %d.") % [
-				Num.f(float(union["reserved_eur_m"]) / 1000.0, 2), int(union["pays_until"])], PanelKit.Tone.DIM)
+			PanelKit.plain_line(box, tr("The Union holds %s for it, paid after the opening if it opens by %d.") % [
+				EffectsStrip.size_text(float(union["reserved_eur_m"]) / 1000.0, 2), int(union["pays_until"])], PanelKit.Tone.DIM)
 
 
 ## The Union's envelope of the period under way: what is left of it, as a meter.
@@ -221,7 +221,7 @@ func _envelope(ns, parent: Control) -> void:
 	var section := PanelKit.sheet(parent, tr("The Union's envelope, %d-%d") % [int(period["first_year"]), int(period["last_year"])])
 	section.set_meta("envelope", true)
 	# Reserved only by a vote in the period's years: its last vote year, not the year it pays until.
-	PanelKit.plain_line(section, tr("%s of %s bn left; votes until %d.") % [Num.f(left / 1000.0, 2), Num.f(whole / 1000.0, 2),
+	PanelKit.plain_line(section, tr("%s of %s left; votes until %d.") % [EffectsStrip.size_text(left / 1000.0, 2), EffectsStrip.size_text(whole / 1000.0, 2),
 		int(period["last_year"])], PanelKit.Tone.PLAIN)
 	PanelKit.meter(section, left, maxf(whole, left), maxf(whole, left))
 
@@ -238,7 +238,7 @@ func _overrun(copy: Dictionary) -> void:
 	var need := Label.new()
 	need.theme_type_variation = UiTheme.LEAD
 	need.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	need.text = tr("The builders need %s bn more to finish.") % Num.f(float(ask["eur_m"]) / 1000.0, 2)
+	need.text = tr("The builders need %s more to finish.") % EffectsStrip.size_text(float(ask["eur_m"]) / 1000.0, 2)
 	line.add_child(need)
 	PanelKit.plain_line(line, tr("One ask a programme: it will not come back."), PanelKit.Tone.DIM).autowrap_mode = TextServer.AUTOWRAP_OFF
 	var row := HBoxContainer.new()
@@ -282,7 +282,7 @@ func _answer(row: Control, copy: Dictionary, a: Dictionary, until: int) -> Butto
 		col.add_child(lost)
 		lost.add_child(AnswerRow.Glyph.new(false))
 		var held := float(copy.get("union", {}).get("reserved_eur_m", 0.0)) / 1000.0
-		var words := PanelKit.plain_line(lost, tr("The Union's share is lost: %s bn.") % Num.f(held, 2), PanelKit.Tone.PLAIN)
+		var words := PanelKit.plain_line(lost, tr("The Union's share is lost: %s.") % EffectsStrip.size_text(held, 2), PanelKit.Tone.PLAIN)
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var button := PanelKit.sized(Button.new())
 	button.text = _answer_label(answer_id)
@@ -304,7 +304,7 @@ func _answer_figure(copy: Dictionary, a: Dictionary) -> String:
 	var more := int(a["months_left"]) - int(copy["months_left"])
 	match String(a["id"]):
 		UK.OVERRUN_PAY:
-			return tr("+%s bn") % Num.f(float(copy["ask"]["eur_m"]) / 1000.0, 2)
+			return EffectsStrip.sum_text(float(copy["ask"]["eur_m"]) / 1000.0, 2)
 		UK.OVERRUN_SHRINK:
 			return tr("%d of %d units") % [int(a["units"]), _units(copy)]
 		_:
@@ -335,7 +335,7 @@ func _bill_if_paid(parent: Control, copy: Dictionary) -> void:
 	var capital := float(pay["capital_month_eur_m"]) * left
 	var q: Dictionary = UnitPrice.quote(_state, _state.player(), _loader, {"type": copy["type"], "op": copy["op"], "rows": copy["rows"]})
 	# Its programme in the title: two asks' bills are told apart (pass 2 T2 on #448).
-	var card := PanelKit.sheet(parent, tr("The year's bill if you pay · %s, bn") % _name(copy))
+	var card := PanelKit.sheet(parent, tr("The year's bill if you pay · %s") % _name(copy))
 	var bill = RegisterMoney.new()
 	bill.set_meta("bill_if_paid", true)
 	# Its running cost lands on a spending line: that line's hue, never the accent (Diane's R4 on #443).

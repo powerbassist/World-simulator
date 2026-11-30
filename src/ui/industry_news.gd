@@ -10,8 +10,8 @@ extends RefCounted
 ## live state (again on a load) and the card column it pushes to.
 
 const Industry = preload("res://src/sim/industry.gd")
-const Num = preload("res://src/ui/num.gd")
 const DataLoader = preload("res://src/core/data_loader.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 var _state
 var _loader: DataLoader
@@ -70,8 +70,8 @@ func announce() -> void:
 			# A bid lapses on a date: its card stays up, never folded into the News line (#403 pass 2 T2).
 			var card_id: String = _stack.keep_card(_stack.push(
 				tr("Foreign takeover bid"),
-				tr("%s has offered %s bn for %s. The offer lapses in %d months.") % [
-					_loader.nation_name(String(bid["bidder_nation"])), Num.f(float(bid["price_eur_bn"]), 1),
+				tr("%s has offered %s for %s. The offer lapses in %d months.") % [
+					_loader.nation_name(String(bid["bidder_nation"])), EffectsStrip.size_text(float(bid["price_eur_bn"])),
 					_loader.firm_name(ns.id, bid_firm), int(bid["months_left"])]))
 			_bid_cards[bid_firm] = card_id
 			_industry_card_firms[card_id] = bid_firm
@@ -88,9 +88,9 @@ func announce() -> void:
 		var entry: Dictionary = ns.companies[firm_id]
 		var parts: PackedStringArray = String(entry.get("bid_bidder", "")).split("|")
 		_stack.set_body(String(_bid_cards[firm_id]),
-			tr("%s has offered %s bn for %s. The offer lapses in %d months.") % [
+			tr("%s has offered %s for %s. The offer lapses in %d months.") % [
 				_loader.nation_name(parts[0] if parts.size() > 0 else ""),
-				Num.f(float(entry.get("bid_price_eur_bn", 0.0)), 1),
+				EffectsStrip.size_text(float(entry.get("bid_price_eur_bn", 0.0))),
 				_loader.firm_name(ns.id, String(firm_id)),
 				int(entry.get("bid_months_left", 0))])
 	var failing_now := Industry.failing(_state, ns, _loader)

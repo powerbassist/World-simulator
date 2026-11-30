@@ -24,7 +24,7 @@ const CK = preload("res://src/sim/companies_constants.gd")
 const ConfirmCard = preload("res://src/ui/confirm_card.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const Num = preload("res://src/ui/num.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 
 ## The verb's button: disabled with the sim's reason when the arm would refuse
@@ -104,9 +104,9 @@ static func question(state, loader, ns, company, action) -> String:
 			thousands(lost), company.company_name, ", ".join(takers), thousands(gained), signed(gained - lost)])
 	var price := float(result.get("price_eur_bn", 0.0))
 	if price > 0.0:
-		lines.append(Strings.t("Costs the treasury %s bn.") % Num.f(price, 1))
+		lines.append(Strings.t("Costs the treasury %s.") % EffectsStrip.size_text(price))
 	elif price < 0.0:
-		lines.append(Strings.t("Raises %s bn for the treasury.") % Num.f(-price, 1))
+		lines.append(Strings.t("Raises %s for the treasury.") % EffectsStrip.size_text(price))
 	else:
 		lines.append(Strings.t("No cost to the treasury."))
 	if action.irreversible:
@@ -146,14 +146,25 @@ static func process_question(state, loader, ns, company, action) -> String:
 	var lo := minf(float(est["price_lo"]), float(est["price_hi"]))
 	var hi := maxf(float(est["price_lo"]), float(est["price_hi"]))
 	if String(action.id) == "break_up":
-		lines.append(Strings.t("Costs the treasury %s bn in legal fees.") % Num.f(hi, 2))
-	elif hi > 0.0:
-		lines.append(Strings.t("Costs the treasury %s to %s bn.") % [Num.f(lo, 1), Num.f(hi, 1)])
+		lines.append(Strings.t("Costs the treasury %s in legal fees.") % EffectsStrip.size_text(hi, 2))
 	else:
-		lines.append(Strings.t("Raises %s to %s bn for the treasury.") % [Num.f(-hi, 1), Num.f(-lo, 1)])
+		lines.append(treasury_range(lo, hi))
 	if action.irreversible:
 		lines.append(Strings.t("Once it lands it cannot be undone."))
 	return " ".join(lines)
+
+
+## A process's price to the treasury, `lo` to `hi` in EUR bn (a cost above zero, a raise under it). An end at nothing
+## says "up to", never "0.0 bn to 40 m".
+static func treasury_range(lo: float, hi: float) -> String:
+	if hi > 0.0:
+		if absf(lo) < EffectsStrip.SUM_ZERO_BN:
+			return Strings.t("Costs the treasury up to %s.") % EffectsStrip.size_text(hi)
+		# The low end keeps its minus: a range that can raise money and cost it.
+		return Strings.t("Costs the treasury %s to %s.") % [EffectsStrip.sum_text(lo).trim_prefix("+"), EffectsStrip.size_text(hi)]
+	if absf(hi) < EffectsStrip.SUM_ZERO_BN:
+		return Strings.t("Raises up to %s for the treasury.") % EffectsStrip.size_text(lo)
+	return Strings.t("Raises %s to %s for the treasury.") % [EffectsStrip.size_text(hi), EffectsStrip.size_text(lo)]
 
 
 ## A headcount with its thousands apart ("41 200"): the panel's own format. Apart by a no-break space, so a figure

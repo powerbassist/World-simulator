@@ -25,6 +25,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const WindowManager = preload("res://src/ui/window_manager.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 const FIXTURE := "res://tests/fixtures/units"
 
@@ -266,6 +267,12 @@ func _check_the_money_is_the_quote() -> void:
 			_fail("money line '%s' lacks the quote's %s" % [money.text, Num.f(v, 2)])
 	if _with_meta("cash") == null or _with_meta("range") == null:
 		_fail("the money has no range bar or no bars a year")
+		return
+	# Its three printed values carry their units (the chart takes them from the money formatter).
+	var said := String((_with_meta("range").get_meta("chart") as Control)._get_tooltip(Vector2.ZERO))
+	for v in [float(q["lo_eur_m"]) / 1000.0, float(q["hi_eur_m"]) / 1000.0]:
+		if not said.contains(EffectsStrip.size_text(v, 2)):
+			_fail("the price range reads '%s', not %s" % [said, EffectsStrip.size_text(v, 2)])
 
 
 ## Pass 2 T1 on #447: the programme never passes COUNT_MAX units, by "+" or by a stepper, and no region goes below 0.

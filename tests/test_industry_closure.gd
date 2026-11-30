@@ -184,7 +184,7 @@ func _money_of(answer: Dictionary) -> String:
 			# A small search in millions, never "0.0 bn" (QA's TAKE on #270): the first
 			# major's search (Verdelis, ~0.023 bn) is one of them.
 			var search := -float(answer["debt_eur_bn"])
-			var shown := (Strings.t("%s m") % Num.fs(search * 1000.0, 0)) if absf(search) < 0.1 else EffectsStrip.money_text(search)
+			var shown := EffectsStrip.sum_text(search)
 			if search < -0.0005 and shown.begins_with("0.0"):
 				_fail("card: the buyer's search reads as free ('%s')" % shown)
 			return Strings.t("%s now, %s at a sale") % [shown, EffectsStrip.sum_text(-float(answer["sweetener_eur_bn"]))]

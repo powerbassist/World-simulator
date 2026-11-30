@@ -34,6 +34,7 @@ const WindowManager = preload("res://src/ui/window_manager.gd")
 const FinanceRowsUi = preload("res://src/ui/finance_rows.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const AnswerRow = preload("res://src/ui/answer_row.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -165,8 +166,8 @@ func _check_envelope() -> void:
 			_fail("an envelope for a nation in no organisation")
 		return
 	var left := UnitEnvelope.left_eur_m(_main._loader, ns, UnitEnvelope.year_of(UnitPrice.now(_main._state)))
-	if section == null or not _text_under(section).contains(Num.f(left / 1000.0, 2)):
-		_fail("the envelope does not say the %s bn left" % Num.f(left / 1000.0, 2))
+	if section == null or not _text_under(section).contains(EffectsStrip.size_text(left / 1000.0, 2)):
+		_fail("the envelope does not say the %s left" % EffectsStrip.size_text(left / 1000.0, 2))
 		return
 	var period: Dictionary = UnitEnvelope.period_of(_main._loader, org, UnitEnvelope.year_of(UnitPrice.now(_main._state)))
 	if not _text_under(section).contains("until %d" % int(period["last_year"])):
@@ -224,9 +225,9 @@ func _check_opened_from_the_warning() -> void:
 		_fail("no warning bar on a sheet opened from the warning")
 	var build = _with_meta("warning_build", _register)
 	var answers: Array = UnitWarnings.answers(_main._state, _main._state.player(), _main._loader, type_id, region)
-	var debt := Num.f(float(answers[1]["debt_eur_bn"]), 2)
+	var debt := EffectsStrip.size_text(float(answers[1]["debt_eur_bn"]), 2)
 	if build == null or not _text_under(build.get_parent().get_parent()).contains(debt):
-		_fail("the build answer does not say the sim's %s bn" % debt)
+		_fail("the build answer does not say the sim's %s" % debt)
 	if _with_meta("warning_leave", _register) == null:
 		_fail("no Leave it on the warning")
 
@@ -324,7 +325,7 @@ func _check_follow_rows() -> void:
 	var text := _text_under(rows[0])
 	if text.contains(".0 "):
 		_fail("a count printed as a float: '%s'" % text)
-	if p.has("union") and not text.contains(Num.f(float(p["union"]["reserved_eur_m"]) / 1000.0, 2)):
+	if p.has("union") and not text.contains(EffectsStrip.size_text(float(p["union"]["reserved_eur_m"]) / 1000.0, 2)):
 		_fail("the programme row does not say the Union's reservation: '%s'" % text)
 
 
@@ -345,10 +346,10 @@ func _check_overrun_card() -> void:
 	if p0.has("union"):
 		# Design T4 on #448: the bad news on its own line, its red down-glyph and its amount.
 		var lost = null if delay_col == null else _with_meta("union_lost_answer", delay_col.get_parent())
-		var amount := Num.f(float(p0["union"]["reserved_eur_m"]) / 1000.0, 2)
+		var amount := EffectsStrip.size_text(float(p0["union"]["reserved_eur_m"]) / 1000.0, 2)
 		if lost == null or not _text_under(lost).contains(amount) \
 				or lost.find_children("*", "", false, false).filter(func(n): return n is AnswerRow.Glyph and not n.up).is_empty():
-			_fail("a Delay past the Union's year does not say its share is lost on a line of its own, glyph and %s bn" % amount)
+			_fail("a Delay past the Union's year does not say its share is lost on a line of its own, glyph and %s" % amount)
 	var bill = _with_meta("bill_if_paid", _follow)
 	if bill == null or bill.years().is_empty():
 		_fail("no year's bill under the overrun card")
@@ -603,7 +604,7 @@ func _check_overrun_arrivals() -> void:
 		if not _main._windows.is_open("programmes"):
 			_fail("an overrun card's Open did not show the Building tab")
 	var text := _text_under(_main._hud.inbox)
-	if not text.contains(Num.f(0.08, 2)) or not text.contains(Num.f(0.12, 2)):
+	if not text.contains("80 m") or not text.contains("0.12 bn"):
 		_fail("the default and the lapse are not noted: '%s'" % text.left(300))
 
 

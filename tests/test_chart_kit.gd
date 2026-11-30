@@ -419,11 +419,11 @@ func _check_small_steps_fold() -> void:
 	var h := chart.row_height()
 	if fold.get_rect() != Rect2(0.0, 2.0 * h, 480.0, h):
 		_fail("the fold's button is not on its row: %s" % fold.get_rect())
-	if chart.figure(2) != "+8 m" or absf(chart.bar_rect(3).end.x - chart.x_of(147.0 + 43.6 + 0.0084)) > 0.5:
+	if chart.figure(2) != "+8.4 m" or absf(chart.bar_rect(3).end.x - chart.x_of(147.0 + 43.6 + 0.0084)) > 0.5:
 		_fail("the fold reads %s and the next step starts at %s, want its sum" % [chart.figure(2), chart.bar_rect(3).end.x])
 	fold.pressed.emit()
 	_expect_rows(chart, "unfolded", ["Today", "A", "▾ 3 small changes", "B", "C", "E", "D", "With the bill"])
-	if [chart.figure(2), chart.figure(3), chart.figure(4), chart.figure(5)] != ["+8 m", "+12 m", "-4 m", "+400 k"]:
+	if [chart.figure(2), chart.figure(3), chart.figure(4), chart.figure(5)] != ["+8.4 m", "+12 m", "-4.0 m", "+400 k"]:
 		_fail("unfolded, the figures read %s %s %s %s" % [chart.figure(2), chart.figure(3), chart.figure(4), chart.figure(5)])
 	# Under their fold, each walks from where the fold starts; the step after them starts where the fold ends.
 	if absf(chart.bar_rect(3).position.x - chart.x_of(190.6)) > 0.5 or absf(chart.bar_rect(6).end.x - chart.x_of(190.6084)) > 0.5:

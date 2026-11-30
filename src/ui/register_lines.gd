@@ -13,6 +13,7 @@ const UK = preload("res://src/sim/units_constants.gd")
 const UnitBuild = preload("res://src/sim/unit_build.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
 const UnitEnvelope = preload("res://src/sim/unit_envelope.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 
 ## The band (Units.band, read once by the caller) as the dot plot's range: from the worst
@@ -76,7 +77,7 @@ static func union(parent: Control, state, ns, loader, programme: Dictionary, quo
 	var period := UnitEnvelope.period_of(loader, org, UnitEnvelope.year_of(now))
 	var text := ""
 	if reserved > 0.0:
-		text = Strings.t("Union: about %s bn back once open.") % Num.f(reserved / 1000.0, 2)
+		text = Strings.t("Union: about %s back once open.") % EffectsStrip.size_text(reserved / 1000.0, 2)
 	elif period.is_empty():
 		text = Strings.t("No Union money this year.")
 	elif UnitEnvelope.year_of(UnitPrice.opens_at(draft)) > int(period["pays_until_year"]):

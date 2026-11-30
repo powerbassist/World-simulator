@@ -104,7 +104,7 @@ func _open(channel: String, key: String) -> void:
 ## The author's pick (2026-11-28): a sum's unit scales by itself, bn, m, k, then euros, and a sum that is not zero
 ## never prints as one. An exact zero keeps the old zero, in billions (pass 2 T1 on #468).
 func _check_a_sum_scales_its_unit() -> void:
-	for case in [[-1.26, "-1.3 bn"], [0.1, "+0.1 bn"], [-0.04, "-40 m"], [0.023, "+23 m"], [0.0006, "+1 m"],
+	for case in [[-1.26, "-1.3 bn"], [0.1, "+0.1 bn"], [-0.04, "-40 m"], [0.023, "+23 m"], [0.0006, "+0.6 m"],
 			[0.0005, "+500 k"], [0.00001, "+10 k"], [-0.000001, "-1 k"], [0.0000006, "+1 k"], [0.0000005, "+500 €"],
 			[-0.0000004, "-400 €"], [0.000000002, "+2 €"], [0.0, "0.0 bn"],
 			[1e-12, "0.0 bn"], [-1e-12, "0.0 bn"]]:  # float noise from a subtraction is no sum

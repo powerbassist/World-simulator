@@ -20,6 +20,7 @@ const Credit = preload("res://src/sim/credit.gd")
 const Government = preload("res://src/sim/government.gd")
 const Num = preload("res://src/ui/num.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 const NAMES: PackedStringArray = [
 	"agreements_in_force", "amendment_threshold", "article_49_3_available", "bloc_poll",
@@ -58,7 +59,7 @@ static func value(live: String, state, loader) -> String:
 		"deficit_pct":
 			return StripReadings.balance_share_text(ns)
 		"gdp":
-			return Strings.t("%s bn") % Num.f(ns.gdp_eur_bn, 0)
+			return EffectsStrip.whole_text(ns.gdp_eur_bn)
 		"debt_pct":
 			return Strings.t("%s%% of GDP") % Num.f(ns.debt_to_gdp_pct(), 1)
 		"credit_yield":
