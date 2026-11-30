@@ -1,13 +1,15 @@
 extends RefCounted
 
-## The deficit walked change by change, the bill's rail (finance_foot.gd) and its document (finance_sheet.gd) alike:
-## the same chart on both, so the two can never disagree. Today, the bill already before the Assembly (an
-## amendment's first step), each drafted change a signed step, what the rows alone do not explain, the bill. It
-## plots the BALANCE (the author, 2026-11-28): a deficit reaches left of zero, a change that widens it steps left,
-## and a step reads as the list reads it: signed, in the unit its size calls for. The two totals print their size.
+## The deficit walked, for the bill's rail (finance_foot.gd) and its document (finance_sheet.gd). Both price from the
+## same FinancePrice, so the two can never disagree. The rail walks it change by change: today, the bill already before
+## the Assembly (an amendment's first step), each drafted change a signed step, what the rows alone do not explain, the
+## bill. The document walks it side by side on one drawn scale (balance(), Design's option C). Both plot the BALANCE
+## (the author, 2026-11-28): a deficit reaches left of zero, a change that widens it steps left, and a step reads as the
+## list reads it: signed, in the unit its size calls for. The totals print their size.
 
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const FinanceBillLaw = preload("res://src/sim/finance_bill_law.gd")
+const ChartKit = preload("res://src/ui/chart_kit.gd")
 const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const Strings = preload("res://src/ui/strings.gd")
@@ -48,8 +50,53 @@ static func setup(chart: ChartWaterfall, state, loader, draft, price, whole: Dic
 			"fold_under": SMALL_STEP_BN})
 
 
+## The document's balance (chart_balance.gd): today, what each side of the bill moves, the balance with the bill.
+## `whole` is FinancePrice.whole of the draft; `sides` [{spending, bn, parts}] in the order drawn, `bn` the whole side's
+## move of the balance and `parts` [{name, value}] its drafted rows. An `amendment`'s side also holds the bill already
+## before the Assembly. A side nothing moves has no row.
+static func balance(parent: Control, price, whole: Dictionary, sides: Array, amendment: bool) -> Control:
+	var steps := []
+	for side in sides:
+		var bn := float(side["bn"])
+		var rows: int = (side["parts"] as Array).size()
+		if rows == 0 and absf(bn) < EffectsStrip.SUM_ZERO_BN:
+			continue
+		var spending: bool = side["spending"]
+		var sub := Strings.tn("%d change", "%d changes", rows) % rows if rows > 0 else ""  # a side moved by the others' rows
+		var tip := Strings.tn("%d change · %s a year", "%d changes · %s a year", rows) % [rows, move_text(bn)]
+		if rows == 0:
+			tip = Strings.t("The whole bill: %s a year") % move_text(bn)
+		if amendment:
+			sub = Strings.tn("%d new change", "%d new changes", rows) % rows if rows > 0 else Strings.t("From the tabled bill")
+			tip = Strings.t("The whole bill: %s a year") % move_text(bn)
+		steps.append({"label": _side_name(spending, bn), "sub": sub, "value": bn, "tip": tip, "parts": side["parts"]})
+	var now := -float(whole["deficit_now_bn"])
+	var after := -float(whole["deficit_after_bn"])
+	var share := func(pct: float) -> String: return Strings.t("%s %% of GDP") % Num.f(absf(pct), 2)
+	return ChartKit.balance(parent, {"label": Strings.t("Today"), "sub": share.call(float(price.now().get("deficit_pct_gdp", 0.0))),
+			"value": now, "figure": EffectsStrip.whole_text(now)}, steps,
+		{"label": Strings.t("With the bill"), "sub": share.call(float(whole["deficit_after_pct"])), "value": after, "figure": EffectsStrip.whole_text(after)},
+		{"title": Strings.t("The balance"), "deficit": Strings.t("Deficit, bn a year"), "surplus": Strings.t("Surplus"),
+			"surplus_only": Strings.t("Surplus, bn a year"), "step_text": move_text, "zero_under": EffectsStrip.SUM_ZERO_BN})
+
+
+## A side's name by what it does, the word carrying the sign: `bn` is its move of the balance.
+static func _side_name(spending: bool, bn: float) -> String:
+	if absf(bn) < EffectsStrip.SUM_ZERO_BN:
+		return Strings.t("Spending unchanged") if spending else Strings.t("Revenue unchanged")
+	if spending:
+		return Strings.t("More spending") if bn < 0.0 else Strings.t("Less spending")
+	return Strings.t("Less revenue") if bn < 0.0 else Strings.t("More revenue")
+
+
+## A move as its bar and the list's heads print it: signed in the unit its size calls for, and "0 bn" (never "0.0")
+## for one that moves nothing.
+static func move_text(bn: float) -> String:
+	return EffectsStrip.whole_text(0.0) if absf(bn) < EffectsStrip.SUM_ZERO_BN else EffectsStrip.sum_text(bn)
+
+
 ## The "a year" and "of GDP" captions, by whether today's books and the books with the bill are in surplus: the
-## document's totals and the rail's lines (the author, 2026-11-28: a surplus is never shown as a negative deficit).
+## rail's lines (the author, 2026-11-28: a surplus is never shown as a negative deficit).
 static func balance_captions(today: bool, with_bill: bool) -> Array[String]:
 	if today and with_bill:
 		return [Strings.t("Surplus, a year"), Strings.t("Surplus, of GDP")]
