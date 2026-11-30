@@ -69,12 +69,12 @@ const PENDING := {}
 const PROGRAMME_FILE_TOTAL := 300
 const TOTAL_BUDGET := {"people": 250, "legislature": 450, "finances": 184, "region": 250, "events": 95,
 	"companies": 145, "sector_agriculture": 129, "sector_industry": 155, "sector_services": 142, "projects": 199,
-	"overview": 170, "register": 137, "programmes": 15, "calendar": 128}
+	"overview": 170, "register": 137, "programmes": 15, "calendar": 128, "society": 106}
 const TOTAL_PENDING := {
 	"campaign": 140,
 	"diplomacy": 22, "economy": 130, "energy": 118,
 	"orgs": 610,
-	"majority": 99, "society": 106,
+	"majority": 99,
 }
 ## The sum of every tab's total and the inbox's, a ratchet: each rebuilding PR
 ## lowers it to what it measured. RF6's target is 3 600, reached at V5.3-0 (b)
@@ -168,7 +168,10 @@ const TOTAL_PENDING := {
 ## scale on the DRAG head, both asked for: a stated rise 3438 -> 3440 (+2), to the parent.
 ## The parent's ruling on Design's gate of the same fixes (P1, P2): spending's head says "% of GDP" for "Rate" (+1), and
 ## the one-table Revenue sub-head repeats "Rate" and the money scale (+2): a stated rise 3440 -> 3443, to the parent.
-const TOTAL_SUM_CEILING := 3443
+## Society "The record" (V5.3 approval causes C): the tab leaves TOTAL_PENDING for TOTAL_BUDGET at what it measured
+## (106) with the six bloc tiles naming their families on hover only (the parent's ruling) and its sentences cut to
+## captions: the list of causes replaced the per-bloc charts for no more words; a stated fall 3443 -> 3435.
+const TOTAL_SUM_CEILING := 3435
 const TOTAL_SUM_TARGET := 3600
 
 ## V5.3 a + b step 2, band A6 (docs/design/v5.3-ab.md section 9): an opened sector

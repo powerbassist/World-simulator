@@ -90,9 +90,9 @@ func draw_marks() -> void:
 	pass
 
 
-## The picked and hovered columns' box: the whole chart's height.
+## The picked and hovered columns' box: the plot's height, clear of a month label under it.
 func column_rect(i: int) -> Rect2:
-	return Rect2(column_x(i) - step() * 0.5 + 1.0, 1.0, maxf(step() - 2.0, 2.0), size.y - 2.0)
+	return Rect2(column_x(i) - step() * 0.5 + 1.0, 1.0, maxf(step() - 2.0, 2.0), plot_end() + scaled(3.0))
 
 
 func _draw() -> void:

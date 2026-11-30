@@ -132,7 +132,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 18 --open society --pick-month 0
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 18 --open society --pick-month 1
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 18 --open society --pick-month middle
-##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 30 --open society   (the full 24 months, the vote marked)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 31 --open society   (the full 24 months, the vote marked)
 ##     (--approval: the approval card by the portrait, closed, open, unfolded or long (twenty more causes, unfolded);
 ##     with no --months, month 0)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open overview --approval closed

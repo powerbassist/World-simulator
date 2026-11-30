@@ -124,6 +124,7 @@ static func swatch(color: Color) -> ColorRect:
 	out.color = color
 	out.custom_minimum_size = Vector2(ChartStyle.SWATCH, ChartStyle.SWATCH)
 	out.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	out.mouse_filter = Control.MOUSE_FILTER_IGNORE  # the row's hover names the family
 	return out
 
 

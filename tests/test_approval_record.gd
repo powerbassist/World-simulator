@@ -70,6 +70,7 @@ func _process(_delta: float) -> bool:
 			_check_today_is_picked()
 			_check_pick_drives_the_list()
 			_check_keys_and_click()
+			_check_tiles_name_their_rows()
 		5:
 			_check_doors()
 			_check_colours()
@@ -303,6 +304,25 @@ func _check_keys_and_click() -> void:
 	_check(causes.contains("Growth, prices, jobs"), "the families' points: %s" % causes)
 
 
+## A tile's row is a swatch and a figure: the family's name is on its hover and its
+## accessible name, and every tile lists the families in the legend's order.
+func _check_tiles_name_their_rows() -> void:
+	var names: Array = ApprovalRecord.family_looks(_families()).values().map(
+		func(look: Dictionary) -> String: return look["shown"])
+	var rows: Array = _panel._below.find_children("*", "HBoxContainer", true, false).filter(
+		func(row: Control) -> bool: return not row.is_queued_for_deletion() and row.tooltip_text != "")
+	_equal("five rows on each of six tiles", rows.size(), names.size() * K.BLOC_KEYS.size())
+	for i in rows.size():
+		var row: Control = rows[i]
+		var name: String = names[i % names.size()]
+		_equal("row %d names its family on hover" % i, row.tooltip_text, name)
+		_check(row.accessibility_name.begins_with(name + " "), "row %d reads aloud: '%s'" % [i, row.accessibility_name])
+		_check(row.mouse_filter == Control.MOUSE_FILTER_STOP and (row.get_child(0) as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"row %d takes the hover over its swatch" % i)
+	for name in names:
+		_check(not _text(_panel._below).contains(name), "no tile prints '%s'" % name)
+
+
 func _press(chart: Control, action: String) -> void:
 	var event := InputEventAction.new()
 	event.action = action
@@ -377,7 +397,8 @@ func _check_old_save_screen() -> void:
 func _check_old_save_words() -> void:
 	_panel.pick_month(MONTHS)
 	_check(_list_text().contains("No causes were recorded for this month"), "an old save's month says so: %s" % _list_text())
-	_check(not _panel._causes_chart.visible and not _panel._legend.visible, "no axis over nothing")
+	for part in [_panel._causes_chart, _panel._legend] + _panel._pull_legend:
+		_check(not part.visible, "no axis and no legend over nothing: %s" % part)
 
 
 func _text(node: Node) -> String:

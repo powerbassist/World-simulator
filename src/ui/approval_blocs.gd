@@ -2,7 +2,9 @@ extends RefCounted
 
 ## The six bloc tiles: share of voters, the bloc's poll, its change over six months
 ## (toned only past two polls' margins) and, under it, what pulls that bloc today by
-## family.
+## family: one row a family in the legend's order, its swatch and figure. The family's
+## name is on the row's hover and its accessible name; six tiles repeating five names
+## were most of the screen's words.
 
 const ApprovalRecord = preload("res://src/ui/approval_record.gd")
 const ApprovalList = preload("res://src/ui/approval_list.gd")
@@ -46,13 +48,15 @@ static func _bloc(grid: GridContainer, tile: Dictionary, looks: Dictionary) -> v
 		change.mouse_filter = Control.MOUSE_FILTER_STOP
 	for family in tile["families"]:
 		var look: Dictionary = looks.get(family[0], {})
+		var name := String(look.get("shown", family[0]))
+		var figure: Array = ApprovalRecord.toned(family[1])
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 5)
+		row.tooltip_text = name  # i18n: row-ok worded by family_looks()
+		row.mouse_filter = Control.MOUSE_FILTER_STOP
+		row.accessibility_name = "%s %s" % [name, figure[0]]  # i18n: ok both already worded
 		column.add_child(row)
 		row.add_child(ApprovalList.swatch(look.get("color", UiTheme.TEXT_DIM)))
-		var family_name := _label(row, String(look.get("shown", family[0])), UiTheme.CAPTION, true)
-		family_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var figure: Array = ApprovalRecord.toned(family[1])
 		_label(row, figure[0], figure[1])
 
 

@@ -138,8 +138,9 @@ static func blocks(record: Dictionary, families: Dictionary) -> Array:
 
 ## One tile a bloc: {id, share, now, change, tone, families [[id, points]]}. `now`
 ## and `change` are polls (never the truth); `change` is NAN with no poll BLOC_MONTHS
-## back, `tone` 0 inside BAND_PTS. `families` are today's pulls on that bloc, in the
-## stacking order, empty where today has no record.
+## back, `tone` 0 inside BAND_PTS. `families` are today's pulls on that bloc, every
+## family in the stacking order (a row's place says which), empty where today has no
+## record.
 static func blocs(state, families: Dictionary) -> Array:
 	var ns = state.player()
 	var now := PollNoise.poll_id(state.year, state.month)
@@ -168,17 +169,15 @@ static func blocs(state, families: Dictionary) -> Array:
 
 
 static func _bloc_families(split: Dictionary, families: Dictionary) -> Array:
+	if split.is_empty():
+		return []
 	var sums := {}
-	for key in split.get("rows", {}):
+	for key in split["rows"]:
 		var family := Opinion.family_of(families, key)
 		if family != "":
 			sums[family] = float(sums.get(family, 0.0)) + float(split["rows"][key])
-	var out: Array = []
-	for family in families.get("families", []):
-		var pts := float(sums.get(family["id"], 0.0))
-		if absf(pts) >= SHOWN_PTS:
-			out.append([String(family["id"]), pts])
-	return out
+	return families.get("families", []).map(
+		func(family: Dictionary) -> Array: return [String(family["id"]), float(sums.get(family["id"], 0.0))])
 
 
 # --- Shared by the charts, the list and the tiles ----------------------------------

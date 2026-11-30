@@ -43,6 +43,7 @@ var _election_countdown: Label
 var _polls_chart
 var _causes_chart
 var _causes_head: Label
+var _pull_legend: Array = []
 var _legend: HFlowContainer
 var _list
 var _below: VBoxContainer
@@ -73,7 +74,7 @@ func _ready() -> void:
 	head.add_child(_figure)
 	var margin := Label.new()
 	margin.theme_type_variation = UiTheme.CAPTION
-	margin.text = tr("a poll, %.0f points either way") % PollNoise.NOISE_MAX_PCT
+	margin.text = tr("a poll, ±%.0f points") % PollNoise.NOISE_MAX_PCT
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.autowrap_mode = TextServer.AUTOWRAP_WORD  # gives way first when a language runs long
 	margin.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -94,7 +95,7 @@ func _ready() -> void:
 	over.add_theme_constant_override("separation", 14)
 	charts.add_child(over)
 	PanelKit.heading(over, tr("The polls"))
-	PollsChart.legend(over)
+	_pull_legend = PollsChart.legend(over)
 	_polls_chart = PollsChart.new()
 	charts.add_child(_polls_chart)
 	_causes_head = PanelKit.heading(charts, tr("What pulls opinion, from %.0f") % K.APPROVAL_NEUTRAL)
@@ -179,7 +180,7 @@ func _refresh() -> void:
 	_months = ApprovalRecord.months(_state, families)
 	var looks := ApprovalRecord.family_looks(families, _months)
 	var recorded := _months.any(func(m: Dictionary) -> bool: return m["recorded"])
-	for part in [_causes_head, _causes_chart, _legend]:
+	for part in [_causes_head, _causes_chart, _legend] + _pull_legend:
 		part.visible = recorded  # no axis over nothing: the list says why there is none
 	_causes_chart.set_looks(looks)
 	_build_legend(looks)

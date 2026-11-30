@@ -45,12 +45,14 @@ static func poll_figures(poll: float) -> Array:
 	return [poll, maxf(poll - margin, 0.0), minf(poll + margin, 100.0)]
 
 
-## The two marks, named, over the chart.
-static func legend(parent: Control) -> void:
+## The two marks, named, over the chart. Returns the dotted line's two controls, for a
+## screen that draws none yet.
+static func legend(parent: Control) -> Array:
+	var dotted: Array = []
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 5)
 	parent.add_child(row)
-	for item in [[false, Strings.t("a poll and its margin")], [true, Strings.t("where the causes pull")]]:
+	for item in [[false, Strings.t("poll and margin")], [true, Strings.t("where the causes pull")]]:
 		var mark := Mark.new()
 		mark.dotted = item[0]
 		row.add_child(mark)
@@ -58,6 +60,9 @@ static func legend(parent: Control) -> void:
 		label.theme_type_variation = UiTheme.CAPTION
 		label.text = item[1]  # i18n: row-ok translated above
 		row.add_child(label)
+		if item[0]:
+			dotted = [mark, label]
+	return dotted
 
 
 ## A legend's drawn mark: a whisker with its dot, or the dotted line.
