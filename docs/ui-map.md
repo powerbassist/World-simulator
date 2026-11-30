@@ -115,7 +115,7 @@ One row per `_windows.register()` call. *Opened by*: the sidebar (a domain's fir
 | Sectors | Services | `sector_services` |  | `sectors_shell.gd` | `main.gd` | tab strip |
 | Diplomacy | Diplomacy | `diplomacy` | D | `nation_panel.gd` | `main.gd` | sidebar; key D; door in main |
 | Diplomacy | Organisations | `orgs` | U | `orgs_panel.gd` | `main.gd` | tab strip; key U; door in council_cards |
-| Opinion | Society | `society` | P | `polling_panel.gd` | `main.gd` | sidebar; key P |
+| Opinion | Society | `society` | P | `polling_panel.gd` | `main.gd` | sidebar; key P; door in briefing_driver |
 | Opinion | Campaign | `campaign` | A | `campaign_panel.gd` | `main.gd` | tab strip; key A |
 | Glossary | Glossary | `glossary` |  | `glossary_panel.gd` | `main.gd` | sidebar |
 | (scene) | Audience | `audience` |  | `audience_scene.gd` | `audience_driver.gd` | door in audience_talks |
