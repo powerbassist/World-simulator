@@ -4,8 +4,9 @@ extends RefCounted
 ## scene, a system screen -- takes a hold here and gives it back. A modal the player
 ## opened (save and load, the bill document, the phone) gives back what they had: a
 ## paused clock stays paused, a running one runs. A scene the game opened (an audience,
-## a state visit, an interrupt) holds with `stay` and leaves it paused: the player has
-## just read it, and a clock that ran again read as time restarting by itself.
+## a state visit, an election result, the term's programme, an interrupt) holds with
+## `stay` and leaves it paused: the player has just read it, and a clock that ran again
+## read as time restarting by itself.
 ##
 ## The one place main.gd and its drivers write Clock.paused, but for the pause a load
 ## sets in game_reload.gd. Setting it back to running at each site is what let it start

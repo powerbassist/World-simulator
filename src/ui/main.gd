@@ -612,7 +612,7 @@ func _ready() -> void:
 	_stack.add(ScreenStack.SCENE, _election_panel, true)
 	_election_panel.setup(_state, _loader)
 	_election_panel.hide()
-	# V1.6 audit, V2. Dismissing a WON election gives the clock back; dismissing a LOST one
+	# V1.6 audit, V2. Dismissing a WON election leaves the clock paused; dismissing a LOST one
 	# leaves office, because there is nothing behind that plate to go back to --
 	# Elections.tick_month() skips a nation out of government, so the clock would
 	# run on forever with no election able to resolve and nothing saying why.
@@ -1178,7 +1178,7 @@ func _finish_month(report: Dictionary) -> void:
 	# again, whether that reading ends in Continue or in defeat.
 	var results: Array = report["election_results"]
 	if not results.is_empty() and _election_panel != null:
-		_holds.hold("election")
+		_holds.hold("election", true)
 		_election_panel.show_polls_closed(results)
 		_election_panel.show()
 
@@ -1595,7 +1595,7 @@ func _enforce_term_start_programme() -> void:
 		true,
 	)
 	_paused_for_programme = true
-	_holds.hold("programme")
+	_holds.hold("programme", true)
 	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
 
 

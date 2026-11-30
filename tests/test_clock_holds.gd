@@ -5,11 +5,11 @@ extends SceneTree
 ##
 ## The clock runs only because the player pressed play (clock_holds.gd; the 5.3 closing
 ## gate, pains 3 and 4). A scene the GAME opened -- a booked audience, a state visit, an
-## interrupt -- leaves it paused whatever ran before; a modal the PLAYER opened gives back
-## what it found:
+## election result, the term's programme, an interrupt -- leaves it paused whatever ran
+## before; a modal the PLAYER opened gives back what it found:
 ##   1. the term's programme chosen at boot leaves the clock paused;
-##   2. an audience, a state visit and an answered interrupt leave it paused, and no
-##      play press runs it behind the first two;
+##   2. an audience, a state visit, an election result, a mid-game programme choice and an
+##      answered interrupt leave it paused, and no play press runs it behind the first two;
 ##   3. Save / Load holds the clock while it is open, from either door, and a failed
 ##      load changes nothing more;
 ##   4. the first Space after a scene closes is the clock's: no button eats it (a guard,
@@ -45,6 +45,7 @@ func _process(_delta: float) -> bool:
 			_check_save_load()
 			_check_the_state_visit()
 			_check_the_interrupt()
+			_check_the_election_then_the_programme()
 			_main._clock.paused = true
 			_open_an_audience()
 		5:
@@ -161,6 +162,47 @@ func _check_the_interrupt() -> void:
 	_main._resume_if_decision_settled()
 	_expect(true, "answering an interrupt started the clock")
 	ns.event_queue.clear()
+
+
+## A real month end with a vote in it, on a running clock. The offer is shut while the
+## result is dismissed, so the election's own hold is what is read; then it is opened
+## again, mid-game, on a running clock.
+func _check_the_election_then_the_programme() -> void:
+	var state = _main._state
+	var ns = state.player()
+	var clock = _main._clock
+	var now: int = int(state.year) * 12 + int(state.month)  # month is 1-based
+	ns.next_executive_year = now / 12
+	ns.next_executive_month = now % 12 + 1
+	_running()
+	for _d in range(62):
+		clock.advance_one_day()
+		if _main._election_panel.visible:
+			break
+	if not _main._election_panel.visible:
+		_fail("premise: no election result came up in two months")
+		return
+	_expect(true, "an election result did not hold the clock")
+	ns.in_government = true  # a defeat leaves for the menu; the hold is the subject
+	ns.event_queue.clear()
+	_main._unseen_events.clear()
+	var chosen: int = ns.programme_chosen_term
+	ns.programme_chosen_term = ns.terms_served
+	_main._resume_if_decision_settled()  # nothing else holds the clock
+	# The footer's own two lines (election_panel.gd).
+	_main._election_panel.hide()
+	_main._election_panel.dismissed.emit()
+	_expect(true, "dismissing an election result started the clock")
+	ns.programme_chosen_term = chosen
+	_running()
+	_main._enforce_term_start_programme()
+	var offer: Array = preload("res://src/sim/programme.gd").available(state, ns, _main._loader)
+	if offer.is_empty():
+		_fail("premise: the new term offers no programme")
+		return
+	_expect(true, "a mid-game offer did not hold the clock")
+	_main._on_programme_chosen(String(offer[0]["id"]))
+	_expect(true, "a mid-game programme choice started the clock")
 
 
 ## One request, booked through the sim's command on its first free day, and that day
