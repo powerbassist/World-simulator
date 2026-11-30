@@ -52,12 +52,13 @@ class Track extends Control:
 		queue_redraw()
 
 	func x_of(value: float) -> float:
-		return INSET + (size.x - INSET * 2.0) * (clampf(value, domain.x, domain.y) - domain.x) / (domain.y - domain.x)
+		var inset := INSET * UiTheme.text_scale()
+		return inset + (size.x - inset * 2.0) * (clampf(value, domain.x, domain.y) - domain.x) / (domain.y - domain.x)
 
 	func _draw() -> void:
 		var s := UiTheme.text_scale()
 		var y := AXIS_Y * s
-		draw_line(Vector2(INSET, y), Vector2(size.x - INSET, y), UiTheme.CHART_QUIET, 2.0)
+		draw_line(Vector2(x_of(domain.x), y), Vector2(x_of(domain.y), y), UiTheme.CHART_QUIET, 2.0)
 		var step := 5.0 if domain.y - domain.x <= 30.0 else (10.0 if domain.y - domain.x <= 60.0 else 20.0)
 		var font := get_theme_default_font()
 		var fs := roundi(UiTheme.SIZE_MICRO * s)
@@ -83,7 +84,7 @@ class Track extends Control:
 				UiTheme.TEXT, 1.5, true)
 
 	func _get_tooltip(at: Vector2) -> String:
-		if not is_nan(pull) and at.y <= (MARK_TIP + 2.0) * UiTheme.text_scale() and absf(at.x - x_of(pull)) <= MARK_HALF + 3.0:
+		if not is_nan(pull) and at.y <= (MARK_TIP + 2.0) * UiTheme.text_scale() and absf(at.x - x_of(pull)) <= (MARK_HALF + 3.0) * UiTheme.text_scale():
 			return Strings.t("Where the causes pull: %s") % Num.f(pull, 1)
 		if at.x >= x_of(poll - margin) and at.x <= x_of(poll + margin):
 			return Strings.t("The poll says %s %%. Opinion is somewhere from %s to %s") % [Num.f(poll, 0),
@@ -151,7 +152,7 @@ class Trace extends Control:
 		return "%s · %s" % [DateText.mon_year(int(months[i][1]), int(months[i][0])), ApprovalReading.points_text(values[i])]
 
 
-## A legend swatch: the margin's band, or the pull's triangle.
+## A legend swatch: the margin's band, or the pull's triangle, hollow as the track draws it.
 class Swatch extends Control:
 	var band := true
 
@@ -168,4 +169,7 @@ class Swatch extends Control:
 			box.set_corner_radius_all(roundi(size.y * 0.5))
 			draw_style_box(box, Rect2(Vector2.ZERO, size))
 		else:
-			draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0.0), Vector2(size.x * 0.5, size.y)]), UiTheme.TEXT)
+			# In by half the stroke, so the outline is not cut at the control's edge.
+			var a := Vector2(0.75, 0.75)
+			draw_polyline(PackedVector2Array([a, Vector2(size.x - a.x, a.y), Vector2(size.x * 0.5, size.y - a.y), a]),
+				UiTheme.TEXT, 1.5, true)

@@ -99,7 +99,9 @@ func show_card() -> void:
 	if _state == null or _stack.top() >= ScreenStack.SCENE:
 		return
 	_unfolded = false
-	_back = get_viewport().gui_get_focus_owner()
+	# A clicked figure still holds the keyboard here; handed back to it, the next Space would reopen
+	# the card instead of running the clock (QA #54's shape).
+	_back = null if _by_mouse else get_viewport().gui_get_focus_owner()
 	_build()
 	show()
 	_place()
@@ -241,6 +243,10 @@ func _build() -> void:
 		_wrapped(_body, tr("No comparison yet: the causes appear after the next month ends."), UiTheme.CAPTION)
 	else:
 		_causes(read)
+	# One group, one class: the longest door's, in the language shown.
+	var group: Array = doors + ([all_button] if all_button != null else [])
+	if not group.is_empty():
+		PanelKit.same_class(group, PanelKit.BTN_H_ROW)
 	var chain := _chain()
 	for i in range(chain.size() - 1):
 		chain[i].focus_next = chain[i].get_path_to(chain[i + 1])
@@ -367,19 +373,18 @@ func _fold(parent: Control, count: int, points: float) -> void:
 	spare.custom_minimum_size.x = ApprovalDraw.Trace.SIZE.x * s
 	spare.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.add_child(spare)
-	all_button = _door(line, tr("All causes ›"), tr("Opens Opinion › Society: every cause, month by month"), "society")
+	all_button = _door(line, tr("All causes ›"), tr("Opens Opinion › Society"), "society")
 
 
 func _door(parent: Control, text: String, tip: String, window: String) -> Button:
-	var door := Button.new()
-	door.text = text  # i18n: row-ok the caller passes shown text
+	var door := PanelKit.button(text, PanelKit.Size.S, PanelKit.BTN_H_ROW)
 	door.tooltip_text = tip  # i18n: row-ok the caller passes shown text
 	door.theme_type_variation = ControlStyle.DOOR
 	door.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	door.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
-	door.custom_minimum_size = Vector2(44.0, ROW_H) * UiTheme.text_scale()
+	door.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END  # at the row's right end
+	door.size_flags_vertical = Control.SIZE_FILL  # the row's height is the target's
 	door.pressed.connect(_go.bind(window))
-	parent.add_child(door)  # not PanelKit.sized: it stands at the row's right end
+	parent.add_child(door)
 	return door
 
 

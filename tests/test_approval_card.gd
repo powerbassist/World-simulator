@@ -10,6 +10,11 @@ extends SceneTree
 
 const ApprovalReading = preload("res://src/ui/approval_reading.gd")
 const ApprovalDraw = preload("res://src/ui/approval_draw.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
+const RingScroll = preload("res://src/ui/ring_scroll.gd")
+const TermReads = preload("res://src/ui/term_reads.gd")
+const Trends = preload("res://src/ui/trends.gd")
+const WorldMonth = preload("res://src/sim/world_month.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const OverviewTerm = preload("res://src/ui/overview_term.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
@@ -19,6 +24,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 var _main
 var _frame := 0
+var _paused_before := false
 var _failures: Array[String] = []
 
 
@@ -37,6 +43,7 @@ func _process(_delta: float) -> bool:
 		_check_the_track_holds_its_marks()
 		_check_the_points_and_the_headline()
 		_check_no_comparison_before_the_first_causes()
+		_check_the_marker_and_the_door_at_any_size()
 		_stage_causes()
 		_check_the_drivers_the_fold_and_the_pull()
 		_check_the_names_and_the_doors()
@@ -61,9 +68,30 @@ func _process(_delta: float) -> bool:
 	if _frame == 22:
 		_check_a_long_fold_stays_on_screen()
 		_scroll_and_refresh()
-	if _frame < 28:
+	if _frame == 28:
+		_check_the_scroll_survives()
+		_stage_causes()
+		# A new game holds the clock for the programme; this is about the key.
+		_main._paused_for_programme = false
+	# A real click, then real keys, frames apart as a hand's are.
+	if _frame == 32:
+		_click(_main._hud.portrait_card.approval_button)
+	if _frame == 36:
+		if not _card().visible:
+			_fail("a mouse click on the figure did not open the card")
+		_tap(KEY_ESCAPE)
+	if _frame == 40:
+		if _card().visible:
+			_fail("Escape left a clicked-open card open")
+		_paused_before = _main._clock.paused
+		_tap(KEY_SPACE)
+	if _frame < 44:
 		return false
-	_check_the_scroll_survives()
+	if _card().visible:
+		_fail("Space after Escape reopened the card: the figure kept the keyboard")
+	if _main._clock.paused == _paused_before:
+		_fail("Space after Escape did not toggle the clock")
+	_check_this_month_on_the_real_machine()
 	_finish()
 	return false
 
@@ -237,6 +265,48 @@ func _check_a_month_without_causes_is_no_trace() -> void:
 	_stage_causes()
 
 
+## "This month": in the game's own month the figure is the newest entry's poll, so the move is the one the
+## other surfaces print (Trends.approval_delta over a month), never the gap to the newest entry, which is 0.
+func _check_this_month_on_the_real_machine() -> void:
+	var state = _main._state
+	state.history.clear()
+	for i in 3:
+		state.month += 1
+		if state.month > 12:
+			state.month = 1
+			state.year += 1
+		WorldMonth.tick_month(state, _main._loader)
+	var read: Dictionary = ApprovalReading.read(state)
+	var newest: float = TermReads.approval([state.history[-1]])[0]
+	if not is_equal_approx(float(read["poll"]), newest):
+		_fail("premise: after a month the figure %.3f is not the newest entry's poll %.3f" % [read["poll"], newest])
+	var want: float = Trends.approval_delta(state, 1)
+	if is_nan(want) or absf(want) < 0.001 or not is_equal_approx(float(read["change"]), want):
+		_fail("a real month's move reads %s, the polls moved %s" % [read["change"], want])
+
+
+## The marker's tip covers the marker as drawn at the largest text, and a door's hover ground stays
+## inside the list's scroll area.
+func _check_the_marker_and_the_door_at_any_size() -> void:
+	UiTheme.set_text_scale(1.5)
+	var track := ApprovalDraw.Track.new()
+	root.add_child(track)
+	track.setup(48.0, 56.0, PollNoise.NOISE_MAX_PCT)
+	track.size = Vector2(630.0, ApprovalDraw.Track.HEIGHT * 1.5)
+	if not is_equal_approx(track.x_of(track.domain.x), ApprovalDraw.Track.INSET * 1.5):
+		_fail("the axis ignores the text size: it starts at %.1f" % track.x_of(track.domain.x))
+	for side in [-1.0, 1.0]:
+		var corner := Vector2(track.x_of(56.0) + side * (ApprovalDraw.Track.MARK_HALF * 1.5 - 0.5),
+			ApprovalDraw.Track.MARK_TOP * 1.5 + 0.5)
+		if not String(track._get_tooltip(corner)).contains("causes pull"):
+			_fail("at 150 %% the marker's corner %s says '%s'" % [corner, track._get_tooltip(corner)])
+	track.queue_free()
+	UiTheme.set_text_scale(1.0)
+	var ground := UiTheme.build().get_stylebox("hover", ControlStyle.DOOR) as StyleBoxFlat
+	if ground.expand_margin_right > RingScroll.ROOM:
+		_fail("a door's hover ground reaches %.0f px right, the scroll clips past %d" % [ground.expand_margin_right, RingScroll.ROOM])
+
+
 # -- The card in the shell ----------------------------------------------------
 
 func _check_the_card_with_no_comparison() -> void:
@@ -275,6 +345,7 @@ func _check_the_card_from_the_figure() -> void:
 			_fail("the open card lacks '%s': %s" % [want, words])
 	var folded := _traces(card)
 	card.fold_button.pressed.emit()
+	_check_the_doors_share_a_class(card)
 	if folded != 3 or _traces(card) != 7 or not _words(card).contains("Your record"):
 		_fail("the fold shows %d traces, then %d" % [folded, _traces(card)])
 	card.fold_button.pressed.emit()
@@ -296,6 +367,16 @@ func _check_the_card_from_the_figure() -> void:
 		if size.x < 24.0 or size.y < 24.0:
 			_fail("a target of the card is %s: '%s'" % [size, (b as Button).text])
 	card.close()
+
+
+## AGENTS.md: a button's width is one of the kit's classes, a group sharing the one its longest needs.
+func _check_the_doors_share_a_class(card) -> void:
+	var widths := {}
+	for door in card.doors + [card.all_button]:
+		widths[(door as Button).custom_minimum_size.x] = true
+	var classes := PanelKit.BTN_W.values().map(func(w: int) -> float: return roundf(w * UiTheme.text_scale()))
+	if card.doors.size() < 2 or widths.size() != 1 or not classes.has(widths.keys()[0]):
+		_fail("the doors are %s wide; the kit's classes are %s" % [widths.keys(), classes])
 
 
 func _check_escape_and_a_scene() -> void:
@@ -375,6 +456,8 @@ func _check_a_door() -> void:
 	if card.visible or not _main._windows.content("economy").is_visible_in_tree():
 		_fail("the Economy door did not close the card and open Economy")
 	card.show_card()
+	if card.all_button.tooltip_text != "Opens Opinion › Society":
+		_fail("the All causes door promises more than the page shows: '%s'" % card.all_button.tooltip_text)
 	card.all_button.pressed.emit()
 	if card.visible or not _main._windows.content("society").is_visible_in_tree():
 		_fail("All causes did not open Opinion's Society page")
@@ -471,6 +554,31 @@ func _scroll(card) -> ScrollContainer:
 
 func _card():
 	return _main._hud.portrait_card.card
+
+
+## A press and release where the control is, through the viewport: what a mouse does.
+func _click(control: Control) -> void:
+	var at := control.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = at
+	motion.global_position = at
+	root.push_input(motion, true)
+	for down in [true, false]:
+		var button := InputEventMouseButton.new()
+		button.button_index = MOUSE_BUTTON_LEFT
+		button.position = at
+		button.global_position = at
+		button.pressed = down
+		root.push_input(button, true)
+
+
+func _tap(key: Key) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.pressed = down
+		root.push_input(event, true)
 
 
 func _press(key: Key) -> void:

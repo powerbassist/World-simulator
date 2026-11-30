@@ -1917,7 +1917,9 @@ func _apply_view() -> void:
 		var split: Dictionary = Opinion.causes_of(last)
 		if not split.is_empty():
 			for i in 20:
-				split["rows"]["direct:source_%02d" % i] = (0.1 + i * 0.01) * (1.0 if i % 2 == 0 else -1.0)
+				var points := (0.1 + i * 0.01) * (1.0 if i % 2 == 0 else -1.0)
+				split["rows"]["direct:source_%02d" % i] = points
+				split["target"] = float(split["target"]) + points  # the rows still sum to it
 			last["approval_causes"] = split
 	if _approval in ["open", "unfolded", "long"]:
 		var card = _main._hud.portrait_card.card

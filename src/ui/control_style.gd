@@ -77,10 +77,13 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 	if theme.default_font != null:
 		theme.set_font("font", FLUSH_PLAIN, theme.default_font)
 		theme.set_font("font", FLUSH_ROW, theme.default_font)
+	# A door ends its row, flush with the scroll area's edge: its ground reaches right only into the ring's room.
+	var at_edge := around.duplicate() as StyleBoxFlat
+	at_edge.expand_margin_right = RingScroll.ROOM
 	theme.set_type_variation(DOOR, "Button")  # i18n: ok
 	theme.set_stylebox("normal", DOOR, StyleBoxEmpty.new())
 	for state in ["hover", "pressed", "hover_pressed"]:
-		theme.set_stylebox(state, DOOR, around)
+		theme.set_stylebox(state, DOOR, at_edge)
 	theme.set_font_size("font_size", DOOR, small_px)
 	for points in [[POINTS_GOOD, "good"], [POINTS_BAD, "bad"], [POINTS_FLAT, "dim"]]:
 		theme.set_type_variation(points[0], "Label")  # i18n: ok
