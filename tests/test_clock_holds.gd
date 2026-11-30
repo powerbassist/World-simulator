@@ -7,7 +7,8 @@ extends SceneTree
 ## gate, pains 3 and 4). Whatever holds it gives back what the player had before:
 ##   1. the term's programme chosen at boot leaves the clock paused;
 ##   2. an audience left leaves a paused clock paused, and a running one running;
-##   3. Save / Load holds the clock while it is open, from either door;
+##   3. Save / Load holds the clock while it is open, from either door, and a failed
+##      load leaves it paused;
 ##   4. the first Space after a scene closes is the clock's: no button eats it (a guard,
 ##      green before clock_holds.gd too: the gate's late stop did not reproduce here).
 ## The presses are real (pushed through the viewport), so focus is part of the check.
@@ -100,6 +101,10 @@ func _check_save_load() -> void:
 	_expect(true, "the clock runs behind the pause menu the dialog came back to")
 	_main._close_pause_menu()
 	_expect(false, "leaving the pause menu did not give the running clock back")
+	# A load that fails leaves the clock stopped, the dialog closed too.
+	_main._on_load_requested("test_clock_holds_no_such_slot")
+	_main._save_load_panel.close()
+	_expect(true, "a failed load left the clock running")
 
 
 ## One request, booked through the sim's command on its first free day, and that day
