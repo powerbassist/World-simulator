@@ -51,9 +51,19 @@ func _process(_delta: float) -> bool:
 		_check_the_hovers()
 		_stage_a_long_fold()
 		return false
-	if _frame < 10:
-		return false  # the scrolled fold takes a layout pass or two
-	_check_a_long_fold_stays_on_screen()
+	# The scrolled fold, a resize and a refresh each take a layout pass or two.
+	if _frame == 10:
+		_check_a_long_fold_stays_on_screen()
+		root.size = Vector2i(1920, 1400)
+	if _frame == 16:
+		_check_the_fold_follows_a_taller_window()
+		root.size = Vector2i(1920, 1080)
+	if _frame == 22:
+		_check_a_long_fold_stays_on_screen()
+		_scroll_and_refresh()
+	if _frame < 28:
+		return false
+	_check_the_scroll_survives()
 	_finish()
 	return false
 
@@ -419,11 +429,42 @@ func _check_a_long_fold_stays_on_screen() -> void:
 		_fail("the long card slid up over the figure: %s" % rect)
 	if _traces(card) != 30:
 		_fail("premise: the long fold lists %d rows, not 30" % _traces(card))
-	var scrolls: Array = card.find_children("*", "ScrollContainer", true, false)
-	if scrolls.is_empty() or (scrolls[0] as ScrollContainer).get_v_scroll_bar().max_value <= (scrolls[0] as Control).size.y \
-			or (scrolls[0] as Control).size.y < 100.0:
+	var scroll := _scroll(card)
+	if scroll == null or scroll.get_v_scroll_bar().max_value <= scroll.size.y or scroll.size.y < 100.0:
 		_fail("the long fold cannot be scrolled")
+
+
+func _check_the_fold_follows_a_taller_window() -> void:
+	var card = _card()
+	var foot: float = _main._hud.sidebar.get_global_rect().end.y
+	if foot < 1200.0:
+		_fail("premise: the taller window did not lengthen the sidebar (%.0f)" % foot)
+	var end: float = card.get_global_rect().end.y
+	if end < foot - 60.0:
+		_fail("the open list did not grow into a taller window: card ends %.0f, pane %.0f" % [end, foot])
+
+
+## The month turns while the player reads down the list.
+func _scroll_and_refresh() -> void:
+	var card = _card()
+	_scroll(card).scroll_vertical = 200
+	_main._state.history[-1]["approval_causes"]["rows"]["direct:source_00"] = 0.9
+	card.refresh()
+
+
+func _check_the_scroll_survives() -> void:
+	var card = _card()
+	var scroll := _scroll(card)
+	if scroll == null or scroll.scroll_vertical != 200:
+		_fail("a refresh threw the list back to %d" % (-1 if scroll == null else scroll.scroll_vertical))
 	card.close()
+
+
+func _scroll(card) -> ScrollContainer:
+	for found in card.find_children("*", "ScrollContainer", true, false):
+		if not found.is_queued_for_deletion():
+			return found
+	return null
 
 
 # -- Helpers ------------------------------------------------------------------

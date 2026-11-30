@@ -1915,9 +1915,10 @@ func _apply_view() -> void:
 	if _approval == "long" and not _main._state.history.is_empty():
 		var last: Dictionary = _main._state.history[-1]
 		var split: Dictionary = Opinion.causes_of(last)
-		for i in 20:
-			split["rows"]["direct:source_%02d" % i] = (0.1 + i * 0.01) * (1.0 if i % 2 == 0 else -1.0)
-		last["approval_causes"] = split
+		if not split.is_empty():
+			for i in 20:
+				split["rows"]["direct:source_%02d" % i] = (0.1 + i * 0.01) * (1.0 if i % 2 == 0 else -1.0)
+			last["approval_causes"] = split
 	if _approval in ["open", "unfolded", "long"]:
 		var card = _main._hud.portrait_card.card
 		card.show_card()

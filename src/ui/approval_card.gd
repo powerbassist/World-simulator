@@ -82,6 +82,10 @@ func setup(state, open: Callable, anchor: Control, figure: Button) -> void:
 	if _stack == null:
 		_stack = get_parent()
 		_stack.top_changed.connect(_on_top_changed)
+	# A resized window moves the pane's foot, and with it the room the list has.
+	var pane := _pane()
+	if pane != null and not pane.resized.is_connected(_place):
+		pane.resized.connect(_place, CONNECT_DEFERRED)
 
 
 func toggle() -> void:
@@ -155,12 +159,25 @@ func _go(window: String) -> void:
 		_open.call(window)
 
 
+## The keyboard and the list's place both survive: a month can turn under a player reading it.
 func _rebuild() -> void:
 	var held := _chain().find(get_viewport().gui_get_focus_owner())
+	var read_to := _rest.scroll_vertical if _rest != null else 0
 	_build()
+	if _rest != null and read_to > 0:
+		_scroll_back(_rest.get_v_scroll_bar(), read_to)
 	if held >= 0 and not _by_mouse:
 		var chain := _chain()
 		chain[mini(held, chain.size() - 1)].grab_focus()
+
+
+## Once, as soon as the new bar is long enough to hold the place.
+func _scroll_back(bar: VScrollBar, to: int) -> void:
+	var done := [false]
+	bar.changed.connect(func() -> void:
+		if not done[0] and bar.max_value - bar.page >= to:
+			done[0] = true
+			bar.value = to)
 
 
 ## Tab's order: the figure, the cross, the doors from the top, the fold and "All causes",
@@ -192,12 +209,17 @@ func _place() -> void:
 ## The foot of the pane the anchor stands in (the sidebar): under it is the time bar, whose clock an
 ## unfolded list must not cover. The screen's own margin with no pane around.
 func _pane_foot() -> float:
+	var pane := _pane()
+	return pane.get_global_rect().end.y if pane != null else get_viewport_rect().size.y - UiTheme.GAP_PANE
+
+
+func _pane() -> Control:
 	var at: Node = _anchor
 	while at is Control:
 		if (at as Control).theme_type_variation == UiTheme.PANE:
-			return (at as Control).get_global_rect().end.y
+			return at
 		at = at.get_parent()
-	return get_viewport_rect().size.y - UiTheme.GAP_PANE
+	return null
 
 
 # -- Building -----------------------------------------------------------------
