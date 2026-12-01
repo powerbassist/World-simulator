@@ -37,15 +37,10 @@ static func _stage_sheet(main, panel: FinancesPanel) -> void:
 	main._stack.add(ScreenStack.SCENE, sheet, true, panel.close_sheet)
 	sheet.hide()
 	# The clock follows the document's own visibility, so no way of putting it away can leave it held. The stack's
-	# holder re-emits the signal on its panel, so only a change counts.
-	var held := {"open": false, "was_paused": false}
+	# holder re-emits the signal on its panel: a second hold or release of one reason changes nothing.
 	sheet.visibility_changed.connect(func() -> void:
-		if sheet.visible == held["open"]:
-			return
-		held["open"] = sheet.visible
 		if sheet.visible:
-			held["was_paused"] = main._clock.paused
-			main._clock.paused = true
-		elif not bool(held["was_paused"]) and not main._decision_holds_clock():
-			main._clock.paused = false
+			main._holds.hold("finance")
+		else:
+			main._holds.release("finance")
 		main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main)))

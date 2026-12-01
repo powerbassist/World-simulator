@@ -61,8 +61,7 @@ static func open_call(main, person_id: String, people: Array) -> void:
 	var o := Phone.options(state, ns, main._loader, person_id)
 	var request := Audiences.request(ns, String(o["request_id"]))
 	game["person_id"] = person_id
-	game["was_paused"] = main._clock.paused
-	main._clock.paused = true
+	main._holds.hold("phone")
 	# No open request, nothing to ask: the levers are left off (each would only
 	# repeat "nothing to ask about"), and the dialog says why there are none.
 	game["dialog"].open({"name": main._loader.person_name(person_id), "why_not": String(o["why_not"]),
@@ -120,6 +119,5 @@ static func _dial(main, game: Dictionary, what: String, args: Dictionary) -> voi
 static func _hang_up(main, game: Dictionary) -> void:
 	game["dialog"].hide()
 	game["person_id"] = ""
-	if not bool(game["was_paused"]) and not main._decision_holds_clock():
-		main._clock.paused = false
+	main._holds.release("phone")
 	main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main))

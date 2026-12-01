@@ -104,6 +104,7 @@ func _review() -> Button:
 
 ## Opened by the rail's own button, with the clock `paused` before the press.
 func _open(paused: bool) -> void:
+	_main._holds.by_hand()
 	_main._clock.paused = paused
 	_review().grab_focus()
 	_review().pressed.emit()
@@ -510,13 +511,14 @@ func _check_a_surplus_document_keeps_its_width() -> void:
 func _check_a_pending_decision_keeps_the_hold() -> void:
 	await _two()
 	await _open(false)
-	_main._paused_for_decision = true
 	_main._unseen_events = {"probe": true}
+	_main._hold_for_decision()
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
 	_expect_closed("a decision waiting at the close", true)
 	_main._paused_for_decision = false
 	_main._unseen_events = {}
+	_main._holds.by_hand()
 
 
 func _check_it_hugs_and_a_long_draft_scrolls() -> void:

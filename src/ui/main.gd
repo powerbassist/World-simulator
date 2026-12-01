@@ -11,6 +11,7 @@ const DataLoader = preload("res://src/core/data_loader.gd")
 const Nation = preload("res://src/core/nation.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const GameReload = preload("res://src/ui/game_reload.gd")
+const ClockHolds = preload("res://src/ui/clock_holds.gd")
 const ClockCluster = preload("res://src/ui/clock_cluster.gd")
 const Economy = preload("res://src/sim/economy.gd")
 const Energy = preload("res://src/sim/energy.gd")
@@ -120,6 +121,7 @@ var pending_state = null
 var pending_save := {}
 
 @onready var _clock: Node = $Clock
+@onready var _holds := ClockHolds.new(_clock)  # the one writer of its pause
 
 var _state
 var _loader: DataLoader
@@ -131,7 +133,7 @@ var _paused_for_decision := false
 ## V4.4: the desk is a queue, so the decision-card machinery tracks a SET. Card id
 ## -> the event id its buttons answer (the pressed card answers ITS row, not the
 ## desk's head), and the unseen set is what the arrival pause holds the clock for:
-## it clears as the player answers, and the clock resumes when it empties.
+## it clears as the player answers, and the decision's hold goes when it empties.
 var _event_cards := {}        # card id -> event id
 var _unseen_events := {}      # event id -> whether it holds the clock (below)
 ## V4.8c: the unseen set's VALUE says whether the id holds the clock. An arrival
@@ -180,11 +182,6 @@ var _save_load_panel
 var _save_from_menu := false
 var _pause_menu
 var _settings_panel
-## The clock's pause state from before the pause menu opened. Resume restores
-## it rather than unpausing unconditionally, so pausing to save does not also
-## start the clock on a player who had deliberately stopped it.
-var _paused_before_menu := false
-
 ## Decisions committed since the last month elapsed, waiting to be measured
 ## against the history entry the next tick produces -- U4. Not persisted:
 ## a save taken between committing and the next monthly tick loses the
@@ -251,6 +248,7 @@ func _ready() -> void:
 	if pending_save.is_empty():
 		_state.year = _clock.year
 		_state.month = _clock.month
+		_holds.stop()  # a new game waits for the player's press
 	else:
 		GameReload.set_clock(self)  # a loaded game sets the clock, not the other way round
 
@@ -614,7 +612,7 @@ func _ready() -> void:
 	_stack.add(ScreenStack.SCENE, _election_panel, true)
 	_election_panel.setup(_state, _loader)
 	_election_panel.hide()
-	# V1.6 audit, V2. Dismissing a WON election resumes play; dismissing a LOST one
+	# V1.6 audit, V2. Dismissing a WON election leaves the clock paused; dismissing a LOST one
 	# leaves office, because there is nothing behind that plate to go back to --
 	# Elections.tick_month() skips a nation out of government, so the clock would
 	# run on forever with no election able to resolve and nothing saying why.
@@ -623,8 +621,7 @@ func _ready() -> void:
 		if ns != null and not ns.in_government:
 			get_tree().change_scene_to_file(MENU_SCENE)
 			return
-		if not _decision_holds_clock():
-			_clock.paused = false
+		_holds.release("election")
 		# V4.1. A won election that started a new term left the choice open,
 		# and the dismissal must not quietly resume past it. A no-op when
 		# there is nothing to choose. V5.3-0: then the month's briefing.
@@ -734,16 +731,12 @@ func _build_sidebar() -> void:
 
 
 ## The player's own pause/play (Space, the clock cluster's button, and since
-## V5.1-d1a a speed picked on a paused clock) -- the only manual doors; the pause menu,
-## the election dismissal and the holds below set it through their own paths.
+## V5.1-d1a a speed picked on a paused clock) -- the only manual doors; everything
+## else holds and releases through _holds (clock_holds.gd).
 ## A manual toggle means the player has taken ownership of the clock, so the
-## arrival flag drops: left up, a later answer or X on the last unseen card would
-## run _resume_if_decision_settled() and unpause the clock against the player's
-## own pause, and _decision_holds_clock() would keep holding it after an election
-## dismissal or programme choice the player had already run past. The programme
-## hold goes for the same reason: Space (run), Space (pause), then CHOOSE would
-## otherwise unpause in _on_programme_chosen against the player's own pause. The
-## card and the offer stay -- the player can still choose. Not touched:
+## arrival and programme flags drop with every hold, so no later answer, X or
+## CHOOSE gives the clock back over the player's own press. The card and the
+## offer stay -- the player can still choose. Not touched:
 ## _unseen_events (the cards stay unseen) and an interrupt on the desk, which
 ## holds the clock on its own account.
 func _toggle_pause_by_hand() -> void:
@@ -763,6 +756,7 @@ func _toggle_pause_by_hand() -> void:
 	# press that would forfeit it opens its file on the Folder instead -- once: when
 	# the Folder has shown the offer, the next press is the player declining, and runs.
 	if _paused_for_programme and _clock.paused and ProgrammeFile.held_press(self): return
+	_holds.by_hand()
 	_clock.toggle_pause()
 	# V4.9c. By hand only: a pause the game takes (an arrival, the lapse guard)
 	# already carries its own sound, the event sting, and a hold that resumes
@@ -828,7 +822,7 @@ func _wire_hud() -> void:
 	# The legend is the map's, so it goes while a tab covers the map.
 	_windows.closed.connect(func(_id: String):
 		# A summit concluded or walked out of: the hold its opening took goes.
-		if _id == "summit" and not _decision_holds_clock(): _clock.paused = false
+		if _id == "summit": _holds.release("summit")
 		if _windows.open_ids().is_empty():
 			_hud.sidebar.select("")
 			_hud.show_map_furniture(true)
@@ -938,8 +932,6 @@ func _set_pause_menu_visible(shown: bool) -> void:
 
 
 func _open_pause_menu() -> void:
-	_paused_before_menu = _clock.paused
-	_clock.paused = true
 	_set_pause_menu_visible(true)
 	_update_top_bar()
 
@@ -947,10 +939,6 @@ func _open_pause_menu() -> void:
 func _close_pause_menu() -> void:
 	_set_pause_menu_visible(false)
 	_settings_panel.hide()
-	# Resume restores the clock the player had; a save loaded THROUGH the menu
-	# folds its re-raised holds into the snapshot (_note_holds_for_pause_menu),
-	# so a player who unpaused by hand over a pending interrupt keeps that choice.
-	_clock.paused = _paused_before_menu
 	_update_top_bar()
 
 
@@ -1190,7 +1178,7 @@ func _finish_month(report: Dictionary) -> void:
 	# again, whether that reading ends in Continue or in defeat.
 	var results: Array = report["election_results"]
 	if not results.is_empty() and _election_panel != null:
-		_clock.paused = true
+		_holds.hold("election", true)
 		_election_panel.show_polls_closed(results)
 		_election_panel.show()
 
@@ -1332,30 +1320,20 @@ func _unseen_holds() -> bool:
 ## found nothing to release. Interrupt pending keeps the flag whatever else holds.
 func _resume_if_decision_settled() -> void:
 	var ns = _state.player() if _state != null else null
-	# Settled: no unseen hold and no interrupt. The programme's own pause keeps
-	# the clock stopped; otherwise the decision pause lets it go.
+	# Settled: no unseen hold and no interrupt. The decision's hold goes; any other
+	# (the programme's) keeps the clock stopped.
 	if _paused_for_decision and not _unseen_holds() and not (ns != null and Events.interrupt_pending(ns)):
 		_paused_for_decision = false
-		_clock.paused = _paused_for_programme
+		_holds.release("decision")
 	# Every answer re-reads why the clock holds, settled or not: an answer on a
 	# clock the player paused left the answered event's line up until another
 	# hold replaced it (QA's pre-gate B RECORD 4). A running clock clears it.
 	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
 
 
-## A load through the pause menu re-raises its holds AFTER the menu took its
-## "was the clock running" snapshot, and closing the menu would restore that stale
-## snapshot over them. Folding the holds in here -- the one place that knows a
-## load just happened -- keeps _close_pause_menu a plain restore.
-func _note_holds_for_pause_menu() -> void:
-	if _paused_for_programme or _decision_holds_clock():
-		_paused_before_menu = true
-
-
 ## Whether an event still owns the clock: an unseen arrival, or an interrupt on the
-## desk. The programme pause and the election dismissal consult this before they
-## release the clock, so choosing a programme cannot run time out from under a
-## question nobody has answered.
+## desk. Consulted when a scene goes (_on_stack_top_changed), to put the decision
+## back in front of the player.
 func _decision_holds_clock() -> bool:
 	if _paused_for_decision and _unseen_holds():
 		return true
@@ -1429,7 +1407,7 @@ func _open_summit(target_id: String, arrival_before: Dictionary) -> void:
 	_windows.open("summit")
 	# V5.1-d1b2 (QA on #70, the parent's ruling): a booked scene is modal, so the
 	# clock holds while it is open; the summit window's close lets it go.
-	_clock.paused = true
+	_holds.hold("summit", true)
 	_summit_panel.show_summit(summit)
 	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
 
@@ -1471,7 +1449,6 @@ func _on_load_requested(slot: String) -> Node:
 		# path -- _ready() has already built a new game by then, so without this a
 		# failed Continue starts a fresh France and says nothing at all.
 		_save_load_panel.show()
-		_clock.paused = true
 		return self
 	return GameReload.swap(self, result, slot)
 
@@ -1510,7 +1487,7 @@ func _enforce_interrupt() -> void:
 ## a scene or a system screen; _on_stack_top_changed() slides it when that goes.
 func _hold_for_decision() -> void:
 	_paused_for_decision = true
-	_clock.paused = true
+	_holds.hold("decision", Events.interrupt_pending(_state.player()))
 	if _stack != null and _stack.top() < ScreenStack.SCENE:
 		_hud.inbox.slide_in()
 	# V5.1-d1b3: every hold says why, where the clock is, and raises its card.
@@ -1522,7 +1499,11 @@ func _hold_for_decision() -> void:
 ## held clock with nothing on screen saying why is the failure this prevents.
 func _on_stack_top_changed(from: int, to: int) -> void:
 	_hud.map_legend.show_placing(to == ScreenStack.PLACEMENT)
-	if from >= ScreenStack.SCENE and to < ScreenStack.SCENE and _decision_holds_clock():
+	_holds.on_screen(from, to)
+	_hud.clock_cluster.refresh(_clock)
+	# Out of a system screen a player who ran past an interrupt keeps that choice.
+	if from >= ScreenStack.SCENE and to < ScreenStack.SCENE and _decision_holds_clock() \
+			and (from == ScreenStack.SCENE or _clock.paused):
 		_hold_for_decision()
 
 
@@ -1531,7 +1512,7 @@ func _on_stack_top_changed(from: int, to: int) -> void:
 ## not run past it: the offer is surfaced as a CARD (the decision-card shape --
 ## its file on the Folder is the answer surface, and clicking the card opens it,
 ## through the card_activated routing in _wire_hud()), the clock pauses, and
-## the choice resumes through _on_programme_chosen().
+## the choice gives the hold back through _on_programme_chosen().
 ##
 ## NOT a blocking modal, on events-model's own argument one level up: the
 ## choice can be seen past -- the brass mark on the State cluster and the card
@@ -1598,9 +1579,10 @@ func _enforce_term_start_programme() -> void:
 		# The offer is gone without a choice (the player ran the clock past the
 		# term start): the hold and its card are stale. Left up, every later
 		# arrival answer would take _resume_if_decision_settled()'s programme
-		# branch, drop the arrival flag and never resume -- a stranded clock. Only
-		# the flag and the card go; the clock stays as the player has it.
+		# branch, drop the arrival flag and never resume -- a stranded clock. The
+		# flag, the card and the hold (if the player has not already pressed past it) go.
 		_paused_for_programme = false
+		_holds.release("programme")
 		_drop_programme_card()
 		return
 	_drop_programme_card()
@@ -1613,7 +1595,7 @@ func _enforce_term_start_programme() -> void:
 		true,
 	)
 	_paused_for_programme = true
-	_clock.paused = true
+	_holds.hold("programme", true)
 	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
 
 
@@ -1640,9 +1622,8 @@ func _on_programme_chosen(entry_id: String) -> void:
 	_drop_programme_card()
 	if _paused_for_programme:
 		_paused_for_programme = false
-		if not _decision_holds_clock():
-			_clock.paused = false
-			_hud.clock_cluster.refresh(_clock)
+		_holds.release("programme")
+		_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
 	_update_top_bar()
 	_windows.mark_all_dirty()
 

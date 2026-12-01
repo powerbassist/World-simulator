@@ -379,7 +379,7 @@ func _check_past_terms_are_on_the_file(state, ns, loader) -> void:
 	_folder().mark_dirty()
 
 
-## The command path: Choose on the file, main performs Programme.choose(), the clock resumes, the
+## The command path: Choose on the file, main performs Programme.choose(), the clock stays paused, the
 ## card is taken back, and the page shows what was booked -- with its way to the programme lane.
 func _check_the_choice_is_a_command(state, ns, loader) -> void:
 	var terms: Dictionary = _deadline_entry(state, ns, loader)
@@ -402,8 +402,8 @@ func _check_the_choice_is_a_command(state, ns, loader) -> void:
 		_fail("the choice did not land on the register exactly once (%d entries)" % ns.programme.size())
 	elif String(ns.programme[0]["entry_id"]) != String(terms["id"]):
 		_fail("Choose booked %s, not the selected %s" % [ns.programme[0]["entry_id"], terms["id"]])
-	if _main._clock.paused:
-		_fail("the clock is still paused after the choice -- the choice must resume it")
+	if not _main._clock.paused:
+		_fail("the choice started the clock -- only the player's press does")
 	if not _card().is_empty():
 		_fail("the programme card was not dismissed by the choice")
 	var named := false
@@ -412,15 +412,13 @@ func _check_the_choice_is_a_command(state, ns, loader) -> void:
 			named = true
 	if not named:
 		_fail("no card names the chosen programme -- an entry opened silently")
-	# The page stays on the matter: what was booked, the clock running again, and the lane's door.
+	# The page stays on the matter: what was booked and the lane's door.
 	_folder()._refresh()
 	var text := _text(_folder()._page)
 	if text.contains(Strings.t("Answered.")):
 		_fail("after Choose the programme file reads 'Answered.' rather than what was booked")
 	if not text.contains(Strings.row_name("programme", terms)):
 		_fail("after Choose the page does not name the booked entry: '%s'" % text)
-	if not text.contains(Strings.t("The clock runs again.")):
-		_fail("after Choose the page does not say the clock runs again: '%s'" % text)
 	if _folder().selected() != ProgrammeFile.KEY:
 		_fail("after Choose the Folder followed another matter (page '%s'), not the booked programme" % _folder().selected())
 	ns.event_queue.clear()

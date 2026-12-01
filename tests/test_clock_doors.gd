@@ -87,8 +87,10 @@ func _check_the_election_holds() -> void:
 	var party_list: Array = _main._loader.parties.get(ns.id, [])
 	var results := [Elections.resolve(ns, party_list, ns.election_system, ns.election_threshold_pct,
 		"national", int(_main._state.year), int(_main._state.month))]
-	# main.gd's month end, as it shows a result.
-	clock.paused = true
+	# main.gd's month end, as it shows a result over a running clock.
+	_main._holds.by_hand()
+	clock.paused = false
+	_main._holds.hold("election", true)
 	_main._election_panel.show_results(results)
 	_main._election_panel.show()
 	_key(KEY_SPACE)
@@ -102,9 +104,8 @@ func _check_the_election_holds() -> void:
 		_fail("a speed click ran the clock behind the election result")
 	_main._election_panel.dismissed.emit()
 	_main._election_panel.hide()
-	# A first term's Continue may hand the clock to the programme offer instead.
-	if ns.in_government and clock.paused and not _main._decision_holds_clock() and not _main._paused_for_programme:
-		_fail("Continue on a won election did not run the clock")
+	if ns.in_government and not clock.paused:
+		_fail("Continue on a won election started the clock")
 
 
 func _check_arming_clears_the_workspace() -> void:

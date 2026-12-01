@@ -103,8 +103,7 @@ static func _record(page: Control, ns, loader) -> void:
 
 
 ## The file once its offer has gone, for the term it was drawn in (T8): what was booked, its clock or its
-## verdict (T10), the clock running again while that term is still the one at its start, and the door to
-## the lane where it is tracked. Never "Answered.": nothing chosen says so.
+## verdict (T10), and the door to the lane where it is tracked. Never "Answered.": nothing chosen says so.
 static func booked(main, page: Control, term: int) -> void:
 	var ns = main._state.player()
 	var entry := {}
@@ -130,8 +129,6 @@ static func booked(main, page: Control, term: int) -> void:
 			ResultTone.tint(PanelKit.line(page, Strings.t("Missed")), ResultTone.BAD)
 		_:
 			PanelKit.line(page, Strings.t("Overtaken"), PanelKit.Tone.DIM)
-	if term == int(ns.terms_served) and Programme.is_term_start(ns) and not main._clock.paused:
-		PanelKit.line(page, Strings.t("The clock runs again."))
 	var lane := PanelKit.sized(Button.new())
 	lane.text = Strings.t("Open the programme lane")
 	lane.pressed.connect(func() -> void: open(main, String(entry["entry_id"])))

@@ -40,6 +40,7 @@ func _process(_delta: float) -> bool:
 	match _frame:
 		3:
 			_stage_two_requests()
+			_main._holds.by_hand()
 			_main._clock.paused = false
 			AudienceDriver.refresh(_main)
 		5:
@@ -131,6 +132,7 @@ func _reach_the_day() -> void:
 	if _booked_on.is_empty():
 		return
 	_check_diary_row()
+	_main._holds.by_hand()
 	_main._clock.paused = false
 	# The day's own door: it sets the state's day before the diary fires, and
 	# Levers.open() refuses a day still ahead of the booking. The month is the
@@ -181,8 +183,8 @@ func _check_ended() -> void:
 		_fail("ending the audience left its window open")
 	if String(Audiences.request(ns, _second).get("status", "")) != "declined":
 		_fail("an audience ended with no lever won did not settle as a refusal: %s" % Audiences.request(ns, _second))
-	if _main._clock.paused and not _main._decision_holds_clock():
-		_fail("ending the audience did not let the clock go")
+	if not _main._clock.paused:
+		_fail("ending the audience started the clock again")
 
 
 ## A third person's request staged to fall due next month, then that month run
