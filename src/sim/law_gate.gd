@@ -68,6 +68,17 @@ static func shut(ns, law) -> String:
 	return ""
 
 
+## Whether a passage of `law` shuts it by a rule that is not a wait: an electoral-reform Act
+## is then the nation's method (IN_FORCE), a repeal's target is then gone from the book
+## (NOTHING_TO_REPEAL). Legislature.apply() writes no wait after such a passage, because a
+## wait would put "it can come back in N months" on the row and "available again" in the
+## diary for a law that is still shut when the N months are up (#498, QA's TAKE). Either
+## rule lifts on its own (another reform, the target passed again), and then the law is
+## open at once, as before the passage wait.
+static func passage_shuts(ns, law) -> bool:
+	return already_in_force(ns, law) or (law.repeals != "" and not ns.law_ledger.has(law.repeals))
+
+
 ## Whether the assembly's own backbench has this law tabled.
 static func in_assembly_tray(ns, law_id: String) -> bool:
 	for entry in ns.assembly_bills.values():

@@ -15,6 +15,7 @@ const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
 const LawGate = preload("res://src/sim/law_gate.gd")
+const Law = preload("res://src/core/law.gd")
 const Bills = preload("res://src/sim/bills.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
 
@@ -34,6 +35,7 @@ func _init() -> void:
 		_check_a_passed_repeatable_law_is_offered_again_and_stacks()
 		_check_a_once_law_keeps_its_flag_and_writes_no_wait()
 		_check_a_held_bill_released_starts_the_wait()
+		_check_a_passage_that_shuts_its_law_writes_no_wait()
 	if _failures.is_empty():
 		print("PASS tests/test_law_reoffer.gd")
 		quit(0)
@@ -78,6 +80,40 @@ func _check_a_held_bill_released_starts_the_wait() -> void:
 		return
 	if int(ns.law_cooldown_months.get(LAW_ID, 0)) != law.cooldown_months or LawGate.shut(ns, law) != LawGate.COOLDOWN:
 		_fail("held release: the wait is %s, the law's is %d" % [ns.law_cooldown_months.get(LAW_ID), law.cooldown_months])
+
+
+## QA's TAKE on #498: a law its own passage shuts by another rule takes no wait, so the row
+## names that rule (and the diary lists no "available again" date) instead of a wait whose
+## end would not open it. An electoral-reform Act reads IN_FORCE, a spent repeal
+## NOTHING_TO_REPEAL, as on main. No repeal is authored, so the repeal is a stand-in.
+func _check_a_passage_that_shuts_its_law_writes_no_wait() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	var ns = state.player()
+	var act = null
+	for candidate in _loader.laws:
+		var inst: Dictionary = candidate.effects.get("institutional", {})
+		if not candidate.once and candidate.cooldown_months > 0 and inst.has("election_system") 				and String(inst["election_system"]) != ns.election_system:
+			act = candidate
+			break
+	if act == null:
+		_fail("stage: no repeatable electoral-reform Act with a cooldown and another method")
+		return
+	Legislature.apply(state, ns, act, _loader)
+	if ns.law_cooldown_months.has(act.id) or LawGate.shut(ns, act) != LawGate.IN_FORCE:
+		_fail("electoral Act %s: wait %s, gate '%s' (want no wait, in_force)" % [act.id, ns.law_cooldown_months.get(act.id), LawGate.shut(ns, act)])
+	var law = Bills.by_id(_loader, LAW_ID)
+	Legislature.apply(state, ns, law, _loader)
+	var repeal := Law.new()
+	repeal.id = "test_repeal_of_wage_insurance"
+	repeal.law_name = "Repeal of the Wage Insurance Scheme"
+	repeal.majority = "simple"
+	repeal.once = false
+	repeal.cooldown_months = 24
+	repeal.repeals = LAW_ID
+	Legislature.apply(state, ns, repeal, _loader)
+	if ns.law_ledger.has(LAW_ID) or ns.law_cooldown_months.has(repeal.id) or LawGate.shut(ns, repeal) != LawGate.NOTHING_TO_REPEAL:
+		_fail("repeal: target kept %s, wait %s, gate '%s' (want gone, no wait, nothing_to_repeal)" % [
+			ns.law_ledger.has(LAW_ID), ns.law_cooldown_months.get(repeal.id), LawGate.shut(ns, repeal)])
 
 
 ## Proposes the law in the player's current month and runs that month's close (the
