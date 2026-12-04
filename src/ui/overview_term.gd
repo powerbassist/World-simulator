@@ -27,8 +27,6 @@ const NAME_W := 150.0
 const NAME_MAX_W := 214.0
 const TAG_W := 104.0
 const RULER_W := 150.0
-## Between a ruler's two end labels, when they set the column's width.
-const END_GAP := 8.0
 const WORDS_W := 140.0
 
 
@@ -205,7 +203,9 @@ static func _hug_rulers(rows: Array) -> void:
 		for label: Label in row.get_child(2).find_children("*", "Label", true, false):  # i18n: ok a class name
 			ends += ceilf(label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
 				label.get_theme_font_size("font_size")).x)
-		width = maxf(width, ends + END_GAP * scale if ends > 0.0 else 0.0)
+		# The ends sit past the start's tick, so they get the ruler less the share kept behind it.
+		if ends > 0.0:
+			width = maxf(width, ceilf((ends + roundf(ProgrammeRuler.END_GAP * scale)) / (1.0 - ProgrammeRuler.BEHIND)))
 	for row in rows:
 		(row.get_child(2) as Control).custom_minimum_size.x = width
 

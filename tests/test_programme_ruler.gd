@@ -259,6 +259,19 @@ func _check_the_lane() -> void:
 			or not is_equal_approx(columns[0].custom_minimum_size.x, columns[1].custom_minimum_size.x):
 		_fail("the two rulers' columns do not share a width that holds %.0f px of ends: %s" % [ends,
 			columns.map(func(c): return c.custom_minimum_size.x)])
+	# "start" stays on its tick in every row, a clear gap before "goal" (Design's gate on #501): the column makes the room.
+	for column: Control in columns:
+		var labels: Array = column.find_children("*", "Label", true, false)
+		for label: Label in labels:
+			label.update_minimum_size()  # still the stale 1 px of the frame that built it
+		column.size = Vector2(column.custom_minimum_size.x, 120.0)
+		_sort(column)
+		var drawn = _live(column, ProgrammeRuler)[0]
+		var tick: float = drawn.global_position.x + drawn.start_x()
+		var from: Rect2 = labels[0].get_global_rect()
+		if absf(from.position.x - tick) > 2.0 or labels[1].global_position.x - from.end.x < 11.0:
+			_fail("'%s' begins at x %.0f, its tick at %.0f, %.0f px before '%s'" % [labels[0].text, from.position.x,
+				tick, labels[1].global_position.x - from.end.x, labels[1].text])
 
 	# No start kept: the sentence, no ruler, no start label.
 	ns.programme = [_row(jobs)]
