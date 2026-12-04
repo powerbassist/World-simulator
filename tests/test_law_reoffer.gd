@@ -36,7 +36,7 @@ func _init() -> void:
 		_check_a_once_law_keeps_its_flag_and_writes_no_wait()
 		_check_a_held_bill_released_starts_the_wait()
 		_check_a_referendum_carried_starts_the_wait()
-		_check_a_passage_that_shuts_its_law_writes_no_wait()
+		_check_a_passage_that_shuts_its_law_names_that_rule()
 	if _failures.is_empty():
 		print("PASS tests/test_law_reoffer.gd")
 		quit(0)
@@ -98,25 +98,35 @@ func _check_a_referendum_carried_starts_the_wait() -> void:
 		_fail("referendum: the wait is %s, the law's is %d" % [ns.law_cooldown_months.get(LAW_ID), law.cooldown_months])
 
 
-## QA's TAKE on #498: a law its own passage shuts by another rule takes no wait, so the row
-## names that rule (and the diary lists no "available again" date) instead of a wait whose
-## end would not open it. An electoral-reform Act reads IN_FORCE, a spent repeal
-## NOTHING_TO_REPEAL, as on main. No repeal is authored, so the repeal is a stand-in.
-func _check_a_passage_that_shuts_its_law_writes_no_wait() -> void:
+## QA's two TAKEs on #498. A passage that shuts its law by another rule still writes the
+## wait: without it two electoral Acts alternated every month, each passage adding its
+## bloc price again (QA's probe, 6 + 6 carried in 12 months). The row names the rule that
+## outlasts the wait (law_gate.gd checks it first): an electoral Act reads IN_FORCE, a spent
+## repeal NOTHING_TO_REPEAL, as on main, and Act A is still shut by its wait once Act B has
+## taken it out of force. No repeal is authored, so the repeal is a stand-in.
+func _check_a_passage_that_shuts_its_law_names_that_rule() -> void:
 	var state = GameState.new_game(_loader, "FRA")
 	var ns = state.player()
-	var act = null
+	var acts := []
+	var methods := [ns.election_system]
 	for candidate in _loader.laws:
 		var inst: Dictionary = candidate.effects.get("institutional", {})
-		if not candidate.once and candidate.cooldown_months > 0 and inst.has("election_system") 				and String(inst["election_system"]) != ns.election_system:
-			act = candidate
+		if not candidate.once and candidate.cooldown_months > 0 and inst.has("election_system") 				and not methods.has(String(inst["election_system"])):
+			acts.append(candidate)
+			methods.append(String(inst["election_system"]))
+		if acts.size() == 2:
 			break
-	if act == null:
-		_fail("stage: no repeatable electoral-reform Act with a cooldown and another method")
+	if acts.size() < 2:
+		_fail("stage: fewer than two repeatable electoral Acts setting other methods")
 		return
-	Legislature.apply(state, ns, act, _loader)
-	if ns.law_cooldown_months.has(act.id) or LawGate.shut(ns, act) != LawGate.IN_FORCE:
-		_fail("electoral Act %s: wait %s, gate '%s' (want no wait, in_force)" % [act.id, ns.law_cooldown_months.get(act.id), LawGate.shut(ns, act)])
+	var a = acts[0]
+	var b = acts[1]
+	Legislature.apply(state, ns, a, _loader)
+	if int(ns.law_cooldown_months.get(a.id, 0)) != a.cooldown_months or LawGate.shut(ns, a) != LawGate.IN_FORCE:
+		_fail("electoral Act %s: wait %s, gate '%s' (want its wait, in_force)" % [a.id, ns.law_cooldown_months.get(a.id), LawGate.shut(ns, a)])
+	Legislature.apply(state, ns, b, _loader)
+	if LawGate.shut(ns, a) != LawGate.COOLDOWN:
+		_fail("electoral Act %s: after %s passed it reads '%s', not shut by its wait" % [a.id, b.id, LawGate.shut(ns, a)])
 	var law = Bills.by_id(_loader, LAW_ID)
 	Legislature.apply(state, ns, law, _loader)
 	var repeal := Law.new()
@@ -127,8 +137,8 @@ func _check_a_passage_that_shuts_its_law_writes_no_wait() -> void:
 	repeal.cooldown_months = 24
 	repeal.repeals = LAW_ID
 	Legislature.apply(state, ns, repeal, _loader)
-	if ns.law_ledger.has(LAW_ID) or ns.law_cooldown_months.has(repeal.id) or LawGate.shut(ns, repeal) != LawGate.NOTHING_TO_REPEAL:
-		_fail("repeal: target kept %s, wait %s, gate '%s' (want gone, no wait, nothing_to_repeal)" % [
+	if ns.law_ledger.has(LAW_ID) or int(ns.law_cooldown_months.get(repeal.id, 0)) != 24 or LawGate.shut(ns, repeal) != LawGate.NOTHING_TO_REPEAL:
+		_fail("repeal: target kept %s, wait %s, gate '%s' (want gone, its wait, nothing_to_repeal)" % [
 			ns.law_ledger.has(LAW_ID), ns.law_cooldown_months.get(repeal.id), LawGate.shut(ns, repeal)])
 
 

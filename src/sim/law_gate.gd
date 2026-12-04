@@ -13,11 +13,14 @@ const Referendum = preload("res://src/sim/referendum.gd")
 const LawConditions = preload("res://src/sim/law_conditions.gd")
 
 ## The flags, in the order the scan checks them: the first rule that shuts a law names it.
+## A wait comes after the rules a passage itself makes true (#498): a passage writes a wait
+## too, and a passed electoral Act or a spent repeal must name the rule that outlasts it,
+## not "it can come back in N months" when those months end with the law still shut.
 const PASSED := "passed"            ## a once-only law already carried
-const COOLDOWN := "cooldown"        ## divided recently: ns.law_cooldown_months holds its wait
 const NOTHING_TO_REPEAL := "nothing_to_repeal"
 const CONSTITUTION := "constitution"  ## another constitution's law, or a change of system this one forbids
 const IN_FORCE := "in_force"        ## the electoral method it sets is already the nation's
+const COOLDOWN := "cooldown"        ## voted on recently: ns.law_cooldown_months holds its wait
 const REFERENDUM := "referendum"    ## put to the country, the vote in flight
 const HELD := "held"                ## carried, and the second chamber is holding it
 const ASSEMBLY := "assembly"        ## the Assembly's own backbench has it tabled
@@ -28,8 +31,6 @@ const CONDITIONS := "conditions"    ## its preconditions are not met
 static func shut(ns, law) -> String:
 	if law.once and ns.passed_law_ids.has(law.id):
 		return PASSED
-	if ns.law_cooldown_months.has(law.id):
-		return COOLDOWN
 	# V4.2 ultra pass 2. A repeal whose target has no ledger entry is not
 	# proposable: repeal_target_legal() gates it at composition, so a target
 	# gone from the book means the repeal was ALREADY carried -- re-offering
@@ -46,6 +47,8 @@ static func shut(ns, law) -> String:
 		return CONSTITUTION
 	if already_in_force(ns, law):
 		return IN_FORCE
+	if ns.law_cooldown_months.has(law.id):
+		return COOLDOWN
 	# One referendum at a time, and while one is in flight nothing else may be
 	# put to the country. A second live question is not a bound that needed a
 	# constant -- it is what "the country votes on this" means.
@@ -66,17 +69,6 @@ static func shut(ns, law) -> String:
 	if not LawConditions.preconditions_met(ns, law.preconditions):
 		return CONDITIONS
 	return ""
-
-
-## Whether a passage of `law` shuts it by a rule that is not a wait: an electoral-reform Act
-## is then the nation's method (IN_FORCE), a repeal's target is then gone from the book
-## (NOTHING_TO_REPEAL). Legislature.apply() writes no wait after such a passage, because a
-## wait would put "it can come back in N months" on the row and "available again" in the
-## diary for a law that is still shut when the N months are up (#498, QA's TAKE). Either
-## rule lifts on its own (another reform, the target passed again), and then the law is
-## open at once, as before the passage wait.
-static func passage_shuts(ns, law) -> bool:
-	return already_in_force(ns, law) or (law.repeals != "" and not ns.law_ledger.has(law.repeals))
 
 
 ## Whether the assembly's own backbench has this law tabled.

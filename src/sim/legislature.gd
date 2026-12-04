@@ -612,11 +612,13 @@ static func apply(state, ns, law, loader) -> void:
 	# A passage writes the same wait a defeat does (the author's call, 2026-12-04, pain 11 of
 	# the V5.3 gate): a repeatable law came back the month after it passed and a second
 	# passage stacked its effects, so a law could be a monthly entitlement. Here and not
-	# at the division, because apply() is every path on which a bill takes effect. Not for
-	# a law its own passage shuts by another rule (LawGate.passage_shuts, #498 QA).
+	# at the division, because apply() is every path on which a bill takes effect. ALWAYS,
+	# even where the passage shuts the law by another rule (an electoral Act now in force):
+	# #498's QA measured two Acts alternating every month without it. The row names that
+	# rule first instead (law_gate.gd's order).
 	if law.once:
 		ns.passed_law_ids[law.id] = true
-	elif law.cooldown_months > 0 and not LawGate.passage_shuts(ns, law):
+	elif law.cooldown_months > 0:
 		ns.law_cooldown_months[law.id] = law.cooldown_months
 
 
