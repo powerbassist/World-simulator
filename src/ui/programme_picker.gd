@@ -22,6 +22,13 @@ const ActsOn = preload("res://src/ui/acts_on.gd")
 const ProgrammeK = preload("res://src/sim/programme_constants.gd")
 const Programme = preload("res://src/sim/programme.gd")
 const Num = preload("res://src/ui/num.gd")
+const Budget = preload("res://src/sim/budget.gd")
+const Legislature = preload("res://src/sim/legislature.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+
+## The `immediate` channels that move the books, applied by the sim's own applier with no loader (none of the three
+## reads one).
+const MONEY_CHANNELS := ["spending_pct_gdp", "tax_rates_pct", "other_revenue_pct_gdp"]
 
 ## An entry's name never squeezes below this (px at 100 %); past it the name clips
 ## and its tooltip carries it whole. The chip columns: the clock, the blocs.
@@ -238,6 +245,9 @@ func _build_detail(terms: Dictionary) -> void:
 	PanelKit.heading(block, Strings.row_name("programme", terms))
 	PanelKit.rich(block, Strings.row_summary("programme", terms))
 	PanelKit.line(block, "%s · %s" % [read_text(_state, terms), clock_text(terms)], PanelKit.Tone.DIM)
+	var money := money_line(_state, terms)
+	if not money.is_empty():
+		PanelKit.line(block, money, PanelKit.Tone.DIM)
 	var liked := liked_by(terms)
 	if not liked.is_empty():
 		PanelKit.line(block, tr("Welcomed by: %s") % ", ".join(liked.map(func(b): return Labels.bloc(String(b)))), PanelKit.Tone.DIM)
@@ -255,6 +265,34 @@ func _build_detail(terms: Dictionary) -> void:
 ## The derived pair, printed beside the clock so the number cannot disagree with where the figure stands.
 static func read_text(state, terms: Dictionary) -> String:
 	return ProgrammeDistance.of(state, terms)
+
+
+## What choosing it does to the books, "" when it moves none: the sum a year and the deficit without and with it,
+## read off a copy the sim has recomputed both times -- no formula of this panel's own, and no write to the state.
+static func money_line(state, terms: Dictionary) -> String:
+	var immediate: Dictionary = terms.get("immediate", {})
+	var moved := {}
+	for channel in MONEY_CHANNELS:
+		if immediate.has(channel):
+			moved[channel] = immediate[channel]
+	if moved.is_empty():
+		return ""
+	var sim = state.duplicate_state()
+	var ns = sim.player()
+	Budget.recompute(sim, ns)
+	var before := {"deficit_pct_gdp": ns.deficit_pct_gdp, "gdp_eur_bn": ns.gdp_eur_bn}
+	Legislature.apply_effects(sim, ns, moved, null, "programme")
+	Budget.recompute(sim, ns)  # apply_effects recomputes for spending and rates, not for other revenue
+	var after := {"deficit_pct_gdp": ns.deficit_pct_gdp, "gdp_eur_bn": ns.gdp_eur_bn}
+	var gain := EffectsStrip.balance_bn(before, after)
+	if absf(gain) < EffectsStrip.SUM_ZERO_BN:
+		return ""
+	var seen := ProgrammeDistance.split({"goal_value": 0.0, "progressbar": "down", "unit": "pct_gdp",
+		"current_value": ProgrammeDistance.DEFICIT_FIELD}, NAN, 0.0)
+	var said := Strings.t("Costs %s a year. Deficit: %s now, %s with it.") if gain < 0.0 \
+		else Strings.t("Brings in %s a year. Deficit: %s now, %s with it.")
+	return said % [EffectsStrip.size_text(gain), ProgrammeDistance.figure(seen, before["deficit_pct_gdp"]),
+		ProgrammeDistance.figure(seen, after["deficit_pct_gdp"])]
 
 
 ## The deadline as offered (the register's months-live counter is the Presidency page's lane now). 0 means

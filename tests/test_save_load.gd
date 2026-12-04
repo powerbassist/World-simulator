@@ -4035,7 +4035,7 @@ func _check_programme_fields(loader) -> void:
 		_fail("a programme row saved without a start came back with one: %s" % [old_ns.programme[0]])
 	var jobs: Dictionary = Programme.terms_of(loader, "prog_jobs_first")
 	var read := ProgrammeDistance.words(jobs, ProgrammeDistance.start_of(old_ns, "prog_jobs_first"), 7.4)
-	if read != "now %s · goal %s" % [Num.f(7.4, 2), Num.f(7.0, 2)]:
+	if read != "Unemployment: now %s%% · goal %s%%" % [Num.f(7.4, 2), Num.f(7.0, 2)]:
 		_fail("a row with no start does not read now and goal: '%s'" % read)
 
 	# PROGRESS IS NEVER STORED, at both places a field could land: beside the

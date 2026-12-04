@@ -12,11 +12,18 @@ const PollingPanel = preload("res://src/ui/polling_panel.gd")
 const Num = preload("res://src/ui/num.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const Labels = preload("res://src/ui/labels.gd")
 
 ## The judged figure the player only ever sees as a poll.
 const APPROVAL_FIELD := "overall_approval_pct"
 ## The one judged figure with a sign: a negative one is a surplus, said by its size (the author, 2026-11-28).
 const DEFICIT_FIELD := "deficit_pct_gdp"
+
+## A programme unit (programme_constants.gd UNITS) as [a figure's words, a difference's words]; a count is bare.
+const UNIT_WORDS := {
+	"%": ["%s%%", "%s pt"], "pct_gdp": ["%s%% of GDP", "%s pt"],  # i18n: msgid
+	"t_co2e": ["%s t", "%s t"],  # i18n: msgid
+}
 
 ## Where a figure stands between the start and the goal. NONE: no distance to draw (no start kept, or met at it).
 enum Kind {NONE, IDLE, DONE, WRONG, MET, PAST}
@@ -62,6 +69,7 @@ static func split(terms: Dictionary, start: float, now: float) -> Dictionary:
 	var places := 0 if String(terms.get("unit", "")) == "terms" else 2
 	var half := 0.5 * pow(10.0, -places)  # under half the last printed digit nothing shows
 	var out := {"kind": Kind.NONE, "start": start, "now": now, "goal": goal, "places": places,
+		"unit": String(terms.get("unit", "")),
 		"signed": String(terms.get("current_value", "")) == DEFICIT_FIELD,
 		"span": 0.0, "done": 0.0, "wrong": 0.0, "past": 0.0}
 	var span := (goal - start) * way
@@ -90,17 +98,27 @@ static func figure(seen: Dictionary, value: float) -> String:
 	var places := int(seen["places"])
 	if bool(seen["signed"]):
 		if Num.reads_surplus(value, places):
-			return Strings.t("surplus %s") % Num.f(-value, places)
+			return Strings.t("surplus %s") % _in_unit(seen, Num.f(-value, places), 0)
 		value = maxf(value, 0.0)  # never "-0.00"
-	return Num.f(value, places)
+	return _in_unit(seen, Num.f(value, places), 0)
 
 
-## `start` and `now` as the player sees them.
+static func _in_unit(seen: Dictionary, text: String, form: int) -> String:
+	var unit := String(seen["unit"])
+	return Strings.t(UNIT_WORDS[unit][form]) % text if UNIT_WORDS.has(unit) else text
+
+
+## `start` and `now` as the player sees them, the judged figure named first (blind play 11-30: "5.05" of what).
 static func words(terms: Dictionary, start: float, now: float) -> String:
 	var seen := split(terms, start, now)
+	var name := Labels.programme_field(String(terms.get("current_value", "")))
+	return Strings.t("%s: %s") % [name, _sentence(seen)]
+
+
+static func _sentence(seen: Dictionary) -> String:
 	if seen["kind"] == Kind.NONE:
 		return _standing(seen)
-	var said := [figure(seen, start), figure(seen, seen["goal"]), _distance(seen, "done"), _distance(seen, "span")]
+	var said := [figure(seen, seen["start"]), figure(seen, seen["goal"]), _number(seen, "done"), _distance(seen, "span")]
 	if seen["kind"] != Kind.WRONG:
 		return Strings.t("%s to %s: %s of %s done") % said
 	return Strings.t("%s to %s: %s of %s done, now %s the wrong way") % (said + [_distance(seen, "wrong")])
@@ -111,7 +129,7 @@ static func words(terms: Dictionary, start: float, now: float) -> String:
 static func parts(seen: Dictionary) -> Array:
 	if seen["kind"] == Kind.NONE:
 		return [_part(_standing(seen), PanelKit.Tone.PLAIN)]
-	var done := Strings.t("%s of %s done") % [_distance(seen, "done"), _distance(seen, "span")]
+	var done := Strings.t("%s of %s done") % [_number(seen, "done"), _distance(seen, "span")]
 	var arrow := "▲ " if float(seen["now"]) > float(seen["start"]) else "▼ "
 	match seen["kind"]:
 		Kind.DONE:
@@ -131,7 +149,12 @@ static func _part(text: String, tone: int) -> Dictionary:
 	return {"text": text, "tone": tone}
 
 
+## A difference in the goal's unit: points for a rate or a share.
 static func _distance(seen: Dictionary, key: String) -> String:
+	return _in_unit(seen, _number(seen, key), 1)
+
+
+static func _number(seen: Dictionary, key: String) -> String:
 	return Num.f(absf(float(seen[key])), int(seen["places"]))
 
 

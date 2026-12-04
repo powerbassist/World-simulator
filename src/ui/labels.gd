@@ -32,6 +32,12 @@ const PROGRAMME_GROUP := {
 	"economy": "Economy", "institutions": "Institutions", "europe": "Europe",  # i18n: msgid
 	"society": "Society", "office": "Office",  # i18n: msgid
 }
+## The figure a programme goal is judged on (data/programme/*.json `current_value`).
+const PROGRAMME_FIELD := {
+	"unemployment_pct": "Unemployment", "deficit_pct_gdp": "Deficit", "debt_to_gdp_pct": "Debt",  # i18n: msgid
+	"growth_annual_pct": "Growth", "overall_approval_pct": "Approval", "unrest_pct": "Unrest",  # i18n: msgid
+	"co2e_per_capita_t": "CO2e per head", "terms_served": "Terms served",  # i18n: msgid
+}
 ## A law's shelf in the statute book (src/core/law_category.gd), the catalogue's grouping.
 const LAW_CATEGORY := {
 	"taxes": "Taxes", "work": "Work", "welfare_health": "Welfare and health",  # i18n: msgid
@@ -88,6 +94,10 @@ static func energy_branch(id: String) -> String:
 
 static func programme_group(id: String) -> String:
 	return of(PROGRAMME_GROUP, id)
+
+
+static func programme_field(id: String) -> String:
+	return of(PROGRAMME_FIELD, id)
 
 
 static func tax(id: String) -> String:

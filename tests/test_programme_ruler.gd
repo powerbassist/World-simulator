@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ## The programme figure as a start-to-goal ruler (the author's pick A, 2026-11-28): the read behind it
 ## (done, wrong way, at goal, past goal, no start), the Presidency lane and the top strip that draw it,
-## no percentage on either, and the surplus worded by its size (the author's rule of the same day).
+## no percentage of the way done on either, and the surplus worded by its size (the author's rule of the same day).
 ## Entries are picked off the loader by property, never by id.
 
 const ProgrammeDistance = preload("res://src/ui/programme_distance.gd")
@@ -54,17 +54,17 @@ func _process(_delta: float) -> bool:
 func _check_the_states() -> void:
 	var K := ProgrammeDistance.Kind
 	var cases := [
-		["nothing moved", DOWN, 7.4, 7.4001, K.IDLE, 0.0, 0.0, ["0.00 of 0.40 done"]],
-		["part done", DOWN, 7.4, 7.2, K.DONE, 0.2, 0.0, ["▼ 0.20 of 0.40 done"]],
-		["part done upward", UP, 50.0, 51.0, K.DONE, 1.0, 0.0, ["▲ 1.00 of 3.00 done"]],
-		["wrong way, the figure rose", DOWN, 7.4, 7.45, K.WRONG, 0.0, 0.05, ["0.00 of 0.40 done", "▲ 0.05 wrong way"]],
-		["wrong way, the figure fell", UP, 50.0, 49.0, K.WRONG, 0.0, 1.0, ["0.00 of 3.00 done", "▼ 1.00 wrong way"]],
-		["at the goal", DOWN, 7.4, 7.0, K.MET, 0.4, 0.0, ["0.40 of 0.40 done", "✓ at the goal"]],
-		["past the goal", DOWN, 7.4, 6.9, K.PAST, 0.4, 0.0, ["0.40 of 0.40 done", "▼ 0.10 past the goal"]],
-		["past the goal upward", UP, 50.0, 54.0, K.PAST, 3.0, 0.0, ["3.00 of 3.00 done", "▲ 1.00 past the goal"]],
-		["no start kept", DOWN, NAN, 7.45, K.NONE, 0.0, 0.0, ["now 7.45 · goal 7.00"]],
-		["met at the start", DOWN, 6.8, 6.9, K.NONE, 0.0, 0.0, ["now 6.90 · goal 7.00"]],
-		["a surplus, no start", DEFICIT, NAN, -0.5, K.NONE, 0.0, 0.0, ["now surplus 0.50 · goal 3.00"]],
+		["nothing moved", DOWN, 7.4, 7.4001, K.IDLE, 0.0, 0.0, ["0.00 of 0.40 pt done"]],
+		["part done", DOWN, 7.4, 7.2, K.DONE, 0.2, 0.0, ["▼ 0.20 of 0.40 pt done"]],
+		["part done upward", UP, 50.0, 51.0, K.DONE, 1.0, 0.0, ["▲ 1.00 of 3.00 pt done"]],
+		["wrong way, the figure rose", DOWN, 7.4, 7.45, K.WRONG, 0.0, 0.05, ["0.00 of 0.40 pt done", "▲ 0.05 pt wrong way"]],
+		["wrong way, the figure fell", UP, 50.0, 49.0, K.WRONG, 0.0, 1.0, ["0.00 of 3.00 pt done", "▼ 1.00 pt wrong way"]],
+		["at the goal", DOWN, 7.4, 7.0, K.MET, 0.4, 0.0, ["0.40 of 0.40 pt done", "✓ at the goal"]],
+		["past the goal", DOWN, 7.4, 6.9, K.PAST, 0.4, 0.0, ["0.40 of 0.40 pt done", "▼ 0.10 pt past the goal"]],
+		["past the goal upward", UP, 50.0, 54.0, K.PAST, 3.0, 0.0, ["3.00 of 3.00 pt done", "▲ 1.00 pt past the goal"]],
+		["no start kept", DOWN, NAN, 7.45, K.NONE, 0.0, 0.0, ["now 7.45% · goal 7.00%"]],
+		["met at the start", DOWN, 6.8, 6.9, K.NONE, 0.0, 0.0, ["now 6.90% · goal 7.00%"]],
+		["a surplus, no start", DEFICIT, NAN, -0.5, K.NONE, 0.0, 0.0, ["now surplus 0.50% of GDP · goal 3.00% of GDP"]],
 	]
 	for case in cases:
 		var read: Dictionary = ProgrammeDistance.split(case[1], case[2], case[3])
@@ -77,7 +77,7 @@ func _check_the_states() -> void:
 			_fail("%s: says %s, expected %s" % [case[0], said, case[7]])
 	# The sentence the other surfaces print keeps the surplus worded too.
 	var sentence := ProgrammeDistance.words(DEFICIT, NAN, -0.5)
-	if sentence != "now surplus 0.50 · goal 3.00":
+	if sentence != "Deficit: now surplus 0.50% of GDP · goal 3.00% of GDP":
 		_fail("the distance sentence reads a surplus as '%s'" % sentence)
 
 
@@ -103,8 +103,8 @@ func _check_the_surplus_words() -> void:
 		_fail("a widening deficit reads '%s'" % shrinking)
 	# One threshold for every surface, at the printed precision (#473 pass 2): a surplus of 0.03 is one everywhere,
 	# one under half the last printed digit is nowhere.
-	for edge in [[-0.03, "Surplus: 0.03% of GDP", "Surplus 0.03% of GDP now", "surplus 0.03"],
-			[-0.003, "Deficit: 0.00% of GDP", "Deficit 0.00% of GDP now", "0.00"]]:
+	for edge in [[-0.03, "Surplus: 0.03% of GDP", "Surplus 0.03% of GDP now", "surplus 0.03% of GDP"],
+			[-0.003, "Deficit: 0.00% of GDP", "Deficit 0.00% of GDP now", "0.00% of GDP"]]:
 		holder.history = [{"deficit_pct_gdp": edge[0]}]
 		standing = PriorityWords.title({"kind": "budget", "subject": "balance", "standing": true}, holder, null)
 		if standing != edge[1]:
@@ -210,11 +210,11 @@ func _check_the_lane() -> void:
 	_draw_page()
 	var box = _main._overview_panel._term_box
 	var said := _text(box)
-	for want in ["start %.2f" % (goal + 0.4), "goal %.2f" % goal, "▲ 0.05 wrong way"]:
+	for want in ["start %.2f%%" % (goal + 0.4), "goal %.2f%%" % goal, "▲ 0.05 pt wrong way"]:
 		if not said.contains(want):
 			_fail("the lane does not say '%s': %s" % [want, said])
 	# The wrong way says only itself (C3's cut list): the ruler already shows that nothing is done.
-	if said.contains("0.00 of 0.40 done"):
+	if said.contains("0.00 of 0.40 pt done"):
 		_fail("a goal going the wrong way still says what is done: %s" % said)
 	if _live(box, ProgrammeRuler).size() != 1:
 		_fail("a running goal with a start draws %d rulers, expected 1" % _live(box, ProgrammeRuler).size())
@@ -226,7 +226,7 @@ func _check_the_lane() -> void:
 		if str(drawn.get("halo")) != str(UiTheme.SHEET):
 			_fail("the lane's dot has no sheet halo: %s" % drawn.get("halo"))
 	var lane: Dictionary = TermReads.goal_lanes(_main._state, _main._loader)[0]
-	if String(lane.get("start_text", "")) != "start %.2f" % (goal + 0.4) or String(lane.get("goal_text", "")) != "goal %.2f" % goal:
+	if String(lane.get("start_text", "")) != "start %.2f%%" % (goal + 0.4) or String(lane.get("goal_text", "")) != "goal %.2f%%" % goal:
 		_fail("the chart's labels read '%s' and '%s'" % [lane.get("start_text"), lane.get("goal_text")])
 
 	# Two running goals stack one lane each.
@@ -242,7 +242,7 @@ func _check_the_lane() -> void:
 	said = _text(box)
 	if _live(box, ProgrammeRuler).size() != 0:
 		_fail("a goal with no start figure draws a ruler")
-	if not said.contains("now %.2f · goal %.2f" % [goal + 0.45, goal]):
+	if not said.contains("now %.2f%% · goal %.2f%%" % [goal + 0.45, goal]):
 		_fail("a goal with no start figure does not say where it stands: %s" % said)
 	lane = TermReads.goal_lanes(_main._state, _main._loader)[0]
 	if String(lane.get("start_text", "")) != "":
@@ -263,7 +263,7 @@ func _check_the_lane() -> void:
 ## Each end's words stand at its tick (#473 pass 2): "start" begins at the start tick, clear of the wrong-way zone, and
 ## "goal" ends at the goal's.
 func _check_the_end_labels() -> void:
-	for start_text in ["start 7.40", "start surplus 0.50"]:
+	for start_text in ["start 7.40%", "start surplus 0.50% of GDP"]:
 		var gutter := VBoxContainer.new()
 		root.add_child(gutter)
 		ProgrammeRuler.picture(gutter, {"status": ProgrammeK.STATUS_ACTIVE, "start_text": start_text, "goal_text": "goal 7.00",
@@ -303,7 +303,8 @@ func _label(under: Node, text: String) -> Label:
 func _no_percent(box: Node, where: String, terms: Dictionary) -> void:
 	for ruler in _live(box, ProgrammeRuler):
 		var gutter: String = _text(ruler.get_parent())
-		if gutter.contains("%"):
+		# A goal's own figures carry their unit ("7.40%", two places); a share of the way done would be a whole number.
+		if RegEx.create_from_string("(?<![0-9.,])[0-9]+ ?%").search(gutter) != null:
 			_fail("%s prints a percentage beside '%s': %s" % [where, terms["id"], gutter])
 
 
@@ -318,13 +319,13 @@ func _check_the_strip() -> void:
 	ns.programme = [_row(jobs, goal + 0.4)]
 	ns.unemployment_pct = goal + 0.45
 	var reading := StripReadings.read("programme", state, _main._loader)
-	if String(reading["text"]) != "▲ 0.05 wrong way":
+	if String(reading["text"]) != "▲ 0.05 pt wrong way":
 		_fail("the strip's programme reads '%s'" % reading["text"])
 	_main._update_top_bar()
 	var bar = _main._top_bar
 	var box: Control = bar.figure_box("programme")
 	var change: Label = bar._changes["programme"]
-	if change.text != "▲ 0.05 wrong way" or change.theme_type_variation != UiTheme.BAD_TEXT:
+	if change.text != "▲ 0.05 pt wrong way" or change.theme_type_variation != UiTheme.BAD_TEXT:
 		_fail("the strip's cell says '%s' in %s" % [change.text, change.theme_type_variation])
 	if _live(box, ProgrammeRuler).size() != 1:
 		_fail("the strip's cell draws %d rulers" % _live(box, ProgrammeRuler).size())
@@ -342,7 +343,7 @@ func _check_the_strip() -> void:
 	var gap: float = change.global_position.y - caption.get_global_rect().end.y
 	if gap > 2.0:
 		_fail("with no start a blank line of %.0f px stands between the caption and the words" % gap)
-	if _live(box, ProgrammeRuler).size() != 0 or change.text != "now %.2f · goal %.2f" % [goal + 0.45, goal]:
+	if _live(box, ProgrammeRuler).size() != 0 or change.text != "now %.2f%% · goal %.2f%%" % [goal + 0.45, goal]:
 		_fail("with no start the cell says '%s' with %d rulers" % [change.text, _live(box, ProgrammeRuler).size()])
 
 	# Approval is the poll at both ends, never the truth.
