@@ -32,6 +32,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const ProgrammeFile = preload("res://src/ui/programme_file.gd")
 const ProgrammePicker = preload("res://src/ui/programme_picker.gd")
 const ProgrammeDistance = preload("res://src/ui/programme_distance.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const OutlinerReadings = preload("res://src/ui/outliner_readings.gd")
 const StripChildren = preload("res://src/ui/strip_children.gd")
 const TermReads = preload("res://src/ui/term_reads.gd")
@@ -86,6 +87,7 @@ func _run() -> void:
 	_check_the_booked_page_reads_its_term(state, ns, loader)
 	_check_a_second_choice_refuses(state, ns, loader)
 	_check_the_distance_words()
+	_check_a_spending_goal_prints_its_sum(state, loader)
 	_check_the_other_surfaces_read_the_register(state, ns, loader)
 	_check_approval_distances_read_the_polls(state, ns, loader)
 	_check_a_conclusion_pushes_a_card(state, ns, loader)
@@ -529,29 +531,76 @@ func _check_the_other_surfaces_read_the_register(state, ns, loader) -> void:
 
 ## The author's call A (blind play 11-28): the distance in the goal's own unit from the figure at the choice.
 func _check_the_distance_words() -> void:
-	var down := {"goal_value": 7.0, "progressbar": "down", "unit": "%"}
-	var up := {"goal_value": 53.0, "progressbar": "up", "unit": "%"}
-	var terms_count := {"goal_value": 1.0, "progressbar": "up", "unit": "terms"}
+	var down := {"goal_value": 7.0, "progressbar": "down", "unit": "%", "current_value": "unemployment_pct"}
+	var up := {"goal_value": 53.0, "progressbar": "up", "unit": "%", "current_value": "overall_approval_pct"}
+	var terms_count := {"goal_value": 1.0, "progressbar": "up", "unit": "terms", "current_value": "terms_served"}
+	var spend := {"goal_value": 0.0, "progressbar": "down", "unit": "pct_gdp", "current_value": "deficit_pct_gdp"}
+	var co2 := {"goal_value": 3.7, "progressbar": "down", "unit": "t_co2e", "current_value": "co2e_per_capita_t"}
 	var f := func(v: float) -> String: return Num.f(v, 2)
 	var done := func(s: float, g: float, d: float, span: float) -> String:
-		return "%s to %s: %s of %s done" % [f.call(s), f.call(g), f.call(d), f.call(span)]
+		return "%s%% to %s%%: %s of %s pt done" % [f.call(s), f.call(g), f.call(d), f.call(span)]
+	var jobs := func(s: float, g: float, d: float, span: float) -> String: return "Unemployment " + done.call(s, g, d, span)
+	var polls := func(s: float, g: float, d: float, span: float) -> String: return "Approval " + done.call(s, g, d, span)
+	var standing := func(now: float, goal: float) -> String: return "Unemployment now %s%% · goal %s%%" % [f.call(now), f.call(goal)]
 	var cases := [
-		["nothing moved", down, 7.4, 7.4, done.call(7.4, 7.0, 0.0, 0.4)],
-		["part of the way", down, 7.4, 7.2, done.call(7.4, 7.0, 0.2, 0.4)],
-		["past the goal", down, 7.4, 6.5, done.call(7.4, 7.0, 0.4, 0.4)],
-		["the wrong way, down", down, 7.4, 7.77, done.call(7.4, 7.0, 0.0, 0.4) + ", now %s the wrong way" % f.call(0.37)],
-		["under a rounding", down, 7.4, 7.4001, done.call(7.4, 7.0, 0.0, 0.4)],
-		["part of the way up", up, 50.0, 51.0, done.call(50.0, 53.0, 1.0, 3.0)],
-		["the wrong way, up", up, 50.0, 49.0, done.call(50.0, 53.0, 0.0, 3.0) + ", now %s the wrong way" % f.call(1.0)],
-		["met at the start", down, 6.8, 7.1, "now %s · goal %s" % [f.call(7.1), f.call(7.0)]],
-		["met within a rounding", down, 7.003, 7.003, "now %s · goal %s" % [f.call(7.0), f.call(7.0)]],
-		["no start kept", down, NAN, 7.4, "now %s · goal %s" % [f.call(7.4), f.call(7.0)]],
-		["terms are counted whole", terms_count, 0.0, 0.0, "0 to 1: 0 of 1 done"],
+		["nothing moved", down, 7.4, 7.4, jobs.call(7.4, 7.0, 0.0, 0.4)],
+		["part of the way", down, 7.4, 7.2, jobs.call(7.4, 7.0, 0.2, 0.4)],
+		["past the goal", down, 7.4, 6.5, jobs.call(7.4, 7.0, 0.4, 0.4)],
+		["the wrong way, down", down, 7.4, 7.77, jobs.call(7.4, 7.0, 0.0, 0.4) + ", now %s pt the wrong way" % f.call(0.37)],
+		["under a rounding", down, 7.4, 7.4001, jobs.call(7.4, 7.0, 0.0, 0.4)],
+		["part of the way up", up, 50.0, 51.0, polls.call(50.0, 53.0, 1.0, 3.0)],
+		["the wrong way, up", up, 50.0, 49.0, polls.call(50.0, 53.0, 0.0, 3.0) + ", now %s pt the wrong way" % f.call(1.0)],
+		["met at the start", down, 6.8, 7.1, standing.call(7.1, 7.0)],
+		["met within a rounding", down, 7.003, 7.003, standing.call(7.0, 7.0)],
+		["no start kept", down, NAN, 7.4, standing.call(7.4, 7.0)],
+		["terms are counted whole", terms_count, 0.0, 0.0, "Terms served 0 to 1: 0 of 1 done"],
+		["a share of GDP", spend, NAN, 5.05, "Deficit now %s%% of GDP · goal %s%% of GDP" % [f.call(5.05), f.call(0.0)]],
+		["tonnes a person", co2, 4.5, 4.4, "CO2e per head %s t to %s t: %s of %s t done" % [f.call(4.5), f.call(3.7), f.call(0.1), f.call(0.8)]],
 	]
 	for case in cases:
 		var said: String = ProgrammeDistance.words(case[1], case[2], case[3])
 		if said != String(case[4]):
 			_fail("%s: '%s', expected '%s'" % [case[0], said, case[4]])
+
+
+## Pain 7: a goal that spends at choice prints its sum a year and the deficit before and after, from the books the
+## game itself computes; one that moves no money prints no such line.
+func _check_a_spending_goal_prints_its_sum(state, loader) -> void:
+	var terms: Dictionary = Programme.terms_of(loader, "prog_the_hospital_year")
+	var ns = state.player()
+	var gdp: float = ns.gdp_eur_bn
+	var deficit: float = ns.deficit_pct_gdp
+	var books := JSON.stringify(ns.to_dict())
+	var line := ProgrammePicker.money_line(state, terms)
+	var share := float(terms["immediate"]["spending_pct_gdp"]["health"])
+	var want := "Costs %s a year." % EffectsStrip.size_text(share / 100.0 * gdp)
+	if not line.begins_with(want):
+		_fail("the hospital year does not say '%s': '%s'" % [want, line])
+	var sim = state.duplicate_state()
+	sim.player().programme = []
+	sim.player().programme_chosen_term = -1
+	sim.player().months_in_term = 0
+	if not Programme.choose(sim, sim.player(), "prog_the_hospital_year", loader)["applied"]:
+		_fail("premise: the hospital year cannot be chosen on the copy")
+	var chosen: float = sim.player().deficit_pct_gdp
+	if is_equal_approx(chosen, deficit) or not line.contains("%s%% of GDP with it" % Num.f(chosen, 2)):
+		_fail("the offer's deficit is not the one choosing books (%s): '%s'" % [Num.f(chosen, 2), line])
+	# The read runs on the live state with a copy of the nation: nothing on the nation may move.
+	if JSON.stringify(ns.to_dict()) != books:
+		_fail("reading the sum moved the books")
+	# A bill that starts next month is not today's deficit, nor the programme's cost.
+	var bill: float = ns.rescue_bill_pct_gdp
+	ns.rescue_bill_pct_gdp = bill + 0.4
+	var lagged := ProgrammePicker.money_line(state, terms)
+	ns.rescue_bill_pct_gdp = bill
+	if lagged != line:
+		_fail("a lagged bill moved the offer's line: '%s' then '%s'" % [line, lagged])
+	var raised := ProgrammePicker.money_line(state, Programme.terms_of(loader, "prog_the_orderly_house"))
+	if not raised.begins_with("Brings in "):
+		_fail("a goal that raises revenue does not say so: '%s'" % raised)
+	var free := ProgrammePicker.money_line(state, Programme.terms_of(loader, "prog_jobs_first"))
+	if free != "":
+		_fail("a goal that moves no money prints '%s'" % free)
 
 
 ## The poll noise is the game's own hiding (the parent, 2026-11-28): every distance on a goal judged on approval reads
