@@ -295,7 +295,7 @@ func push(title: String, body: String, actions: Array = [], art: Texture2D = nul
 	if not actions.is_empty() or lane != NOTES:
 		_asked[id] = {"title": title, "body": body, "actions": actions}
 	_empty[lane].hide()
-	_clear_notes.visible = _rows[NOTES].get_child_count() > 0
+	_show_clear()
 	if _notes.has(id):
 		_show_note(id)
 		_landed()
@@ -423,7 +423,7 @@ func dismiss(id: String) -> void:
 	card.get_parent().remove_child(card)
 	card.queue_free()
 	_empty[lane].visible = lane != NOTES and _rows[lane].get_child_count() == 0
-	_clear_notes.visible = _rows[NOTES].get_child_count() + _kept.get_child_count() + _head.get_child_count() > 0
+	_show_clear()
 	_show_news()
 	card_dismissed.emit(id)
 
@@ -507,10 +507,19 @@ func clear() -> void:
 	news_seen()
 
 
+## The cards that are news: the standing verdict, then the plain notes (a kept card stays out, #403).
+func _news_cards() -> Array[Node]:
+	return _head.get_children() + _rows[NOTES].get_children()
+
+
+func _show_clear() -> void:
+	_clear_notes.visible = _rows[NOTES].get_child_count() + _kept.get_child_count() + _head.get_child_count() > 0
+
+
 ## The notes as the Folder lists them, newest first: {id, title, body, count}.
 func notes() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for card in _rows[NOTES].get_children():
+	for card in _news_cards():
 		var id := _id_of(card)
 		if _notes.has(id):
 			var tag: Label = card.get_child(0).get_node_or_null("ResultTone")
@@ -546,7 +555,7 @@ func keep_card(id: String) -> String:
 
 func news_count() -> int:
 	var n := 0
-	for card in _rows[NOTES].get_children():
+	for card in _news_cards():
 		if not _read.has(_id_of(card)):
 			n += 1
 	return n
@@ -558,7 +567,7 @@ func news_line() -> Button:
 
 ## The news read in the Folder: every plain note there is read.
 func news_seen() -> void:
-	for card in _rows[NOTES].get_children():
+	for card in _news_cards():
 		_read[_id_of(card)] = true
 	_show_news()
 

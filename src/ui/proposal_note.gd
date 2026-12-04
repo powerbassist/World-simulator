@@ -138,13 +138,21 @@ static func _deficit_bn(state) -> float:
 static func deficit_words(before: float, after: float) -> String:
 	var a := EffectsStrip.whole_text(absf(before))
 	var b := EffectsStrip.whole_text(absf(after))
+	# What prints as nothing is neither side.
+	if b == EffectsStrip.whole_text(0.0):
+		return Strings.t("The budget is balanced.")
 	var surplus := after < 0.0
 	if (before < 0.0) != surplus:
-		var crossed := Strings.t("Deficit %s → surplus %s a year.") if surplus else Strings.t("Surplus %s → deficit %s a year.")
-		return crossed % [a, b]
+		if surplus:
+			return Strings.t("Deficit %s → surplus %s a year.") % [a, b]
+		return Strings.t("Surplus %s → deficit %s a year.") % [a, b]
 	if a == b:
-		return (Strings.t("The surplus stays at %s a year.") if surplus else Strings.t("The deficit stays at %s a year.")) % b
-	return (Strings.t("Surplus: %s → %s a year.") if surplus else Strings.t("Deficit: %s → %s a year.")) % [a, b]
+		if surplus:
+			return Strings.t("The surplus stays at %s a year.") % b
+		return Strings.t("The deficit stays at %s a year.") % b
+	if surplus:
+		return Strings.t("Surplus: %s → %s a year.") % [a, b]
+	return Strings.t("Deficit: %s → %s a year.") % [a, b]
 
 
 ## The close's Division step: the month's verdict, then the queue's heads tabled behind it.
@@ -171,16 +179,18 @@ static func card_queue(main, report: Dictionary) -> void:
 ## raised as the news it is. A new card only when that one is gone: dismissed, or a load.
 static func _card_verdict(main, report: Dictionary) -> void:
 	card_ownership_refusal(main)
+	# Read and dropped first: a close with no result must not leave a baseline for a later one.
+	var key: int = main.get_instance_id()
+	var before: Variant = _deficit_before.get(key)
+	_deficit_before.erase(key)
 	var result: Dictionary = report.get("division", {})
 	if result.is_empty():
 		return
 	var law_id := String(result.get("law_id", ""))
-	var key: int = main.get_instance_id()
 	var finance := bool(result.get("finance", false))
 	var figure := ""
-	if finance and _deficit_before.has(key):
-		figure = deficit_words(float(_deficit_before[key]), _deficit_bn(main._state))
-	_deficit_before.erase(key)
+	if finance and before != null:
+		figure = deficit_words(float(before), _deficit_bn(main._state))
 	var text := body(result, main._loader.parties.get(main._state.player().id, []), figure)
 	var tabled: Dictionary = _tabled.get(main.get_instance_id(), {})
 	_tabled.erase(main.get_instance_id())

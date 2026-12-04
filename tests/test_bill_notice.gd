@@ -15,6 +15,7 @@ const WorldMonth = preload("res://src/sim/world_month.gd")
 const Budget = preload("res://src/sim/budget.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const ProposalNote = preload("res://src/ui/proposal_note.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -47,6 +48,8 @@ func _process(_delta: float) -> bool:
 			_month()
 		9:
 			_check("a passed bill", true, ["Carried", "%s → %s" % [_seen[0], _seen[1]]])
+			_check_listed()
+			_check_words()
 			_month()
 		12:
 			if not _notices().is_empty():
@@ -70,6 +73,32 @@ func _process(_delta: float) -> bool:
 			quit(1 if not _failures.is_empty() else 0)
 			return true
 	return false
+
+
+## The standing verdict is still news: the Folder lists it, the line counts it, Clear all offers it.
+func _check_listed() -> void:
+	var inbox = _main._hud.inbox
+	var listed: Array = inbox.notes().filter(func(n): return String(n["title"]) == Strings.t("Finance bill"))
+	if listed.size() != 1:
+		_failures.append("the Folder lists the standing verdict %d times" % listed.size())
+		return
+	var before: int = inbox.news_count()
+	inbox.news_seen()
+	if before == 0 or inbox.news_count() != 0:
+		_failures.append("the news count does not follow the standing verdict (%d, then %d)" % [before, inbox.news_count()])
+	var card: String = inbox.push("Only note", "x")
+	inbox.dismiss(card)
+	inbox._show_clear()
+	if not inbox._clear_notes.visible:
+		_failures.append("Clear all hides while the verdict stands")
+
+
+## A balanced book is neither a deficit nor a surplus of nothing.
+func _check_words() -> void:
+	for before in [2.0, -2.0, 0.0]:
+		var said := ProposalNote.deficit_words(before, 0.0)
+		if said != "The budget is balanced.":
+			_failures.append("from %s to nothing reads '%s'" % [before, said])
 
 
 func _defeat_next() -> void:
