@@ -89,6 +89,7 @@ func _run() -> void:
 
 	_check_no_blocking_holder_at_start()
 	_check_leaving_an_unsaved_game_asks()
+	_check_loading_over_an_unsaved_game_asks()
 	_check_the_pause_menu_still_opens_and_closes()
 	_check_map_is_the_background()
 	_check_hud_lets_the_map_through()
@@ -735,6 +736,81 @@ func _check_the_close_button_asks(menu, gone: Dictionary) -> void:
 		_main._close_pause_menu()
 		if _main._clock.paused:
 			_fail("closing the window over %s lost the running clock" % under)
+
+
+## Pain 12 (closing gate 11-30): Load dropped unsaved progress without a word. It asks first, by the same dirty
+## test as Quit. Load's signal is cut from main: a real load would swap the game out under this file.
+func _check_loading_over_an_unsaved_game_asks() -> void:
+	var panel = _main._save_load_panel
+	var menu = _main._pause_menu
+	var asked: Array[String] = []
+	var wired: Array = panel.load_requested.get_connections()
+	for link in wired:
+		panel.load_requested.disconnect(link["callable"])
+	var count := func(slot: String) -> void: asked.append(slot)
+	panel.load_requested.connect(count)
+	_main._on_save_requested("load_probe")
+	_main._windows.close_all()
+	_main._close_pause_menu()
+	_main._holds.by_hand()
+	_main._clock.paused = false
+	_main._hud.title_bar.save_load_requested.emit()
+	var button := func(text: String) -> Button:
+		for row in panel._slot_list.get_children():
+			if row.is_queued_for_deletion() or not row is HBoxContainer or (row.get_child(0) as Label).text != "load_probe":
+				continue
+			for node in row.get_children():
+				if node is Button and (node as Button).text == text:
+					return node
+		_fail("no '%s' button on the load_probe row" % text)
+		return Button.new()
+	panel._refresh_slot_list()
+	button.call("Load").pressed.emit()
+	if asked != ["load_probe"]:
+		_fail("Load on a saved game did not load at once")
+	asked.clear()
+	var ns = _main._state.player()
+	var before: float = ns.unrest_pct
+	ns.unrest_pct += 1.0
+	button.call("Load").pressed.emit()
+	if not asked.is_empty() or panel._status.text != "This game has unsaved changes.":
+		_fail("Load over an unsaved game did not ask first")
+	if not _main._clock.paused:
+		_fail("the clock runs while Load asks")
+	button.call("Load without saving").pressed.emit()
+	if not asked.is_empty():
+		_fail("a double click on Load dropped the unsaved game")
+	panel.set("_asked_at", -100000)
+	button.call("Load without saving").pressed.emit()
+	if asked != ["load_probe"]:
+		_fail("'Load without saving' did not load")
+	asked.clear()
+	panel.close()
+	if _main._clock.paused:
+		_fail("closing the save screen on the question lost the running clock")
+	_main._hud.title_bar.save_load_requested.emit()
+	if panel._status.text == "This game has unsaved changes." or button.call("Load").text != "Load":
+		_fail("the question about Load outlived the save screen's closing")
+	# Save first, from the question: never over the save being loaded, and once saved Load goes at once.
+	panel._name_field.text = "load_probe"
+	button.call("Load").pressed.emit()
+	var stamp: int = menu.get("_saved")
+	panel._save_btn.pressed.emit()
+	if menu.get("_saved") != stamp:
+		_fail("save first wrote over the save about to be loaded")
+	panel._name_field.text = "load_probe_first"
+	panel._save_btn.pressed.emit()
+	panel._refresh_slot_list()
+	button.call("Load").pressed.emit()
+	if asked != ["load_probe"]:
+		_fail("Load still asked after saving first")
+	panel.close()
+	panel.load_requested.disconnect(count)
+	for link in wired:
+		panel.load_requested.connect(link["callable"])
+	ns.unrest_pct = before
+	_main._holds.by_hand()
+	_main._clock.paused = true
 
 
 ## B16's focus/hotkey trap: with the save dialog visible, the single-letter

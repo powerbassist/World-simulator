@@ -11,6 +11,8 @@ extends PanelContainer
 ## together.
 ##
 ## Built in code, like every other panel here.
+##
+## Over a game with unsaved changes, Load asks first, the way pause_menu.gd's Quit does and by its dirty test.
 
 signal save_requested(slot: String)
 signal load_requested(slot: String)
@@ -23,6 +25,7 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const PauseMenu = preload("res://src/ui/pause_menu.gd")
 
 ## A save name's widest, at text 100: SaveManager's 64 characters of ordinary letters fit.
 const NAME_MAX_PX := 520.0
@@ -34,10 +37,17 @@ var _save_row: HBoxContainer
 var _dirty := true
 var _save_btn: Button
 var _blocked := ""
+## Whether the live game has unsaved changes (pause_menu.gd's watch() sets it). Unset on the main menu's copy:
+## there is no game to lose.
+var unsaved := Callable()
+var _asking: Button  # the Load whose question is up
+var _asking_slot := ""  # "" when no question is up
+var _asked_at := 0
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(520, 420)
+	visibility_changed.connect(_withdraw_the_question)
 
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -129,11 +139,13 @@ func mark_dirty() -> void:
 ## Called by main.gd after a save/load attempt, so the panel reports the
 ## outcome without deciding for itself whether one succeeded.
 func report(message: String) -> void:
+	_withdraw_the_question()
 	_status.text = message
 	_dirty = true
 
 
 func _refresh_slot_list() -> void:
+	_withdraw_the_question()  # its button goes with the old rows
 	for child in _slot_list.get_children():
 		child.queue_free()
 
@@ -180,12 +192,50 @@ func _build_slot_row(slot: String) -> Control:
 
 	var load_btn := Button.new()
 	load_btn.text = tr("Load")
-	load_btn.pressed.connect(func(): load_requested.emit(slot))
+	load_btn.pressed.connect(_on_load_pressed.bind(load_btn, slot))
 	row.add_child(load_btn)
 
 	row.add_child(_build_delete_button(slot))
 
 	return row
+
+
+## The first press on an unsaved game asks, on the button and in the status line; the second loads.
+func _on_load_pressed(button: Button, slot: String) -> void:
+	if _asking == button and Time.get_ticks_msec() - _asked_at < PauseMenu.ANSWER_AFTER_MSEC:
+		return
+	if _asking == button or not unsaved.is_valid() or not unsaved.call():
+		load_requested.emit(slot)
+		return
+	_withdraw_the_question()
+	_asking = button
+	_asking_slot = slot
+	_asked_at = Time.get_ticks_msec()
+	button.text = tr("Load without saving")
+	_status.text = tr("This game has unsaved changes.")
+	_status.theme_type_variation = UiTheme.WARN_TEXT
+	# The keyboard goes to saving first: to the name instead when Save would write over the save asked for.
+	if _names_the_asked_save(_name_field.text.strip_edges()):
+		_name_field.grab_focus()
+		_name_field.select_all()
+	else:
+		_save_btn.grab_focus()
+
+
+## Without case: Windows keeps "Quicksave" and "quicksave" in one file.
+func _names_the_asked_save(slot: String) -> bool:
+	return not _asking_slot.is_empty() and slot.nocasecmp_to(_asking_slot) == 0
+
+
+func _withdraw_the_question() -> void:
+	if _asking_slot.is_empty():
+		return
+	if is_instance_valid(_asking):
+		_asking.text = tr("Load")
+	_asking = null
+	_asking_slot = ""
+	_status.theme_type_variation = &""
+	_status.text = _blocked
 
 
 ## A name's width is its text's up to the cap, read once its theme (and the text size) applies.
@@ -210,6 +260,7 @@ func _build_delete_button(slot: String) -> Button:
 			del_btn.set_meta("armed", true)
 			del_btn.text = tr("Delete?")
 			return
+		_withdraw_the_question()
 		if SaveManager.delete_slot(slot):
 			_status.text = tr("deleted '%s'") % slot
 		else:
@@ -249,5 +300,8 @@ func _on_save_pressed() -> void:
 	# the field; the manager refuses again as the boundary (delete trusts it).
 	if not SaveManager.valid_slot_name(slot):
 		_status.text = tr("a save name is one line of text -- no slashes or dots")
+		return
+	if _names_the_asked_save(slot):
+		_status.text = tr("that is the save you are loading -- type another name")
 		return
 	save_requested.emit(slot)
