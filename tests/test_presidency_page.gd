@@ -48,6 +48,7 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const SeatStrip = preload("res://src/ui/seat_strip.gd")
 const ProgrammeK = preload("res://src/sim/programme_constants.gd")
+const PriorityWords = preload("res://src/ui/priority_words.gd")
 const ChiefMarkView = preload("res://src/ui/chief_mark_view.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
 const Companies = preload("res://src/sim/companies.gd")
@@ -531,6 +532,11 @@ func _check_approval_is_polled() -> void:
 
 func _check_the_words() -> void:
 	_draw()
+	# G18's file title counts too, whether or not this month named one: the first line's, as in a tense month.
+	var lines: Array = BriefingDriver._games.get(_main.get_instance_id(), {}).get("lines", [])
+	if not lines.is_empty():
+		_page._about.text = PriorityWords.title(lines[0], _main._state, _main._loader)
+		_page._about.show()
 	var page_words := _words(_text(_page))
 	var lead_words := _words(_text(_page._lead_box))
 	if page_words > PAGE_WORDS:
@@ -896,6 +902,25 @@ func _check_the_spoken_line_month() -> void:
 		return
 	if _page._said.text != spoken:
 		_fail("the page's chief line '%s' is not the one he spoke '%s'" % [_page._said.text, spoken])
+	# G18: the spoken file is titled under his line only when no lead tile names it already (it reads
+	# once on the page): folded into a tile it shows, with a tile of its own or answered it does not.
+	var ranked: Array = game["lines"]
+	var also: Array = game.get("also", [])
+	var held := Priorities._standing("election", "national", 99999)
+	held["held"] = true
+	var other := Priorities._standing("majority", "seats")
+	other["folded"] = [{"kind": "election", "subject": "national"}]
+	game["spoken_about"] = held
+	game["also"] = []
+	var named := PriorityWords.title(held, _main._state, _main._loader)
+	for case in [["in a tile", [held], ""], ["folded into a tile", [other], named], ["answered", [], ""]]:
+		game["lines"] = case[1]
+		ChiefMarkView.refresh(_main)
+		_draw()
+		if _page._about.text != case[2] or _page._about.visible != (case[2] != ""):
+			_fail("the spoken file %s: '%s' under his line, not '%s'" % [case[0], _page._about.text, case[2]])
+	game["lines"] = ranked
+	game["also"] = also
 	# The next month, before its end: same lines, no new speech.
 	var month := int(_main._state.month)
 	_main._state.month = month % 12 + 1

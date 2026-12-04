@@ -13,6 +13,7 @@ extends RefCounted
 
 const VerbBlock = preload("res://src/ui/verb_block.gd")
 const CompaniesK = preload("res://src/sim/companies_constants.gd")
+const CompaniesAid = preload("res://src/sim/companies_aid.gd")
 const Companies = preload("res://src/sim/companies.gd")
 const Closures = preload("res://src/sim/closures.gd")
 const Region = preload("res://src/core/region.gd")
@@ -103,7 +104,8 @@ static func standing(loader, ns, company) -> String:
 			100.0 * held, EffectsStrip.size_text(held * Companies.output_eur_bn(ns, company) * CompaniesK.DIVIDEND_YIELD, 2)])
 	var intensity := Companies.subsidy_of(ns, company.id)
 	if intensity > 0.0:
-		parts.append(Strings.t("Subsidised %.0f%%") % (100.0 * intensity))
+		parts.append(Strings.t("Subsidised: the state pays %s a year") % EffectsStrip.size_text(
+			CompaniesAid.per_year(ns, company, intensity), 2))
 	var chair := String(ns.companies.get(company.id, {}).get("board_chair", ""))
 	if chair != "":
 		var chair_name: String = loader.person_name(chair)

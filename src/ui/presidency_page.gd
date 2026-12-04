@@ -60,6 +60,7 @@ var _lead_box: HBoxContainer
 var _face: TextureRect
 var _who: Label
 var _said: Label
+var _about: Label
 var _rows_box: VBoxContainer
 var _lead_rows: Array = []
 var _files_tile: Control
@@ -128,6 +129,10 @@ func _build_lead(root: Control) -> void:
 	_said.theme_type_variation = UiTheme.LEAD
 	_said.autowrap_mode = TextServer.AUTOWRAP_WORD
 	said.add_child(_said)
+	_about = Label.new()
+	_about.theme_type_variation = UiTheme.CAPTION
+	_about.autowrap_mode = TextServer.AUTOWRAP_WORD
+	said.add_child(_about)
 	_rows_box = VBoxContainer.new()
 	_rows_box.add_theme_constant_override("separation", 6)
 	said.add_child(_rows_box)
@@ -198,6 +203,8 @@ func _fill_lead(ns) -> void:
 	_who.text = String(_read.get("who", ""))
 	_said.text = String(_read.get("said", ""))
 	_said.visible = not _said.text.is_empty()
+	_about.text = String(_read.get("about", ""))
+	_about.visible = not _about.text.is_empty()
 	_clear(_rows_box)
 	_lead_rows.clear()
 	_files_tile = null

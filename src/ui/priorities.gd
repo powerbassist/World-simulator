@@ -126,13 +126,23 @@ static func held_by_rule(state, loader) -> Dictionary:
 ## months away or less; calm otherwise. An election is not a crisis: weight alone
 ## would play the crisis line for six months before every vote.
 static func situation(lines: Array) -> String:
-	if lines.any(func(l): return String(l["kind"]) == "crisis"):
-		return "crisis"
+	var l := pressing(lines)
+	if l.is_empty():
+		return "calm"
+	return "crisis" if String(l["kind"]) == "crisis" else "tense"
+
+
+## The line that sets the situation, which the chief's own line never names (G18): the first
+## crisis, else the first that makes the month tense; {} in a calm one.
+static func pressing(lines: Array) -> Dictionary:
+	for l in lines:
+		if String(l["kind"]) == "crisis":
+			return l
 	for l in lines:
 		var near := int(l["deadline_month"]) >= 0 and not bool(l["standing"]) and float(l["u"]) >= K.TREND_ONSET
 		if bool(l["held"]) or (near and float(l["w"]) >= K.WEIGHT["decision_minor"]):
-			return "tense"
-	return "calm"
+			return l
+	return {}
 
 
 # --- choosing three -------------------------------------------------------------------

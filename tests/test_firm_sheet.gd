@@ -21,6 +21,8 @@ const Companies = preload("res://src/sim/companies.gd")
 const CompaniesAid = preload("res://src/sim/companies_aid.gd")
 const Closures = preload("res://src/sim/closures.gd")
 const ClosureRegion = preload("res://src/sim/closure_region.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const FirmSheet = preload("res://src/ui/firm_sheet.gd")
 const AidWords = preload("res://src/ui/aid_words.gd")
 const SectorProgramme = preload("res://src/ui/sector_programme.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
@@ -176,6 +178,11 @@ func _check_granted() -> void:
 		_fail("the sheet's Go did not grant the subsidy")
 	if _acted != 1:
 		_fail("the grant emitted acted %d times" % _acted)
+	# Pain 9: the standing line says what the state pays a year, not the aid's bare percent.
+	var pays := EffectsStrip.size_text(CompaniesAid.per_year(ns, _major, Companies.subsidy_of(ns, _major.id)), 2)
+	var standing: String = FirmSheet.standing(_main._loader, ns, _major)
+	if not standing.contains("Subsidised: the state pays %s a year" % pays):
+		_fail("the standing line does not say what the subsidy pays (%s): '%s'" % [pays, standing])
 	# The withdrawal's blocs as the press books them (QA's T1 on #381): the grant kept its
 	# credit on the entry, and a preview on a copy books exactly what the strip prints.
 	var withdraw = _action("withdraw_support")

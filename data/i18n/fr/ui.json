@@ -922,7 +922,7 @@
   "Regulated: %s": "Réglementé : %s",
   "Deregulated: %s": "Déréglementé : %s",
   "Public %.0f%%, %s a year to the treasury": "Public à %.0f %%, %s par an au Trésor",
-  "Subsidised %.0f%%": "Subventionné à %.0f %%",
+  "Subsidised: the state pays %s a year": "Subventionné : l'État paie %s par an",
   "%s has offered %s for %s. The offer lapses in %d months.": "%s a proposé %s pour %s. L'offre expire dans %d mois.",
   "%s is failing. The rescue window stands for %d months; past it the collapse is committed.": "%s est en difficulté. La fenêtre de sauvetage reste ouverte %d mois ; passé ce délai, l'effondrement est acté.",
   "done": "terminé",
