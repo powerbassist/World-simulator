@@ -1211,8 +1211,8 @@ func _on_month_step(step: String, after: bool, report: Dictionary, year: int, mo
 		match step:
 			"Access":
 				_month_capture = {}
-			"Legislature":  # the referendum in flight, to see it resolve (#223 pass 2)
-				_month_capture["referendum_before"] = ProposalNote.referendum_in_flight(_state.player())
+			"Division": ProposalNote.before_division(self)  # the deficit a finance bill is about to move
+			"Legislature": _month_capture["referendum_before"] = ProposalNote.referendum_in_flight(_state.player())  # to see it resolve (#223 pass 2)
 			"Defence":
 				# Counted either side of the tick so an obligation that opens can be
 				# carded without src/sim/ growing a record for the UI to read. Derived

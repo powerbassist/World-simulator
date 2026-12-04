@@ -20,6 +20,9 @@ const ResultTone = preload("res://src/ui/result_tone.gd")
 const LawVerdict = preload("res://src/ui/law_verdict.gd")
 const Referendum = preload("res://src/sim/referendum.gd")
 const Music = preload("res://src/ui/music.gd")
+const FinanceBillLaw = preload("res://src/sim/finance_bill_law.gd")
+const Budget = preload("res://src/sim/budget.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## main's instance id -> {law_id, card}: the card the tabling pushed, which the
 ## division's verdict is set on in place (one card follows the bill). A static
@@ -29,10 +32,15 @@ static var _tabled := {}
 ## main's instance id -> the refusal already told (month|firm|verb), so a refusal that
 ## stands on the record through the month's later steps is one card, not one per step.
 static var _told := {}
+## main's instance id -> the deficit (bn a year) the tabled finance bill's division found.
+static var _deficit_before := {}
+## main's instance id -> the finance verdict's card, at the top of the inbox until the next close.
+static var _standing := {}
 
 
-## `parties`: the nation's Party rows, to name who broke ranks.
-static func body(result: Dictionary, parties: Array = []) -> String:
+## `parties`: the nation's Party rows, to name who broke ranks. `figure`: a sentence put
+## right after the verdict (the finance bill's deficit).
+static func body(result: Dictionary, parties: Array = [], figure := "") -> String:
 	# V5.2 b+ R2 (Systems): the sim tables a bill and divides it at the month's close.
 	if bool(result.get("tabled", false)):
 		return Strings.t("Tabled: the Assembly votes on %s.") % DateText.day_long(int(result["vote_day"]), int(result["vote_month"]))
@@ -62,7 +70,8 @@ static func body(result: Dictionary, parties: Array = []) -> String:
 	if bool(result.get("referendum_route", false)):
 		return Strings.t("To the country -- the vote is scheduled.")
 	if bool(result.get("forced", false)):
-		return _forced(result.get("censure", {}), bool(result.get("struck_down", false)))
+		var forced := _forced(result.get("censure", {}), bool(result.get("struck_down", false)))
+		return forced if figure.is_empty() else "%s %s" % [forced, figure]
 	var counts := [int(result.get("yes_seats", 0)), int(result.get("no_seats", 0)), int(result.get("abstain_seats", 0))]
 	# The assembly's verdict: a bill it carried and the court then struck down is
 	# carried here, the strike a sentence of its own (QA on #158).
@@ -72,6 +81,8 @@ static func body(result: Dictionary, parties: Array = []) -> String:
 	var verdict := Strings.t("Carried: %d for, %d against, %d abstaining.") % counts if carried \
 		else Strings.t("Defeated: %d for, %d against, %d abstaining.") % counts
 	var parts := PackedStringArray([verdict])
+	if not figure.is_empty():
+		parts.append(figure)
 	# The second chamber's word after the assembly's (PRE-GATE 2 B3: held is not failed).
 	var chamber := String(result.get("upper_chamber", Strings.t("second chamber")))
 	if bool(result.get("held_by_upper", false)):
@@ -105,6 +116,45 @@ static func remember(main, law_id: String, card: String) -> void:
 	_tabled[main.get_instance_id()] = {"law_id": law_id, "card": card}
 
 
+## Ahead of the close's Division step: last month's verdict goes back among the notes, and the
+## books a tabled finance bill is about to meet are read.
+static func before_division(main) -> void:
+	main._hud.inbox.settle_card(String(_standing.get(main.get_instance_id(), "")))
+	_standing.erase(main.get_instance_id())
+	var ns = main._state.player()
+	if ns != null and FinanceBillLaw.is_finance(String(ns.tabled_bill.get("law_id", ""))):
+		_deficit_before[main.get_instance_id()] = _deficit_bn(main._state)
+
+
+## Recomputed on a copy of the nation alone: Budget.preview() copies the whole state (33 ms).
+static func _deficit_bn(state) -> float:
+	var ns = state.player().duplicate_state()
+	Budget.recompute(state, ns)
+	return ns.deficit_pct_gdp / 100.0 * ns.gdp_eur_bn
+
+
+## The one figure a finance bill's verdict carries: the deficit a year, before and after.
+## A surplus is never a negative deficit (the author, 2026-11-28).
+static func deficit_words(before: float, after: float) -> String:
+	var a := EffectsStrip.whole_text(absf(before))
+	var b := EffectsStrip.whole_text(absf(after))
+	# What prints as nothing is neither side.
+	if b == EffectsStrip.whole_text(0.0):
+		return Strings.t("The budget is balanced.")
+	var surplus := after < 0.0
+	if (before < 0.0) != surplus:
+		if surplus:
+			return Strings.t("Deficit %s → surplus %s a year.") % [a, b]
+		return Strings.t("Surplus %s → deficit %s a year.") % [a, b]
+	if a == b:
+		if surplus:
+			return Strings.t("The surplus stays at %s a year.") % b
+		return Strings.t("The deficit stays at %s a year.") % b
+	if surplus:
+		return Strings.t("Surplus: %s → %s a year.") % [a, b]
+	return Strings.t("Deficit: %s → %s a year.") % [a, b]
+
+
 ## The close's Division step: the month's verdict, then the queue's heads tabled behind it.
 static func card_division(main, report: Dictionary) -> void:
 	_card_verdict(main, report)
@@ -129,11 +179,19 @@ static func card_queue(main, report: Dictionary) -> void:
 ## raised as the news it is. A new card only when that one is gone: dismissed, or a load.
 static func _card_verdict(main, report: Dictionary) -> void:
 	card_ownership_refusal(main)
+	# Read and dropped first: a close with no result must not leave a baseline for a later one.
+	var key: int = main.get_instance_id()
+	var before: Variant = _deficit_before.get(key)
+	_deficit_before.erase(key)
 	var result: Dictionary = report.get("division", {})
 	if result.is_empty():
 		return
 	var law_id := String(result.get("law_id", ""))
-	var text := body(result, main._loader.parties.get(main._state.player().id, []))
+	var finance := bool(result.get("finance", false))
+	var figure := ""
+	if finance and before != null:
+		figure = deficit_words(float(before), _deficit_bn(main._state))
+	var text := body(result, main._loader.parties.get(main._state.player().id, []), figure)
 	var tabled: Dictionary = _tabled.get(main.get_instance_id(), {})
 	_tabled.erase(main.get_instance_id())
 	# V5.3-0 (d): the division is where a tabled bill is won or lost, so its sting
@@ -144,8 +202,18 @@ static func _card_verdict(main, report: Dictionary) -> void:
 		main._hud.inbox.set_body(card, text)
 		ResultTone.mark(main._hud.inbox, card, tone(result, main._state.player()))
 		main._hud.inbox.raise_card(card)
-		return
-	ResultTone.push(main._hud.inbox, Strings.law_name(main._law_panel._find_law(law_id), law_id), text, tone(result, main._state.player()))
+	else:
+		card = ResultTone.push(main._hud.inbox, Strings.law_name(main._law_panel._find_law(law_id), law_id), text, tone(result, main._state.player()))
+	if finance:
+		_stand(main, card)
+
+
+## The finance verdict stands at the top of the inbox, whole: as a plain note it folded into the
+## "News: N" line and the player only found it in Parliament (the V5.3 closing gate, pain 10).
+static func _stand(main, card: String) -> void:
+	_standing[main.get_instance_id()] = card
+	main._hud.inbox.head_card(card)
+	main._hud.inbox.keep_whole(card)
 
 
 ## How the card's result landed (#222 QA T3: the vote is met on this card, so it

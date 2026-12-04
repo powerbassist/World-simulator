@@ -96,6 +96,9 @@ var _read := {}
 ## #403 pass 2 T2: notes that carry a deadline or a route (the term's countdown, a takeover bid, a firm in
 ## difficulty) stay cards here, above the News line's hidden store; only plain news folds into the line.
 var _kept: VBoxContainer
+## The month's one result that must be met (the finance bill's verdict): above DECISIONS, since a
+## full inbox leaves the notes below the fold.
+var _head: VBoxContainer
 
 
 ## Built in _init, not _ready: U5a's column worked before it was in a tree (the
@@ -141,6 +144,10 @@ func _init() -> void:
 		REQUESTS: tr("Nobody is asking for an audience."),
 		NOTES: tr("No news yet."),
 	}
+	_head = VBoxContainer.new()
+	_head.add_theme_constant_override("separation", 6)
+	lanes.add_child(_head)
+
 	for lane in LANES:
 		var head := HBoxContainer.new()
 		lanes.add_child(head)
@@ -288,7 +295,7 @@ func push(title: String, body: String, actions: Array = [], art: Texture2D = nul
 	if not actions.is_empty() or lane != NOTES:
 		_asked[id] = {"title": title, "body": body, "actions": actions}
 	_empty[lane].hide()
-	_clear_notes.visible = _rows[NOTES].get_child_count() > 0
+	_show_clear()
 	if _notes.has(id):
 		_show_note(id)
 		_landed()
@@ -416,7 +423,7 @@ func dismiss(id: String) -> void:
 	card.get_parent().remove_child(card)
 	card.queue_free()
 	_empty[lane].visible = lane != NOTES and _rows[lane].get_child_count() == 0
-	_clear_notes.visible = _rows[NOTES].get_child_count() + _kept.get_child_count() > 0
+	_show_clear()
 	_show_news()
 	card_dismissed.emit(id)
 
@@ -500,16 +507,40 @@ func clear() -> void:
 	news_seen()
 
 
+## The cards that are news: the standing verdict, then the plain notes (a kept card stays out, #403).
+func _news_cards() -> Array[Node]:
+	return _head.get_children() + _rows[NOTES].get_children()
+
+
+func _show_clear() -> void:
+	_clear_notes.visible = _rows[NOTES].get_child_count() + _kept.get_child_count() + _head.get_child_count() > 0
+
+
 ## The notes as the Folder lists them, newest first: {id, title, body, count}.
 func notes() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for card in _rows[NOTES].get_children():
+	for card in _news_cards():
 		var id := _id_of(card)
 		if _notes.has(id):
 			var tag: Label = card.get_child(0).get_node_or_null("ResultTone")
 			out.append({"id": id, "title": _notes[id]["title"], "body": _notes[id]["body"], "count": _notes[id]["count"],
 				"tag": tag.text if tag != null else "", "tag_variation": String(tag.theme_type_variation) if tag != null else ""})
 	return out
+
+
+## A note stood at the top of the inbox until settle_card() sends it back among the notes.
+func head_card(id: String) -> void:
+	if _notes.has(id) and _cards[id].get_parent() != _head:
+		_cards[id].reparent(_head, false)
+		_show_news()
+
+
+func settle_card(id: String) -> void:
+	if _cards.has(id) and _cards[id].get_parent() == _head:
+		_cards[id].reparent(_rows[NOTES], false)
+		_rows[NOTES].move_child(_cards[id], 0)
+		_read[id] = true  # it stood in front of the player for a month
+		_show_news()
 
 
 ## A note made a card that stays (it carries a deadline or a route); returns the id, so a pusher keeps it in one line.
@@ -524,7 +555,7 @@ func keep_card(id: String) -> String:
 
 func news_count() -> int:
 	var n := 0
-	for card in _rows[NOTES].get_children():
+	for card in _news_cards():
 		if not _read.has(_id_of(card)):
 			n += 1
 	return n
@@ -536,7 +567,7 @@ func news_line() -> Button:
 
 ## The news read in the Folder: every plain note there is read.
 func news_seen() -> void:
-	for card in _rows[NOTES].get_children():
+	for card in _news_cards():
 		_read[_id_of(card)] = true
 	_show_news()
 
@@ -548,6 +579,7 @@ func _landed() -> void:
 
 
 func _show_news() -> void:
+	_head.visible = _head.get_child_count() > 0  # empty, it would still take a gap above DECISIONS
 	_news.text = tr("News: %d") % news_count()
 
 

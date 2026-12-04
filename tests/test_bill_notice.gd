@@ -1,0 +1,171 @@
+extends SceneTree
+
+## Headless test: godot --headless --script res://tests/test_bill_notice.gd
+## Non-zero exit on any failure.
+##
+## V5.3 closing gate, pain 10: the finance bill passed and the player only found out by
+## opening Parliament -- its verdict was a plain note, folded into the inbox's "News: N"
+## line. The month it divides, passed or defeated, the verdict stands inside the inbox's
+## view, above a full inbox, with the deficit before and after; a month with no division
+## gives none; the next close sends it back among the notes.
+
+const FinanceBill = preload("res://src/sim/finance_bill.gd")
+const BillQueue = preload("res://src/sim/bill_queue.gd")
+const WorldMonth = preload("res://src/sim/world_month.gd")
+const Budget = preload("res://src/sim/budget.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const ProposalNote = preload("res://src/ui/proposal_note.gd")
+
+var _failures: Array[String] = []
+var _main
+var _frame := 0
+## The books either side of the last Division step.
+var _seen := ["", ""]
+var _seats := {}
+
+
+func _init() -> void:
+	_main = load("res://src/ui/main.tscn").instantiate()
+	root.add_child(_main)
+
+
+## One step every few frames, so the inbox has laid out before its rects are read.
+func _process(_delta: float) -> bool:
+	_frame += 1
+	match _frame:
+		3:
+			# A full inbox: what a played month carries above its notes.
+			for i in range(24):
+				_main._hud.inbox.push("Decision %d" % i, "A question that waits.", [], null, true)
+			_month()
+		6:
+			if not _notices().is_empty():
+				_failures.append("a month with no division put up a finance card")
+			if _main._hud.inbox._head.visible:
+				_failures.append("the empty top slot takes a gap above the decisions")
+			_table()
+			_month()
+		9:
+			_check("a passed bill", true, ["Carried", "%s → %s" % [_seen[0], _seen[1]]])
+			_check_listed()
+			_check_words()
+			_month()
+		12:
+			if not _notices().is_empty():
+				_failures.append("the verdict still stands a month after its division")
+			_defeat_next()
+			_table()
+			_month()
+			_main._state.player().seats_by_party = _seats
+		15:
+			_check("a defeated bill", false, ["Defeated", "stays at %s" % _seen[1]])
+			# The queued path: its tabling card exists, and the verdict is set on it in place.
+			BillQueue.add(_main._state, {"finance": {"tax_rates_pct": {"vat": 0.5}}})
+			_month()
+			_month()
+		18:
+			_check("a queued bill", true, ["Carried", "%s → %s" % [_seen[0], _seen[1]]])
+			for failure in _failures:
+				printerr("FAIL: " + failure)
+			if _failures.is_empty():
+				print("test_bill_notice: all checks passed")
+			quit(1 if not _failures.is_empty() else 0)
+			return true
+	return false
+
+
+## The standing verdict is still news: the Folder lists it, the line counts it, Clear all offers it.
+func _check_listed() -> void:
+	var inbox = _main._hud.inbox
+	var listed: Array = inbox.notes().filter(func(n): return String(n["title"]) == Strings.t("Finance bill"))
+	if listed.size() != 1:
+		_failures.append("the Folder lists the standing verdict %d times" % listed.size())
+		return
+	var before: int = inbox.news_count()
+	inbox.news_seen()
+	if before == 0 or inbox.news_count() != 0:
+		_failures.append("the news count does not follow the standing verdict (%d, then %d)" % [before, inbox.news_count()])
+	var card: String = inbox.push("Only note", "x")
+	inbox.dismiss(card)
+	inbox._show_clear()
+	if not inbox._clear_notes.visible:
+		_failures.append("Clear all hides while the verdict stands")
+
+
+## A balanced book is neither a deficit nor a surplus of nothing.
+func _check_words() -> void:
+	for before in [2.0, -2.0, 0.0]:
+		var said := ProposalNote.deficit_words(before, 0.0)
+		if said != "The budget is balanced.":
+			_failures.append("from %s to nothing reads '%s'" % [before, said])
+
+
+func _defeat_next() -> void:
+	var ns = _main._state.player()
+	_seats = ns.seats_by_party.duplicate()
+	# Only the government's own seats go, so the next bill falls.
+	for party in ns.seats_by_party:
+		if ns.coalition_party_ids.has(party):
+			ns.seats_by_party[party] = 0
+
+
+func _check(what: String, passed: bool, wanted: Array) -> void:
+	var result: Dictionary = _main._state.player().last_law_result
+	if not bool(result.get("finance", false)) or bool(result.get("passed", false)) != passed:
+		_failures.append("%s: premise, the division read %s" % [what, result])
+		return
+	if passed and _seen[0] == _seen[1]:
+		_failures.append("%s: premise, the bill left the deficit at %s" % [what, _seen[0]])
+	var cards := _notices()
+	if cards.size() != 1:
+		_failures.append("%s: %d finance cards stand in view, expected 1" % [what, cards.size()])
+		return
+	var text := ""
+	for label in (cards[0] as Control).find_children("*", "RichTextLabel", true, false):
+		text += (label as RichTextLabel).get_parsed_text()
+	for part in wanted:
+		if not text.contains(part):
+			_failures.append("%s: the card reads '%s', without '%s'" % [what, text, part])
+
+
+func _table() -> void:
+	var tabling: Dictionary = FinanceBill.table(_main._state, _main._loader, {"spending_pct_gdp": {"infrastructure": 0.4}}, false)
+	if not bool(tabling.get("tabled", false)):
+		_failures.append("premise: the bill was not tabled (%s)" % [tabling])
+
+
+## The month as the game ticks it, main's own hooks before and after each step.
+func _month() -> void:
+	var state = _main._state
+	var hook: Callable = _main._on_month_step.bind(state.year, state.month)
+	WorldMonth.tick_month(state, _main._loader, func(step: String, after: bool, report: Dictionary) -> void:
+		# Read before main's own hook on the way in and out: the books the division met and left.
+		if step == "Division":
+			_seen[1 if after else 0] = _deficit_text()
+		hook.call(step, after, report))
+
+
+## The deficit as the books write it.
+func _deficit_text() -> String:
+	var now := Budget.preview(_main._state, {})
+	return EffectsStrip.whole_text(float(now["deficit_pct_gdp"]) / 100.0 * float(now["gdp_eur_bn"]))
+
+
+## The finance bill cards wholly inside what the inbox shows without scrolling.
+func _notices() -> Array:
+	var out: Array = []
+	var title := Strings.t("Finance bill").to_upper()
+	for label in _main._hud.inbox.find_children("*", "Label", true, false):
+		if not (label as Label).text.begins_with(title):
+			continue
+		var node: Node = label
+		while node != null and not node is PanelContainer:
+			node = node.get_parent()
+		var view: Node = node
+		while view != null and not view is ScrollContainer:
+			view = view.get_parent()
+		var card := node as Control
+		if view != null and card.is_visible_in_tree() and (view as Control).get_global_rect().encloses(card.get_global_rect()) and not out.has(card):
+			out.append(card)
+	return out
