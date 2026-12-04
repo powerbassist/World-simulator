@@ -251,9 +251,14 @@ func _check_the_lane() -> void:
 	ns.programme = [_row(debt, float(debt["goal_value"]) + 9.0), _row(jobs, goal + 0.4)]
 	_draw_page()
 	var columns: Array = _live(box, ProgrammeRuler).map(func(r): return r.get_parent())
-	if columns.size() != 2 or not is_equal_approx(columns[0].custom_minimum_size.x, columns[1].custom_minimum_size.x) \
-			or columns[0].custom_minimum_size.x < columns[0].get_combined_minimum_size().x:
-		_fail("the two rulers' columns differ: %s" % [columns.map(func(c): return c.get_combined_minimum_size().x)])
+	var ends := 0.0
+	for label: Label in columns[0].find_children("*", "Label", true, false):
+		ends += label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			label.get_theme_font_size("font_size")).x
+	if columns.size() != 2 or ends <= 150.0 or columns[0].custom_minimum_size.x < ends \
+			or not is_equal_approx(columns[0].custom_minimum_size.x, columns[1].custom_minimum_size.x):
+		_fail("the two rulers' columns do not share a width that holds %.0f px of ends: %s" % [ends,
+			columns.map(func(c): return c.custom_minimum_size.x)])
 
 	# No start kept: the sentence, no ruler, no start label.
 	ns.programme = [_row(jobs)]
