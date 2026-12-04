@@ -85,8 +85,10 @@ func _ready() -> void:
 ## `book` is finance_books.gd's read; `changes` how many are drafted, as the bill's bar counts them (0 none); `priced` the whole bill's price
 ## (finance_price.gd whole()), empty with no rate drafted; `note` the line the autumn left, "" none; `births` how many
 ## of the changes put a new tax in force, which the forecast cannot take (finance_price.gd whole()): the title says so,
-## and a draft of nothing else shows no difference rather than "no visible effect".
-func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: Forecast, note: String, births := 0) -> void:
+## and a draft of nothing else shows no difference rather than "no visible effect". `amendment`: the figures are the
+## whole bill's while `changes` counts the new rows, and the title's hover says so in the bill document's sentence.
+func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: Forecast, note: String, births := 0,
+		amendment := false) -> void:
 	_books(book, priced)
 	title.uppercase = note == ""
 	if note != "":
@@ -98,6 +100,8 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 	else:
 		title.text = Strings.tn("Your change, against no change", "Your %d changes, against no change", changes).replace("%d", str(changes))
 	title.tooltip_text = title.text
+	if amendment and note == "" and changes > 0:
+		title.tooltip_text += "\n" + Strings.t("An amendment to the bill before the Assembly: the figures are the whole bill's.")
 	var rows: Dictionary = forecast.rows(ns)
 	var bounds: Dictionary = forecast.bounds(ns)
 	var effect: Dictionary = forecast.effect()

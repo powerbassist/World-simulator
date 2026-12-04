@@ -12,9 +12,10 @@ extends Node
 ## months, to the last bit (tests/test_budget_forecast.gd) -- so nothing here is
 ## an estimate. What changes is WHEN the player sees them:
 ##   - "now" is projected once per change of state (a month, a command), not
-##     once per lever move; with a budget drafted, "proposed" is copied off the
-##     state in the same frame and runs next, so the effect (effect())
-##     never subtracts paths that started in different months;
+##     once per lever move; with a budget drafted, the frame that begins the
+##     round copies the state once, "now" and then "proposed" both start from
+##     that copy, so the effect (effect()) never subtracts paths that started
+##     in different months;
 ##   - "proposed" waits until the levers have been still for QUIET_FRAMES, so a
 ##     drag projects once, at its end, whatever moved the lever (drag, wheel,
 ##     keys -- not every one of them ends in drag_ended);
@@ -61,11 +62,15 @@ var _proposed_due := false
 var _want_key := ""
 var _want: Dictionary = {}
 var _quiet := 0
-## The draft's job copied in the same frame as the "now" now running; it runs next.
+## The state this round's two jobs start from, while the draft's is still to run after the "now" now running.
 var _paired = null
 ## What the draft _effect_key does against no change (_difference()).
 var _effect := {}
 var _effect_key := ""
+## state_changed() counted, and the count the draft's job and the effect on screen were begun at.
+var _stamp := 0
+var _job_stamp := 0
+var _effect_stamp := 0
 var _job = null              # Budget.ProjectionJob while one runs
 var _job_key := ""           # "" for "now", else the pending it projects
 ## The frame the panel redrew in -- want() is its refresh's call: that frame has
@@ -91,6 +96,7 @@ func setup(state, loader, months: int) -> void:
 ## The state moved (the panel's mark_dirty): both forecasts are due again, and
 ## stay on screen until they are replaced.
 func state_changed() -> void:
+	_stamp += 1
 	_now_due = true
 	_proposed_due = true
 
@@ -103,6 +109,11 @@ func want(pending: Dictionary, edited: bool) -> void:
 		return
 	_want_key = key
 	_want = pending.duplicate(true)
+	# An effect computed before the state moved is another month's answer: not to be shown again, and due.
+	if _effect_stamp != _stamp:
+		_effect = {}
+		_effect_key = ""
+		_proposed_due = true
 	_quiet = QUIET_FRAMES
 	# A projection of a budget the player has already moved past answers nothing.
 	if _job != null and _job_key != "":
@@ -145,9 +156,13 @@ func _advance(budget_usec: int) -> void:
 	var start := Time.get_ticks_usec()
 	var ran := false
 	while true:
-		if _job == null and not _begin():
-			return
-		if ran and Time.get_ticks_usec() - start >= budget_usec:
+		var began := false
+		if _job == null:
+			if not _begin():
+				return
+			began = true
+		# A world copy made in _begin() is this frame's share.
+		if (ran or began) and Time.get_ticks_usec() - start >= budget_usec:
 			return
 		Budget.projection_step(_job)
 		ran = true
@@ -157,52 +172,58 @@ func _advance(budget_usec: int) -> void:
 			else:
 				_proposed = _job.path
 				_proposed_key = _job_key
-				# "now" was begun from this job's state: it goes first, and this one was copied beside it or since.
+				# This job's state is "now"'s: the round's one copy, or the live state, unmoved since "now" was begun.
 				_effect = _difference(_now, _proposed)
 				_effect_key = _job_key
+				_effect_stamp = _job_stamp
 			_job = null
 			settled.emit()
+			return  # the next job opens with its world copy: not on top of this frame's units
 
 
-## "now" first, always, and the draft with it: its copy is taken in the same call, so the two paths are one state's
-## two futures. A paired draft runs next, so months closing faster than a projection cannot starve it (review pass 1).
+## "now" first, always. With the draft due too, the state is copied here, once and alone in its frame, and both jobs
+## start from that copy: two futures of one state, and no frame pays two world copies (pass 2 on #502). The paired
+## draft runs next, so months closing faster than a projection cannot starve it (review pass 1).
 func _begin() -> bool:
 	var wanted: bool = _want_key != "" and _quiet == 0 and (_proposed_due or _proposed_key != _want_key)
 	if _paired != null:
-		_job = _paired
+		_job = _proposed_job(_paired)
 		_job_key = _want_key
 		_paired = null
 		return true
 	if _now_due:
 		_now_due = false
 		_job_key = ""
-		_job = Budget.projection(_state, {}, _months, _loader)
+		var base = _state
 		if wanted:
 			_proposed_due = false
-			_paired = _proposed_job()
-			if _paired.sim == null:
-				Budget.projection_step(_paired)  # the copy, now
+			_job_stamp = _stamp
+			base = _state.duplicate_state()
+			_paired = base
+		_job = Budget.projection(base, {}, _months, _loader)
 		return true
 	if wanted:
 		_proposed_due = false
+		_job_stamp = _stamp
 		_job_key = _want_key
-		_job = _proposed_job()
+		_job = _proposed_job(_state)
 		return true
 	return false
 
 
-## The proposed budget's projection: the drafted levers through Budget.projection(),
-## and the drafted share moves, if any, on a copy of the state it starts from.
-func _proposed_job():
+## The proposed budget's projection from `base`: the drafted levers through Budget.projection(), and the drafted
+## share moves, if any, on a copy of the state it starts from.
+func _proposed_job(base = null):
 	var pending := _want.duplicate()
 	var moves: Array = pending.get(MOVES_KEY, [])
 	pending.erase(MOVES_KEY)
-	var job = Budget.projection(_state, pending, _months, _loader)
+	var from = _state if base == null else base
+	var job = Budget.projection(from, pending, _months, _loader)
 	if not moves.is_empty():
 		# ONE copy (QA's RECORD on #278: a pre-copy then the job's own was two world
 		# copies in a frame): the job's first step done here, by Budget.projection_step's
 		# own helper, then the moves on that copy, after the levers as Commit books.
-		job.sim = Budget.projection_copy(_state, pending)
+		job.sim = Budget.projection_copy(from, pending)
 		for m in moves:
 			Sectors.move_share(job.sim.player(), _loader, String(m["line"]), String(m["from"]), String(m["to"]), float(m["amount"]))
 	return job
@@ -256,6 +277,8 @@ static func gdp_text(pct: float) -> String:
 ## chart is read with -- growth's mean over year 1, unemployment's largest month, debt at the last month; "gdp" is
 ## GDP's level at the last month, in percent.
 func _difference(base: Array, mine: Array) -> Dictionary:
+	if mine.is_empty() or mine.size() != base.size():
+		return {}  # a failed or short path: the head says it is computing
 	var series := {}
 	for pair in [["growth", "growth_annual_pct"], ["unemployment", "unemployment_pct"], ["debt", "debt_to_gdp_pct"]]:
 		var months := PackedFloat64Array()

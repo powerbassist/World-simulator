@@ -25,6 +25,7 @@ const BooksHead = preload("res://src/ui/books_head.gd")
 const FinanceBooks = preload("res://src/ui/finance_books.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const Forecast = preload("res://src/ui/budget_forecast.gd")
+const FinanceBillLaw = preload("res://src/sim/finance_bill_law.gd")
 const FinanceRead = preload("res://src/sim/finance_read.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
@@ -232,11 +233,14 @@ func _paint(ns) -> void:
 	# bill as the footer and the sheet (FinancePrice.whole), not the new rows alone. The ranges forecast cannot take a kind
 	# put in force nor a tabled programme's or fund's cost: its debt range is the whole bill less those two.
 	var whole := {}
+	var amendment := false
 	if drafted:
-		whole = _price.whole(_loader, _draft, String(FinanceRead.draft(_state, _loader, _draft.bill())["refusal"]) != "")
+		var refused := String(FinanceRead.draft(_state, _loader, _draft.bill())["refusal"]) != ""
+		whole = _price.whole(_loader, _draft, refused)
+		amendment = not refused and FinanceBillLaw.tabled(ns) != null  # the bill document's own test
 	_forecast.want(FinanceMoves.wanted(whole["pending"] if drafted else _draft.pending(), _draft), drafted or _draft.has_moves())
 	var note := Strings.t("The autumn month is over: its creations and abolitions were taken out of the draft.") if _autumn_dropped else ""
-	_head.refresh(ns, _book, _draft.count() if _draft.count() > 0 else _draft.moves().size(), whole, _forecast, note, _draft.births().size())
+	_head.refresh(ns, _book, _draft.count() if _draft.count() > 0 else _draft.moves().size(), whole, _forecast, note, _draft.births().size(), amendment)
 
 
 ## The width the page stops at in columns (window_manager.gd reads it); INF as one table.

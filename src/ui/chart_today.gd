@@ -62,7 +62,8 @@ func _draw() -> void:
 		return
 	var bar := bar_rect()
 	var mid := bar.get_center().y
-	draw_line(Vector2(0.0, mid), Vector2(drawn_width(), mid), UiTheme.EDGE, 1.0)
+	# No width: a hairline of one screen pixel. A width of 1 vanished at the small interface size (Design's R1).
+	draw_line(Vector2(0.0, mid), Vector2(drawn_width(), mid), UiTheme.EDGE)
 	draw_rect(bar, UiTheme.NEUTRAL_BAR)
 	var x := x_of(_today)
 	draw_rect(Rect2(x - 1.0, mid - BAR_H, 2.0, BAR_H * 2.0), UiTheme.TEXT)

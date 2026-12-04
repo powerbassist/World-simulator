@@ -65,6 +65,10 @@ func _process(_delta: float) -> bool:
 	_check_proposed_lands_while_months_keep_closing(forecast)
 	_check_the_effect_of_the_draft(forecast)
 	_check_the_effect_is_taken_from_one_state(forecast)
+	_check_a_round_spreads_its_copies(forecast)
+	_check_an_old_effect_is_not_redrawn(forecast)
+	_check_a_short_path_has_no_effect(forecast)
+	_check_an_amendment_says_whose_figures(forecast)
 	_check_a_new_game_drops_the_job(forecast)
 	_check_a_dropped_projection_is_freed()
 	_finish()
@@ -318,6 +322,72 @@ func _check_the_effect_is_taken_from_one_state(forecast) -> void:
 			break
 	if seen.is_empty() or not is_equal_approx(float(seen["gdp"]), expected):
 		_fail("with the state moving between the two projections the effect read %s, not GDP %s%%" % [seen.get("gdp"), expected])
+
+
+## Pass 2 on #502, take 1: a month closing with a draft open paid two world copies and a step in one frame. The frame
+## that begins such a round takes the one state both paths start from and nothing else; each job copies it later.
+func _check_a_round_spreads_its_copies(forecast) -> void:
+	_panel._on_discard()
+	_draft_line("education", 0.4)
+	forecast.drain()
+	forecast.state_changed()
+	forecast._quiet = 0
+	forecast._advance(0)
+	if forecast._job == null or forecast._paired == null:
+		_fail("a round with a draft began without both its jobs due")
+	elif forecast._job.sim != null or forecast._job.state == _state:
+		_fail("the frame that began the round also copied for 'now', or 'now' starts from the live state")
+	forecast._advance(1 << 62)
+	if forecast._job != null or forecast._paired == null:
+		_fail("the frame that finished 'now' also began the draft, and paid its copy on top")
+	forecast.drain()
+	if _json(forecast.now_path()) != _json(Budget.project(_state, {}, FinancesPanel.PROJECTION_MONTHS, _loader)):
+		_fail("'now' projected from the round's copy is not Budget.project()'s")
+	if _json(forecast.proposed_path()) != _json(Budget.project(_state, _panel._draft.pending(), FinancesPanel.PROJECTION_MONTHS, _loader)):
+		_fail("the draft projected from the round's copy is not Budget.project()'s")
+
+
+## Take 4: the same change redrafted after the state moved is not answered with the old state's effect.
+func _check_an_old_effect_is_not_redrawn(forecast) -> void:
+	_panel._on_discard()
+	_draft_line("health", 0.7)
+	forecast.drain()
+	if forecast.effect().is_empty():
+		_fail("a drained draft has no effect")
+	_panel._on_discard()
+	_redraw()
+	forecast.state_changed()
+	forecast.drain()
+	_draft_line("health", 0.7)
+	if not forecast.effect().is_empty():
+		_fail("redrafted after the state moved, the old effect is shown again")
+	forecast.drain()
+	if forecast.effect().is_empty():
+		_fail("redrafted after the state moved, the effect was never computed again")
+
+
+## Take 2: a path that failed or fell short gives no difference, and the head says it is computing.
+func _check_a_short_path_has_no_effect(forecast) -> void:
+	var path: Array = forecast.now_path()
+	for pair in [[path, []], [path, path.slice(0, 3)], [path.slice(0, 3), path]]:
+		var got: Dictionary = forecast._difference(pair[0], pair[1])
+		if not got.is_empty():
+			_fail("paths of %d and %d months gave a difference" % [pair[0].size(), pair[1].size()])
+
+
+## Design's R2: on an amendment the figures are the whole bill's while the title counts the new rows, and its hover
+## says so, in the bill document's own sentence.
+func _check_an_amendment_says_whose_figures(forecast) -> void:
+	_panel._on_discard()
+	_draft_line("health", 0.7)
+	if _panel._head.title.tooltip_text.contains("whole bill"):
+		_fail("a first bill's title says its figures are the whole bill's")
+	_panel._on_table()
+	_draft_line("education", 0.5)
+	if not _panel._head.title.tooltip_text.contains("the figures are the whole bill's"):
+		_fail("an amendment's title hover reads '%s'" % _panel._head.title.tooltip_text)
+	_panel._on_discard()
+	_redraw()
 
 
 func _check_a_new_game_drops_the_job(forecast) -> void:
