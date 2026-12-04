@@ -35,6 +35,7 @@ func _init() -> void:
 		_check_a_passed_repeatable_law_is_offered_again_and_stacks()
 		_check_a_once_law_keeps_its_flag_and_writes_no_wait()
 		_check_a_held_bill_released_starts_the_wait()
+		_check_a_referendum_carried_starts_the_wait()
 		_check_a_passage_that_shuts_its_law_writes_no_wait()
 	if _failures.is_empty():
 		print("PASS tests/test_law_reoffer.gd")
@@ -80,6 +81,21 @@ func _check_a_held_bill_released_starts_the_wait() -> void:
 		return
 	if int(ns.law_cooldown_months.get(LAW_ID, 0)) != law.cooldown_months or LawGate.shut(ns, law) != LawGate.COOLDOWN:
 		_fail("held release: the wait is %s, the law's is %d" % [ns.law_cooldown_months.get(LAW_ID), law.cooldown_months])
+
+
+## The parent's add to QA's round on #498: the country's yes is the third road into apply(),
+## and a mutant that skipped the wait there survived. The settle runs in
+## Legislature.tick_month() after the countdown, so the wait starts at its full length.
+func _check_a_referendum_carried_starts_the_wait() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	var ns = state.player()
+	var law = Bills.by_id(_loader, LAW_ID)
+	Legislature._settle_referendum(state, ns, _loader, {"law_id": LAW_ID, "passed": true})
+	if not ns.law_ledger.has(LAW_ID):
+		_fail("referendum: the carried law did not come into force")
+		return
+	if int(ns.law_cooldown_months.get(LAW_ID, 0)) != law.cooldown_months or LawGate.shut(ns, law) != LawGate.COOLDOWN:
+		_fail("referendum: the wait is %s, the law's is %d" % [ns.law_cooldown_months.get(LAW_ID), law.cooldown_months])
 
 
 ## QA's TAKE on #498: a law its own passage shuts by another rule takes no wait, so the row
