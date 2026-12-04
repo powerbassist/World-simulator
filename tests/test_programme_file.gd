@@ -539,9 +539,9 @@ func _check_the_distance_words() -> void:
 	var f := func(v: float) -> String: return Num.f(v, 2)
 	var done := func(s: float, g: float, d: float, span: float) -> String:
 		return "%s%% to %s%%: %s of %s pt done" % [f.call(s), f.call(g), f.call(d), f.call(span)]
-	var jobs := func(s: float, g: float, d: float, span: float) -> String: return "Unemployment: " + done.call(s, g, d, span)
-	var polls := func(s: float, g: float, d: float, span: float) -> String: return "Approval: " + done.call(s, g, d, span)
-	var standing := func(now: float, goal: float) -> String: return "Unemployment: now %s%% · goal %s%%" % [f.call(now), f.call(goal)]
+	var jobs := func(s: float, g: float, d: float, span: float) -> String: return "Unemployment " + done.call(s, g, d, span)
+	var polls := func(s: float, g: float, d: float, span: float) -> String: return "Approval " + done.call(s, g, d, span)
+	var standing := func(now: float, goal: float) -> String: return "Unemployment now %s%% · goal %s%%" % [f.call(now), f.call(goal)]
 	var cases := [
 		["nothing moved", down, 7.4, 7.4, jobs.call(7.4, 7.0, 0.0, 0.4)],
 		["part of the way", down, 7.4, 7.2, jobs.call(7.4, 7.0, 0.2, 0.4)],
@@ -553,9 +553,9 @@ func _check_the_distance_words() -> void:
 		["met at the start", down, 6.8, 7.1, standing.call(7.1, 7.0)],
 		["met within a rounding", down, 7.003, 7.003, standing.call(7.0, 7.0)],
 		["no start kept", down, NAN, 7.4, standing.call(7.4, 7.0)],
-		["terms are counted whole", terms_count, 0.0, 0.0, "Terms served: 0 to 1: 0 of 1 done"],
-		["a share of GDP", spend, NAN, 5.05, "Deficit: now %s%% of GDP · goal %s%% of GDP" % [f.call(5.05), f.call(0.0)]],
-		["tonnes a person", co2, 4.5, 4.4, "CO2e per head: %s t to %s t: %s of %s t done" % [f.call(4.5), f.call(3.7), f.call(0.1), f.call(0.8)]],
+		["terms are counted whole", terms_count, 0.0, 0.0, "Terms served 0 to 1: 0 of 1 done"],
+		["a share of GDP", spend, NAN, 5.05, "Deficit now %s%% of GDP · goal %s%% of GDP" % [f.call(5.05), f.call(0.0)]],
+		["tonnes a person", co2, 4.5, 4.4, "CO2e per head %s t to %s t: %s of %s t done" % [f.call(4.5), f.call(3.7), f.call(0.1), f.call(0.8)]],
 	]
 	for case in cases:
 		var said: String = ProgrammeDistance.words(case[1], case[2], case[3])
@@ -575,8 +575,15 @@ func _check_a_spending_goal_prints_its_sum(state, loader) -> void:
 	var want := "Costs %s a year." % EffectsStrip.size_text(share / 100.0 * gdp)
 	if not line.begins_with(want):
 		_fail("the hospital year does not say '%s': '%s'" % [want, line])
-	if not line.contains("%s%% of GDP with it" % Num.f(deficit + share, 2)):
-		_fail("the hospital year does not say the deficit with it (%s): '%s'" % [Num.f(deficit + share, 2), line])
+	var sim = state.duplicate_state()
+	sim.player().programme = []
+	sim.player().programme_chosen_term = -1
+	sim.player().months_in_term = 0
+	if not Programme.choose(sim, sim.player(), "prog_the_hospital_year", loader)["applied"]:
+		_fail("premise: the hospital year cannot be chosen on the copy")
+	var chosen: float = sim.player().deficit_pct_gdp
+	if is_equal_approx(chosen, deficit) or not line.contains("%s%% of GDP with it" % Num.f(chosen, 2)):
+		_fail("the offer's deficit is not the one choosing books (%s): '%s'" % [Num.f(chosen, 2), line])
 	if not is_equal_approx(ns.deficit_pct_gdp, deficit):
 		_fail("reading the sum moved the books")
 	# A bill that starts next month is not today's deficit, nor the programme's cost.
@@ -586,6 +593,16 @@ func _check_a_spending_goal_prints_its_sum(state, loader) -> void:
 	ns.rescue_bill_pct_gdp = bill
 	if lagged != line:
 		_fail("a lagged bill moved the offer's line: '%s' then '%s'" % [line, lagged])
+	# The detail keeps the line between day ticks and reads it again when the books move.
+	var picker := ProgrammePicker.new(func(_id: String) -> void: pass)
+	picker._state = state
+	var kept := picker._money_for(terms)
+	ns.deficit_pct_gdp = deficit + 1.0
+	var moved_books := picker._money_for(terms)
+	ns.deficit_pct_gdp = deficit
+	if kept != line or moved_books == kept or picker._money_for(terms) != line:
+		_fail("the detail's money line does not follow the books: '%s', '%s'" % [kept, moved_books])
+	picker.free()
 	var raised := ProgrammePicker.money_line(state, Programme.terms_of(loader, "prog_the_orderly_house"))
 	if not raised.begins_with("Brings in "):
 		_fail("a goal that raises revenue does not say so: '%s'" % raised)

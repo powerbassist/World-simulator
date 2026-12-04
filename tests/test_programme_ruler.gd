@@ -78,7 +78,7 @@ func _check_the_states() -> void:
 			_fail("%s: says %s, expected %s" % [case[0], said, case[7]])
 	# The sentence the other surfaces print keeps the surplus worded too.
 	var sentence := ProgrammeDistance.words(DEFICIT, NAN, -0.5)
-	if sentence != "Deficit: now surplus 0.50% of GDP · goal 3.00% of GDP":
+	if sentence != "Deficit now surplus 0.50% of GDP · goal 3.00% of GDP":
 		_fail("the distance sentence reads a surplus as '%s'" % sentence)
 
 
@@ -252,7 +252,7 @@ func _check_the_lane() -> void:
 	said = _text(box)
 	if _live(box, ProgrammeRuler).size() != 0:
 		_fail("a goal with no start figure draws a ruler")
-	if not said.contains("Unemployment: now %.2f%% · goal %.2f%%" % [goal + 0.45, goal]):
+	if not said.contains("Unemployment now %.2f%% · goal %.2f%%" % [goal + 0.45, goal]):
 		_fail("a goal with no start figure does not say where it stands: %s" % said)
 	lane = TermReads.goal_lanes(_main._state, _main._loader)[0]
 	if String(lane.get("start_text", "")) != "":
@@ -273,23 +273,28 @@ func _check_the_lane() -> void:
 ## Each end's words stand at its tick (#473 pass 2): "start" begins at the start tick, clear of the wrong-way zone, and
 ## "goal" ends at the goal's.
 func _check_the_end_labels() -> void:
-	for start_text in ["start 7.40%", "start surplus 0.50%"]:
+	# [start, goal, whether the start still has room to begin at its tick]; the last is the widest a lane can print (the
+	# debt goal's -- a surplus start never has a distance on a goal of 0 or more).
+	for pair in [["start 7.40%", "goal 7.00%", true], ["start 8.68%", "goal 0.00% of GDP", false],
+			["start 116.67%", "goal 115.00% of GDP", false]]:
+		var start_text: String = pair[0]
+		var goal_text: String = pair[1]
 		var gutter := VBoxContainer.new()
 		root.add_child(gutter)
-		ProgrammeRuler.picture(gutter, {"status": ProgrammeK.STATUS_ACTIVE, "start_text": start_text, "goal_text": "goal 7.00",
+		ProgrammeRuler.picture(gutter, {"status": ProgrammeK.STATUS_ACTIVE, "start_text": start_text, "goal_text": goal_text,
 			"read": ProgrammeDistance.split(DOWN, 7.4, 7.45)})
 		gutter.size = Vector2(224.0, 120.0)
 		_sort(gutter)
 		var ruler = _live(gutter, ProgrammeRuler)[0]
 		var from := _label(gutter, start_text)
-		var to := _label(gutter, "goal 7.00")
+		var to := _label(gutter, goal_text)
 		var tick: float = ruler.global_position.x + ruler.start_x()
-		if absf(from.global_position.x - tick) > 2.0:
+		if pair[2] and absf(from.global_position.x - tick) > 2.0:
 			_fail("'%s' begins at x %.0f, its tick at %.0f" % [start_text, from.global_position.x, tick])
 		if absf(to.get_global_rect().end.x - ruler.get_global_rect().end.x) > 2.0 or from.get_global_rect().intersects(to.get_global_rect()):
-			_fail("'goal 7.00' is not at the goal's end, clear of '%s': %s and %s" % [start_text, to.get_global_rect(), from.get_global_rect()])
+			_fail("'%s' is not at the goal's end, clear of '%s': %s and %s" % [goal_text, start_text, to.get_global_rect(), from.get_global_rect()])
 		if gutter.get_combined_minimum_size().x > 224.0:
-			_fail("the ends widen the lane's gutter to %.0f px" % gutter.get_combined_minimum_size().x)
+			_fail("'%s' and '%s' widen the lane's gutter to %.0f px" % [start_text, goal_text, gutter.get_combined_minimum_size().x])
 		gutter.free()
 
 

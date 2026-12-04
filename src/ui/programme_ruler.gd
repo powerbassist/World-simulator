@@ -108,7 +108,7 @@ static func words(parent: Control, lane: Dictionary) -> void:
 		# With no ruler the row's figures are all it says: the judged figure is named.
 		var said := String(part["text"])
 		if read["kind"] == ProgrammeDistance.Kind.NONE:
-			said = ProgrammeDistance.named(read, said)
+			said = ProgrammeDistance.named_standing(read)
 		_word(parent, said, int(part["tone"]))
 
 

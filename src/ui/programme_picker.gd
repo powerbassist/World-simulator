@@ -51,6 +51,10 @@ var _primary: Control = null
 ## What the list was last filled from (the offer's ids, the text size, the language, the term): an equal fill keeps the
 ## rows, so the Folder's rebuild on every day tick costs no list.
 var _filled := ""
+## The detail's money line and what it was read from: money_line() copies the whole state (about 45 ms), and the detail
+## is rebuilt on every day tick.
+var _money := ""
+var _money_from := []
 
 
 ## `choose` is called with the entry id Choose was pressed on.
@@ -244,8 +248,11 @@ func _build_detail(terms: Dictionary) -> void:
 	var block := _detail
 	PanelKit.heading(block, Strings.row_name("programme", terms))
 	PanelKit.rich(block, Strings.row_summary("programme", terms))
-	PanelKit.line(block, "%s · %s" % [read_text(_state, terms), clock_text(terms)], PanelKit.Tone.DIM)
-	var money := money_line(_state, terms)
+	# Each on its own line: the figures with their units wrap mid-phrase beside the clock in this column.
+	PanelKit.line(block, read_text(_state, terms), PanelKit.Tone.DIM)
+	var clock := clock_text(terms)
+	PanelKit.line(block, clock.left(1).to_upper() + clock.substr(1), PanelKit.Tone.DIM)
+	var money := _money_for(terms)
 	if not money.is_empty():
 		PanelKit.line(block, money, PanelKit.Tone.DIM)
 	var liked := liked_by(terms)
@@ -265,6 +272,17 @@ func _build_detail(terms: Dictionary) -> void:
 ## The derived pair, printed beside the clock so the number cannot disagree with where the figure stands.
 static func read_text(state, terms: Dictionary) -> String:
 	return ProgrammeDistance.of(state, terms)
+
+
+## money_line() again only when the entry, the month, the books or the language moved.
+func _money_for(terms: Dictionary) -> String:
+	var ns = _state.player()
+	var from := [_state.get_instance_id(), String(terms["id"]), _state.year, _state.month,
+		ns.deficit_pct_gdp, ns.gdp_eur_bn, Strings.language()]
+	if from != _money_from:
+		_money_from = from
+		_money = money_line(_state, terms)
+	return _money
 
 
 ## What choosing it does to the books, "" when it moves none: the sum a year, today's deficit as the Books show it and
@@ -293,11 +311,11 @@ static func money_line(state, terms: Dictionary) -> String:
 		return ""
 	var seen := ProgrammeDistance.split({"goal_value": 0.0, "progressbar": "down", "unit": "pct_gdp",
 		"current_value": ProgrammeDistance.DEFICIT_FIELD}, NAN, 0.0)
-	var said := Strings.t("Costs %s a year. Deficit: %s now, %s with it.") if gain < 0.0 \
-		else Strings.t("Brings in %s a year. Deficit: %s now, %s with it.")
+	var sum := Strings.t("Costs %s a year.") if gain < 0.0 else Strings.t("Brings in %s a year.")
 	var now: float = state.player().deficit_pct_gdp
-	return said % [EffectsStrip.size_text(gain), ProgrammeDistance.figure(seen, now),
+	var deficit := Strings.t("Deficit: %s now, %s with it.") % [ProgrammeDistance.figure(seen, now),
 		ProgrammeDistance.figure(seen, now + after["deficit_pct_gdp"] - before["deficit_pct_gdp"])]
+	return sum % EffectsStrip.size_text(gain) + "\n" + deficit
 
 
 ## The deadline as offered (the register's months-live counter is the Presidency page's lane now). 0 means

@@ -113,21 +113,21 @@ static func _in_unit(seen: Dictionary, text: String, form: int) -> String:
 ## `start` and `now` as the player sees them, the judged figure named first (blind play 11-30: "5.05" of what).
 static func words(terms: Dictionary, start: float, now: float) -> String:
 	var seen := split(terms, start, now)
-	return named(seen, _sentence(seen))
-
-
-## `said` with the judged figure's name before it.
-static func named(seen: Dictionary, said: String) -> String:
-	return Strings.t("%s: %s") % [Labels.programme_field(String(seen["field"])), said]
-
-
-static func _sentence(seen: Dictionary) -> String:
 	if seen["kind"] == Kind.NONE:
-		return _standing(seen)
-	var said := [figure(seen, seen["start"]), figure(seen, seen["goal"]), _number(seen, "done"), _distance(seen, "span")]
+		return named_standing(seen)
+	var said := [_name(seen), figure(seen, start), figure(seen, seen["goal"]), _number(seen, "done"), _distance(seen, "span")]
 	if seen["kind"] != Kind.WRONG:
-		return Strings.t("%s to %s: %s of %s done") % said
-	return Strings.t("%s to %s: %s of %s done, now %s the wrong way") % (said + [_distance(seen, "wrong")])
+		return Strings.t("%s %s to %s: %s of %s done") % said
+	return Strings.t("%s %s to %s: %s of %s done, now %s the wrong way") % (said + [_distance(seen, "wrong")])
+
+
+## Where a figure with no distance stands, the judged figure named first.
+static func named_standing(seen: Dictionary) -> String:
+	return Strings.t("%s now %s · goal %s") % [_name(seen), figure(seen, seen["now"]), figure(seen, seen["goal"])]
+
+
+static func _name(seen: Dictionary) -> String:
+	return Labels.programme_field(String(seen["field"]))
 
 
 ## The status words of a read, {text, tone}, the headline last (the strip prints that one alone). A moved figure
