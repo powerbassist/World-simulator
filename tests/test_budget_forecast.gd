@@ -258,6 +258,21 @@ func _check_the_effect_of_the_draft(forecast) -> void:
 		var hover: String = head.tiles["growth"]["months"].note
 		if hover != "GDP in 2 years: %s%% against no change" % Num.fs(gdp, 1):
 			_fail("the growth chart's hover says '%s' for GDP %s%%" % [hover, gdp])
+	# One reserved width plain and drafted, a tile's words and its shown chart, and the deficit's share: else the head
+	# wraps in one state only and the rows under it jump (the head is a flow; _check_the_head_holds runs themeless,
+	# where both states wrap).
+	var reserved := []
+	for drafted in [0, 1]:
+		head.refresh(_state.player(), _panel._book, drafted, {"deficit_after_pct": 6.0} if drafted == 1 else {}, forecast, "")
+		var widths := [head.deficit_share.custom_minimum_size.x]
+		for id in head.tiles:
+			var tile: Dictionary = head.tiles[id]
+			widths.append(tile["text"].custom_minimum_size.x + tile["months" if drafted == 1 else "today"].custom_minimum_size.x)
+		reserved.append(widths)
+	for i in reserved[0].size():
+		if not is_equal_approx(reserved[0][i], reserved[1][i]):
+			_fail("the head reserves %s plain and %s drafted" % [reserved[0], reserved[1]])
+			break
 	# The effect on screen is marked while its paired recompute waits behind the new "now" (pass 1 on #502).
 	forecast._paired = RefCounted.new()
 	if not forecast.updating():

@@ -11,6 +11,7 @@ const ChartKit = preload("res://src/ui/chart_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Forecast = preload("res://src/ui/budget_forecast.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const ChartMonths = preload("res://src/ui/chart_months.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 
@@ -30,6 +31,9 @@ var deficit_cap: Label
 var deficit: Label
 var deficit_share: RichTextLabel
 var debt: Label
+var _books_title: Label
+var _debt_cap: Label
+var _of_gdp: Label
 ## Measure id -> {"cap", "figure", "sub", "text", "today", "months"}.
 var tiles := {}
 
@@ -38,7 +42,7 @@ func _ready() -> void:
 	add_theme_constant_override("h_separation", 12)
 	add_theme_constant_override("v_separation", GAP)
 	var books := _group(self, false)
-	_micro(books[0]).text = Strings.t("The books")
+	_books_title = _micro(books[0])
 	var left: VBoxContainer = _book_tile(books[1])
 	deficit_cap = _micro(left)
 	deficit = _line(left, UiTheme.FIGURE)
@@ -51,9 +55,9 @@ func _ready() -> void:
 	deficit_share.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	left.add_child(deficit_share)
 	var right: VBoxContainer = _book_tile(books[1])
-	_micro(right).text = Strings.t("Debt")
+	_debt_cap = _micro(right)
 	debt = _line(right, UiTheme.FIGURE)
-	_line(right, UiTheme.CAPTION).text = Strings.t("of GDP")
+	_of_gdp = _line(right, UiTheme.CAPTION)
 	var ahead := _group(self, true)
 	title = _micro(ahead[0])
 	title.clip_text = true
@@ -107,6 +111,17 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 func _books(book: Dictionary, priced: Dictionary) -> void:
 	var now := float(book["deficit_pct"])
 	var surplus := float(book["deficit_bn"]) < 0.0
+	# Every word is set here, not once: the page outlives a change of language.
+	_books_title.text = Strings.t("The books")
+	_debt_cap.text = Strings.t("Debt")
+	_of_gdp.text = Strings.t("of GDP")
+	# The share keeps its drafted width from the first paint, so the tiles beside it never move. A draft that crosses
+	# from deficit to surplus is a word longer and rare: it alone may widen the tile.
+	var font := deficit_share.get_theme_font("normal_font", UiTheme.RICH_CAPTION)
+	var fs := deficit_share.get_theme_font_size("normal_font_size", UiTheme.RICH_CAPTION)
+	var worst := Num.f(8.88, 2)
+	deficit_share.custom_minimum_size.x = ceilf(font.get_string_size(Strings.t("%s → %s of GDP") % [worst, Strings.t("%s%%") % worst],
+		HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
 	deficit_cap.text = Strings.t("Surplus, a year") if surplus else Strings.t("Deficit, a year")
 	deficit.text = EffectsStrip.whole_text(float(book["deficit_bn"]))
 	debt.text = Strings.t("%s%%") % Num.f(float(book["debt_pct"]), 0)
@@ -133,29 +148,17 @@ func _measure(ns, measure: Dictionary, drafted: bool, rows: Dictionary, bounds: 
 	var today: Control = parts["today"]
 	var months: Control = parts["months"]
 	var key := String(measure["key"])
-	# The words' column is as wide as its widest figure in this state, in the figure's own font, so the chart beside
-	# it never moves while a figure computes; a drafted difference is shorter than a range, and the chart gets the room.
+	# The words' column fits this state's widest figure (a drafted difference is shorter than a range, so its chart
+	# gets the room), and the tile's least width is the wider state's in both: a draft must not move where the head wraps.
 	var font := figure.get_theme_font("font", UiTheme.FIGURE)
 	var fs := figure.get_theme_font_size("font_size", UiTheme.FIGURE)
-	var widest := Num.f(float(measure["widest"][0]), int(measure["widest"][1]))
-	var longest: String = Strings.t("%s pp") % Num.fs(-88.8, 1) if drafted else Strings.t("%s to %s%%") % [widest, widest]
-	var column := font.get_string_size(longest, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	if drafted:
-		column = maxf(column, sub.get_theme_font("font", UiTheme.CAPTION).get_string_size(Strings.t("no visible effect"),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, sub.get_theme_font_size("font_size", UiTheme.CAPTION)).x)
 	figure.custom_minimum_size.y = ceilf(font.get_height(fs))
+	var column := _column(parts, measure, drafted)
+	var widest := maxf(column, _column(parts, measure, not drafted))
+	(parts["text"] as Control).custom_minimum_size.x = column
 	today.visible = not drafted
 	months.visible = drafted
 	var tone := UiTheme.FIGURE
-	var name := Strings.t("Unemployment")
-	if id == "growth":
-		name = Strings.t("Growth") if drafted else Strings.t("Growth, a year")
-	elif id == "debt":
-		name = Strings.t("Debt, % of GDP")
-	# The caption with its updating mark is in the width too, or the mark would push the chart aside.
-	column = maxf(column, cap.get_theme_font("font", UiTheme.MICRO).get_string_size((name + Forecast.UPDATING).to_upper(),
-		HORIZONTAL_ALIGNMENT_LEFT, -1, cap.get_theme_font_size("font_size", UiTheme.MICRO)).x)
-	(parts["text"] as Control).custom_minimum_size.x = ceilf(column)
 	if not drafted:
 		var words := String((rows[key] as Array)[0])
 		var known: bool = bounds.has(key)
@@ -192,7 +195,33 @@ func _measure(ns, measure: Dictionary, drafted: bool, rows: Dictionary, bounds: 
 		sub.text = qualifier
 		months.setup(effect["series"][id], measure["up"], hover)
 	figure.theme_type_variation = tone
-	cap.text = name + (Forecast.UPDATING if updating else "")
+	cap.text = _name(id, drafted) + (Forecast.UPDATING if updating else "")
+	for chart: Control in [today, months]:
+		chart.custom_minimum_size.x = ChartMonths.MIN_W * UiTheme.text_scale() + widest - column
+
+
+func _name(id: String, drafted: bool) -> String:
+	if id == "growth":
+		return Strings.t("Growth") if drafted else Strings.t("Growth, a year")
+	return Strings.t("Debt, % of GDP") if id == "debt" else Strings.t("Unemployment")
+
+
+## A forecast tile's words in one state: the widest figure in the figure's font, and the caption with its updating
+## mark, or the mark would push the chart aside.
+func _column(parts: Dictionary, measure: Dictionary, drafted: bool) -> float:
+	var figure: Label = parts["figure"]
+	var cap: Label = parts["cap"]
+	var sub: Label = parts["sub"]
+	var widest := Num.f(float(measure["widest"][0]), int(measure["widest"][1]))
+	var longest: String = Strings.t("%s pp") % Num.fs(-88.8, 1) if drafted else Strings.t("%s to %s%%") % [widest, widest]
+	var out := figure.get_theme_font("font", UiTheme.FIGURE).get_string_size(longest, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		figure.get_theme_font_size("font_size", UiTheme.FIGURE)).x
+	if drafted:
+		out = maxf(out, sub.get_theme_font("font", UiTheme.CAPTION).get_string_size(Strings.t("no visible effect"),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, sub.get_theme_font_size("font_size", UiTheme.CAPTION)).x)
+	return ceilf(maxf(out, cap.get_theme_font("font", UiTheme.MICRO).get_string_size(
+		(_name(String(measure["id"]), drafted) + Forecast.UPDATING).to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1,
+		cap.get_theme_font_size("font_size", UiTheme.MICRO)).x))
 
 
 ## A titled group: [the column its title goes in, the row its tiles go in].
