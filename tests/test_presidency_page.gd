@@ -532,6 +532,11 @@ func _check_approval_is_polled() -> void:
 
 func _check_the_words() -> void:
 	_draw()
+	# G18's file title counts too, whether or not this month named one: the first line's, as in a tense month.
+	var lines: Array = BriefingDriver._games.get(_main.get_instance_id(), {}).get("lines", [])
+	if not lines.is_empty():
+		_page._about.text = PriorityWords.title(lines[0], _main._state, _main._loader)
+		_page._about.show()
 	var page_words := _words(_text(_page))
 	var lead_words := _words(_text(_page._lead_box))
 	if page_words > PAGE_WORDS:
@@ -902,12 +907,25 @@ func _check_the_spoken_line_month() -> void:
 	var about := "" if pressing.is_empty() else PriorityWords.title(pressing, _main._state, _main._loader)
 	if _page._about.text != about or _page._about.visible != (about != ""):
 		_fail("the page's file under his line is '%s', not '%s'" % [_page._about.text, about])
-	# ...and the mark hands it over, whatever this month ranked (a calm one leaves nothing above to see).
-	game["spoken_about"] = "The next election"
+	# ...and the mark hands it over, whatever this month ranked, inside the read's word ceiling; once
+	# the file has left the read (answered), its title goes too (the brief's "no stale line").
+	var ranked: Array = game["lines"]
+	var held := Priorities._standing("election", "national", 99999)
+	held["held"] = true
+	game["lines"] = [held]
+	game["spoken_about"] = held
 	ChiefMarkView.refresh(_main)
 	_draw()
-	if _page._about.text != "The next election" or not _page._about.visible:
-		_fail("a spoken file shows '%s' under his line" % _page._about.text)
+	var named := PriorityWords.title(held, _main._state, _main._loader)
+	if _page._about.text != named or not _page._about.visible:
+		_fail("a spoken file shows '%s' under his line, not '%s'" % [_page._about.text, named])
+	game["lines"] = []
+	ChiefMarkView.refresh(_main)
+	_draw()
+	if _page._about.visible:
+		_fail("the answered file is still named under his line: '%s'" % _page._about.text)
+	game["lines"] = ranked
+	game["spoken_about"] = pressing
 	# The next month, before its end: same lines, no new speech.
 	var month := int(_main._state.month)
 	_main._state.month = month % 12 + 1
