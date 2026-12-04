@@ -1,5 +1,7 @@
 extends SceneTree
 
+const SaveManager = preload("res://src/core/save_manager.gd")
+
 ## Headless test: godot --headless --script res://tests/test_shell.gd
 ## Non-zero exit on any failure.
 ##
@@ -749,6 +751,7 @@ func _check_loading_over_an_unsaved_game_asks() -> void:
 		panel.load_requested.disconnect(link["callable"])
 	var count := func(slot: String) -> void: asked.append(slot)
 	panel.load_requested.connect(count)
+	var was_paused: bool = _main._clock.paused
 	_main._on_save_requested("load_probe")
 	_main._windows.close_all()
 	_main._close_pause_menu()
@@ -798,15 +801,33 @@ func _check_loading_over_an_unsaved_game_asks() -> void:
 	_main._hud.title_bar.save_load_requested.emit()
 	if panel._status.text == "This game has unsaved changes." or button.call("Load").text != "Load":
 		_fail("the question about Load outlived the save screen's closing")
-	# Save first, from the question: never over the save being loaded, and once saved Load goes at once.
+	# A save refused mid-question (an audience opens) takes the question away: no armed button without its words.
+	button.call("Load").pressed.emit()
+	panel.block_save("blocked")
+	if panel._status.text != "blocked":
+		_fail("a save block left the question's line up")
+	button.call("Load")
+	panel.block_save("")
+	# Save first, from the question: the field offers another name than the save being loaded, and gives
+	# the player's own back if the question goes unanswered.
 	panel._name_field.text = "load_probe"
 	button.call("Load").pressed.emit()
+	if panel._name_field.text != "load_probe 2":
+		_fail("the question left the name field on the save being loaded: '%s'" % panel._name_field.text)
+	panel.close()
+	if panel._name_field.text != "load_probe":
+		_fail("the offered name outlived the question")
+	_main._hud.title_bar.save_load_requested.emit()
+	button.call("Load").pressed.emit()
 	var stamp: int = menu.get("_saved")
+	panel._name_field.text = "LOAD_PROBE"
 	panel._save_btn.pressed.emit()
 	if menu.get("_saved") != stamp:
 		_fail("save first wrote over the save about to be loaded")
-	panel._name_field.text = "load_probe_first"
+	panel._name_field.text = "load_probe 2"
 	panel._save_btn.pressed.emit()
+	if menu.changed() or panel._name_field.text != "load_probe 2":
+		_fail("the first Save from the question did not save under the offered name")
 	panel._refresh_slot_list()
 	button.call("Load").pressed.emit()
 	if asked != ["load_probe"]:
@@ -815,9 +836,12 @@ func _check_loading_over_an_unsaved_game_asks() -> void:
 	panel.load_requested.disconnect(count)
 	for link in wired:
 		panel.load_requested.connect(link["callable"])
+	for slot in ["load_probe", "load_probe 2"]:
+		SaveManager.delete_slot(slot)
 	ns.unrest_pct = before
+	menu.stamp()
 	_main._holds.by_hand()
-	_main._clock.paused = true
+	_main._clock.paused = was_paused
 
 
 ## B16's focus/hotkey trap: with the save dialog visible, the single-letter
