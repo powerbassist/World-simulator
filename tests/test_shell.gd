@@ -1,5 +1,7 @@
 extends SceneTree
 
+const SaveManager = preload("res://src/core/save_manager.gd")
+
 ## Headless test: godot --headless --script res://tests/test_shell.gd
 ## Non-zero exit on any failure.
 ##
@@ -89,6 +91,7 @@ func _run() -> void:
 
 	_check_no_blocking_holder_at_start()
 	_check_leaving_an_unsaved_game_asks()
+	_check_loading_over_an_unsaved_game_asks()
 	_check_the_pause_menu_still_opens_and_closes()
 	_check_map_is_the_background()
 	_check_hud_lets_the_map_through()
@@ -735,6 +738,110 @@ func _check_the_close_button_asks(menu, gone: Dictionary) -> void:
 		_main._close_pause_menu()
 		if _main._clock.paused:
 			_fail("closing the window over %s lost the running clock" % under)
+
+
+## Pain 12 (closing gate 11-30): Load dropped unsaved progress without a word. It asks first, by the same dirty
+## test as Quit. Load's signal is cut from main: a real load would swap the game out under this file.
+func _check_loading_over_an_unsaved_game_asks() -> void:
+	var panel = _main._save_load_panel
+	var menu = _main._pause_menu
+	var asked: Array[String] = []
+	var wired: Array = panel.load_requested.get_connections()
+	for link in wired:
+		panel.load_requested.disconnect(link["callable"])
+	var count := func(slot: String) -> void: asked.append(slot)
+	panel.load_requested.connect(count)
+	var was_paused: bool = _main._clock.paused
+	_main._on_save_requested("load_probe")
+	_main._windows.close_all()
+	_main._close_pause_menu()
+	_main._holds.by_hand()
+	_main._clock.paused = false
+	_main._hud.title_bar.save_load_requested.emit()
+	var button := func(text: String) -> Button:
+		for row in panel._slot_list.get_children():
+			if row.is_queued_for_deletion() or not row is HBoxContainer or (row.get_child(0) as Label).text != "load_probe":
+				continue
+			for node in row.get_children():
+				if node is Button and (node as Button).text == text:
+					return node
+		_fail("no '%s' button on the load_probe row" % text)
+		return Button.new()
+	panel._refresh_slot_list()
+	button.call("Load").pressed.emit()
+	if asked != ["load_probe"]:
+		_fail("Load on a saved game did not load at once")
+	asked.clear()
+	var ns = _main._state.player()
+	var before: float = ns.unrest_pct
+	ns.unrest_pct += 1.0
+	var load_btn: Button = button.call("Load")
+	var width: float = load_btn.get_combined_minimum_size().x
+	load_btn.pressed.emit()
+	if not asked.is_empty() or panel._status.text != "This game has unsaved changes.":
+		_fail("Load over an unsaved game did not ask first")
+	if not is_equal_approx(load_btn.get_combined_minimum_size().x, width):
+		_fail("the question widened Load: the dialog moves under the pointer")
+	# A second Enter must change nothing: on Save it would write over whatever the name field names.
+	if not panel._name_field.has_focus():
+		_fail("the keyboard did not go to the save name")
+	if not _main._clock.paused:
+		_fail("the clock runs while Load asks")
+	button.call("Load without saving").pressed.emit()
+	if not asked.is_empty():
+		_fail("a double click on Load dropped the unsaved game")
+	panel.set("_asked_at", -100000)
+	button.call("Load without saving").pressed.emit()
+	if asked != ["load_probe"]:
+		_fail("'Load without saving' did not load")
+	asked.clear()
+	panel.close()
+	if _main._clock.paused:
+		_fail("closing the save screen on the question lost the running clock")
+	_main._hud.title_bar.save_load_requested.emit()
+	if panel._status.text == "This game has unsaved changes." or button.call("Load").text != "Load":
+		_fail("the question about Load outlived the save screen's closing")
+	# A save refused mid-question (an audience opens) takes the question away: no armed button without its words.
+	button.call("Load").pressed.emit()
+	panel.block_save("blocked")
+	if panel._status.text != "blocked":
+		_fail("a save block left the question's line up")
+	button.call("Load")
+	panel.block_save("")
+	# Save first, from the question: the field offers another name than the save being loaded, and gives
+	# the player's own back if the question goes unanswered.
+	panel._name_field.text = "load_probe"
+	button.call("Load").pressed.emit()
+	if panel._name_field.text != "load_probe 2":
+		_fail("the question left the name field on the save being loaded: '%s'" % panel._name_field.text)
+	panel.close()
+	if panel._name_field.text != "load_probe":
+		_fail("the offered name outlived the question")
+	_main._hud.title_bar.save_load_requested.emit()
+	button.call("Load").pressed.emit()
+	var stamp: int = menu.get("_saved")
+	panel._name_field.text = "LOAD_PROBE"
+	panel._save_btn.pressed.emit()
+	if menu.get("_saved") != stamp:
+		_fail("save first wrote over the save about to be loaded")
+	panel._name_field.text = "load_probe 2"
+	panel._save_btn.pressed.emit()
+	if menu.changed() or panel._name_field.text != "load_probe 2":
+		_fail("the first Save from the question did not save under the offered name")
+	panel._refresh_slot_list()
+	button.call("Load").pressed.emit()
+	if asked != ["load_probe"]:
+		_fail("Load still asked after saving first")
+	panel.close()
+	panel.load_requested.disconnect(count)
+	for link in wired:
+		panel.load_requested.connect(link["callable"])
+	for slot in ["load_probe", "load_probe 2"]:
+		SaveManager.delete_slot(slot)
+	ns.unrest_pct = before
+	menu.stamp()
+	_main._holds.by_hand()
+	_main._clock.paused = was_paused
 
 
 ## B16's focus/hotkey trap: with the save dialog visible, the single-letter

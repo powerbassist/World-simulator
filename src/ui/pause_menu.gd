@@ -11,7 +11,8 @@ extends PanelContainer
 ##
 ## Quit, the window's close button and Main Menu ask first once the game has moved since it was last on disk
 ## (G19, blind play 11-28: Quit closed at once, and there is no autosave by
-## design). "Moved" is a digest of what a save holds, the state and the day.
+## design). "Moved" is a digest of what a save holds, the state and the day. Load asks by the same digest
+## (save_load_panel.gd).
 ##
 ## Built in code, like every other panel here; placement is the owner's
 ## (window_manager.gd's register()).
@@ -76,6 +77,7 @@ func _ready() -> void:
 ## establishing it (a new one, or a load's).
 func watch(main) -> void:
 	_main = main
+	main._save_load_panel.unsaved = changed  # here: main.gd is at its size baseline
 	get_tree().auto_accept_quit = false  # _notification answers the window's close button instead
 	stamp.call_deferred()
 
