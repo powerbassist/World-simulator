@@ -579,6 +579,13 @@ func _check_a_spending_goal_prints_its_sum(state, loader) -> void:
 		_fail("the hospital year does not say the deficit with it (%s): '%s'" % [Num.f(deficit + share, 2), line])
 	if not is_equal_approx(ns.deficit_pct_gdp, deficit):
 		_fail("reading the sum moved the books")
+	# A bill that starts next month is not today's deficit, nor the programme's cost.
+	var bill: float = ns.rescue_bill_pct_gdp
+	ns.rescue_bill_pct_gdp = bill + 0.4
+	var lagged := ProgrammePicker.money_line(state, terms)
+	ns.rescue_bill_pct_gdp = bill
+	if lagged != line:
+		_fail("a lagged bill moved the offer's line: '%s' then '%s'" % [line, lagged])
 	var raised := ProgrammePicker.money_line(state, Programme.terms_of(loader, "prog_the_orderly_house"))
 	if not raised.begins_with("Brings in "):
 		_fail("a goal that raises revenue does not say so: '%s'" % raised)

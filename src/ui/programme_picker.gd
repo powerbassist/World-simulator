@@ -267,8 +267,9 @@ static func read_text(state, terms: Dictionary) -> String:
 	return ProgrammeDistance.of(state, terms)
 
 
-## What choosing it does to the books, "" when it moves none: the sum a year and the deficit without and with it,
-## read off a copy the sim has recomputed both times -- no formula of this panel's own, and no write to the state.
+## What choosing it does to the books, "" when it moves none: the sum a year, today's deficit as the Books show it and
+## that deficit with the programme's own move. The move is the sim's, on a copy -- no formula of this panel's own, and
+## no write to the state; both ends of it are recomputed, so a one-month-lagged bill is not counted as the programme's.
 static func money_line(state, terms: Dictionary) -> String:
 	var immediate: Dictionary = terms.get("immediate", {})
 	var moved := {}
@@ -282,7 +283,10 @@ static func money_line(state, terms: Dictionary) -> String:
 	Budget.recompute(sim, ns)
 	var before := {"deficit_pct_gdp": ns.deficit_pct_gdp, "gdp_eur_bn": ns.gdp_eur_bn}
 	Legislature.apply_effects(sim, ns, moved, null, "programme")
-	Budget.recompute(sim, ns)  # apply_effects recomputes for spending and rates, not for other revenue
+	# apply_effects recomputes for spending and rates but not for other revenue; a second pass would price the debt
+	# off the new deficit, which the choice itself does not.
+	if not moved.has("spending_pct_gdp") and not moved.has("tax_rates_pct"):
+		Budget.recompute(sim, ns)
 	var after := {"deficit_pct_gdp": ns.deficit_pct_gdp, "gdp_eur_bn": ns.gdp_eur_bn}
 	var gain := EffectsStrip.balance_bn(before, after)
 	if absf(gain) < EffectsStrip.SUM_ZERO_BN:
@@ -291,8 +295,9 @@ static func money_line(state, terms: Dictionary) -> String:
 		"current_value": ProgrammeDistance.DEFICIT_FIELD}, NAN, 0.0)
 	var said := Strings.t("Costs %s a year. Deficit: %s now, %s with it.") if gain < 0.0 \
 		else Strings.t("Brings in %s a year. Deficit: %s now, %s with it.")
-	return said % [EffectsStrip.size_text(gain), ProgrammeDistance.figure(seen, before["deficit_pct_gdp"]),
-		ProgrammeDistance.figure(seen, after["deficit_pct_gdp"])]
+	var now: float = state.player().deficit_pct_gdp
+	return said % [EffectsStrip.size_text(gain), ProgrammeDistance.figure(seen, now),
+		ProgrammeDistance.figure(seen, now + after["deficit_pct_gdp"] - before["deficit_pct_gdp"])]
 
 
 ## The deadline as offered (the register's months-live counter is the Presidency page's lane now). 0 means
