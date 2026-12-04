@@ -171,6 +171,9 @@ tests=(
   # itself), per-act accumulation, repeal subtracting through the ONE applier,
   # the refusals (constitutional, unrecorded), event silence, round-trip.
   tests/test_statute_ledger.gd
+  # V5.3 fix pass, pain 11: a passed repeatable law is offered again and a second
+  # passage lays its effects on again, into the same ledger entry.
+  tests/test_law_reoffer.gd
   # V4.2 T2: the composition machine -- the draft refusals, the budget
   # arithmetic and the derived price, countdown-to-composition, the legality
   # scan finding composed laws, the repeal draft (negated preview, NOT in
