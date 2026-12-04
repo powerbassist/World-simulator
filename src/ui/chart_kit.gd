@@ -15,6 +15,8 @@ const Strings = preload("res://src/ui/strings.gd")
 const ChartLine = preload("res://src/ui/chart_line.gd")
 const ChartDots = preload("res://src/ui/chart_dots.gd")
 const ChartRange = preload("res://src/ui/chart_range.gd")
+const ChartToday = preload("res://src/ui/chart_today.gd")
+const ChartMonths = preload("res://src/ui/chart_months.gd")
 const ChartBars = preload("res://src/ui/chart_bars.gd")
 const ChartStack = preload("res://src/ui/chart_stack.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
@@ -142,6 +144,20 @@ static func range_bar(parent: Control, title: String, lo: float, estimate: float
 	chart.setup(lo, estimate, hi, opts)
 	box.set_meta("chart", chart)
 	return box
+
+
+## A range against today (chart_today.gd), untitled: the caller's tile names it. setup(lo, hi, today).
+static func today_range(parent: Control) -> Control:
+	var chart := ChartToday.new()
+	parent.add_child(chart)
+	return chart
+
+
+## A difference a month around zero (chart_months.gd), untitled. setup(series, rising_is_good, hover_note).
+static func months(parent: Control) -> Control:
+	var chart := ChartMonths.new()
+	parent.add_child(chart)
+	return chart
 
 
 ## A total walked change by change (chart_waterfall.gd): today, each signed step from the running total, the total after.

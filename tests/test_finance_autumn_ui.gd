@@ -48,7 +48,7 @@ func _process(_delta: float) -> bool:
 	match _frame:
 		1:
 			_panel.show()
-			_panel.size = Vector2(1240, 820)
+			_panel.size = Vector2(1240, 960)  # no rail aside here, so the head wraps to two rows
 			_state = GameState.new_game(_loader, "FRA")
 			_panel.setup(_state, _loader)
 		3:
@@ -395,13 +395,13 @@ func _check_the_autumn_rows_leave_when_the_month_ends() -> void:
 		_fail("the autumn rows outlived the autumn month: %s" % [draft.bill()])
 	if draft.count() != 1:
 		_fail("the ordinary row did not stay (%d rows)" % draft.count())
-	if not _panel._with.text.contains("autumn month is over"):
-		_fail("the page does not say the autumn rows were taken out: %s" % _panel._with.text)
+	if not _panel._head.title.text.contains("autumn month is over"):
+		_fail("the page does not say the autumn rows were taken out: %s" % _panel._head.title.text)
 	if not FinanceRefusal.reason("autumn").contains("autumn month"):
 		_fail("a refusal for the autumn does not name the month")
 	_panel._on_moved()
 	_panel._paint(ns)
-	if _panel._with.text.contains("autumn month is over"):
+	if _panel._head.title.text.contains("autumn month is over"):
 		_fail("the note outlives the player's next move")
 	# QA's T1 on #371 (the play): the note leaves with ANY change to the draft, not only a slider's, and with a load.
 	for how in ["put in force", "an editor's verb", "a load"]:
@@ -409,7 +409,7 @@ func _check_the_autumn_rows_leave_when_the_month_ends() -> void:
 		draft.set_create(_absent, 0.2)
 		_state.month = autumn_month + 1
 		_panel._paint(ns)
-		if not _panel._with.text.contains("autumn month is over"):
+		if not _panel._head.title.text.contains("autumn month is over"):
 			_fail("premise (%s): the sweep left no note" % how)
 		_state.month = autumn_month
 		match how:
@@ -422,7 +422,7 @@ func _check_the_autumn_rows_leave_when_the_month_ends() -> void:
 		_panel._paint_due = true
 		_panel._dirty = true
 		_panel._process(0.0)
-		if _panel._with.text.contains("autumn month is over"):
+		if _panel._head.title.text.contains("autumn month is over"):
 			_fail("the note outlives %s" % how)
 	_state.month = autumn_month
 	draft.revert()
