@@ -775,6 +775,9 @@ func _check_loading_over_an_unsaved_game_asks() -> void:
 	button.call("Load").pressed.emit()
 	if not asked.is_empty() or panel._status.text != "This game has unsaved changes.":
 		_fail("Load over an unsaved game did not ask first")
+	# A second Enter must change nothing: on Save it would write over whatever the name field names.
+	if not panel._name_field.has_focus():
+		_fail("the keyboard did not go to the save name")
 	if not _main._clock.paused:
 		_fail("the clock runs while Load asks")
 	button.call("Load without saving").pressed.emit()

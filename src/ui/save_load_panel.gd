@@ -217,12 +217,10 @@ func _on_load_pressed(button: Button, slot: String) -> void:
 	# not size.y, which is unsettled on a panel just shown.
 	_status.custom_minimum_size.y = _status.get_theme_font("font").get_height(_status.get_theme_font_size("font_size"))
 	_status.theme_type_variation = UiTheme.WARN_TEXT
-	# The keyboard goes to saving first: to the name instead when Save would write over the save asked for.
-	if _names_the_asked_save(_name_field.text.strip_edges()):
-		_name_field.grab_focus()
-		_name_field.select_all()
-	else:
-		_save_btn.grab_focus()
+	# The keyboard goes to saving first, to the name and not to Save: a second Enter on a focused Save would
+	# write over whatever the name field names, and nothing asks about that.
+	_name_field.grab_focus()
+	_name_field.select_all()
 
 
 ## Without case: Windows keeps "Quicksave" and "quicksave" in one file.
