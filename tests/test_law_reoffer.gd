@@ -33,6 +33,7 @@ func _init() -> void:
 	else:
 		_check_a_passed_repeatable_law_is_offered_again_and_stacks()
 		_check_a_once_law_keeps_its_flag_and_writes_no_wait()
+		_check_a_held_bill_released_starts_the_wait()
 	if _failures.is_empty():
 		print("PASS tests/test_law_reoffer.gd")
 		quit(0)
@@ -61,6 +62,22 @@ func _check_a_once_law_keeps_its_flag_and_writes_no_wait() -> void:
 		_fail("once law: flag %s, wait %s" % [ns.passed_law_ids.has(law.id), ns.law_cooldown_months.get(law.id)])
 	if LawGate.shut(ns, law) != LawGate.PASSED:
 		_fail("once law: the gate reads '%s', not passed" % LawGate.shut(ns, law))
+
+
+## Pass 2's TAKE 4: the wait is written by apply(), so a bill that takes effect by another
+## path starts it too. The second chamber's release runs in Legislature.tick_month() AFTER
+## the countdown, so it starts the wait at its full length (the division's runs before it).
+func _check_a_held_bill_released_starts_the_wait() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	var ns = state.player()
+	var law = Bills.by_id(_loader, LAW_ID)
+	ns.held_bills[LAW_ID] = {"months": 1, "origin": "player"}
+	Legislature.tick_month(state, _loader)
+	if ns.held_bills.has(LAW_ID) or not ns.law_ledger.has(LAW_ID):
+		_fail("held release: the bill was not released into force: held %s, ledger %s" % [ns.held_bills.keys(), ns.law_ledger.keys()])
+		return
+	if int(ns.law_cooldown_months.get(LAW_ID, 0)) != law.cooldown_months or LawGate.shut(ns, law) != LawGate.COOLDOWN:
+		_fail("held release: the wait is %s, the law's is %d" % [ns.law_cooldown_months.get(LAW_ID), law.cooldown_months])
 
 
 ## Proposes the law in the player's current month and runs that month's close (the

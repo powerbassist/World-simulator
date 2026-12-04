@@ -780,7 +780,8 @@ func add_bloc_offset(bloc: String, delta: float, source: String, lo: float, hi: 
 var passed_law_ids := {}
 
 ## String law id -> months remaining before it can be proposed again, counting
-## down every tick. Set on a failed vote; absent once it reaches zero.
+## down every tick. Set on a failed vote and, since #498, on a passage of a law that is
+## not `once`; absent once it reaches zero.
 var law_cooldown_months := {}
 
 ## V4.2. The per-law effect ledger: law id -> {"channels": {…}, "months": [int]}.
