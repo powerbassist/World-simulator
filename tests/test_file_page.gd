@@ -287,13 +287,16 @@ func _check_the_crossing_says_its_cost() -> void:
 	for id in _main._event_cards:
 		if String(_main._event_cards[id]) == String(ev.id):
 			card = String(id)
+	var asked: Array = InboxFiles.of(_main._hud.inbox, card)["actions"]
+	if String(asked[0].get("tooltip", "")) != want or String(asked[1].get("tooltip", "")) != "":
+		_fail("the inbox card's hovers read '%s' and '%s'" % [asked[0].get("tooltip", ""), asked[1].get("tooltip", "")])
 	var page := FileRead.describe(_main, InboxFiles.of(_main._hud.inbox, card))
 	var staff: Dictionary = page["choices"][0]
 	var summit: Dictionary = page["choices"][1]
 	if _money_tags(staff) != [want]:
 		_fail("the crossing's staffing choice shows %s, not '%s'" % [_money_tags(staff), want])
 	if String(staff["tip"]) != want:
-		_fail("the inbox button's hover reads '%s', not '%s'" % [staff["tip"], want])
+		_fail("the page button's hover reads '%s', not '%s'" % [staff["tip"], want])
 	if not _money_tags(summit).is_empty() or String(summit["tip"]) != "":
 		_fail("a choice with no money shows one: %s, hover '%s'" % [_money_tags(summit), summit["tip"]])
 	if float(ns.spending_pct_gdp["infrastructure"]) != held:
