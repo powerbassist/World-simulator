@@ -70,6 +70,7 @@ static func fill(box: VBoxContainer, state, loader, open: Callable) -> Dictionar
 		ActsOn.tag(door, [String(lane["id"])])
 		doors.append(door)
 	_hug([out["vote_row"]] + doors.map(func(door: Control) -> Control: return door.get_parent()))
+	_hug_rulers([out["vote_row"]] + doors.map(func(door: Control) -> Control: return door.get_parent()))
 	if doors.is_empty():
 		doors.append(_unset(rows, state, ns, loader, open))
 	out["doors"] = doors
@@ -189,6 +190,24 @@ static func _hug(rows: Array) -> void:
 		width = maxf(width, ceilf(said.x) + 1.0)
 	for row in rows:
 		(row.get_child(0) as Label).custom_minimum_size.x = minf(width, NAME_MAX_W * scale)
+
+
+## One width for every row's ruler too: ends with their units can need more than RULER_W (a share of GDP), and a row
+## left to grow alone drew a longer ruler than the next and pushed its words out of line.
+static func _hug_rulers(rows: Array) -> void:
+	var scale := UiTheme.text_scale()
+	var width := RULER_W * scale
+	for row in rows:
+		# Measured off the font, as _hug does: a label's minimum is still stale in the frame that builds it.
+		var ends := 0.0
+		for label: Label in row.get_child(2).find_children("*", "Label", true, false):  # i18n: ok a class name
+			ends += ceilf(label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+				label.get_theme_font_size("font_size")).x)
+		# The ends sit past the start's tick, so they get the ruler less the share kept behind it.
+		if ends > 0.0:
+			width = maxf(width, ceilf((ends + roundf(ProgrammeRuler.END_GAP * scale)) / (1.0 - ProgrammeRuler.BEHIND)))
+	for row in rows:
+		(row.get_child(2) as Control).custom_minimum_size.x = width
 
 
 ## A date as a tag, the lead's tags: amber with the hourglass for a count, neutral for "at the vote".

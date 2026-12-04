@@ -22,6 +22,13 @@ const ActsOn = preload("res://src/ui/acts_on.gd")
 const ProgrammeK = preload("res://src/sim/programme_constants.gd")
 const Programme = preload("res://src/sim/programme.gd")
 const Num = preload("res://src/ui/num.gd")
+const Budget = preload("res://src/sim/budget.gd")
+const Legislature = preload("res://src/sim/legislature.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+
+## The `immediate` channels that move the books, applied by the sim's own applier with no loader (none of the three
+## reads one).
+const MONEY_CHANNELS := ["spending_pct_gdp", "tax_rates_pct", "other_revenue_pct_gdp"]
 
 ## An entry's name never squeezes below this (px at 100 %); past it the name clips
 ## and its tooltip carries it whole. The chip columns: the clock, the blocs.
@@ -237,7 +244,14 @@ func _build_detail(terms: Dictionary) -> void:
 	var block := _detail
 	PanelKit.heading(block, Strings.row_name("programme", terms))
 	PanelKit.rich(block, Strings.row_summary("programme", terms))
-	PanelKit.line(block, "%s · %s" % [read_text(_state, terms), clock_text(terms)], PanelKit.Tone.DIM)
+	# Each on its own line: the figures with their units wrap mid-phrase beside the clock in this column.
+	PanelKit.line(block, read_text(_state, terms), PanelKit.Tone.DIM)
+	var clock := clock_text(terms)
+	if not clock.is_empty():
+		PanelKit.line(block, clock.left(1).to_upper() + clock.substr(1), PanelKit.Tone.DIM)
+	var money := money_line(_state, terms)
+	if not money.is_empty():
+		PanelKit.line(block, money, PanelKit.Tone.DIM)
 	var liked := liked_by(terms)
 	if not liked.is_empty():
 		PanelKit.line(block, tr("Welcomed by: %s") % ", ".join(liked.map(func(b): return Labels.bloc(String(b)))), PanelKit.Tone.DIM)
@@ -255,6 +269,40 @@ func _build_detail(terms: Dictionary) -> void:
 ## The derived pair, printed beside the clock so the number cannot disagree with where the figure stands.
 static func read_text(state, terms: Dictionary) -> String:
 	return ProgrammeDistance.of(state, terms)
+
+
+## What choosing it does to the books, "" when it moves none: the sum a year, today's deficit as the Books show it and
+## that deficit with the programme's own move. The move is the sim's, on a copy -- no formula of this panel's own, and
+## no write to the state; both ends of it are recomputed, so a one-month-lagged bill is not counted as the programme's.
+static func money_line(state, terms: Dictionary) -> String:
+	var immediate: Dictionary = terms.get("immediate", {})
+	var moved := {}
+	for channel in MONEY_CHANNELS:
+		if immediate.has(channel):
+			moved[channel] = immediate[channel]
+	if moved.is_empty():
+		return ""
+	# A copy of the player's nation alone (effect_tags.booked's road): the applier and recompute read the state and
+	# write the nation, and copying the whole state cost 45 ms a read.
+	var ns = state.player().duplicate_state()
+	Budget.recompute(state, ns)
+	var before := {"deficit_pct_gdp": ns.deficit_pct_gdp, "gdp_eur_bn": ns.gdp_eur_bn}
+	Legislature.apply_effects(state, ns, moved, null, "programme")
+	# apply_effects recomputes for spending and rates but not for other revenue; a second pass would price the debt
+	# off the new deficit, which the choice itself does not.
+	if not moved.has("spending_pct_gdp") and not moved.has("tax_rates_pct"):
+		Budget.recompute(state, ns)
+	var after := {"deficit_pct_gdp": ns.deficit_pct_gdp, "gdp_eur_bn": ns.gdp_eur_bn}
+	var gain := EffectsStrip.balance_bn(before, after)
+	if absf(gain) < EffectsStrip.SUM_ZERO_BN:
+		return ""
+	var seen := ProgrammeDistance.split({"goal_value": 0.0, "progressbar": "down", "unit": "pct_gdp",
+		"current_value": ProgrammeDistance.DEFICIT_FIELD}, NAN, 0.0)
+	var sum := Strings.t("Costs %s a year.") if gain < 0.0 else Strings.t("Brings in %s a year.")
+	var now: float = state.player().deficit_pct_gdp
+	var deficit := Strings.t("Deficit: %s now, %s with it.") % [ProgrammeDistance.figure(seen, now),
+		ProgrammeDistance.figure(seen, now + after["deficit_pct_gdp"] - before["deficit_pct_gdp"])]
+	return sum % EffectsStrip.size_text(gain) + "\n" + deficit
 
 
 ## The deadline as offered (the register's months-live counter is the Presidency page's lane now). 0 means

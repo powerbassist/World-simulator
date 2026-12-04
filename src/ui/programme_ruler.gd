@@ -15,6 +15,8 @@ const BEHIND := 0.2
 const HEIGHT := 16.0
 const TRACK := 6.0
 const DOT_R := 4.0
+## Between the two end labels, times the text size.
+const END_GAP := 12.0
 
 ## The disc that parts the dot from its track, the surface the ruler stands on; clear on glass, where any colour is a
 ## dark disc on the blur.
@@ -105,11 +107,16 @@ static func words(parent: Control, lane: Dictionary) -> void:
 	if read["kind"] == ProgrammeDistance.Kind.WRONG:
 		parts = [parts[-1]]
 	for part in parts:
-		_word(parent, String(part["text"]), int(part["tone"]))
+		# With no ruler the row's figures are all it says: the judged figure is named.
+		var said := String(part["text"])
+		if read["kind"] == ProgrammeDistance.Kind.NONE:
+			said = ProgrammeDistance.named_standing(read)
+		_word(parent, said, int(part["tone"]))
 
 
 ## The ruler's two ends named: "start …" begins at the start's tick, past the share kept for the wrong way, and gives
-## that share up only when both words need the room; "goal …" ends with the ruler.
+## that share up only when both words need the room (the Overview sizes its column so they do not); "goal …" ends with
+## the ruler.
 static func _ends(gutter: VBoxContainer, start_text: String, goal_text: String) -> void:
 	var ends := HBoxContainer.new()
 	ends.add_theme_constant_override("separation", 0)
@@ -118,6 +125,7 @@ static func _ends(gutter: VBoxContainer, start_text: String, goal_text: String) 
 	lead.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ends.add_child(lead)
 	var named := HBoxContainer.new()
+	named.add_theme_constant_override("separation", roundi(END_GAP * UiTheme.text_scale()))
 	ends.add_child(named)
 	for pair in [[lead, BEHIND], [named, 1.0 - BEHIND]]:
 		pair[0].size_flags_horizontal = Control.SIZE_EXPAND_FILL
