@@ -16,9 +16,12 @@ var _lo := 0.0
 var _hi := 0.0
 var _today := 0.0
 var _has := false
+## The decimals the caller's own figure prints, so the hover reads as the tile does.
+var _places := 1
 
 
-func setup(lo: float, hi: float, today: float) -> void:
+func setup(lo: float, hi: float, today: float, places := 1) -> void:
+	_places = places
 	_lo = lo
 	_hi = hi
 	_today = today
@@ -74,4 +77,4 @@ func _draw() -> void:
 func _get_tooltip(_at: Vector2) -> String:
 	if not _has:
 		return ""
-	return Strings.t("Today %s, in 2 years %s to %s") % [Num.f(_today, 2), Num.f(_lo, 2), Num.f(_hi, 2)]
+	return Strings.t("Today %s%%, in 2 years %s to %s%%") % [Num.f(_today, _places), Num.f(_lo, _places), Num.f(_hi, _places)]

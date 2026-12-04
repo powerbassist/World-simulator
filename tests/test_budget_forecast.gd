@@ -258,8 +258,23 @@ func _check_the_effect_of_the_draft(forecast) -> void:
 		var hover: String = head.tiles["growth"]["months"].note
 		if hover != "GDP in 2 years: %s%% against no change" % Num.fs(gdp, 1):
 			_fail("the growth chart's hover says '%s' for GDP %s%%" % [hover, gdp])
+	# The effect on screen is marked while its paired recompute waits behind the new "now" (pass 1 on #502).
+	forecast._paired = RefCounted.new()
+	if not forecast.updating():
+		_fail("an old effect is shown unmarked while its paired projection waits")
+	forecast._paired = null
+	# A new tax is not in the forecast (pass 1 on #502): alone it shows no difference, never "no visible effect".
+	head.refresh(_state.player(), _panel._book, 1, {}, forecast, "", 1)
+	if head.tiles["debt"]["sub"].text != "not forecast" or not head.title.text.contains("not in this forecast"):
+		_fail("a drafted new tax alone reads '%s' / '%s'" % [head.tiles["debt"]["sub"].text, head.title.text])
+	head.refresh(_state.player(), _panel._book, 2, {}, forecast, "", 1)
+	if head.tiles["debt"]["sub"].text == "not forecast" or not head.title.text.contains("not in this forecast"):
+		_fail("a new tax beside a rate reads '%s' / '%s'" % [head.tiles["debt"]["sub"].text, head.title.text])
 	_panel._on_discard()
 	_redraw()
+	var said: String = head.tiles["growth"]["today"]._get_tooltip(Vector2.ZERO)
+	if not said.begins_with("Today %s%%, in 2 years " % Num.f(_state.player().growth_annual_pct, 1)):
+		_fail("the range bar's hover reads '%s', not as its tile does" % said)
 	if head.title.text != "In 2 years, if nothing changes" or head.tiles["debt"]["months"].visible:
 		_fail("a discarded draft left its effect in the head")
 

@@ -79,14 +79,18 @@ func _ready() -> void:
 
 
 ## `book` is finance_books.gd's read; `changes` how many are drafted, as the bill's bar counts them (0 none); `priced` the whole bill's price
-## (finance_price.gd whole()), empty with no rate drafted; `note` the line the autumn left, "" none.
-func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: Forecast, note: String) -> void:
+## (finance_price.gd whole()), empty with no rate drafted; `note` the line the autumn left, "" none; `births` how many
+## of the changes put a new tax in force, which the forecast cannot take (finance_price.gd whole()): the title says so,
+## and a draft of nothing else shows no difference rather than "no visible effect".
+func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: Forecast, note: String, births := 0) -> void:
 	_books(book, priced)
 	title.uppercase = note == ""
 	if note != "":
 		title.text = note
 	elif changes == 0:
 		title.text = Strings.t("In 2 years, if nothing changes")
+	elif births > 0:
+		title.text = Strings.t("Against no change. A new tax is not in this forecast.")
 	else:
 		title.text = Strings.tn("Your change, against no change", "Your %d changes, against no change", changes).replace("%d", str(changes))
 	title.tooltip_text = title.text
@@ -95,7 +99,7 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 	var effect: Dictionary = forecast.effect()
 	var updating := forecast.updating()
 	for measure in MEASURES:
-		_measure(ns, measure, changes > 0, rows, bounds, effect, updating)
+		_measure(ns, measure, changes > 0, rows, bounds, effect, updating, births > 0 and births >= changes)
 
 
 ## Today's books, and the deficit's share with the whole bill: a surplus is never a negative deficit (the author,
@@ -119,7 +123,8 @@ func _books(book: Dictionary, priced: Dictionary) -> void:
 		deficit_share.text = said
 
 
-func _measure(ns, measure: Dictionary, drafted: bool, rows: Dictionary, bounds: Dictionary, effect: Dictionary, updating: bool) -> void:
+func _measure(ns, measure: Dictionary, drafted: bool, rows: Dictionary, bounds: Dictionary, effect: Dictionary, updating: bool,
+		unseen: bool) -> void:
 	var id := String(measure["id"])
 	var parts: Dictionary = tiles[id]
 	var cap: Label = parts["cap"]
@@ -138,7 +143,6 @@ func _measure(ns, measure: Dictionary, drafted: bool, rows: Dictionary, bounds: 
 	if drafted:
 		column = maxf(column, sub.get_theme_font("font", UiTheme.CAPTION).get_string_size(Strings.t("no visible effect"),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, sub.get_theme_font_size("font_size", UiTheme.CAPTION)).x)
-	(parts["text"] as Control).custom_minimum_size.x = ceilf(column)
 	figure.custom_minimum_size.y = ceilf(font.get_height(fs))
 	today.visible = not drafted
 	months.visible = drafted
@@ -148,6 +152,10 @@ func _measure(ns, measure: Dictionary, drafted: bool, rows: Dictionary, bounds: 
 		name = Strings.t("Growth") if drafted else Strings.t("Growth, a year")
 	elif id == "debt":
 		name = Strings.t("Debt, % of GDP")
+	# The caption with its updating mark is in the width too, or the mark would push the chart aside.
+	column = maxf(column, cap.get_theme_font("font", UiTheme.MICRO).get_string_size((name + Forecast.UPDATING).to_upper(),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, cap.get_theme_font_size("font_size", UiTheme.MICRO)).x)
+	(parts["text"] as Control).custom_minimum_size.x = ceilf(column)
 	if not drafted:
 		var words := String((rows[key] as Array)[0])
 		var known: bool = bounds.has(key)
@@ -155,9 +163,13 @@ func _measure(ns, measure: Dictionary, drafted: bool, rows: Dictionary, bounds: 
 		sub.text = " " if known else Strings.t(Forecast.COMPUTING)
 		if known:
 			var today_value: float = ns.debt_to_gdp_pct() if id == "debt" else (ns.growth_annual_pct if id == "growth" else ns.unemployment_pct)
-			today.setup(bounds[key][0], bounds[key][1], today_value)
+			today.setup(bounds[key][0], bounds[key][1], today_value, int(measure["widest"][1]))
 		else:
 			today.clear()
+	elif unseen:
+		figure.text = WAITING
+		sub.text = Strings.t("not forecast")
+		months.setup(PackedFloat64Array(), measure["up"])
 	elif effect.is_empty():
 		figure.text = WAITING
 		sub.text = Strings.t(Forecast.COMPUTING)

@@ -232,7 +232,7 @@ func effect() -> Dictionary:
 func updating() -> bool:
 	if _want_key == "":
 		return not _now.is_empty() and (_now_due or (_job != null and _job_key == ""))
-	return not effect().is_empty() and (_proposed_due or _job != null)
+	return not effect().is_empty() and (_proposed_due or _job != null or _paired != null)
 
 
 ## The "now" forecast's ranges as numbers, key -> [low, high]; {} before any projection has finished.

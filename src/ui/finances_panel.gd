@@ -236,7 +236,7 @@ func _paint(ns) -> void:
 		whole = _price.whole(_loader, _draft, String(FinanceRead.draft(_state, _loader, _draft.bill())["refusal"]) != "")
 	_forecast.want(FinanceMoves.wanted(whole["pending"] if drafted else _draft.pending(), _draft), drafted or _draft.has_moves())
 	var note := Strings.t("The autumn month is over: its creations and abolitions were taken out of the draft.") if _autumn_dropped else ""
-	_head.refresh(ns, _book, _draft.count() if _draft.count() > 0 else _draft.moves().size(), whole, _forecast, note)
+	_head.refresh(ns, _book, _draft.count() if _draft.count() > 0 else _draft.moves().size(), whole, _forecast, note, _draft.births().size())
 
 
 ## The width the page stops at in columns (window_manager.gd reads it); INF as one table.
