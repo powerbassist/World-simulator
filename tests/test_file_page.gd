@@ -15,6 +15,8 @@ extends SceneTree
 ##     choices (so the press index IS the choice index main.gd answers);
 ##   - a file that is gone reads as such, never as a stale page;
 ##   - a request still waiting never reads "Answered." because its card was put up again (G5, blind play 11-28);
+##   - a choice that moves money with no amount on it (G11): the figure is what answering books, on the card's
+##     tags and on the inbox button's hover, never folded into "+N"; a choice with no money shows none;
 ##   - the `short` label: optional, at most SHORT_MAX characters, absent reads as no short.
 
 const GameEvent = preload("res://src/core/event.gd")
@@ -31,6 +33,9 @@ const InboxFiles = preload("res://src/ui/inbox_files.gd")
 const AudienceDriver = preload("res://src/ui/audience_driver.gd")
 const Audiences = preload("res://src/sim/audiences.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const Events = preload("res://src/sim/events.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const Labels = preload("res://src/ui/labels.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -54,6 +59,8 @@ func _process(_delta: float) -> bool:
 	_check_a_gone_file()
 	_check_a_re_put_request_keeps_its_page()
 	_check_every_option_keeps_its_title()
+	_check_the_crossing_says_its_cost()
+	_check_every_money_choice_says_it()
 	_finish()
 	return true
 
@@ -251,6 +258,100 @@ func _check_an_event_file() -> void:
 	if not _main._windows.is_open("events"):
 		_fail("a click on a note no longer opens Dispatches")
 	inbox.dismiss(note)
+
+
+## The inbox card's own answer buttons, by the event's choice labels.
+func _answers(ns, card: String) -> Array[Button]:
+	var labels: Array = InboxFiles.of(_main._hud.inbox, card)["actions"].map(func(a: Dictionary) -> String: return String(a["label"]))
+	var out: Array[Button] = []
+	out.assign(_main._hud.inbox.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return labels.has(b.text)))
+	return out
+
+
+## The card's money tags: the ones with the euro sign.
+func _money_tags(choice: Dictionary) -> Array:
+	return (choice["tags"] as Array).map(func(t): return String(t["text"])).filter(func(t: String) -> bool: return t.contains("€"))
+
+
+## G11, the closing gate's own event: "Staff your side of the crossing" says what it will book a year, read here from
+## what answering it really books, on the page and on the inbox button's hover; "Make it a summit item" says no sum.
+func _check_the_crossing_says_its_cost() -> void:
+	var ns = _main._state.player()
+	var ev = Events.event_by_id(_main._loader, "for_neighbour_checks")
+	var entry := {"event_id": String(ev.id), "event_name": ev.event_name, "months_left": 3, "severity": 1,
+		"category": ev.category, "interrupt": false}
+	var answered = _main._state.duplicate_state()
+	answered.player().event_queue.assign([entry.duplicate()])
+	var line_before: float = answered.player().spending_pct_gdp["infrastructure"]
+	Events.answer(answered, _main._loader, String(ev.id), "staff_the_crossing")
+	var booked: float = (float(answered.player().spending_pct_gdp["infrastructure"]) - line_before) * answered.player().gdp_eur_bn / 100.0
+	if booked <= 0.0:
+		_fail("premise: staffing the crossing books %f bn" % booked)
+	var want: String = "%s spending %s a year" % [Labels.portfolio("infrastructure"), EffectsStrip.sum_text(booked)]
+	ns.event_queue.assign([entry])
+	var held: float = ns.spending_pct_gdp["infrastructure"]
+	var card: String = ""
+	DeskCards.push(_main, ev, entry)
+	for id in _main._event_cards:
+		if String(_main._event_cards[id]) == String(ev.id):
+			card = String(id)
+	var asked := _answers(ns, card)
+	if asked.size() != 3 or asked[0].get_tooltip() != want or asked[1].get_tooltip() != "":
+		_fail("the inbox card's hovers read %s" % [asked.map(func(b: Button) -> String: return b.get_tooltip())])
+	var page := FileRead.describe(_main, InboxFiles.of(_main._hud.inbox, card))
+	var staff: Dictionary = page["choices"][0]
+	var summit: Dictionary = page["choices"][1]
+	if _money_tags(staff) != [want]:
+		_fail("the crossing's staffing choice shows %s, not '%s'" % [_money_tags(staff), want])
+	if String(staff["tip"]) != want:
+		_fail("the page button's hover reads '%s', not '%s'" % [staff["tip"], want])
+	if not _money_tags(summit).is_empty() or String(summit["tip"]) != "":
+		_fail("a choice with no money shows one: %s, hover '%s'" % [_money_tags(summit), summit["tip"]])
+	if float(ns.spending_pct_gdp["infrastructure"]) != held:
+		_fail("pricing a choice moved the player's own budget")
+	# Months later the sum has moved: the tags and both hovers are priced when read, never at the card's arrival.
+	ns.gdp_eur_bn *= 1.5
+	var later: Dictionary = FileRead.describe(_main, InboxFiles.of(_main._hud.inbox, card))["choices"][0]
+	var hovered := asked[0].get_tooltip() if not asked.is_empty() else ""
+	ns.gdp_eur_bn /= 1.5
+	if _money_tags(later) == [want] or [String(later["tip"])] != _money_tags(later) or [hovered] != _money_tags(later):
+		_fail("after the GDP moved, the tag reads %s, the page hover '%s', the card's '%s'" % [_money_tags(later), later["tip"], hovered])
+	_main._hud.inbox.dismiss(card)
+	ns.event_queue.clear()
+
+
+## Every choice of data/events that moves a spending line, a tax or the other revenue says one sum per thing it
+## moves: other revenue alone (the applier does not recompute for it), and three cuts at once (nothing folds them away).
+func _check_every_money_choice_says_it() -> void:
+	var ns = _main._state.player()
+	var desk: Array = ns.event_queue.duplicate()
+	var live := JSON.stringify(_main._state.to_dict())
+	var swept := 0
+	for ev in _main._loader.events:
+		var moved: Array = ev.choices.map(func(c: Dictionary) -> int:
+			var e: Dictionary = c.get("effects", {})
+			return (e.get("spending_pct_gdp", {}) as Dictionary).size() + (e.get("tax_rates_pct", {}) as Dictionary).size() + int(e.has("other_revenue_pct_gdp")))
+		if moved.max() == 0:
+			continue
+		ns.event_queue.assign([{"event_id": String(ev.id), "months_left": 2}])
+		var page := FileRead.desk_entry(_main, String(ev.id))
+		for i in moved.size():
+			var shown := _money_tags(page["choices"][i])
+			if shown.size() != int(moved[i]):
+				_fail("%s.%s moves %d money lines and shows %s" % [ev.id, ev.choices[i]["id"], moved[i], shown])
+			swept += int(moved[i] > 0)
+	ns.event_queue.assign(desk)
+	if swept == 0:
+		_fail("premise: no choice of data/events moves money")
+	# The pricing reads the live state and writes a copy of the nation: not one saved figure may move.
+	if JSON.stringify(_main._state.to_dict()) != live:
+		_fail("reading every event's money changed the game's state")
+	# Three money lines past two blocs: none is folded away, whatever data/events holds.
+	var three := {"effects": {"bloc_offset": {"rural": 0.02, "urban": -0.02},
+		"spending_pct_gdp": {"health": -0.1, "education": -0.1, "infrastructure": -0.1}}}
+	var told := EffectTags.of(three, EffectTags.booked(_main._state, _main._loader, three))
+	if told.filter(func(t: Dictionary) -> bool: return t.has("money")).size() != 3:
+		_fail("three cuts beside two blocs read %s" % [told])
 
 
 ## QA #333 T1: a request's headline is its ask in words, never a raw id and never "none". Swept over every want
