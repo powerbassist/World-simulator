@@ -570,6 +570,7 @@ func _check_a_spending_goal_prints_its_sum(state, loader) -> void:
 	var ns = state.player()
 	var gdp: float = ns.gdp_eur_bn
 	var deficit: float = ns.deficit_pct_gdp
+	var books := JSON.stringify(ns.to_dict())
 	var line := ProgrammePicker.money_line(state, terms)
 	var share := float(terms["immediate"]["spending_pct_gdp"]["health"])
 	var want := "Costs %s a year." % EffectsStrip.size_text(share / 100.0 * gdp)
@@ -584,7 +585,8 @@ func _check_a_spending_goal_prints_its_sum(state, loader) -> void:
 	var chosen: float = sim.player().deficit_pct_gdp
 	if is_equal_approx(chosen, deficit) or not line.contains("%s%% of GDP with it" % Num.f(chosen, 2)):
 		_fail("the offer's deficit is not the one choosing books (%s): '%s'" % [Num.f(chosen, 2), line])
-	if not is_equal_approx(ns.deficit_pct_gdp, deficit):
+	# The read runs on the live state with a copy of the nation: nothing on the nation may move.
+	if JSON.stringify(ns.to_dict()) != books:
 		_fail("reading the sum moved the books")
 	# A bill that starts next month is not today's deficit, nor the programme's cost.
 	var bill: float = ns.rescue_bill_pct_gdp
@@ -593,16 +595,6 @@ func _check_a_spending_goal_prints_its_sum(state, loader) -> void:
 	ns.rescue_bill_pct_gdp = bill
 	if lagged != line:
 		_fail("a lagged bill moved the offer's line: '%s' then '%s'" % [line, lagged])
-	# The detail keeps the line between day ticks and reads it again when the books move.
-	var picker := ProgrammePicker.new(func(_id: String) -> void: pass)
-	picker._state = state
-	var kept := picker._money_for(terms)
-	ns.deficit_pct_gdp = deficit + 1.0
-	var moved_books := picker._money_for(terms)
-	ns.deficit_pct_gdp = deficit
-	if kept != line or moved_books == kept or picker._money_for(terms) != line:
-		_fail("the detail's money line does not follow the books: '%s', '%s'" % [kept, moved_books])
-	picker.free()
 	var raised := ProgrammePicker.money_line(state, Programme.terms_of(loader, "prog_the_orderly_house"))
 	if not raised.begins_with("Brings in "):
 		_fail("a goal that raises revenue does not say so: '%s'" % raised)

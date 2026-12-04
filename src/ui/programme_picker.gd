@@ -51,10 +51,6 @@ var _primary: Control = null
 ## What the list was last filled from (the offer's ids, the text size, the language, the term): an equal fill keeps the
 ## rows, so the Folder's rebuild on every day tick costs no list.
 var _filled := ""
-## The detail's money line and what it was read from: money_line() copies the whole state (about 45 ms), and the detail
-## is rebuilt on every day tick.
-var _money := ""
-var _money_from := []
 
 
 ## `choose` is called with the entry id Choose was pressed on.
@@ -251,8 +247,9 @@ func _build_detail(terms: Dictionary) -> void:
 	# Each on its own line: the figures with their units wrap mid-phrase beside the clock in this column.
 	PanelKit.line(block, read_text(_state, terms), PanelKit.Tone.DIM)
 	var clock := clock_text(terms)
-	PanelKit.line(block, clock.left(1).to_upper() + clock.substr(1), PanelKit.Tone.DIM)
-	var money := _money_for(terms)
+	if not clock.is_empty():
+		PanelKit.line(block, clock.left(1).to_upper() + clock.substr(1), PanelKit.Tone.DIM)
+	var money := money_line(_state, terms)
 	if not money.is_empty():
 		PanelKit.line(block, money, PanelKit.Tone.DIM)
 	var liked := liked_by(terms)
@@ -274,17 +271,6 @@ static func read_text(state, terms: Dictionary) -> String:
 	return ProgrammeDistance.of(state, terms)
 
 
-## money_line() again only when the entry, the month, the books or the language moved.
-func _money_for(terms: Dictionary) -> String:
-	var ns = _state.player()
-	var from := [_state.get_instance_id(), String(terms["id"]), _state.year, _state.month,
-		ns.deficit_pct_gdp, ns.gdp_eur_bn, Strings.language()]
-	if from != _money_from:
-		_money_from = from
-		_money = money_line(_state, terms)
-	return _money
-
-
 ## What choosing it does to the books, "" when it moves none: the sum a year, today's deficit as the Books show it and
 ## that deficit with the programme's own move. The move is the sim's, on a copy -- no formula of this panel's own, and
 ## no write to the state; both ends of it are recomputed, so a one-month-lagged bill is not counted as the programme's.
@@ -296,15 +282,16 @@ static func money_line(state, terms: Dictionary) -> String:
 			moved[channel] = immediate[channel]
 	if moved.is_empty():
 		return ""
-	var sim = state.duplicate_state()
-	var ns = sim.player()
-	Budget.recompute(sim, ns)
+	# A copy of the player's nation alone (effect_tags.booked's road): the applier and recompute read the state and
+	# write the nation, and copying the whole state cost 45 ms a read.
+	var ns = state.player().duplicate_state()
+	Budget.recompute(state, ns)
 	var before := {"deficit_pct_gdp": ns.deficit_pct_gdp, "gdp_eur_bn": ns.gdp_eur_bn}
-	Legislature.apply_effects(sim, ns, moved, null, "programme")
+	Legislature.apply_effects(state, ns, moved, null, "programme")
 	# apply_effects recomputes for spending and rates but not for other revenue; a second pass would price the debt
 	# off the new deficit, which the choice itself does not.
 	if not moved.has("spending_pct_gdp") and not moved.has("tax_rates_pct"):
-		Budget.recompute(sim, ns)
+		Budget.recompute(state, ns)
 	var after := {"deficit_pct_gdp": ns.deficit_pct_gdp, "gdp_eur_bn": ns.gdp_eur_bn}
 	var gain := EffectsStrip.balance_bn(before, after)
 	if absf(gain) < EffectsStrip.SUM_ZERO_BN:
