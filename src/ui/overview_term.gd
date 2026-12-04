@@ -70,6 +70,7 @@ static func fill(box: VBoxContainer, state, loader, open: Callable) -> Dictionar
 		ActsOn.tag(door, [String(lane["id"])])
 		doors.append(door)
 	_hug([out["vote_row"]] + doors.map(func(door: Control) -> Control: return door.get_parent()))
+	_hug_rulers([out["vote_row"]] + doors.map(func(door: Control) -> Control: return door.get_parent()))
 	if doors.is_empty():
 		doors.append(_unset(rows, state, ns, loader, open))
 	out["doors"] = doors
@@ -189,6 +190,16 @@ static func _hug(rows: Array) -> void:
 		width = maxf(width, ceilf(said.x) + 1.0)
 	for row in rows:
 		(row.get_child(0) as Label).custom_minimum_size.x = minf(width, NAME_MAX_W * scale)
+
+
+## One width for every row's ruler too: ends with their units can need more than RULER_W (a share of GDP), and a row
+## left to grow alone drew a longer ruler than the next and pushed its words out of line.
+static func _hug_rulers(rows: Array) -> void:
+	var width := RULER_W * UiTheme.text_scale()
+	for row in rows:
+		width = maxf(width, (row.get_child(2) as Control).get_combined_minimum_size().x)
+	for row in rows:
+		(row.get_child(2) as Control).custom_minimum_size.x = width
 
 
 ## A date as a tag, the lead's tags: amber with the hourglass for a count, neutral for "at the vote".

@@ -246,6 +246,15 @@ func _check_the_lane() -> void:
 	if _live(box, ProgrammeRuler).size() != 2:
 		_fail("two running goals draw %d rulers" % _live(box, ProgrammeRuler).size())
 
+	# A share of GDP's longer ends do not make its ruler longer than the next row's (frames, 2026-12-04).
+	var debt := _entry("debt_to_gdp_pct")
+	ns.programme = [_row(debt, float(debt["goal_value"]) + 9.0), _row(jobs, goal + 0.4)]
+	_draw_page()
+	var columns: Array = _live(box, ProgrammeRuler).map(func(r): return r.get_parent())
+	if columns.size() != 2 or not is_equal_approx(columns[0].custom_minimum_size.x, columns[1].custom_minimum_size.x) \
+			or columns[0].custom_minimum_size.x < columns[0].get_combined_minimum_size().x:
+		_fail("the two rulers' columns differ: %s" % [columns.map(func(c): return c.get_combined_minimum_size().x)])
+
 	# No start kept: the sentence, no ruler, no start label.
 	ns.programme = [_row(jobs)]
 	_draw_page()
