@@ -37,6 +37,7 @@ var _loader
 var _state
 var _panel
 var _frame := 0
+var _head_tall := 0.0
 var _rows_y := 0.0
 
 
@@ -105,20 +106,21 @@ func _process(_delta: float) -> bool:
 		5:
 			if absf(_revenue_row_y() - _rows_y) > 0.5:
 				_fail("the rows moved %s px when the forecast settled (QA's B1)" % (_revenue_row_y() - _rows_y))
-			_check_the_lead_reads_whole("once settled")
-			if _panel._ranges.size.y < FinancesPanel.ranges_height(1.0) - 0.5:
-				_fail("the ranges row is %s px, its fixed height is %s" % [_panel._ranges.size.y, FinancesPanel.ranges_height(1.0)])
+			_head_tall = _panel._head.size.y
+			_check_the_head_holds("once settled")
 			# The first draft move, "computing ..." again, then settled: the rows stay where they were.
 			_panel._draft.set_value(FinanceDraft.TAX, "income", float(_state.player().tax_rates_pct["income"]) + 2.0)
 			_panel._paint(_state.player())
 		6:
 			if absf(_revenue_row_y() - _rows_y) > 0.5:
 				_fail("the rows moved %s px on the first draft move" % (_revenue_row_y() - _rows_y))
+			_check_the_head_holds("computing a draft")
 			_panel._forecast.drain()
 			_panel._paint(_state.player())
 		7:
 			if absf(_revenue_row_y() - _rows_y) > 0.5:
 				_fail("the rows moved %s px when the drafted forecast settled" % (_revenue_row_y() - _rows_y))
+			_check_the_head_holds("with the draft settled")
 			_panel._draft.revert()
 			_panel._paint(_state.player())
 		8:
@@ -157,14 +159,14 @@ func _process(_delta: float) -> bool:
 
 
 ## The y of the first revenue row, on screen: what a click lands on.
-## The head's sentence is all on screen: every line it wraps to inside its own box, its box inside the head.
-func _check_the_lead_reads_whole(state: String) -> void:
-	var lead: RichTextLabel = _panel._lead
-	var head := (lead.get_parent() as Control).get_global_rect()
-	if lead.get_content_height() > lead.size.y + 0.5 or not head.grow(0.5).encloses(lead.get_global_rect()):
-		_fail("%s the lead is cut: %s px of text in %s, in a head at %s" % [state, lead.get_content_height(), lead.get_global_rect(), head])
-	if not lead.get_parsed_text().ends_with("GDP."):
-		_fail("%s the lead reads '%s'" % [state, lead.get_parsed_text()])
+## The head keeps one height, computing, settled, drafted or not, and every tile is inside it.
+func _check_the_head_holds(state: String) -> void:
+	var head: Control = _panel._head
+	if absf(head.size.y - _head_tall) > 0.5:
+		_fail("%s the head is %s px, it was %s" % [state, head.size.y, _head_tall])
+	for label: Control in [_panel._head.deficit, _panel._head.debt, _panel._head.tiles["debt"]["figure"], _panel._head.tiles["debt"]["sub"]]:
+		if not head.get_global_rect().grow(0.5).encloses(label.get_global_rect()):
+			_fail("%s a head figure at %s runs out of the head at %s" % [state, label.get_global_rect(), head.get_global_rect()])
 
 
 func _revenue_row_y() -> float:
@@ -796,15 +798,17 @@ func _check_the_unset_lines_say_what_they_hold() -> void:
 ## with that size.)
 func _check_a_text_size_change_rebuilds_the_page() -> void:
 	var UiTheme = preload("res://src/ui/ui_theme.gd")
+	var built: int = _panel._revenue_box.get_child(0).get_instance_id()
 	UiTheme.set_text_scale(0.9)
 	# No manual dirty mark.
 	_panel._process(0.0)
-	if not String(_panel._lead.text).contains("font_size=%d" % int(round(UiTheme.SIZE_LEAD * 0.9))):
-		_fail("a text-size change did not rebuild the page at 90 %%: lead '%s'" % _panel._lead.text)
+	if _panel._revenue_box.get_child(0).get_instance_id() == built:
+		_fail("a text-size change did not rebuild the page at 90 %")
+	built = _panel._revenue_box.get_child(0).get_instance_id()
 	UiTheme.set_text_scale(1.0)
 	_panel._process(0.0)
-	if not String(_panel._lead.text).contains("font_size=%d" % UiTheme.SIZE_LEAD):
-		_fail("back at 100 %% the page kept its 90 %% build: lead '%s'" % _panel._lead.text)
+	if _panel._revenue_box.get_child(0).get_instance_id() == built:
+		_fail("back at 100 % the page kept its 90 % build")
 
 
 ## C3 on #363: Withdraw is there whenever a bill is at vote, and withdrawing keeps what the player is drafting.

@@ -1,8 +1,7 @@
 extends PanelContainer
 
-## The Finances page -- G3 S4, Books in C ("the bill is the page", the author's pick). Two sheets: the one sentence
-## the screen exists to say (what comes in, what goes out, the gap, the debt) beside the three two-year ranges; under
-## it ONE table, spending then revenue, every row the same: its name, who it is for or who pays, its lever's figure,
+## The Finances page -- G3 S4, Books in C ("the bill is the page", the author's pick). Two sheets: the head (books_head.gd:
+## the deficit and the debt, then the two-year forecast or what the draft does against it); under it ONE table, spending then revenue, every row the same: its name, who it is for or who pays, its lever's figure,
 ## its bar on one money scale (finance_lever.gd: the bar is the lever, its end the handle), its money a year and its
 ## balance while the draft moves it (finance_rows.gd). The open row's sub-shares and exact box unfold under it. The
 ## bill is the RAIL (finance_foot.gd), handed to the window manager as the Finances domain's aside, so it stays on
@@ -22,6 +21,7 @@ signal go_requested(window_id: String)
 ## baseline, as the Budget's and the Tax Code's Commit had (Trends.snapshot_now taken before it).
 signal committed(before: Dictionary, tabling: Dictionary)
 
+const BooksHead = preload("res://src/ui/books_head.gd")
 const FinanceBooks = preload("res://src/ui/finance_books.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const Forecast = preload("res://src/ui/budget_forecast.gd")
@@ -40,38 +40,19 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const FinanceColumns = preload("res://src/ui/finance_columns.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const Num = preload("res://src/ui/num.gd")
-const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 const PROJECTION_MONTHS := 24
 ## The money scale's headroom over the largest row today, so a bar dragged up still has room to grow.
 const SCALE_ROOM := 1.15
-## The ranges row has a FIXED height: the figure and up to two caption lines. A caption that re-wraps when
-## "computing ..." becomes a figure (a figure's column is as wide as its widest line) must not move the rows under
-## it: the page jumped 13 px on every draft move and the next click opened the wrong editor (QA's B1 on #363). The
-## captions are the same with and without a draft for the same reason ("with your changes" is the line below).
-const RANGES_CAPTION_LINES := 2
-const RANGES_FIGURE_LINE := 1.8
-const RANGES_CAPTION_LINE := 1.5
-## The widest figure each range shows (the value and its decimals): its box is that wide from the first paint, so the
-## lead keeps one width while the forecast computes, settles and updates, and the rows under it stay put (QA's B1).
-const RANGES_WIDEST := {"proj_growth": [-8.8, 1], "proj_unemployment": [88.88, 2], "proj_debt": [188.8, 1]}
-
 var _state
 var _loader
-var _lead: RichTextLabel
-var _ranges: HBoxContainer
-var _growth: VBoxContainer
-var _growth_effect: Label
-var _growth_gdp: Label
-var _growth_trend: Label
+var _head: BooksHead
 var _revenue_box: VBoxContainer
 var _spending_box: VBoxContainer
 var _foot: FinanceFoot
 var _sheet: FinanceSheet
 var _scroll: ScrollContainer
 var _table: FinanceColumns
-var _with: Label
 var _draft := FinanceDraft.new()
 var _price := FinancePrice.new()
 ## The row whose editor is open ("channel:key", "" none), the cells the rows kept to repaint in place, and
@@ -108,40 +89,8 @@ func _ready() -> void:
 	root.add_theme_constant_override("separation", UiTheme.GAP_PANE)
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	frame.add_child(root)
-	# The lead takes a line of its own: beside it the growth rows' sentences had no room to stay unwrapped.
-	var top := VBoxContainer.new()
-	PanelKit.sheet(root).add_child(top)
-	_lead = RichTextLabel.new()
-	_lead.bbcode_enabled = true
-	_lead.fit_content = true
-	_lead.scroll_active = false
-	_lead.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_lead.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(_lead)
-	# A flow: a narrow page (the pseudo-locale, a large text) puts the figures under the growth rows rather than
-	# holding the page wide. Every width in it is fixed from the first paint, so a draft never re-flows it.
-	var head := HFlowContainer.new()
-	head.add_theme_constant_override("h_separation", 24)
-	top.add_child(head)
-	_growth = VBoxContainer.new()
-	_growth.add_theme_constant_override("separation", 0)
-	head.add_child(_growth)
-	PanelKit.plain_line(_growth, Strings.t("Growth forecast"))
-	_growth_effect = PanelKit.plain_line(_growth, "", PanelKit.Tone.PLAIN)
-	_growth_gdp = PanelKit.plain_line(_growth, "", PanelKit.Tone.PLAIN)
-	_growth_trend = PanelKit.plain_line(_growth, "")
-	for line: Label in _growth.get_children():
-		line.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_with = PanelKit.plain_line(head, "", PanelKit.Tone.DIM)
-	_with.autowrap_mode = TextServer.AUTOWRAP_WORD
-	# A long note (the autumn's) is cut to three lines, the rest on its hover: the head must not grow under a drag (QA's B1 on #363).
-	_with.max_lines_visible = 3
-	_with.mouse_filter = Control.MOUSE_FILTER_PASS
-	_with.custom_minimum_size.x = 120.0 * UiTheme.text_scale()
-	_with.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_ranges = HBoxContainer.new()
-	_ranges.add_theme_constant_override("separation", 24)
-	head.add_child(_ranges)
+	_head = BooksHead.new()
+	PanelKit.sheet(root).add_child(_head)
 	_table = FinanceColumns.new()
 	_table.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_table)
@@ -230,7 +179,6 @@ func _process(_delta: float) -> void:
 
 
 func _refresh(ns) -> void:
-	_lead.text = _sentence()
 	for box in [_revenue_box, _spending_box]:
 		for child in box.get_children():
 			box.remove_child(child)
@@ -262,15 +210,13 @@ func _focus_editor(editor: FinanceEditor) -> void:
 		editor.focus_lever()
 
 
-## What changes without a rebuild: the rows' figures, the footer, the line about the draft and the ranges.
+## What changes without a rebuild: the rows' figures, the footer and the head.
 func _paint(ns) -> void:
 	# Before the first build there are no rows to repaint: the rebuild (and its own paint) comes first.
 	if _ctx.is_empty():
 		_dirty = true
 		return
 	_paint_due = false
-	var scale := UiTheme.text_scale()
-	_ranges.custom_minimum_size.y = ranges_height(scale)
 	if FinanceAutumn.sweep(_state, _loader, _draft):
 		_open_id = ""
 		_on_structure_changed()
@@ -289,53 +235,13 @@ func _paint(ns) -> void:
 	if drafted:
 		whole = _price.whole(_loader, _draft, String(FinanceRead.draft(_state, _loader, _draft.bill())["refusal"]) != "")
 	_forecast.want(FinanceMoves.wanted(whole["pending"] if drafted else _draft.pending(), _draft), drafted or _draft.has_moves())
-	var note := Strings.t("The autumn month is over: its creations and abolitions were taken out of the draft.") + " " if _autumn_dropped else ""
-	# The deficit with the draft is the tray's figure (pass 2 T10: each number once); the note says only what the ranges hold.
-	_with.text = note + (Strings.t("With your changes:") if drafted else "")
-	_with.tooltip_text = _with.text
-	for child in _ranges.get_children():
-		_ranges.remove_child(child)
-		child.queue_free()
-	var rows: Dictionary = _forecast.rows(ns)
-	var said: Array = _forecast.growth_lines(ns)
-	_growth.custom_minimum_size.x = growth_width(_growth_effect)
-	_growth_effect.text = said[0]
-	_growth_gdp.text = said[1]
-	_growth_trend.text = said[2]
-	# Undrafted, the trend sits under the heading and the two empty lines keep their room: one height, drafted or not.
-	_growth.move_child(_growth_trend, 1 if said[0] == "" else 3)
-	for entry in [["proj_unemployment", Strings.t("Unemployment, 2 years")], ["proj_debt", Strings.t("Debt, 2 years")]]:
-		var pair: Array = rows.get(entry[0], ["…", "…"])
-		var box := PanelKit.figure(_ranges, String(pair[1] if drafted or _draft.has_moves() else pair[0]), entry[1])
-		box.custom_minimum_size.x = range_width(box.get_child(0) as Label, String(entry[0]))
+	var note := Strings.t("The autumn month is over: its creations and abolitions were taken out of the draft.") if _autumn_dropped else ""
+	_head.refresh(ns, _book, _draft.count() if _draft.count() > 0 else _draft.moves().size(), whole, _forecast, note)
 
 
 ## The width the page stops at in columns (window_manager.gd reads it); INF as one table.
 func page_cap() -> float:
 	return _table.cap()
-
-
-## The sentence the page is for. Its figures are FIGURE-sized, the rest LEAD, as the brief asks.
-func _sentence() -> String:
-	var lead := int(round(UiTheme.SIZE_LEAD * UiTheme.text_scale()))
-	var big := int(round(UiTheme.SIZE_FIGURE * UiTheme.text_scale()))
-	var f := func(text: String) -> String: return "[font_size=%d][b]%s[/b][/font_size]" % [big, text]
-	# A surplus is never a negative deficit (the author, 2026-11-28): its own sentence, and the sizes unsigned.
-	var words := Strings.t("Revenue is %s and spending %s: the deficit is %s (%s%% of GDP). Debt stands at %s%% of GDP.")
-	if float(_book["deficit_bn"]) < 0.0:
-		words = Strings.t("Revenue is %s and spending %s: the surplus is %s (%s%% of GDP). Debt stands at %s%% of GDP.")
-	# Each sum brings its own unit, only its figure set large: under half a billion it keeps a decimal or goes
-	# smaller, never "0 bn".
-	var sum := func(key: String) -> String:
-		var text := EffectsStrip.whole_text(float(_book[key]))
-		# The figure ends at the first space, of either kind; a language may set none before its unit.
-		var gap := text.replace("\u00a0", " ").find(" ")
-		var unit := gap if gap >= 0 else text.length()
-		return f.call(text.left(unit)) + text.substr(unit)
-	var said := words % [sum.call("revenue_bn"), sum.call("spending_bn"), sum.call("deficit_bn"),
-		Num.f(absf(float(_book["deficit_pct"])), 2), f.call(Num.f(float(_book["debt_pct"]), 0))]
-	# No break between a figure and its unit.
-	return "[font_size=%d]%s[/font_size]" % [lead, said.replace("[/font_size] ", "[/font_size]\u00a0").replace(" %", "\u00a0%")]
 
 
 ## The table's one money scale: the largest row today (a line, a kind, a part no rate sets), with SCALE_ROOM over it.
@@ -445,31 +351,6 @@ func _on_discard() -> void:
 	_open_id = ""
 	_stamp = ""
 	_on_structure_changed()  # the note goes with the draft, and the rows are built again
-
-
-## A range's box, wide enough for its widest figure while it updates (the forecast's own words), in `figure`'s font.
-static func range_width(figure: Label, key: String) -> float:
-	var worst: Array = RANGES_WIDEST[key]
-	var said := Num.f(float(worst[0]), int(worst[1]))
-	var widest := Strings.t("%s to %s%%") % [said, said] + Forecast.UPDATING
-	var font := figure.get_theme_font("font")
-	return ceilf(font.get_string_size(widest, HORIZONTAL_ALIGNMENT_LEFT, -1, figure.get_theme_font_size("font_size")).x)
-
-
-## The growth rows' width, from the first paint: their widest sentence while it updates, in `line`'s font.
-static func growth_width(line: Label) -> float:
-	var font := line.get_theme_font("font")
-	var widest := 0.0
-	for said: String in [Forecast.effect_text(-8.8, -8.8), Forecast.effect_text(-8.8, 0.0), Forecast.effect_text(0.0, -8.8),
-			Forecast.gdp_text(-8.8)]:
-		widest = maxf(widest, font.get_string_size(said + Forecast.UPDATING, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			line.get_theme_font_size("font_size")).x)
-	return ceilf(widest)
-
-
-## The ranges row's height at a text size.
-static func ranges_height(scale: float) -> float:
-	return ceilf((UiTheme.SIZE_FIGURE * RANGES_FIGURE_LINE + RANGES_CAPTION_LINES * UiTheme.SIZE_SMALL * RANGES_CAPTION_LINE + 8.0) * scale)
 
 
 ## A draft move: the figures repaint in place, the rows stay where they are.

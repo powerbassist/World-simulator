@@ -204,8 +204,8 @@ func _check_each_number_once() -> void:
 	if _panel._foot._text.text.contains("undecided"):
 		_fail("the tray's sentence repeats the seats the bar draws: '%s'" % _panel._foot._text.text)
 	var whole: Dictionary = _panel._price.whole(_loader, _panel.shared_draft(), false)
-	if _panel._with.text.contains(Num.f(float(whole["deficit_after_bn"]), 0)):
-		_fail("the page's note repeats the tray's deficit: '%s'" % _panel._with.text)
+	if _panel._head.title.text.contains(Num.f(float(whole["deficit_after_bn"]), 0)):
+		_fail("the page's note repeats the tray's deficit: '%s'" % _panel._head.title.text)
 
 
 ## Pass 2 T7: one name for the act, the tray's and the sheet's.

@@ -13,7 +13,7 @@ extends Node
 ## an estimate. What changes is WHEN the player sees them:
 ##   - "now" is projected once per change of state (a month, a command), not
 ##     once per lever move; with a budget drafted, "proposed" is copied off the
-##     state in the same frame and runs next, so the effect row (growth_lines())
+##     state in the same frame and runs next, so the effect (effect())
 ##     never subtracts paths that started in different months;
 ##   - "proposed" waits until the levers have been still for QUIET_FRAMES, so a
 ##     drag projects once, at its end, whatever moved the lever (drag, wheel,
@@ -63,7 +63,7 @@ var _want: Dictionary = {}
 var _quiet := 0
 ## The draft's job copied in the same frame as the "now" now running; it runs next.
 var _paired = null
-## What the draft _effect_key does against no change: {"y1", "y2", "gdp"}.
+## What the draft _effect_key does against no change (_difference()).
 var _effect := {}
 var _effect_key := ""
 var _job = null              # Budget.ProjectionJob while one runs
@@ -223,30 +223,27 @@ func rows(ns) -> Dictionary:
 	return out
 
 
-## The growth forecast's three rows: the draft's effect on growth, on GDP, and the trend alone (no change). The first
-## two are "" with nothing drafted.
-func growth_lines(ns) -> Array:
-	var pair: Array = rows(ns)["proj_growth"]
-	var trend: String = Strings.t("(trend alone: %s)") % pair[0]
+## What the drafted budget does against no change, or {} until its own two projections have landed. See _difference().
+func effect() -> Dictionary:
+	return _effect if _want_key != "" and _effect_key == _want_key else {}
+
+
+## A newer projection than the one on screen is on its way.
+func updating() -> bool:
 	if _want_key == "":
-		return ["", "", trend]
-	if _effect_key != _want_key:
-		return [Strings.t("Effect of this budget: computing ..."), Strings.t("GDP in 2 years: computing ..."), trend]
-	var mark := UPDATING if _proposed_due or _job != null else ""
-	return [effect_text(_effect["y1"], _effect["y2"]) + mark, gdp_text(_effect["gdp"]) + mark, trend]
+		return not _now.is_empty() and (_now_due or (_job != null and _job_key == ""))
+	return not effect().is_empty() and (_proposed_due or _job != null)
 
 
-## One decimal, and a difference that rounds to nothing says so: never "+0.0 pt".
-static func effect_text(y1: float, y2: float) -> String:
-	var none1 := absf(y1) < 0.05
-	var none2 := absf(y2) < 0.05
-	if none1 and none2:
-		return Strings.t("Effect of this budget: no visible effect")
-	if none1:
-		return Strings.t("Effect of this budget: no visible effect in year 1, %s pt in year 2") % Num.fs(y2, 1)
-	if none2:
-		return Strings.t("Effect of this budget: %s pt in year 1, no visible effect in year 2") % Num.fs(y1, 1)
-	return Strings.t("Effect of this budget: %s pt in year 1, %s pt in year 2") % [Num.fs(y1, 1), Num.fs(y2, 1)]
+## The "now" forecast's ranges as numbers, key -> [low, high]; {} before any projection has finished.
+func bounds(ns) -> Dictionary:
+	var out := {}
+	if _now.is_empty():
+		return out
+	var values := _values(ns, _now)
+	for key in values:
+		out[key] = [values[key][0] - values[key][1], values[key][0] + values[key][1]]
+	return out
 
 
 static func gdp_text(pct: float) -> String:
@@ -255,19 +252,40 @@ static func gdp_text(pct: float) -> String:
 	return Strings.t("GDP in 2 years: %s%% against no change") % Num.fs(pct, 1)
 
 
-## Proposed against no change: the mean growth difference of months 1-12 and 13-24, in points, and GDP's level at the
-## last month, in percent.
+## Proposed against no change, month by month, in points: "series" {growth, unemployment, debt}, and the figure each
+## chart is read with -- growth's mean over year 1, unemployment's largest month, debt at the last month; "gdp" is
+## GDP's level at the last month, in percent.
 func _difference(base: Array, mine: Array) -> Dictionary:
-	var years := [0.0, 0.0]
-	for i in mine.size():
-		years[0 if i < 12 else 1] += float(mine[i]["growth_annual_pct"]) - float(base[i]["growth_annual_pct"])
-	return {"y1": years[0] / 12.0, "y2": years[1] / maxf(mine.size() - 12, 1.0),
+	var series := {}
+	for pair in [["growth", "growth_annual_pct"], ["unemployment", "unemployment_pct"], ["debt", "debt_to_gdp_pct"]]:
+		var months := PackedFloat64Array()
+		for i in mine.size():
+			months.append(float(mine[i][pair[1]]) - float(base[i][pair[1]]))
+		series[pair[0]] = months
+	var year1 := 0.0
+	var first := mini(12, mine.size())
+	for i in first:
+		year1 += series["growth"][i]
+	var peak := 0.0
+	for v in series["unemployment"]:
+		if absf(v) > absf(peak):
+			peak = v
+	return {"growth": year1 / maxf(first, 1.0), "unemployment": peak, "debt": series["debt"][mine.size() - 1], "series": series,
 		"gdp": (float(mine[-1]["gdp_eur_bn"]) / float(base[-1]["gdp_eur_bn"]) - 1.0) * 100.0}
 
 
 func _texts(ns, path: Array) -> Dictionary:
 	if path.is_empty():
 		return {"proj_growth": tr(COMPUTING), "proj_unemployment": tr(COMPUTING), "proj_debt": tr(COMPUTING)}
+	var out := {}
+	var values := _values(ns, path)
+	for key in values:
+		out[key] = _forecast_text(values[key][0], values[key][1], values[key][2])
+	return out
+
+
+## The last month of `path`, key -> [value, half-width, decimals].
+func _values(ns, path: Array) -> Dictionary:
 	var last: Dictionary = path[-1]
 	var band := _forecast_half_width(ns)
 	# The debt ratio gets a band too, and the screenshot pass is what asked for it: one
@@ -278,10 +296,9 @@ func _texts(ns, path: Array) -> Dictionary:
 	# number rather than being a second guess.
 	var years: float = float(_months) / 12.0
 	return {
-		"proj_growth": _forecast_text(float(last["growth_annual_pct"]), band, 1),
-		"proj_unemployment": _forecast_text(float(last["unemployment_pct"]), band * C.OKUN, 2),
-		"proj_debt": _forecast_text(float(last["debt_to_gdp_pct"]),
-			band * years * float(last["debt_to_gdp_pct"]) / 100.0, 1),
+		"proj_growth": [float(last["growth_annual_pct"]), band, 1],
+		"proj_unemployment": [float(last["unemployment_pct"]), band * C.OKUN, 2],
+		"proj_debt": [float(last["debt_to_gdp_pct"]), band * years * float(last["debt_to_gdp_pct"]) / 100.0, 1],
 	}
 
 

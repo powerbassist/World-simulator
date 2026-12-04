@@ -841,13 +841,12 @@ func _check_a_surplus_says_surplus() -> void:
 		var want := [
 			"%s → %s\u00a0bn\u00a0€" % [Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0)], words + ", a year",
 			"%s → %s%%" % [Num.f(absf(was), 2), Num.f(absf(will), 2)], words + ", of GDP"]
-		# T9 on #468: the page's lead says the same of today's books, with an unsigned figure.
-		var lead: String = _panel._lead.get_parsed_text()
-		# A figure and its unit never part at a line's end.
-		var side := "the %s is %s\u00a0bn\u00a0€ (%s%% of GDP)" % ["surplus" if was < 0.0 else "deficit",
-			Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(was), 2)]
-		if not lead.contains(side):
-			_fail("%s: the lead says '%s', want '%s'" % [words, lead, side])
+		# T9 on #468: the page's head says the same of today's books, with an unsigned figure.
+		var side: String = "%s, a year" % ("Surplus" if was < 0.0 else "Deficit")
+		var said := "%s | %s | %s" % [_panel._head.deficit_cap.text, _panel._head.deficit.text, _panel._head.deficit_share.get_parsed_text()]
+		var figure := "%s\u00a0bn\u00a0€" % Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0)
+		if _panel._head.deficit_cap.text != side or _panel._head.deficit.text != figure or not _panel._head.deficit_share.get_parsed_text().begins_with(Num.f(absf(was), 2)):
+			_fail("%s: the head says '%s', want '%s | %s | %s%%'" % [words, said, side, figure, Num.f(absf(was), 2)])
 		# Pass 2 T7 on #468: the rail's line and its folded line say the same word, with the same sizes, and read
 		# one way, today to the bill, as the caption's arrow does.
 		var rail_line := ("%s, a year: %s; %s of GDP." % [words, want[0], want[2]]).replace("\u00a0", " ")
@@ -1008,7 +1007,7 @@ func _check_a_total_shows_its_size() -> void:
 		_fail("a list's sum of nothing reads '%s'" % FinanceChangeList.side_text(0.0))
 
 
-## Call 12 on #468: a deficit that is not zero never reads "0 bn", on the totals, the charts' ends or the page's lead.
+## Call 12 on #468: a deficit that is not zero never reads "0 bn", on the totals, the charts' ends or the page's head.
 func _check_a_whole_never_reads_zero() -> void:
 	var said := FinanceSteps.sizes_bn({"deficit_now_bn": 0.3, "deficit_after_bn": -0.0000004})
 	if said != "0.3\u00a0bn\u00a0€ → 400\u00a0€":
@@ -1019,11 +1018,11 @@ func _check_a_whole_never_reads_zero() -> void:
 	if total["figure"] != "300\u00a0k\u00a0€":
 		_fail("a chart's end for a 300 k deficit reads '%s'" % total["figure"])
 	var book: Dictionary = _panel._book.duplicate()
-	for case in [[0.3, "the deficit is 0.3 bn\u00a0€ ("], [-0.0000004, "the surplus is 400\u00a0€ ("], [147.2, "the deficit is 147 bn\u00a0€ ("]]:
+	for case in [[0.3, "0.3\u00a0bn\u00a0€"], [-0.0000004, "400\u00a0€"], [147.2, "147\u00a0bn\u00a0€"]]:
 		_panel._book["deficit_bn"] = case[0]
-		_panel._lead.text = _panel._sentence()
-		if not _panel._lead.get_parsed_text().contains(case[1]):
-			_fail("%s bn: the lead says '%s'" % [case[0], _panel._lead.get_parsed_text()])
+		_panel._head._books(_panel._book, {})
+		if _panel._head.deficit.text != case[1]:
+			_fail("%s bn: the head says '%s'" % [case[0], _panel._head.deficit.text])
 	_panel._book = book
 
 

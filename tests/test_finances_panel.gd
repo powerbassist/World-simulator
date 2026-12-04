@@ -230,7 +230,7 @@ func _text_of(node: Node) -> String:
 
 
 ## G3 S4, Books in C: one table, spending first, and every row's bar on ONE money scale -- two rows' bars stand in the
-## ratio of their money a year (the stacks' "one scale" rule, carried to the rows); the sentence still says the books.
+## ratio of their money a year (the stacks' "one scale" rule, carried to the rows); the head still says the deficit and the debt.
 func _check_the_picture() -> void:
 	var book := FinanceBooks.read(_state)
 	# Each box on its own wrapper (W2): one parent over both, spending's first.
@@ -257,10 +257,11 @@ func _check_the_picture() -> void:
 	var v: float = vat[0].ring_x() - vat[0].PAD
 	if absf(h / v - health_bn / vat_bn) > 0.01:
 		_fail("health's bar and VAT's stand %.3f to 1, their money %.3f to 1" % [h / v, health_bn / vat_bn])
-	var text := _text_of(_panel._lead)
-	for figure in [str(int(round(float(book["revenue_bn"])))), str(int(round(float(book["spending_bn"])))), str(int(round(float(book["deficit_bn"]))))]:
-		if not text.contains(figure):
-			_fail("the sentence does not say %s: '%s'" % [figure, text])
+	var head := [_panel._head.deficit.text, _panel._head.debt.text]
+	var want := [str(int(round(float(book["deficit_bn"])))), str(int(round(float(book["debt_pct"]))))]
+	for i in 2:
+		if not String(head[i]).begins_with(want[i]):
+			_fail("the head does not say %s: '%s'" % [want[i], head[i]])
 
 
 func _check_the_rows() -> void:

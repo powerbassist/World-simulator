@@ -26,6 +26,7 @@ const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const Budget = preload("res://src/sim/budget.gd")
 const Forecast = preload("res://src/ui/budget_forecast.gd")
 const Num = preload("res://src/ui/num.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
 
 var _failures: Array[String] = []
@@ -192,19 +193,27 @@ func _check_proposed_lands_while_months_keep_closing(forecast) -> void:
 
 
 ## G9 (the V5.3 closing gate's pain 2): +9 bn a year to infrastructure left the month-24 growth range where it was.
-## The row says what the draft does against no change: mean growth in each year and GDP's level at month 24.
+## The head says what the draft does against no change (the author's pick A): three differences, a chart a measure.
+## With nothing drafted it shows the ranges; a draft the differences; a cut flips their signs and tones.
 func _check_the_effect_of_the_draft(forecast) -> void:
 	# A fresh game: the commit check above left a bill before the Assembly, and the page prices the whole bill.
 	_state = GameState.new_game(_loader, "FRA")
 	_panel.setup(_state, _loader)
 	_redraw()
 	forecast.drain()
-	var none: Array = forecast.growth_lines(_state.player())
-	if none[0] != "" or none[1] != "" or not String(none[2]).begins_with("(trend alone: "):
-		_fail("with nothing drafted the growth rows read %s, not the trend line alone" % [none])
-	if _panel._growth_effect.text != "" or _panel._growth_gdp.text != "" or _panel._growth_trend.get_index() != 1:
-		_fail("with nothing drafted the page's growth rows are not the heading and the trend line")
-	var tall: float = _panel._growth.get_combined_minimum_size().y
+	_redraw()
+	var head = _panel._head
+	if not forecast.effect().is_empty():
+		_fail("with nothing drafted the forecast holds an effect: %s" % [forecast.effect()])
+	if head.title.text != "In 2 years, if nothing changes":
+		_fail("with nothing drafted the head is titled '%s'" % head.title.text)
+	var share_today: String = head.deficit_share.get_parsed_text()
+	if share_today.contains("→"):
+		_fail("with nothing drafted the deficit tile reads '%s'" % share_today)
+	for id in ["growth", "unemployment", "debt"]:
+		var tile: Dictionary = head.tiles[id]
+		if not tile["today"].visible or tile["months"].visible or not String(tile["figure"].text).contains(" to "):
+			_fail("with nothing drafted the %s tile shows '%s', not a range on its bar" % [id, tile["figure"].text])
 	var by: float = 9.0 / float(_state.player().gdp_eur_bn) * 100.0
 	for sign in [1.0, -1.0]:
 		_panel._on_discard()
@@ -212,27 +221,47 @@ func _check_the_effect_of_the_draft(forecast) -> void:
 		forecast.drain()
 		var base := Budget.project(_state, {}, FinancesPanel.PROJECTION_MONTHS, _loader)
 		var mine := Budget.project(_state, _panel._draft.pending(), FinancesPanel.PROJECTION_MONTHS, _loader)
-		var years := [0.0, 0.0]
+		var growth := 0.0
+		for i in 12:
+			growth += (float(mine[i]["growth_annual_pct"]) - float(base[i]["growth_annual_pct"])) / 12.0
+		var peak := 0.0
 		for i in FinancesPanel.PROJECTION_MONTHS:
-			years[int(i / 12)] += (float(mine[i]["growth_annual_pct"]) - float(base[i]["growth_annual_pct"])) / 12.0
+			var v := float(mine[i]["unemployment_pct"]) - float(base[i]["unemployment_pct"])
+			if absf(v) > absf(peak):
+				peak = v
+		var debt := float(mine[-1]["debt_to_gdp_pct"]) - float(base[-1]["debt_to_gdp_pct"])
 		var gdp: float = (float(mine[-1]["gdp_eur_bn"]) / float(base[-1]["gdp_eur_bn"]) - 1.0) * 100.0
-		if absf(years[0]) < 0.05 or signf(years[0]) != sign or signf(gdp) != sign:
-			_fail("9 bn on infrastructure (%s) measures %s pt, GDP %s%% -- the check has nothing to read" % [sign, years, gdp])
+		if absf(growth) < 0.05 or signf(growth) != sign or signf(gdp) != sign:
+			_fail("9 bn on infrastructure (%s) measures %s pt, GDP %s%% -- the check has nothing to read" % [sign, growth, gdp])
 		_redraw()
-		var lines: Array = forecast.growth_lines(_state.player())
-		var said: String = "Effect of this budget: %s pt in year 1" % Num.fs(years[0], 1)
-		if not String(lines[0]).begins_with(said):
-			_fail("the effect row reads '%s', not '%s ...'" % [lines[0], said])
-		if absf(years[1]) < 0.05 and not String(lines[0]).ends_with("no visible effect in year 2"):
-			_fail("a year-2 effect that rounds to nothing reads '%s'" % lines[0])
-		if String(lines[1]) != "GDP in 2 years: %s%% against no change" % Num.fs(gdp, 1):
-			_fail("the GDP row reads '%s' for %s%%" % [lines[1], gdp])
-		if _panel._growth_effect.text != lines[0] or _panel._growth_gdp.text != lines[1]:
-			_fail("the page's growth rows read '%s' / '%s'" % [_panel._growth_effect.text, _panel._growth_gdp.text])
-		# One height drafted or not, or a draft would push the table down.
-		if _panel._growth.get_combined_minimum_size().y != tall:
-			_fail("a draft changes the growth rows' height, %s to %s px" % [tall, _panel._growth.get_combined_minimum_size().y])
+		if head.title.text != "Your change, against no change":
+			_fail("one drafted change titles the head '%s'" % head.title.text)
+		if not head.deficit_share.get_parsed_text().contains("→"):
+			_fail("a draft leaves the deficit tile at '%s'" % head.deficit_share.get_parsed_text())
+		for case in [["growth", growth, true, "in year 1"], ["unemployment", peak, false, "at most"], ["debt", debt, false, "in 2 years"]]:
+			var tile: Dictionary = head.tiles[case[0]]
+			var value: float = case[1]
+			var want := "no visible effect"
+			var tone := UiTheme.CAPTION
+			if absf(value) >= 0.05:
+				want = "%s pp" % Num.fs(value, 1)
+				tone = UiTheme.FIGURE_GOOD if (value > 0.0) == bool(case[2]) else UiTheme.FIGURE_ALERT
+			if tile["figure"].text != want or String(tile["figure"].theme_type_variation) != tone or tile["sub"].text != case[3]:
+				_fail("%s drafted %s reads '%s' (%s) '%s', want '%s' (%s) '%s'" % [case[0], sign, tile["figure"].text,
+					tile["figure"].theme_type_variation, tile["sub"].text, want, tone, case[3]])
+			var chart = tile["months"]
+			if tile["today"].visible or not chart.visible or chart.values.size() != FinancesPanel.PROJECTION_MONTHS:
+				_fail("%s drafted shows no chart of the %d months" % [case[0], FinancesPanel.PROJECTION_MONTHS])
+			var up: bool = case[2]
+			if chart.colour_of(1.0) != (UiTheme.GOOD if up else UiTheme.BAD) or chart.colour_of(-1.0) != (UiTheme.BAD if up else UiTheme.GOOD):
+				_fail("%s's months wear the wrong tones for the way it should move" % case[0])
+		var hover: String = head.tiles["growth"]["months"].note
+		if hover != "GDP in 2 years: %s%% against no change" % Num.fs(gdp, 1):
+			_fail("the growth chart's hover says '%s' for GDP %s%%" % [hover, gdp])
 	_panel._on_discard()
+	_redraw()
+	if head.title.text != "In 2 years, if nothing changes" or head.tiles["debt"]["months"].visible:
+		_fail("a discarded draft left its effect in the head")
 
 
 ## The two projections take their turns across frames, and paths carry no dates: the effect must be the difference of
@@ -241,7 +270,7 @@ func _check_the_effect_is_taken_from_one_state(forecast) -> void:
 	_panel._on_discard()
 	_draft_line("infrastructure", 0.31)
 	forecast.drain()
-	var expected: Array = forecast.growth_lines(_state.player())
+	var expected: float = forecast.effect()["gdp"]
 	_panel._on_discard()
 	_draft_line("infrastructure", 0.31)
 	forecast.state_changed()
@@ -251,15 +280,14 @@ func _check_the_effect_is_taken_from_one_state(forecast) -> void:
 	for _i in range(2):
 		WorldMonth.tick_month(_state, _loader)  # real months close under the round already begun
 	forecast.state_changed()
-	var seen := ""
+	var seen := {}
 	for _i in range(100000):
 		forecast._advance(0)
-		var line := String(forecast.growth_lines(_state.player())[1])
-		if not line.contains("computing"):
-			seen = line.trim_suffix(Forecast.UPDATING)
+		seen = forecast.effect()
+		if not seen.is_empty():
 			break
-	if seen != String(expected[1]):
-		_fail("with the state moving between the two projections the GDP row read '%s', not '%s'" % [seen, expected[1]])
+	if seen.is_empty() or not is_equal_approx(float(seen["gdp"]), expected):
+		_fail("with the state moving between the two projections the effect read %s, not GDP %s%%" % [seen.get("gdp"), expected])
 
 
 func _check_a_new_game_drops_the_job(forecast) -> void:

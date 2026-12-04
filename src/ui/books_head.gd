@@ -1,0 +1,222 @@
+extends HFlowContainer
+
+## The Books page's head (the author's pick A, 2026-12-04). Left, THE BOOKS: the deficit and the debt as they stand;
+## a draft adds the deficit's share after it. Right, one tile a measure: where it stands in two years if nothing
+## changes, and once a change is drafted what the changes do against that, month by month. Every tile is built once
+## and only its words change, so the head keeps one height and the rows under it never jump (QA's B1 on #363).
+## Reads what it is handed; the panel (finances_panel.gd) owns the draft, the price and the forecast.
+
+const PanelKit = preload("res://src/ui/panel_kit.gd")
+const ChartKit = preload("res://src/ui/chart_kit.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
+const Forecast = preload("res://src/ui/budget_forecast.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const Num = preload("res://src/ui/num.gd")
+
+## A measure: the forecast's key, what the effect calls it, whether rising is good, and the widest range it shows
+## (value, decimals).
+const MEASURES := [
+	{"key": "proj_growth", "id": "growth", "up": true, "widest": [-8.8, 1]},
+	{"key": "proj_unemployment", "id": "unemployment", "up": false, "widest": [88.88, 2]},
+	{"key": "proj_debt", "id": "debt", "up": false, "widest": [188.8, 1]},
+]
+const WAITING := "…"
+const GAP := 8
+
+## The right group's title; the autumn's note takes its line, cut, the rest on its hover.
+var title: Label
+var deficit_cap: Label
+var deficit: Label
+var deficit_share: RichTextLabel
+var debt: Label
+## Measure id -> {"cap", "figure", "sub", "text", "today", "months"}.
+var tiles := {}
+
+
+func _ready() -> void:
+	add_theme_constant_override("h_separation", 12)
+	add_theme_constant_override("v_separation", GAP)
+	var books := _group(self, false)
+	_micro(books[0]).text = Strings.t("The books")
+	var left: VBoxContainer = _book_tile(books[1])
+	deficit_cap = _micro(left)
+	deficit = _line(left, UiTheme.FIGURE)
+	deficit_share = RichTextLabel.new()
+	deficit_share.bbcode_enabled = true
+	deficit_share.fit_content = true
+	deficit_share.scroll_active = false
+	deficit_share.autowrap_mode = TextServer.AUTOWRAP_OFF
+	deficit_share.theme_type_variation = UiTheme.RICH_CAPTION
+	deficit_share.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	left.add_child(deficit_share)
+	var right: VBoxContainer = _book_tile(books[1])
+	_micro(right).text = Strings.t("Debt")
+	debt = _line(right, UiTheme.FIGURE)
+	_line(right, UiTheme.CAPTION).text = Strings.t("of GDP")
+	var ahead := _group(self, true)
+	title = _micro(ahead[0])
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.mouse_filter = Control.MOUSE_FILTER_PASS
+	for measure in MEASURES:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", PanelKit.TILE_PAD)
+		var plate := PanelKit.padded_tile()
+		plate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ahead[1].add_child(plate)
+		PanelKit.tile_body(plate).add_child(row)
+		var words := VBoxContainer.new()
+		words.add_theme_constant_override("separation", 2)
+		row.add_child(words)
+		var id := String(measure["id"])
+		var parts := {"text": words, "cap": _micro(words), "figure": _line(words, UiTheme.FIGURE), "sub": _line(words, UiTheme.CAPTION),
+			"today": ChartKit.today_range(row), "months": ChartKit.months(row)}
+		for chart in [parts["today"], parts["months"]]:
+			chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			chart.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tiles[id] = parts
+
+
+## `book` is finance_books.gd's read; `changes` how many are drafted, as the bill's bar counts them (0 none); `priced` the whole bill's price
+## (finance_price.gd whole()), empty with no rate drafted; `note` the line the autumn left, "" none.
+func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: Forecast, note: String) -> void:
+	_books(book, priced)
+	title.uppercase = note == ""
+	if note != "":
+		title.text = note
+	elif changes == 0:
+		title.text = Strings.t("In 2 years, if nothing changes")
+	else:
+		title.text = Strings.tn("Your change, against no change", "Your %d changes, against no change", changes).replace("%d", str(changes))
+	title.tooltip_text = title.text
+	var rows: Dictionary = forecast.rows(ns)
+	var bounds: Dictionary = forecast.bounds(ns)
+	var effect: Dictionary = forecast.effect()
+	var updating := forecast.updating()
+	for measure in MEASURES:
+		_measure(ns, measure, changes > 0, rows, bounds, effect, updating)
+
+
+## Today's books, and the deficit's share with the whole bill: a surplus is never a negative deficit (the author,
+## 2026-11-28), and a sum under half a billion keeps its decimal or goes smaller, never "0 bn".
+func _books(book: Dictionary, priced: Dictionary) -> void:
+	var now := float(book["deficit_pct"])
+	var surplus := float(book["deficit_bn"]) < 0.0
+	deficit_cap.text = Strings.t("Surplus, a year") if surplus else Strings.t("Deficit, a year")
+	deficit.text = EffectsStrip.whole_text(float(book["deficit_bn"]))
+	debt.text = Strings.t("%s%%") % Num.f(float(book["debt_pct"]), 0)
+	var said: String = Strings.t("%s of GDP") % (Strings.t("%s%%") % Num.f(absf(now), 2))
+	if not priced.is_empty():
+		var after := float(priced["deficit_after_pct"])
+		if Num.f(after, 2) != Num.f(now, 2):
+			var toned := "[color=#%s]%s[/color]" % [(UiTheme.BAD if after > now else UiTheme.GOOD).to_html(false), Strings.t("%s%%") % Num.f(absf(after), 2)]
+			var words := Strings.t("%s → %s of GDP")
+			if (after < 0.0) != (now < 0.0):
+				words = Strings.t("%s → surplus %s of GDP") if after < 0.0 else Strings.t("%s → deficit %s of GDP")
+			said = words % [Num.f(absf(now), 2), toned]
+	if deficit_share.text != said:
+		deficit_share.text = said
+
+
+func _measure(ns, measure: Dictionary, drafted: bool, rows: Dictionary, bounds: Dictionary, effect: Dictionary, updating: bool) -> void:
+	var id := String(measure["id"])
+	var parts: Dictionary = tiles[id]
+	var cap: Label = parts["cap"]
+	var figure: Label = parts["figure"]
+	var sub: Label = parts["sub"]
+	var today: Control = parts["today"]
+	var months: Control = parts["months"]
+	var key := String(measure["key"])
+	# The words' column is as wide as its widest figure in this state, in the figure's own font, so the chart beside
+	# it never moves while a figure computes; a drafted difference is shorter than a range, and the chart gets the room.
+	var font := figure.get_theme_font("font", UiTheme.FIGURE)
+	var fs := figure.get_theme_font_size("font_size", UiTheme.FIGURE)
+	var widest := Num.f(float(measure["widest"][0]), int(measure["widest"][1]))
+	var longest: String = Strings.t("%s pp") % Num.fs(-88.8, 1) if drafted else Strings.t("%s to %s%%") % [widest, widest]
+	var column := font.get_string_size(longest, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if drafted:
+		column = maxf(column, sub.get_theme_font("font", UiTheme.CAPTION).get_string_size(Strings.t("no visible effect"),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, sub.get_theme_font_size("font_size", UiTheme.CAPTION)).x)
+	(parts["text"] as Control).custom_minimum_size.x = ceilf(column)
+	figure.custom_minimum_size.y = ceilf(font.get_height(fs))
+	today.visible = not drafted
+	months.visible = drafted
+	var tone := UiTheme.FIGURE
+	var name := Strings.t("Unemployment")
+	if id == "growth":
+		name = Strings.t("Growth") if drafted else Strings.t("Growth, a year")
+	elif id == "debt":
+		name = Strings.t("Debt, % of GDP")
+	if not drafted:
+		var words := String((rows[key] as Array)[0])
+		var known: bool = bounds.has(key)
+		figure.text = words.trim_suffix(Forecast.UPDATING) if known else WAITING
+		sub.text = " " if known else Strings.t(Forecast.COMPUTING)
+		if known:
+			var today_value: float = ns.debt_to_gdp_pct() if id == "debt" else (ns.growth_annual_pct if id == "growth" else ns.unemployment_pct)
+			today.setup(bounds[key][0], bounds[key][1], today_value)
+		else:
+			today.clear()
+	elif effect.is_empty():
+		figure.text = WAITING
+		sub.text = Strings.t(Forecast.COMPUTING)
+		months.setup(PackedFloat64Array(), measure["up"])
+	else:
+		var value := float(effect[id])
+		var qualifier := Strings.t("at most")
+		var hover := ""
+		if id == "growth":
+			qualifier = Strings.t("in year 1")
+			hover = Forecast.gdp_text(float(effect["gdp"]))
+		elif id == "debt":
+			qualifier = Strings.t("in 2 years")
+		if absf(value) < 0.05:
+			figure.text = Strings.t("no visible effect")
+			tone = UiTheme.CAPTION
+		else:
+			figure.text = Strings.t("%s pp") % Num.fs(value, 1)
+			tone = UiTheme.FIGURE_GOOD if (value > 0.0) == bool(measure["up"]) else UiTheme.FIGURE_ALERT
+		sub.text = qualifier
+		months.setup(effect["series"][id], measure["up"], hover)
+	figure.theme_type_variation = tone
+	cap.text = name + (Forecast.UPDATING if updating else "")
+
+
+## A titled group: [the column its title goes in, the row its tiles go in].
+func _group(parent: Control, wide: bool) -> Array:
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	if wide:
+		column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(column)
+	var head := VBoxContainer.new()
+	column.add_child(head)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", GAP)
+	column.add_child(row)
+	return [head, row]
+
+
+## A tile of the left group; its column.
+func _book_tile(row: Control) -> VBoxContainer:
+	var plate := PanelKit.padded_tile()
+	row.add_child(plate)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	PanelKit.tile_body(plate).add_child(column)
+	return column
+
+
+func _micro(parent: Control) -> Label:
+	var label := _line(parent, UiTheme.MICRO)
+	label.uppercase = true
+	return label
+
+
+## One line that never wraps: a wrap would move the table.
+func _line(parent: Control, variation: String) -> Label:
+	var label := PanelKit.plain_line(parent, "", PanelKit.Tone.PLAIN)
+	label.theme_type_variation = variation
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return label
