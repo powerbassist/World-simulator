@@ -101,6 +101,17 @@ var _kept: VBoxContainer
 ## Built in _init, not _ready: U5a's column worked before it was in a tree (the
 ## grade test pushes into one that never enters it), and the lanes are plain
 ## structure that needs no theme to exist.
+## An answer whose hover is read when it is shown, never when the card arrived (an event's money moves with the books).
+class PricedButton extends Button:
+	var _tooltip_of: Callable
+
+	func _init(tooltip_of: Callable) -> void:
+		_tooltip_of = tooltip_of
+
+	func _get_tooltip(_at_position: Vector2) -> String:
+		return _tooltip_of.call()
+
+
 func _init() -> void:
 	add_to_group(GROUP)
 	theme_type_variation = UiTheme.PLATE
@@ -243,7 +254,7 @@ func push(title: String, body: String, actions: Array = [], art: Texture2D = nul
 		var answers := VBoxContainer.new()
 		answers.add_theme_constant_override("separation", 3)
 		for i in range(actions.size()):
-			var button := Button.new()
+			var button: Button = PricedButton.new(actions[i]["tooltip_of"]) if actions[i].has("tooltip_of") else Button.new()
 			button.text = String(actions[i]["label"])  # i18n: row-ok routed by the pusher
 			button.theme_type_variation = UiTheme.SUBROW_BUTTON
 			button.alignment = HORIZONTAL_ALIGNMENT_LEFT

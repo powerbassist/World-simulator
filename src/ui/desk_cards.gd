@@ -260,8 +260,8 @@ static func push(main, ev, entry: Dictionary) -> String:
 			Strings.choice_label(ev.id, choice),
 			Strings.t("   (happens if you say nothing)") if bool(choice.get("is_default", false)) else "",
 		], "acts_on": String(event_id),
-			# G11: what the answer books a year, on the button's hover (the page's tags say the same).
-			"tooltip": EffectTags.hover(EffectTags.of(choice, EffectTags.booked(main._state, main._loader, choice)))})
+			# G11: what the answer books a year, on the button's hover; priced when shown, as the page's tags are.
+			"tooltip_of": func() -> String: return EffectTags.hover(EffectTags.of(choice, EffectTags.booked(main._state, main._loader, choice)))})
 	# The title names the place for a sited event -- read straight off the
 	# entry, `event_name` untouched (V3.5). The name is already in the
 	# register because every reader of it is a leaf over pending state.

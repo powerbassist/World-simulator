@@ -260,6 +260,14 @@ func _check_an_event_file() -> void:
 	inbox.dismiss(note)
 
 
+## The inbox card's own answer buttons, by the event's choice labels.
+func _answers(ns, card: String) -> Array[Button]:
+	var labels: Array = InboxFiles.of(_main._hud.inbox, card)["actions"].map(func(a: Dictionary) -> String: return String(a["label"]))
+	var out: Array[Button] = []
+	out.assign(_main._hud.inbox.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return labels.has(b.text)))
+	return out
+
+
 ## The card's money tags: the ones with the euro sign.
 func _money_tags(choice: Dictionary) -> Array:
 	return (choice["tags"] as Array).map(func(t): return String(t["text"])).filter(func(t: String) -> bool: return t.contains("€"))
@@ -287,9 +295,9 @@ func _check_the_crossing_says_its_cost() -> void:
 	for id in _main._event_cards:
 		if String(_main._event_cards[id]) == String(ev.id):
 			card = String(id)
-	var asked: Array = InboxFiles.of(_main._hud.inbox, card)["actions"]
-	if String(asked[0].get("tooltip", "")) != want or String(asked[1].get("tooltip", "")) != "":
-		_fail("the inbox card's hovers read '%s' and '%s'" % [asked[0].get("tooltip", ""), asked[1].get("tooltip", "")])
+	var asked := _answers(ns, card)
+	if asked.size() != 3 or asked[0].get_tooltip() != want or asked[1].get_tooltip() != "":
+		_fail("the inbox card's hovers read %s" % [asked.map(func(b: Button) -> String: return b.get_tooltip())])
 	var page := FileRead.describe(_main, InboxFiles.of(_main._hud.inbox, card))
 	var staff: Dictionary = page["choices"][0]
 	var summit: Dictionary = page["choices"][1]
@@ -301,12 +309,13 @@ func _check_the_crossing_says_its_cost() -> void:
 		_fail("a choice with no money shows one: %s, hover '%s'" % [_money_tags(summit), summit["tip"]])
 	if float(ns.spending_pct_gdp["infrastructure"]) != held:
 		_fail("pricing a choice moved the player's own budget")
-	# Months later the sum has moved: the page's hover is priced with its tags, never the card's old string.
+	# Months later the sum has moved: the tags and both hovers are priced when read, never at the card's arrival.
 	ns.gdp_eur_bn *= 1.5
 	var later: Dictionary = FileRead.describe(_main, InboxFiles.of(_main._hud.inbox, card))["choices"][0]
+	var hovered := asked[0].get_tooltip() if not asked.is_empty() else ""
 	ns.gdp_eur_bn /= 1.5
-	if _money_tags(later) == [want] or [String(later["tip"])] != _money_tags(later):
-		_fail("after the GDP moved, the tag reads %s and the hover '%s'" % [_money_tags(later), later["tip"]])
+	if _money_tags(later) == [want] or [String(later["tip"])] != _money_tags(later) or [hovered] != _money_tags(later):
+		_fail("after the GDP moved, the tag reads %s, the page hover '%s', the card's '%s'" % [_money_tags(later), later["tip"], hovered])
 	_main._hud.inbox.dismiss(card)
 	ns.event_queue.clear()
 
@@ -315,8 +324,9 @@ func _check_the_crossing_says_its_cost() -> void:
 ## moves: other revenue alone (the applier does not recompute for it), and three cuts at once (nothing folds them away).
 func _check_every_money_choice_says_it() -> void:
 	var ns = _main._state.player()
+	var desk: Array = ns.event_queue.duplicate()
+	var live := JSON.stringify(_main._state.to_dict())
 	var swept := 0
-	var widest := 0
 	for ev in _main._loader.events:
 		var moved: Array = ev.choices.map(func(c: Dictionary) -> int:
 			var e: Dictionary = c.get("effects", {})
@@ -330,10 +340,18 @@ func _check_every_money_choice_says_it() -> void:
 			if shown.size() != int(moved[i]):
 				_fail("%s.%s moves %d money lines and shows %s" % [ev.id, ev.choices[i]["id"], moved[i], shown])
 			swept += int(moved[i] > 0)
-			widest = maxi(widest, int(moved[i]))
-	ns.event_queue.clear()
-	if swept < 60 or widest < 3:
-		_fail("premise: only %d money choices, the widest moving %d lines" % [swept, widest])
+	ns.event_queue.assign(desk)
+	if swept == 0:
+		_fail("premise: no choice of data/events moves money")
+	# The pricing reads the live state and writes a copy of the nation: not one saved figure may move.
+	if JSON.stringify(_main._state.to_dict()) != live:
+		_fail("reading every event's money changed the game's state")
+	# Three money lines past two blocs: none is folded away, whatever data/events holds.
+	var three := {"effects": {"bloc_offset": {"rural": 0.02, "urban": -0.02},
+		"spending_pct_gdp": {"health": -0.1, "education": -0.1, "infrastructure": -0.1}}}
+	var told := EffectTags.of(three, EffectTags.booked(_main._state, _main._loader, three))
+	if told.filter(func(t: Dictionary) -> bool: return t.has("money")).size() != 3:
+		_fail("three cuts beside two blocs read %s" % [told])
 
 
 ## QA #333 T1: a request's headline is its ask in words, never a raw id and never "none". Swept over every want

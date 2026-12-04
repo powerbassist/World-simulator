@@ -42,7 +42,8 @@ const MONEY := ["spending_pct_gdp", "tax_rates_pct", "other_revenue_pct_gdp"]
 
 
 ## What `choice` would book a year if answered now, in EUR bn: {key: {lever: bn}} ("" is the other revenue's lever),
-## {} for a choice with no money. The applier's own road on a copy (law_grade.money_bn's), so floors and bands hold.
+## {} for a choice with no money. The applier's own road, so floors and bands hold, on a copy of the player's nation
+## alone: the applier and recompute read the state and write the nation, and a whole-state copy cost 33 ms a choice.
 static func booked(state, loader, choice: Dictionary) -> Dictionary:
 	var effects: Dictionary = choice.get("effects", {})
 	var money := {}
@@ -51,13 +52,12 @@ static func booked(state, loader, choice: Dictionary) -> Dictionary:
 			money[key] = effects[key]
 	if money.is_empty():
 		return {}
-	var sim = state.duplicate_state()
-	var ns = sim.player()
-	Budget.recompute(sim, ns)
+	var ns = state.player().duplicate_state()
+	Budget.recompute(state, ns)
 	var spending: Dictionary = ns.spending_pct_gdp.duplicate()
 	var revenue: Dictionary = ns.revenue_pct_gdp.duplicate()
-	Legislature.apply_effects(sim, ns, money, loader, "events")
-	Budget.recompute(sim, ns)  # the applier does not for the other revenue alone
+	Legislature.apply_effects(state, ns, money, loader, "events")
+	Budget.recompute(state, ns)  # the applier does not for the other revenue alone
 	var of_gdp: float = ns.gdp_eur_bn / 100.0
 	var out := {}
 	for key in money:
