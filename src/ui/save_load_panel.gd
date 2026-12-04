@@ -213,6 +213,7 @@ func _on_load_pressed(button: Button, slot: String) -> void:
 	_asked_at = Time.get_ticks_msec()
 	button.text = tr("Load without saving")
 	_status.text = tr("This game has unsaved changes.")
+	_status.custom_minimum_size.y = _status.size.y  # WarnText is smaller: the list under it must not hop
 	_status.theme_type_variation = UiTheme.WARN_TEXT
 	# The keyboard goes to saving first: to the name instead when Save would write over the save asked for.
 	if _names_the_asked_save(_name_field.text.strip_edges()):
@@ -235,6 +236,7 @@ func _withdraw_the_question() -> void:
 	_asking = null
 	_asking_slot = ""
 	_status.theme_type_variation = &""
+	_status.custom_minimum_size.y = 0.0
 	_status.text = _blocked
 
 
