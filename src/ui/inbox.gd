@@ -570,6 +570,7 @@ func _landed() -> void:
 
 
 func _show_news() -> void:
+	_head.visible = _head.get_child_count() > 0  # empty, it would still take a gap above DECISIONS
 	_news.text = tr("News: %d") % news_count()
 
 

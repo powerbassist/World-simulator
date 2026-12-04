@@ -41,6 +41,8 @@ func _process(_delta: float) -> bool:
 		6:
 			if not _notices().is_empty():
 				_failures.append("a month with no division put up a finance card")
+			if _main._hud.inbox._head.visible:
+				_failures.append("the empty top slot takes a gap above the decisions")
 			_table()
 			_month()
 		9:
