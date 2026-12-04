@@ -772,9 +772,13 @@ func _check_loading_over_an_unsaved_game_asks() -> void:
 	var ns = _main._state.player()
 	var before: float = ns.unrest_pct
 	ns.unrest_pct += 1.0
-	button.call("Load").pressed.emit()
+	var load_btn: Button = button.call("Load")
+	var width: float = load_btn.get_combined_minimum_size().x
+	load_btn.pressed.emit()
 	if not asked.is_empty() or panel._status.text != "This game has unsaved changes.":
 		_fail("Load over an unsaved game did not ask first")
+	if not is_equal_approx(load_btn.get_combined_minimum_size().x, width):
+		_fail("the question widened Load: the dialog moves under the pointer")
 	# A second Enter must change nothing: on Save it would write over whatever the name field names.
 	if not panel._name_field.has_focus():
 		_fail("the keyboard did not go to the save name")

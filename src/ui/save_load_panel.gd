@@ -190,8 +190,8 @@ func _build_slot_row(slot: String) -> Control:
 		stamp.text = DateText.local_stamp(mtime, int(Time.get_time_zone_from_system()["bias"]))
 	row.add_child(stamp)
 
-	var load_btn := Button.new()
-	load_btn.text = tr("Load")
+	# The class of its longer label, "Load without saving": relabelled in place, the dialog must not widen.
+	var load_btn := PanelKit.button(tr("Load"), PanelKit.Size.L, PanelKit.BTN_H_ROW)
 	load_btn.pressed.connect(_on_load_pressed.bind(load_btn, slot))
 	row.add_child(load_btn)
 
