@@ -66,8 +66,10 @@ const PENDING := {}
 ## every other Folder page to the Folder's own 95 (#405 pass 2 T15).
 ## The right-click C (the plate retired): a firm's sheet carries the plate's two other verbs, "Call <chief>" and
 ## "Show on the map", a stated +7 on each sector tab (122 -> 129, 148 -> 155, 135 -> 142).
+## One stated rise, finances 184 -> 186 (G9, the author's pick of the growth row): "Growth forecast (trend alone: ...)"
+## stands where "Growth, 2 years" captioned a figure; the two effect sentences show only with a draft.
 const PROGRAMME_FILE_TOTAL := 300
-const TOTAL_BUDGET := {"people": 250, "legislature": 450, "finances": 184, "region": 250, "events": 95,
+const TOTAL_BUDGET := {"people": 250, "legislature": 450, "finances": 186, "region": 250, "events": 95,
 	"companies": 145, "sector_agriculture": 129, "sector_industry": 155, "sector_services": 142, "projects": 199,
 	"overview": 170, "register": 137, "programmes": 15, "calendar": 128, "society": 106}
 const TOTAL_PENDING := {

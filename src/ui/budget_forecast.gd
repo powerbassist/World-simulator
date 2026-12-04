@@ -12,7 +12,9 @@ extends Node
 ## months, to the last bit (tests/test_budget_forecast.gd) -- so nothing here is
 ## an estimate. What changes is WHEN the player sees them:
 ##   - "now" is projected once per change of state (a month, a command), not
-##     once per lever move;
+##     once per lever move; with a budget drafted, "proposed" is copied off the
+##     state in the same frame and runs next, so the effect row (growth_lines())
+##     never subtracts paths that started in different months;
 ##   - "proposed" waits until the levers have been still for QUIET_FRAMES, so a
 ##     drag projects once, at its end, whatever moved the lever (drag, wheel,
 ##     keys -- not every one of them ends in drag_ended);
@@ -27,6 +29,7 @@ const Budget = preload("res://src/sim/budget.gd")
 const C = preload("res://src/sim/economy_constants.gd")
 const CycleK = preload("res://src/sim/cycle_constants.gd")
 const Num = preload("res://src/ui/num.gd")
+const Strings = preload("res://src/ui/strings.gd")
 const Sectors = preload("res://src/sim/sectors.gd")
 
 ## The key under which the Budget's drafted share moves ride the pending it wants
@@ -58,11 +61,13 @@ var _proposed_due := false
 var _want_key := ""
 var _want: Dictionary = {}
 var _quiet := 0
+## The draft's job copied in the same frame as the "now" now running; it runs next.
+var _paired = null
+## What the draft _effect_key does against no change: {"y1", "y2", "gdp"}.
+var _effect := {}
+var _effect_key := ""
 var _job = null              # Budget.ProjectionJob while one runs
 var _job_key := ""           # "" for "now", else the pending it projects
-## Whether the last projection begun was "now": once a "now" path is on screen the
-## two take turns (_begin()).
-var _last_now := false
 ## The frame the panel redrew in -- want() is its refresh's call: that frame has
 ## spent its share (two ~19 ms previews), and the projection waits one frame.
 var _yield_frame := -1
@@ -78,6 +83,9 @@ func setup(state, loader, months: int) -> void:
 	_proposed_key = ""
 	_want_key = ""
 	_job = null
+	_paired = null
+	_effect = {}
+	_effect_key = ""
 
 
 ## The state moved (the panel's mark_dirty): both forecasts are due again, and
@@ -99,10 +107,11 @@ func want(pending: Dictionary, edited: bool) -> void:
 	# A projection of a budget the player has already moved past answers nothing.
 	if _job != null and _job_key != "":
 		_job = null
+	_paired = null
 
 
 func busy() -> bool:
-	return _job != null or _now_due or (_want_key != "" and (_proposed_due or _proposed_key != _want_key))
+	return _job != null or _paired != null or _now_due or (_want_key != "" and (_proposed_due or _proposed_key != _want_key))
 
 
 func now_path() -> Array:
@@ -148,24 +157,34 @@ func _advance(budget_usec: int) -> void:
 			else:
 				_proposed = _job.path
 				_proposed_key = _job_key
+				# "now" was begun from this job's state: it goes first, and this one was copied beside it or since.
+				_effect = _difference(_now, _proposed)
+				_effect_key = _job_key
 			_job = null
 			settled.emit()
 
 
-## "now" first -- until a "now" path is on screen, after which the two take turns.
-## At speed 3 a month closes before a projection does, so "now" is due again each
-## time it lands; first-always would never reach the proposed budget (review pass 1).
+## "now" first, always, and the draft with it: its copy is taken in the same call, so the two paths are one state's
+## two futures. A paired draft runs next, so months closing faster than a projection cannot starve it (review pass 1).
 func _begin() -> bool:
 	var wanted: bool = _want_key != "" and _quiet == 0 and (_proposed_due or _proposed_key != _want_key)
-	if _now_due and not (wanted and _last_now and not _now.is_empty()):
+	if _paired != null:
+		_job = _paired
+		_job_key = _want_key
+		_paired = null
+		return true
+	if _now_due:
 		_now_due = false
-		_last_now = true
 		_job_key = ""
 		_job = Budget.projection(_state, {}, _months, _loader)
+		if wanted:
+			_proposed_due = false
+			_paired = _proposed_job()
+			if _paired.sim == null:
+				Budget.projection_step(_paired)  # the copy, now
 		return true
 	if wanted:
 		_proposed_due = false
-		_last_now = false
 		_job_key = _want_key
 		_job = _proposed_job()
 		return true
@@ -204,6 +223,48 @@ func rows(ns) -> Dictionary:
 	return out
 
 
+## The growth forecast's three rows: the draft's effect on growth, on GDP, and the trend alone (no change). The first
+## two are "" with nothing drafted.
+func growth_lines(ns) -> Array:
+	var pair: Array = rows(ns)["proj_growth"]
+	var trend: String = Strings.t("(trend alone: %s)") % pair[0]
+	if _want_key == "":
+		return ["", "", trend]
+	if _effect_key != _want_key:
+		return [Strings.t("Effect of this budget: computing ..."), Strings.t("GDP in 2 years: computing ..."), trend]
+	var mark := UPDATING if _proposed_due or _job != null else ""
+	return [effect_text(_effect["y1"], _effect["y2"]) + mark, gdp_text(_effect["gdp"]) + mark, trend]
+
+
+## One decimal, and a difference that rounds to nothing says so: never "+0.0 pt".
+static func effect_text(y1: float, y2: float) -> String:
+	var none1 := absf(y1) < 0.05
+	var none2 := absf(y2) < 0.05
+	if none1 and none2:
+		return Strings.t("Effect of this budget: no visible effect")
+	if none1:
+		return Strings.t("Effect of this budget: no visible effect in year 1, %s pt in year 2") % Num.fs(y2, 1)
+	if none2:
+		return Strings.t("Effect of this budget: %s pt in year 1, no visible effect in year 2") % Num.fs(y1, 1)
+	return Strings.t("Effect of this budget: %s pt in year 1, %s pt in year 2") % [Num.fs(y1, 1), Num.fs(y2, 1)]
+
+
+static func gdp_text(pct: float) -> String:
+	if absf(pct) < 0.05:
+		return Strings.t("GDP in 2 years: no visible effect")
+	return Strings.t("GDP in 2 years: %s%% against no change") % Num.fs(pct, 1)
+
+
+## Proposed against no change: the mean growth difference of months 1-12 and 13-24, in points, and GDP's level at the
+## last month, in percent.
+func _difference(base: Array, mine: Array) -> Dictionary:
+	var years := [0.0, 0.0]
+	for i in mine.size():
+		years[0 if i < 12 else 1] += float(mine[i]["growth_annual_pct"]) - float(base[i]["growth_annual_pct"])
+	return {"y1": years[0] / 12.0, "y2": years[1] / maxf(mine.size() - 12, 1.0),
+		"gdp": (float(mine[-1]["gdp_eur_bn"]) / float(base[-1]["gdp_eur_bn"]) - 1.0) * 100.0}
+
+
 func _texts(ns, path: Array) -> Dictionary:
 	if path.is_empty():
 		return {"proj_growth": tr(COMPUTING), "proj_unemployment": tr(COMPUTING), "proj_debt": tr(COMPUTING)}
@@ -217,7 +278,7 @@ func _texts(ns, path: Array) -> Dictionary:
 	# number rather than being a second guess.
 	var years: float = float(_months) / 12.0
 	return {
-		"proj_growth": _forecast_text(float(last["growth_annual_pct"]), band, 2),
+		"proj_growth": _forecast_text(float(last["growth_annual_pct"]), band, 1),
 		"proj_unemployment": _forecast_text(float(last["unemployment_pct"]), band * C.OKUN, 2),
 		"proj_debt": _forecast_text(float(last["debt_to_gdp_pct"]),
 			band * years * float(last["debt_to_gdp_pct"]) / 100.0, 1),

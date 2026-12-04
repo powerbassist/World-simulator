@@ -25,6 +25,8 @@ const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const Budget = preload("res://src/sim/budget.gd")
 const Forecast = preload("res://src/ui/budget_forecast.gd")
+const Num = preload("res://src/ui/num.gd")
+const WorldMonth = preload("res://src/sim/world_month.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -60,6 +62,8 @@ func _process(_delta: float) -> bool:
 	_check_a_commit_marks_the_forecast_due(forecast)
 	_check_a_revert_projects_nothing(forecast)
 	_check_proposed_lands_while_months_keep_closing(forecast)
+	_check_the_effect_of_the_draft(forecast)
+	_check_the_effect_is_taken_from_one_state(forecast)
 	_check_a_new_game_drops_the_job(forecast)
 	_check_a_dropped_projection_is_freed()
 	_finish()
@@ -185,6 +189,77 @@ func _check_proposed_lands_while_months_keep_closing(forecast) -> void:
 	forecast.settled.disconnect(month_end)
 	if forecast.proposed_path().is_empty():
 		_fail("with a month closing on every finished projection, the proposed forecast never landed")
+
+
+## G9 (the V5.3 closing gate's pain 2): +9 bn a year to infrastructure left the month-24 growth range where it was.
+## The row says what the draft does against no change: mean growth in each year and GDP's level at month 24.
+func _check_the_effect_of_the_draft(forecast) -> void:
+	# A fresh game: the commit check above left a bill before the Assembly, and the page prices the whole bill.
+	_state = GameState.new_game(_loader, "FRA")
+	_panel.setup(_state, _loader)
+	_redraw()
+	forecast.drain()
+	var none: Array = forecast.growth_lines(_state.player())
+	if none[0] != "" or none[1] != "" or not String(none[2]).begins_with("(trend alone: "):
+		_fail("with nothing drafted the growth rows read %s, not the trend line alone" % [none])
+	if _panel._growth_effect.text != "" or _panel._growth_gdp.text != "" or _panel._growth_trend.get_index() != 1:
+		_fail("with nothing drafted the page's growth rows are not the heading and the trend line")
+	var tall: float = _panel._growth.get_combined_minimum_size().y
+	var by: float = 9.0 / float(_state.player().gdp_eur_bn) * 100.0
+	for sign in [1.0, -1.0]:
+		_panel._on_discard()
+		_draft_line("infrastructure", by * sign)
+		forecast.drain()
+		var base := Budget.project(_state, {}, FinancesPanel.PROJECTION_MONTHS, _loader)
+		var mine := Budget.project(_state, _panel._draft.pending(), FinancesPanel.PROJECTION_MONTHS, _loader)
+		var years := [0.0, 0.0]
+		for i in FinancesPanel.PROJECTION_MONTHS:
+			years[int(i / 12)] += (float(mine[i]["growth_annual_pct"]) - float(base[i]["growth_annual_pct"])) / 12.0
+		var gdp: float = (float(mine[-1]["gdp_eur_bn"]) / float(base[-1]["gdp_eur_bn"]) - 1.0) * 100.0
+		if absf(years[0]) < 0.05 or signf(years[0]) != sign or signf(gdp) != sign:
+			_fail("9 bn on infrastructure (%s) measures %s pt, GDP %s%% -- the check has nothing to read" % [sign, years, gdp])
+		_redraw()
+		var lines: Array = forecast.growth_lines(_state.player())
+		var said: String = "Effect of this budget: %s pt in year 1" % Num.fs(years[0], 1)
+		if not String(lines[0]).begins_with(said):
+			_fail("the effect row reads '%s', not '%s ...'" % [lines[0], said])
+		if absf(years[1]) < 0.05 and not String(lines[0]).ends_with("no visible effect in year 2"):
+			_fail("a year-2 effect that rounds to nothing reads '%s'" % lines[0])
+		if String(lines[1]) != "GDP in 2 years: %s%% against no change" % Num.fs(gdp, 1):
+			_fail("the GDP row reads '%s' for %s%%" % [lines[1], gdp])
+		if _panel._growth_effect.text != lines[0] or _panel._growth_gdp.text != lines[1]:
+			_fail("the page's growth rows read '%s' / '%s'" % [_panel._growth_effect.text, _panel._growth_gdp.text])
+		# One height drafted or not, or a draft would push the table down.
+		if _panel._growth.get_combined_minimum_size().y != tall:
+			_fail("a draft changes the growth rows' height, %s to %s px" % [tall, _panel._growth.get_combined_minimum_size().y])
+	_panel._on_discard()
+
+
+## The two projections take their turns across frames, and paths carry no dates: the effect must be the difference of
+## two paths from ONE state, or a month closing between them prints a month of growth as the budget's effect.
+func _check_the_effect_is_taken_from_one_state(forecast) -> void:
+	_panel._on_discard()
+	_draft_line("infrastructure", 0.31)
+	forecast.drain()
+	var expected: Array = forecast.growth_lines(_state.player())
+	_panel._on_discard()
+	_draft_line("infrastructure", 0.31)
+	forecast.state_changed()
+	forecast._quiet = 0
+	forecast._effect_key = ""  # the drain above left this draft's effect: only the next one answers
+	forecast._advance(0)
+	for _i in range(2):
+		WorldMonth.tick_month(_state, _loader)  # real months close under the round already begun
+	forecast.state_changed()
+	var seen := ""
+	for _i in range(100000):
+		forecast._advance(0)
+		var line := String(forecast.growth_lines(_state.player())[1])
+		if not line.contains("computing"):
+			seen = line.trim_suffix(Forecast.UPDATING)
+			break
+	if seen != String(expected[1]):
+		_fail("with the state moving between the two projections the GDP row read '%s', not '%s'" % [seen, expected[1]])
 
 
 func _check_a_new_game_drops_the_job(forecast) -> void:

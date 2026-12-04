@@ -55,12 +55,16 @@ const RANGES_FIGURE_LINE := 1.8
 const RANGES_CAPTION_LINE := 1.5
 ## The widest figure each range shows (the value and its decimals): its box is that wide from the first paint, so the
 ## lead keeps one width while the forecast computes, settles and updates, and the rows under it stay put (QA's B1).
-const RANGES_WIDEST := {"proj_growth": [-8.88, 2], "proj_unemployment": [88.88, 2], "proj_debt": [188.8, 1]}
+const RANGES_WIDEST := {"proj_growth": [-8.8, 1], "proj_unemployment": [88.88, 2], "proj_debt": [188.8, 1]}
 
 var _state
 var _loader
 var _lead: RichTextLabel
 var _ranges: HBoxContainer
+var _growth: VBoxContainer
+var _growth_effect: Label
+var _growth_gdp: Label
+var _growth_trend: Label
 var _revenue_box: VBoxContainer
 var _spending_box: VBoxContainer
 var _foot: FinanceFoot
@@ -104,16 +108,30 @@ func _ready() -> void:
 	root.add_theme_constant_override("separation", UiTheme.GAP_PANE)
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	frame.add_child(root)
-	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", 24)
-	PanelKit.sheet(root).add_child(head)
+	# The lead takes a line of its own: beside it the growth rows' sentences had no room to stay unwrapped.
+	var top := VBoxContainer.new()
+	PanelKit.sheet(root).add_child(top)
 	_lead = RichTextLabel.new()
 	_lead.bbcode_enabled = true
 	_lead.fit_content = true
 	_lead.scroll_active = false
 	_lead.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_lead.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(_lead)
+	top.add_child(_lead)
+	# A flow: a narrow page (the pseudo-locale, a large text) puts the figures under the growth rows rather than
+	# holding the page wide. Every width in it is fixed from the first paint, so a draft never re-flows it.
+	var head := HFlowContainer.new()
+	head.add_theme_constant_override("h_separation", 24)
+	top.add_child(head)
+	_growth = VBoxContainer.new()
+	_growth.add_theme_constant_override("separation", 0)
+	head.add_child(_growth)
+	PanelKit.plain_line(_growth, Strings.t("Growth forecast"))
+	_growth_effect = PanelKit.plain_line(_growth, "", PanelKit.Tone.PLAIN)
+	_growth_gdp = PanelKit.plain_line(_growth, "", PanelKit.Tone.PLAIN)
+	_growth_trend = PanelKit.plain_line(_growth, "")
+	for line: Label in _growth.get_children():
+		line.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_with = PanelKit.plain_line(head, "", PanelKit.Tone.DIM)
 	_with.autowrap_mode = TextServer.AUTOWRAP_WORD
 	# A long note (the autumn's) is cut to three lines, the rest on its hover: the head must not grow under a drag (QA's B1 on #363).
@@ -279,7 +297,14 @@ func _paint(ns) -> void:
 		_ranges.remove_child(child)
 		child.queue_free()
 	var rows: Dictionary = _forecast.rows(ns)
-	for entry in [["proj_growth", Strings.t("Growth, 2 years")], ["proj_unemployment", Strings.t("Unemployment, 2 years")], ["proj_debt", Strings.t("Debt, 2 years")]]:
+	var said: Array = _forecast.growth_lines(ns)
+	_growth.custom_minimum_size.x = growth_width(_growth_effect)
+	_growth_effect.text = said[0]
+	_growth_gdp.text = said[1]
+	_growth_trend.text = said[2]
+	# Undrafted, the trend sits under the heading and the two empty lines keep their room: one height, drafted or not.
+	_growth.move_child(_growth_trend, 1 if said[0] == "" else 3)
+	for entry in [["proj_unemployment", Strings.t("Unemployment, 2 years")], ["proj_debt", Strings.t("Debt, 2 years")]]:
 		var pair: Array = rows.get(entry[0], ["…", "…"])
 		var box := PanelKit.figure(_ranges, String(pair[1] if drafted or _draft.has_moves() else pair[0]), entry[1])
 		box.custom_minimum_size.x = range_width(box.get_child(0) as Label, String(entry[0]))
@@ -429,6 +454,17 @@ static func range_width(figure: Label, key: String) -> float:
 	var widest := Strings.t("%s to %s%%") % [said, said] + Forecast.UPDATING
 	var font := figure.get_theme_font("font")
 	return ceilf(font.get_string_size(widest, HORIZONTAL_ALIGNMENT_LEFT, -1, figure.get_theme_font_size("font_size")).x)
+
+
+## The growth rows' width, from the first paint: their widest sentence while it updates, in `line`'s font.
+static func growth_width(line: Label) -> float:
+	var font := line.get_theme_font("font")
+	var widest := 0.0
+	for said: String in [Forecast.effect_text(-8.8, -8.8), Forecast.effect_text(-8.8, 0.0), Forecast.effect_text(0.0, -8.8),
+			Forecast.gdp_text(-8.8)]:
+		widest = maxf(widest, font.get_string_size(said + Forecast.UPDATING, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			line.get_theme_font_size("font_size")).x)
+	return ceilf(widest)
 
 
 ## The ranges row's height at a text size.
