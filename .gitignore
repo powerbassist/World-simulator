@@ -110,6 +110,8 @@ docs/superpowers/
 # neither of -- so they showed as dirt the moment .claude/ held anything else.
 .claude/worktrees/
 .claude/settings.local.json
+# A child's owned-file list (tools/protect_files.py), written per checkout by the parent.
+.claude/card-files.txt
 
 # Session dev reports (playtests, probes, reviews) — local working record, never staged
 reports/

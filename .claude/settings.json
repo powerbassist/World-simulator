@@ -19,6 +19,12 @@
             "command": "python \"$CLAUDE_PROJECT_DIR/tools/guard_commit_shards.py\" || true",
             "timeout": 70,
             "if": "Bash(git*commit*)"
+          },
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/tools/guard_push.py\" || true",
+            "timeout": 2700,
+            "if": "Bash(git*push*)"
           }
         ]
       }

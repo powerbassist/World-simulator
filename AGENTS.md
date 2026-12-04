@@ -174,6 +174,22 @@ shard file. CI runs it. Two hooks wired in `.claude/settings.json` run these for
 check before a `git commit` that stages a test.
 
 ```bash
+python tools/ci_local.py [--mode checks|suite|auto] [--events]
+```
+
+CI on this machine, before the push. `checks` (default, ~20 s, no Godot) runs every
+`run:` step of `tests.yml`'s `checks` job, read from the workflow itself, so a step CI
+gains runs here the day it lands; `suite` adds the whole suite (`suite_runner.py --ci`);
+`auto` adds it unless every changed path is one no test reads (`.claude/`, `changelog.d/`, a root
+`.md`...), and only when no other Godot runs;
+`--events` adds the events probe's CI shards. A step whose `pip` package is missing is
+SKIPPED, never a pass. A third hook, `tools/guard_push.py`, runs it on every `git push`
+and asks on a red; `NATION_PREPUSH` (`checks`, `suite`, `auto`, `off`) picks its mode.
+`tools/gate_pr.py <PR>` runs a PR's QA, balance, design and copy gates as parallel
+headless sessions, and `tools/card_runner.py` works a queue of cards one fresh session
+at a time ([docs/tooling.md](docs/tooling.md), "Claude Code, in the repo").
+
+```bash
 godot --path .
 ```
 
@@ -426,6 +442,15 @@ boundary, and end each session by writing the next one's handoff prompt — the
 handoffs live in .superpowers/sdd/ beside this file. Verify against the
 session's done-when list before claiming done. Whoever closes a block updates its line in the `state:` map of
 docs/tiers/v5.md.
+
+**Around a card** (the author, 2026-12-04, after a usage review of V5.3's sessions):
+
+- **Stop at about 70 % context.** Finish the PR in hand, write the handoff, and stop. The next card starts in a fresh session, never half-begun in this one.
+- **Re-read the parent before a gate.** Before a gate, a review or a Godot run, check for a newer parent message (STOP, HOLD); one that arrives after the work is done is still a ruling, so report what already ran.
+- **Edit only the card's files.** A fix that seems to need a file off the card (another child's, `src/sim/` from a UI card) goes to the parent first. Where the parent wrote `.claude/card-files.txt` in the checkout, `tools/protect_files.py` asks before such an Edit or Write; it cannot see an edit script run through Bash, so keep such a script to the card's files.
+- **CI before the push.** `python tools/ci_local.py` before every push (the push hook runs it), and grep `tests/` for every shown string you changed: a test may pin it.
+- **Text edits.** French puts U+00A0 (never U+202F, never a plain space) before `: ; ! ? %`, inside `« »` and before a unit (the french-localization skill); an edit script must match it, and a string sweep ends with a grep for the variants it missed. With `core.autocrlf` on, as on the author's machine, a `.md`, `.py` or `.sh` is CRLF in the working copy and a `.gd` or `.json` LF (`.gitattributes`): read the line ending before a scripted replace, and write a multi-line edit as a script file, not inline shell quoting.
+- **UI: frames at both sizes before the push**, 1.0 and 0.75 (`tools/screenshot_all.py --interface-size 1` and `4`), checked for a wrap, a scrollbar that comes back, a row that jumps, a cut edge and a zero figure such as `0.0 bn`. Money goes through `money_text` (`src/ui/effects_strip.gd`).
 
 **`AGENTS.md` is the only instructions file.** The root `CLAUDE.md` holds one line,
 `@AGENTS.md` (Claude Code's import syntax), so tools that read `CLAUDE.md` load these
