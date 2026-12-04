@@ -99,19 +99,27 @@ static func speak(main, key: String) -> void:
 	# The page's lead shows this line, and only this month's (#401 pass 2 T7): one speak rule.
 	game["spoken_line"] = String(said["text"])
 	game["spoken_key"] = key
+	var about := _about(main, game["lines"])
+	game["spoken_about"] = about
 	refresh(main)
 	var caption = main._hud.chief_caption
-	caption.say(String(said["text"]), main._hud.title_bar.chief_mark)
+	caption.say(String(said["text"]), main._hud.title_bar.chief_mark, 0.0, about)
 	# Gated on the mark, not the caption: the caption hides on its reading timer, and a line queued behind a longer
 	# messenger's clip was dropped with it (the retro review's item 13).
 	if caption.visible:
-		BriefingDriver.speak_once(main, said, main._hud.title_bar.chief_mark, key, _say_again.bind(main, String(said["text"])))
+		BriefingDriver.speak_once(main, said, main._hud.title_bar.chief_mark, key, _say_again.bind(main, String(said["text"]), about))
 
 
 ## The queued line starts: its caption back under the mark (a bound static, no lambda: the queue outlives frames).
-static func _say_again(main, text: String) -> void:
+static func _say_again(main, text: String, about: String) -> void:
 	if is_instance_valid(main) and main.is_inside_tree():
-		main._hud.chief_caption.say(text, main._hud.title_bar.chief_mark)
+		main._hud.chief_caption.say(text, main._hud.title_bar.chief_mark, 0.0, about)
+
+
+## The file his line is about, titled as the mark titles it; "" in a calm month.
+static func _about(main, lines: Array) -> String:
+	var line := Priorities.pressing(lines)
+	return "" if line.is_empty() else PriorityWords.title(line, main._state, main._loader)
 
 
 ## What re-ranks the mark, or it names a file that is gone (the retro review's item 14, #393 pass 2 T1): every player
@@ -166,6 +174,7 @@ static func _restore_line(main, game: Dictionary) -> void:
 	var situation := Priorities.situation(game.get("lines", []))
 	game["spoken_line"] = String(BriefingDriver.chief_said(main._loader, String(chief.id), situation, BriefingDriver._turn(main, situation))["text"])
 	game["spoken_key"] = month_key(main)
+	game["spoken_about"] = _about(main, game.get("lines", []))
 	refresh(main)
 
 
@@ -189,7 +198,8 @@ static func _push_read(main, lines: Array, who: String, face: Texture2D, chief) 
 		return
 	var game: Dictionary = BriefingDriver._games.get(main.get_instance_id(), {})
 	var said := String(game.get("spoken_line", "")) if String(game.get("spoken_key", "")) == month_key(main) else ""
-	main._overview_panel.set_read({"lines": lines, "who": who, "face": face, "said": said,
+	var about := String(game.get("spoken_about", "")) if said != "" else ""
+	main._overview_panel.set_read({"lines": lines, "who": who, "face": face, "said": said, "about": about,
 		"feel": preload("res://src/ui/feelings.gd").of(main._state.player(), String(chief.id)) if chief != null else {},
 		"also": also_groups(main, lines.size(), game.get("also", [])),
 		"effects": _month_effects(main, game)})

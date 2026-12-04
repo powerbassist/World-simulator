@@ -20,6 +20,7 @@ extends SceneTree
 ## Content's records are on main).
 
 const Click = preload("res://tests/click.gd")
+const PriorityWords = preload("res://src/ui/priority_words.gd")
 const BriefingDriver = preload("res://src/ui/briefing_driver.gd")
 const Priorities = preload("res://src/ui/priorities.gd")
 const ActsOn = preload("res://src/ui/acts_on.gd")
@@ -369,7 +370,7 @@ func _check_speaks_on_change() -> void:
 	var calm := [Priorities._standing("election", "national", 99999)]
 	# [lines, a row new, speaks]
 	var months := [[calm, false, true], [calm, false, false], [calm, true, true], [calm, false, false],
-		[[tense], false, true], [[tense], false, false], [calm, false, true]]
+		[[calm[0], tense], false, true], [[tense], false, false], [calm, false, true]]
 	var player := _main.get_node_or_null(BriefingDriver.Voice.NODE) as AudioStreamPlayer
 	var caption_plate = _main._hud.chief_caption
 	var last := {}
@@ -398,6 +399,11 @@ func _check_speaks_on_change() -> void:
 			if last.get(situation, "") == caption:
 				_fail("month %d: the same %s line twice in a row: %s" % [i, situation, caption])
 			last[situation] = caption
+			# G18: his line names no file, so the one that set the situation is titled under it -- not
+			# always the first line; a calm month presses with none.
+			var about := "" if situation == "calm" else PriorityWords.title(tense, state, _main._loader)
+			if String(caption_plate.about()) != about:
+				_fail("month %d (%s): the caption's file is '%s', not '%s'" % [i, situation, caption_plate.about(), about])
 	caption_plate.clear()
 	if player != null:
 		BriefingDriver.Voice.stop(_main)

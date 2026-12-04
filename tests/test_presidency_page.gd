@@ -48,6 +48,7 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const SeatStrip = preload("res://src/ui/seat_strip.gd")
 const ProgrammeK = preload("res://src/sim/programme_constants.gd")
+const PriorityWords = preload("res://src/ui/priority_words.gd")
 const ChiefMarkView = preload("res://src/ui/chief_mark_view.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
 const Companies = preload("res://src/sim/companies.gd")
@@ -896,6 +897,20 @@ func _check_the_spoken_line_month() -> void:
 		return
 	if _page._said.text != spoken:
 		_fail("the page's chief line '%s' is not the one he spoke '%s'" % [_page._said.text, spoken])
+	# G18: under his line, the file that set the month's situation (none in a calm month).
+	var pressing := Priorities.pressing(game.get("lines", []))
+	var about := "" if pressing.is_empty() else PriorityWords.title(pressing, _main._state, _main._loader)
+	if _page._about.text != about or _page._about.visible != (about != ""):
+		_fail("the page's file under his line is '%s', not '%s'" % [_page._about.text, about])
+	# ...and with a file that presses, whatever this month ranked.
+	var held := Priorities._standing("election", "national", 99999)
+	held["held"] = true
+	_page.set_read({"lines": [held], "who": "", "face": null, "said": "x", "about": "The next election"})
+	_draw()
+	if _page._about.text != "The next election" or not _page._about.visible:
+		_fail("a read with a file shows '%s' under his line" % _page._about.text)
+	ChiefMarkView.refresh(_main)
+	_draw()
 	# The next month, before its end: same lines, no new speech.
 	var month := int(_main._state.month)
 	_main._state.month = month % 12 + 1
