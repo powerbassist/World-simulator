@@ -55,15 +55,15 @@ func _ready() -> void:
 
 ## Shows `line` for `seconds` (<= 0: the reading time of the line). `_anchor` is the chief's
 ## mark, which the caption used to hang under and no longer needs: kept so the callers stay.
-func say(line: String, _anchor: Control = null, seconds := 0.0, about := "") -> void:
+func say(line: String, _anchor: Control = null, seconds := 0.0, file_title := "") -> void:
 	if line.is_empty():
 		hide()
 		return
 	_line.text = line
-	_about.text = about
-	_about.visible = not about.is_empty()
+	_about.text = file_title
+	_about.visible = not file_title.is_empty()
 	show()
-	_timer.start(seconds if seconds > 0.0 else reading_seconds(line))
+	_timer.start(seconds if seconds > 0.0 else reading_seconds(line + file_title))
 
 
 ## The room the row keeps for it while it shows (the tiles fold to leave it): the wrap

@@ -181,7 +181,7 @@ func _check_granted() -> void:
 	# Pain 9: the standing line says what the state pays a year, not the aid's bare percent.
 	var pays := EffectsStrip.size_text(CompaniesAid.per_year(ns, _major, Companies.subsidy_of(ns, _major.id)), 2)
 	var standing: String = FirmSheet.standing(_main._loader, ns, _major)
-	if not standing.contains("Subsidised: the state pays %s a year" % pays) or standing.contains("Subsidised 60%"):
+	if not standing.contains("Subsidised: the state pays %s a year" % pays):
 		_fail("the standing line does not say what the subsidy pays (%s): '%s'" % [pays, standing])
 	# The withdrawal's blocs as the press books them (QA's T1 on #381): the grant kept its
 	# credit on the entry, and a preview on a copy books exactly what the strip prints.

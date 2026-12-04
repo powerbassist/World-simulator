@@ -902,30 +902,25 @@ func _check_the_spoken_line_month() -> void:
 		return
 	if _page._said.text != spoken:
 		_fail("the page's chief line '%s' is not the one he spoke '%s'" % [_page._said.text, spoken])
-	# G18: under his line, the file that set the month's situation (none in a calm month).
-	var pressing := Priorities.pressing(game.get("lines", []))
-	var about := "" if pressing.is_empty() else PriorityWords.title(pressing, _main._state, _main._loader)
-	if _page._about.text != about or _page._about.visible != (about != ""):
-		_fail("the page's file under his line is '%s', not '%s'" % [_page._about.text, about])
-	# ...and the mark hands it over, whatever this month ranked, inside the read's word ceiling; once
-	# the file has left the read (answered), its title goes too (the brief's "no stale line").
+	# G18: the spoken file is titled under his line only when no lead tile names it already (it reads
+	# once on the page): folded into a tile it shows, with a tile of its own or answered it does not.
 	var ranked: Array = game["lines"]
+	var also: Array = game.get("also", [])
 	var held := Priorities._standing("election", "national", 99999)
 	held["held"] = true
-	game["lines"] = [held]
+	var other := Priorities._standing("majority", "seats")
+	other["folded"] = [{"kind": "election", "subject": "national"}]
 	game["spoken_about"] = held
-	ChiefMarkView.refresh(_main)
-	_draw()
+	game["also"] = []
 	var named := PriorityWords.title(held, _main._state, _main._loader)
-	if _page._about.text != named or not _page._about.visible:
-		_fail("a spoken file shows '%s' under his line, not '%s'" % [_page._about.text, named])
-	game["lines"] = []
-	ChiefMarkView.refresh(_main)
-	_draw()
-	if _page._about.visible:
-		_fail("the answered file is still named under his line: '%s'" % _page._about.text)
+	for case in [["in a tile", [held], ""], ["folded into a tile", [other], named], ["answered", [], ""]]:
+		game["lines"] = case[1]
+		ChiefMarkView.refresh(_main)
+		_draw()
+		if _page._about.text != case[2] or _page._about.visible != (case[2] != ""):
+			_fail("the spoken file %s: '%s' under his line, not '%s'" % [case[0], _page._about.text, case[2]])
 	game["lines"] = ranked
-	game["spoken_about"] = pressing
+	game["also"] = also
 	# The next month, before its end: same lines, no new speech.
 	var month := int(_main._state.month)
 	_main._state.month = month % 12 + 1

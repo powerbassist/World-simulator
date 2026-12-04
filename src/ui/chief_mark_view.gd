@@ -121,16 +121,18 @@ static func _title(main, line: Dictionary) -> String:
 	return "" if line.is_empty() else PriorityWords.title(line, main._state, main._loader)
 
 
-## The spoken line's file while the read still names it (a line, folded into one, or the footer);
-## answered, its title goes: the brief's "no stale line".
-static func _still_named(game: Dictionary, lines: Array) -> Dictionary:
+## The spoken line's file for the page, only while no lead tile names it: folded into a tile or in
+## the footer. A tile of its own already reads it (the parent's call on #499), and an answered file
+## is gone: the brief's "no stale line". The top bar's caption always carries it.
+static func _untiled(game: Dictionary, lines: Array) -> Dictionary:
 	var spoken: Dictionary = game.get("spoken_about", {})
-	var named: Array = lines + (game.get("also", []) as Array)
+	if spoken.is_empty():
+		return {}
+	var same := func(l): return l["kind"] == spoken["kind"] and l["subject"] == spoken["subject"]
+	var named: Array = (game.get("also", []) as Array).duplicate()
 	for line in lines:
 		named += line.get("folded", [])
-	var there := not spoken.is_empty() and named.any(
-		func(l): return l["kind"] == spoken["kind"] and l["subject"] == spoken["subject"])
-	return spoken if there else {}
+	return spoken if not lines.any(same) and named.any(same) else {}
 
 
 ## What re-ranks the mark, or it names a file that is gone (the retro review's item 14, #393 pass 2 T1): every player
@@ -209,7 +211,7 @@ static func _push_read(main, lines: Array, who: String, face: Texture2D, chief) 
 		return
 	var game: Dictionary = BriefingDriver._games.get(main.get_instance_id(), {})
 	var said := String(game.get("spoken_line", "")) if String(game.get("spoken_key", "")) == month_key(main) else ""
-	var about := _title(main, _still_named(game, lines)) if said != "" else ""
+	var about := _title(main, _untiled(game, lines)) if said != "" else ""
 	main._overview_panel.set_read({"lines": lines, "who": who, "face": face, "said": said, "about": about,
 		"feel": preload("res://src/ui/feelings.gd").of(main._state.player(), String(chief.id)) if chief != null else {},
 		"also": also_groups(main, lines.size(), game.get("also", [])),
