@@ -133,7 +133,7 @@ static func _event(main, id: String, event_id: String, file: Dictionary) -> Dict
 	for i in mini(actions.size(), ev.choices.size()):
 		var choice: Dictionary = ev.choices[i]
 		choices.append(_choice(actions[i], Strings.choice_label(ev.id, choice), Strings.choice_short(ev.id, choice),
-			EffectTags.of(choice), bool(choice.get("is_default", false)), Strings.choice_summary(ev.id, choice)))
+			EffectTags.of(choice, EffectTags.booked(main._state, main._loader, choice)), bool(choice.get("is_default", false)), Strings.choice_summary(ev.id, choice)))
 	return {"id": id, "kind": "event", "micro": Strings.t("Decision"), "title": title, "situation": Strings.row_summary("events", ev),
 		"by_text": _by(last), "by_month": last, "who": who, "choices": choices, "subject": subject_of(main, ev)}
 

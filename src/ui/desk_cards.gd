@@ -8,6 +8,7 @@ extends RefCounted
 ## the registers stay where the clock doors and the tests read them.
 
 const ResultTone = preload("res://src/ui/result_tone.gd")
+const EffectTags = preload("res://src/ui/effect_tags.gd")
 const Events = preload("res://src/sim/events.gd")
 const EffectsLedger = preload("res://src/ui/effects_ledger.gd")
 const AudienceDriver = preload("res://src/ui/audience_driver.gd")
@@ -258,7 +259,9 @@ static func push(main, ev, entry: Dictionary) -> String:
 		actions.append({"label": "%s%s" % [
 			Strings.choice_label(ev.id, choice),
 			Strings.t("   (happens if you say nothing)") if bool(choice.get("is_default", false)) else "",
-		], "acts_on": String(event_id)})
+		], "acts_on": String(event_id),
+			# G11: what the answer books a year, on the button's hover (the page's tags say the same).
+			"tooltip": EffectTags.hover(EffectTags.of(choice, EffectTags.booked(main._state, main._loader, choice)))})
 	# The title names the place for a sited event -- read straight off the
 	# entry, `event_name` untouched (V3.5). The name is already in the
 	# register because every reader of it is a leaf over pending state.
