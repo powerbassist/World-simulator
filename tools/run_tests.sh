@@ -323,6 +323,7 @@ tests=(
   tests/test_bill_refusal_line.gd
   tests/test_tabled_ui.gd
   tests/test_bill_card.gd
+  tests/test_bill_notice.gd
   tests/test_dismiss_ui.gd
   tests/test_diary_grid.gd
   tests/test_diary_tiles.gd
