@@ -298,6 +298,12 @@ func _check_the_crossing_says_its_cost() -> void:
 		_fail("a choice with no money shows one: %s, hover '%s'" % [_money_tags(summit), summit["tip"]])
 	if float(ns.spending_pct_gdp["infrastructure"]) != held:
 		_fail("pricing a choice moved the player's own budget")
+	# Months later the sum has moved: the page's hover is priced with its tags, never the card's old string.
+	ns.gdp_eur_bn *= 1.5
+	var later: Dictionary = FileRead.describe(_main, InboxFiles.of(_main._hud.inbox, card))["choices"][0]
+	ns.gdp_eur_bn /= 1.5
+	if _money_tags(later) == [want] or [String(later["tip"])] != _money_tags(later):
+		_fail("after the GDP moved, the tag reads %s and the hover '%s'" % [_money_tags(later), later["tip"]])
 	_main._hud.inbox.dismiss(card)
 	ns.event_queue.clear()
 

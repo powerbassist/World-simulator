@@ -21,7 +21,7 @@ const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const Budget = preload("res://src/sim/budget.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
 
-## At most this many tags a choice; the rest fold into one "+N" whose title lists them.
+## At most this many tags a choice, the rest folded into one "+N"; money tags are kept past it.
 const TAG_MAX := 4
 ## The blocs a choice shows before its other effects take a slot: the two it moves most.
 const BLOCS_FIRST := 2
