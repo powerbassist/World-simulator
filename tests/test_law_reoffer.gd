@@ -1,15 +1,15 @@
 extends SceneTree
 
 ## V5.3 fix pass, pain 11 of the closing gate: Wage Insurance Scheme passed in February,
-## and the Parliament screen offered "Propose for May" for it again. That is the rule, not
-## a stale list: a law with `once: false` writes no wait when it PASSES (law.gd's
-## cooldown_months is the wait after a defeat or a repeal), so LawGate.shut() opens it the
-## month after, and a second passage is a second act of the same statute: it lays the
-## law's effects on again, on top of the first, and both passages sit in ONE ledger entry
-## (docs/legislature-model.md, "One act, one entry"). This test runs that through the real
-## month (WorldMonth.tick_month), so the screen's offer and what pressing it does are pinned
-## together; the words the row needs ("in force since February; passing it again adds its
-## effects again") read ns.law_ledger[id], which this test also pins.
+## and the Parliament screen offered "Propose for May" for it again. Until then a law with
+## `once: false` wrote no wait when it PASSED, so LawGate.shut() opened it the month after
+## and a second passage laid its effects on again, every month if the player liked. The
+## author's call (2026-12-04, "Delai apres adoption"): a passage writes the law's own
+## cooldown_months, the wait a defeat writes. This test runs it through the real month
+## (WorldMonth.tick_month): shut for exactly that wait, offered again after it, and the
+## second passage then adds on top of the first in ONE ledger entry, as it always did
+## (docs/legislature-model.md, "One act, one entry"). The row's words ("in force since
+## February") read ns.law_ledger[id].months, which this test also pins.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
@@ -32,6 +32,7 @@ func _init() -> void:
 		_fail("data did not load cleanly: %s" % [_loader.errors])
 	else:
 		_check_a_passed_repeatable_law_is_offered_again_and_stacks()
+		_check_a_once_law_keeps_its_flag_and_writes_no_wait()
 	if _failures.is_empty():
 		print("PASS tests/test_law_reoffer.gd")
 		quit(0)
@@ -45,6 +46,23 @@ func _fail(msg: String) -> void:
 	_failures.append(msg)
 
 
+## A `once` law is shut for good by its flag; the passage's wait is a repeatable law's
+## only (the author's call kept once laws as they were). single_term_reform is the one
+## authored once law with a cooldown, so it is the one a misplaced write would show on.
+func _check_a_once_law_keeps_its_flag_and_writes_no_wait() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	var ns = state.player()
+	var law = Bills.by_id(_loader, "single_term_reform")
+	if law == null or not law.once or law.cooldown_months <= 0:
+		_fail("stage: single_term_reform is no longer a once law with a cooldown")
+		return
+	Legislature.apply(state, ns, law, _loader)
+	if not ns.passed_law_ids.has(law.id) or ns.law_cooldown_months.has(law.id):
+		_fail("once law: flag %s, wait %s" % [ns.passed_law_ids.has(law.id), ns.law_cooldown_months.get(law.id)])
+	if LawGate.shut(ns, law) != LawGate.PASSED:
+		_fail("once law: the gate reads '%s', not passed" % LawGate.shut(ns, law))
+
+
 ## Proposes the law in the player's current month and runs that month's close (the
 ## harness's month step, test_legislature.gd's: the clock moves the month, then the tick
 ## divides the bill tabled the month before); returns the division the close reports.
@@ -56,9 +74,16 @@ func _pass_once(state) -> Dictionary:
 			LawGate.shut(ns, Bills.by_id(_loader, LAW_ID))])
 		return {}
 	Legislature.propose(state, _loader, law)
+	return _next_month(state).get("division", {})
+
+
+## The harness's month step: the clock moves the month (and the year), then the close runs.
+func _next_month(state) -> Dictionary:
 	state.month += 1
-	var report: Dictionary = WorldMonth.tick_month(state, _loader)
-	return report.get("division", {})
+	if int(state.month) > 12:
+		state.month = 1
+		state.year += 1
+	return WorldMonth.tick_month(state, _loader)
 
 
 func _check_a_passed_repeatable_law_is_offered_again_and_stacks() -> void:
@@ -83,32 +108,37 @@ func _check_a_passed_repeatable_law_is_offered_again_and_stacks() -> void:
 	var first_struct: float = ns.law_structural_offset_pct - struct_before
 	if not is_equal_approx(first_struct, float(law.effects["structural_unemployment_pct"])):
 		_fail("first passage: structural offset moved %f, the law says %f" % [first_struct, law.effects["structural_unemployment_pct"]])
-	# A passage writes no wait: open every month up to May, which is what the screen offered.
-	if ns.law_cooldown_months.has(LAW_ID) or ns.passed_law_ids.has(LAW_ID):
-		_fail("first passage: a repeatable law wrote a wait or a once flag: cooldown %s, passed %s" % [
-			ns.law_cooldown_months.get(LAW_ID), ns.passed_law_ids.has(LAW_ID)])
-	while int(state.month) < 4:
+	# A passage writes the law's own wait, a defeat's, and no once flag. The Division step
+	# runs ahead of Legislature's countdown in the same close (world_month.gd STEPS), so the
+	# month of the division has already counted one off: a defeat's wait reads the same.
+	if int(ns.law_cooldown_months.get(LAW_ID, 0)) != law.cooldown_months - 1 or ns.passed_law_ids.has(LAW_ID):
+		_fail("first passage: the wait is %s (the law's is %d), once flag %s" % [
+			ns.law_cooldown_months.get(LAW_ID), law.cooldown_months, ns.passed_law_ids.has(LAW_ID)])
+	# Shut for the whole wait, month by month, then offered again the month it runs out.
+	var passed_at := int(state.year) * 12 + int(state.month)
+	var back_at: int = passed_at + int(law.cooldown_months) - 1
+	while int(state.year) * 12 + int(state.month) < back_at:
 		var shut: String = LawGate.shut(ns, law)
-		if shut != "":
-			_fail("%d/%d: the passed law is shut (%s); the screen offered it" % [state.year, state.month, shut])
+		if shut != LawGate.COOLDOWN:
+			_fail("%d/%d: inside the wait the gate reads '%s', not cooldown" % [state.year, state.month, shut])
 			return
-		state.month += 1
-		WorldMonth.tick_month(state, _loader)
+		_next_month(state)
+	# _pass_once() fails unless the gate is open now, the month the wait has run out.
 	# The second passage lays the effects on again, on top, into the same ledger entry.
 	var struct_mid: float = ns.law_structural_offset_pct
 	var second := _pass_once(state)
 	if not bool(second.get("passed", false)):
-		_fail("stage: the May division did not pass %s again: %s" % [LAW_ID, second])
+		_fail("stage: the division after the wait did not pass %s again: %s" % [LAW_ID, second])
 		return
 	entry = ns.law_ledger.get(LAW_ID, {})
 	months = entry.get("months", [])
-	if months.size() != 2 or int(months[0]) != START_YEAR * 12 + 2 or int(months[1]) != START_YEAR * 12 + 5:
-		_fail("second passage: the ledger does not hold February and May: %s" % [months])
+	if months.size() != 2 or int(months[0]) != passed_at or int(months[1]) != back_at + 1:
+		_fail("second passage: the ledger does not hold %d and %d: %s" % [passed_at, back_at + 1, months])
 	var second_struct: float = ns.law_structural_offset_pct - struct_mid
 	if not is_equal_approx(second_struct, first_struct):
 		_fail("second passage: structural offset moved %f, the first moved %f" % [second_struct, first_struct])
 	var booked: float = float((entry["channels"]["structural_unemployment_pct"] as Dictionary)[""])
 	if not is_equal_approx(booked, first_struct + second_struct):
 		_fail("second passage: the ledger books %f, the two passages moved %f" % [booked, first_struct + second_struct])
-	print("law_reoffer: %s passed %s, offered again each month to May, second passage moved structural %f + %f, ledger %f, education spending booked %s" % [
-		LAW_ID, months, first_struct, second_struct, booked, entry["channels"].get("spending_pct_gdp")])
+	print("law_reoffer: %s passed %s, shut %d months, second passage moved structural %f + %f, ledger %f, education spending booked %s" % [
+		LAW_ID, months, law.cooldown_months, first_struct, second_struct, booked, entry["channels"].get("spending_pct_gdp")])
