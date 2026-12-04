@@ -39,6 +39,7 @@ func _process(_delta: float) -> bool:
 		return false  # let the scene's _ready() run
 	_check_the_states()
 	_check_the_surplus_words()
+	_check_a_share_names_gdp_once()
 	if _main._state == null:
 		_fail("main scene did not build a GameState")
 	else:
@@ -79,6 +80,15 @@ func _check_the_states() -> void:
 	var sentence := ProgrammeDistance.words(DEFICIT, NAN, -0.5)
 	if sentence != "Deficit: now surplus 0.50% of GDP · goal 3.00% of GDP":
 		_fail("the distance sentence reads a surplus as '%s'" % sentence)
+
+
+## A share of GDP's ruler ends say "of GDP" once, at the goal, so the two never run together.
+func _check_a_share_names_gdp_once() -> void:
+	var seen := ProgrammeDistance.split(DEFICIT, 4.84, 4.0)
+	var start := ProgrammeDistance.figure(seen, seen["start"], true)
+	var goal := ProgrammeDistance.figure(seen, seen["goal"])
+	if start != "4.84%" or goal != "3.00% of GDP":
+		_fail("the ends of a share's ruler read '%s' and '%s'" % [start, goal])
 
 
 ## Two places printed a surplus as a negative deficit: the briefing's budget line and the strip's issue line.
@@ -242,7 +252,7 @@ func _check_the_lane() -> void:
 	said = _text(box)
 	if _live(box, ProgrammeRuler).size() != 0:
 		_fail("a goal with no start figure draws a ruler")
-	if not said.contains("now %.2f%% · goal %.2f%%" % [goal + 0.45, goal]):
+	if not said.contains("Unemployment: now %.2f%% · goal %.2f%%" % [goal + 0.45, goal]):
 		_fail("a goal with no start figure does not say where it stands: %s" % said)
 	lane = TermReads.goal_lanes(_main._state, _main._loader)[0]
 	if String(lane.get("start_text", "")) != "":
@@ -263,7 +273,7 @@ func _check_the_lane() -> void:
 ## Each end's words stand at its tick (#473 pass 2): "start" begins at the start tick, clear of the wrong-way zone, and
 ## "goal" ends at the goal's.
 func _check_the_end_labels() -> void:
-	for start_text in ["start 7.40%", "start surplus 0.50% of GDP"]:
+	for start_text in ["start 7.40%", "start surplus 0.50%"]:
 		var gutter := VBoxContainer.new()
 		root.add_child(gutter)
 		ProgrammeRuler.picture(gutter, {"status": ProgrammeK.STATUS_ACTIVE, "start_text": start_text, "goal_text": "goal 7.00",

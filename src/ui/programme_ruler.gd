@@ -105,7 +105,11 @@ static func words(parent: Control, lane: Dictionary) -> void:
 	if read["kind"] == ProgrammeDistance.Kind.WRONG:
 		parts = [parts[-1]]
 	for part in parts:
-		_word(parent, String(part["text"]), int(part["tone"]))
+		# With no ruler the row's figures are all it says: the judged figure is named.
+		var said := String(part["text"])
+		if read["kind"] == ProgrammeDistance.Kind.NONE:
+			said = ProgrammeDistance.named(read, said)
+		_word(parent, said, int(part["tone"]))
 
 
 ## The ruler's two ends named: "start …" begins at the start's tick, past the share kept for the wrong way, and gives

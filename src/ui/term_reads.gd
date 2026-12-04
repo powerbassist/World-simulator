@@ -98,7 +98,7 @@ static func goal_lanes(state, loader) -> Array:
 			"status": String(entry["status"]),
 			"read": read,
 			"start": float(read["start"]) if distance else NAN,
-			"start_text": Strings.t("start %s") % ProgrammeDistance.figure(read, read["start"]) if distance else "",
+			"start_text": Strings.t("start %s") % ProgrammeDistance.figure(read, read["start"], true) if distance else "",
 			"goal_text": "" if shown.is_empty() else Strings.t("goal %s") % ProgrammeDistance.figure(shown, goal),
 			"values": values,
 			"goal": goal,

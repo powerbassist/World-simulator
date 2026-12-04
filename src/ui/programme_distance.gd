@@ -69,7 +69,7 @@ static func split(terms: Dictionary, start: float, now: float) -> Dictionary:
 	var places := 0 if String(terms.get("unit", "")) == "terms" else 2
 	var half := 0.5 * pow(10.0, -places)  # under half the last printed digit nothing shows
 	var out := {"kind": Kind.NONE, "start": start, "now": now, "goal": goal, "places": places,
-		"unit": String(terms.get("unit", "")),
+		"unit": String(terms.get("unit", "")), "field": String(terms.get("current_value", "")),
 		"signed": String(terms.get("current_value", "")) == DEFICIT_FIELD,
 		"span": 0.0, "done": 0.0, "wrong": 0.0, "past": 0.0}
 	var span := (goal - start) * way
@@ -93,8 +93,10 @@ static func split(terms: Dictionary, start: float, now: float) -> Dictionary:
 	return out
 
 
-## A figure of a split() read as the player reads it.
-static func figure(seen: Dictionary, value: float) -> String:
+## A figure of a split() read as the player reads it. `short` leaves a share's "of GDP" to the figure beside it.
+static func figure(seen: Dictionary, value: float, short := false) -> String:
+	if short and String(seen["unit"]) == "pct_gdp":
+		seen = seen.merged({"unit": "%"}, true)
 	var places := int(seen["places"])
 	if bool(seen["signed"]):
 		if Num.reads_surplus(value, places):
@@ -111,8 +113,12 @@ static func _in_unit(seen: Dictionary, text: String, form: int) -> String:
 ## `start` and `now` as the player sees them, the judged figure named first (blind play 11-30: "5.05" of what).
 static func words(terms: Dictionary, start: float, now: float) -> String:
 	var seen := split(terms, start, now)
-	var name := Labels.programme_field(String(terms.get("current_value", "")))
-	return Strings.t("%s: %s") % [name, _sentence(seen)]
+	return named(seen, _sentence(seen))
+
+
+## `said` with the judged figure's name before it.
+static func named(seen: Dictionary, said: String) -> String:
+	return Strings.t("%s: %s") % [Labels.programme_field(String(seen["field"])), said]
 
 
 static func _sentence(seen: Dictionary) -> String:
