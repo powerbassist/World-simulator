@@ -156,6 +156,7 @@ func _process(_delta: float) -> bool:
 				_panel._process(0.0)
 				if not _panel._draft.is_empty():
 					_fail("the wheel over the wealth tax's slider drafted %d change(s)" % _panel._draft.count())
+			_check_a_tax_with_no_bar_drags_as_finely()
 			_finish()
 	return false
 
@@ -217,9 +218,10 @@ func _check_the_slider_grid_and_range() -> void:
 		_open(FinanceRows.row_id(FinanceDraft.TAX, String(kind)))
 		var slider: HSlider = _editor()._slider
 		# Never coarser than the sim's, and one step never worth much over 0.1 % of GDP (1, 2 or 5, so up to 0.16);
-		# where the sim's own step is that small, or the row has no money to measure, it is the sim's.
+		# where the sim's own step is that small, it is the sim's.
 		var sim: float = TaxLibrary.step_pct(ns, String(kind))
-		var per_unit: float = slider._per_unit if slider is FinanceLever else 0.0
+		var yields: Dictionary = FinanceRead.step_yields(ns)[kind]  # a bar at 0 % has no money of its own (QA on #507)
+		var per_unit: float = slider._per_unit if slider is FinanceLever else float(yields.get("up_bn", 0.0)) / sim
 		var worth: float = per_unit / ns.gdp_eur_bn
 		if slider.step > sim + 1e-9 or slider.step * worth > 0.0016:
 			_fail("%s's slider steps by %s (%s of GDP), the sim's step is %s" % [kind, slider.step, slider.step * worth, sim])
@@ -354,12 +356,39 @@ func _check_a_click_opens_the_row() -> void:
 		_fail("a touch on education's bar left '%s' open, drafting %s" % [_panel._open_id, _panel._draft.bill()])
 
 
-## A press on the bar, `px` of travel, a release: straight to the lever, wherever the page has scrolled it.
-func _drag(bar: FinanceLever, px: float) -> void:
+## QA's TAKE on #507: the wealth tax (in force at 0 %) drags on the editor's own slider, by the same rule as a row's
+## bar: 10 px was 2 % of GDP there.
+func _check_a_tax_with_no_bar_drags_as_finely() -> void:
+	for nation in ["FRA", "GBR", "DEU", "POL"]:
+		var state = GameState.new_game(_loader, nation)
+		_panel.setup(state, _loader)
+		_panel._draft.revert()
+		root.gui_release_focus()  # a focused slider holds the page's rebuild off
+		_panel._process(0.0)
+		for gid in FinanceRows.GROUP_NAME:
+			_panel._open_groups[gid] = true
+		_open(FinanceRows.row_id(FinanceDraft.TAX, "wealth"))
+		var ns = state.player()
+		var yields: Dictionary = FinanceRead.step_yields(ns)["wealth"]
+		var per_unit := float(yields["up_bn"]) / float(yields["step"])
+		var slider: HSlider = _editor()._slider
+		if slider is FinanceLever or not is_zero_approx(slider.value):
+			_fail("%s premise: the wealth tax is not on the editor's own slider at 0" % nation)
+			continue
+		_drag(slider, 10.0)
+		var moved := float(_panel._draft.value(FinanceDraft.TAX, "wealth")) * per_unit / float(ns.gdp_eur_bn)
+		if moved <= 0.0 or moved > 0.0025:
+			_fail("%s: a 10 px drag on the wealth tax moved %s of GDP" % [nation, moved])
+		if slider.step * per_unit > float(ns.gdp_eur_bn) * 0.0016:
+			_fail("%s: one arrow step on the wealth tax is worth %s bn" % [nation, slider.step * per_unit])
+
+
+## A press on the bar, `px` of travel, a release: straight to the slider, wherever the page has scrolled it.
+func _drag(bar: HSlider, px: float) -> void:
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
-	press.position = Vector2(bar.x_of(bar.value), bar.size.y * 0.5)
+	press.position = Vector2(bar.x_of(bar.value) if bar is FinanceLever else 4.0, bar.size.y * 0.5)
 	press.global_position = bar.global_position + press.position
 	bar._gui_input(press)
 	var motion := InputEventMouseMotion.new()
