@@ -668,7 +668,7 @@
   "+%s%%": "+%s %%",
   "Now %s": "Actuel : %s",
   "Income brackets": "Tranches d'imposition",
-  "One step (%s): %s a year.": "Un cran (%s) : %s par an.",
+  "+%s: %s a year.": "+%s : %s par an.",
   "Balance: %s a year.": "Solde : %s par an.",
   "Paid by: %s": "Payé par : %s",
   "For: %s": "Pour : %s",

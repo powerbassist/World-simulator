@@ -4,8 +4,8 @@ extends SceneTree
 ## Non-zero exit on any failure.
 ##
 ## V5.3 screen 4, Finances slice 2: the rows are the controls. Pinned: opening a row drafts nothing (for every
-## row of the four playable nations, so an off-grid rate is never snapped); the slider steps by the SIM's step
-## and stands on the kind's range, a spending line on its reach either side of today; a drag writes the draft and
+## row of the four playable nations, so an off-grid rate is never snapped); the slider steps by the SIM's step, or
+## a finer one where that step is worth more than about 0.1 % of GDP (the "One step" line stays the sim's), and stands on the kind's range, a spending line on its reach either side of today; a drag writes the draft and
 ## repaints the figures in place WITHOUT rebuilding the slider that is being held; a typed rate is exact and
 ## held to the range; a word in the box is put back; the effect line is the strip's own figure; the footer's one
 ## button tables the draft, is never a dead verb (a refusal disables it and says why), and a tabled row is locked
@@ -66,6 +66,8 @@ func _process(_delta: float) -> bool:
 			_panel.setup(_state, _loader)
 		3:
 			_check_the_slider_grid_and_range()
+			_check_a_short_drag_is_a_small_move()
+			_check_a_click_opens_the_row()
 			_check_a_drag_repaints_in_place()
 			_check_a_typed_rate_is_exact()
 			_check_a_refused_entry_puts_the_figure_back()
@@ -154,6 +156,7 @@ func _process(_delta: float) -> bool:
 				_panel._process(0.0)
 				if not _panel._draft.is_empty():
 					_fail("the wheel over the wealth tax's slider drafted %d change(s)" % _panel._draft.count())
+			_check_a_tax_with_no_bar_drags_as_finely()
 			_finish()
 	return false
 
@@ -214,8 +217,16 @@ func _check_the_slider_grid_and_range() -> void:
 	for kind in ns.tax_rates_pct:
 		_open(FinanceRows.row_id(FinanceDraft.TAX, String(kind)))
 		var slider: HSlider = _editor()._slider
-		if not is_equal_approx(slider.step, TaxLibrary.step_pct(ns, String(kind))):
-			_fail("%s's slider steps by %s, the sim's step is %s" % [kind, slider.step, TaxLibrary.step_pct(ns, String(kind))])
+		# Never coarser than the sim's, and one step never worth much over 0.1 % of GDP (1, 2 or 5, so up to 0.16);
+		# where the sim's own step is that small, it is the sim's.
+		var sim: float = TaxLibrary.step_pct(ns, String(kind))
+		var yields: Dictionary = FinanceRead.step_yields(ns)[kind]  # a bar at 0 % has no money of its own (QA on #507)
+		var per_unit: float = slider._per_unit if slider is FinanceLever else float(yields.get("up_bn", 0.0)) / sim
+		var worth: float = per_unit / ns.gdp_eur_bn
+		if slider.step > sim + 1e-9 or slider.step * worth > 0.0016:
+			_fail("%s's slider steps by %s (%s of GDP), the sim's step is %s" % [kind, slider.step, slider.step * worth, sim])
+		if sim * worth <= 0.001 and not is_equal_approx(slider.step, sim):
+			_fail("%s's slider steps by %s though the sim's %s is already fine" % [kind, slider.step, sim])
 		var span: Array = ns.tax_library[kind]["rate_range_pct"]
 		if not is_equal_approx(slider.min_value, float(span[0])) or not is_equal_approx(slider.max_value, float(span[1])):
 			_fail("%s's slider stands on %s to %s, the range is %s" % [kind, slider.min_value, slider.max_value, span])
@@ -234,6 +245,162 @@ func _check_the_slider_grid_and_range() -> void:
 		_fail("the knob stays past the reach at %s" % line.value)
 	_panel._open_groups.clear()
 	_panel._draft.revert()
+
+
+## The closing gate's pain 6: a 10 px drag moved Infrastructure by 2.3 points of GDP. A drag is relative and fine --
+## about 0.1 % of GDP for a few pixels on every row with money -- the arrows are one step, the box takes any figure.
+func _check_a_short_drag_is_a_small_move() -> void:
+	var ns = _state.player()
+	for gid in FinanceRows.GROUP_NAME:
+		_panel._open_groups[gid] = true
+	var id := FinanceRows.row_id(FinanceDraft.SPENDING, "infrastructure")
+	_open(id)
+	var live := float(ns.spending_pct_gdp["infrastructure"])
+	var bar: FinanceLever = _panel._ctx["levers"][id][0]
+	_drag(bar, 10.0)
+	var moved: float = _panel._draft.value(FinanceDraft.SPENDING, "infrastructure") - live
+	if moved <= 0.0 or moved > 0.2 + 1e-6:
+		_fail("a 10 px drag moved infrastructure by %s %% of GDP" % moved)
+	_panel._draft.revert()
+	_panel._on_structure_changed()
+	_panel._process(0.0)
+	bar = _panel._ctx["levers"][id][0]
+	bar.grab_focus()
+	var key := InputEventKey.new()
+	key.keycode = KEY_RIGHT
+	key.pressed = true
+	bar.get_viewport().push_input(key, true)
+	if not is_equal_approx(_panel._draft.value(FinanceDraft.SPENDING, "infrastructure"), live + bar.step):
+		_fail("an arrow moved infrastructure to %s from %s" % [_panel._draft.value(FinanceDraft.SPENDING, "infrastructure"), live])
+	root.gui_release_focus()
+	_open(id)
+	for figure in [float(_editor()._hi), float(_editor()._lo)]:
+		var box: LineEdit = _editor()._box
+		box.text = str(figure)
+		box.text_submitted.emit(box.text)
+		if not is_equal_approx(_panel._draft.value(FinanceDraft.SPENDING, "infrastructure"), figure):
+			_fail("the box did not set %s: %s" % [figure, _panel._draft.value(FinanceDraft.SPENDING, "infrastructure")])
+	_panel._draft.revert()
+	_panel._on_structure_changed()
+	_panel._process(0.0)
+	# The same rule on every row with money: no pixel is worth more than 0.02 % of GDP, nor more than a fifth of a step.
+	# VAT's own step is 2 points, over 1 % of GDP: dragged and arrowed it is a fine one.
+	var vat := FinanceRows.row_id(FinanceDraft.TAX, "vat")
+	var vat_bar: FinanceLever = _panel._ctx["levers"][vat][0]
+	_drag(vat_bar, 10.0)
+	var vat_moved: float = (_panel._draft.value(FinanceDraft.TAX, "vat") - float(ns.tax_rates_pct["vat"])) * vat_bar._per_unit / ns.gdp_eur_bn
+	if vat_moved <= 0.0 or vat_moved > 0.0025:
+		_fail("a 10 px drag moved VAT's money by %s of GDP" % vat_moved)
+	_panel._draft.revert()
+	_panel._on_structure_changed()
+	_panel._process(0.0)
+	# The editor's own slider (the brackets; a kind with no money on its bar) drags the same way: a press moves nothing.
+	_open(FinanceRows.row_id(FinanceDraft.TAX, "income"))
+	var brackets: HSlider = _editor()._brackets
+	var level := brackets.value
+	var away := InputEventMouseButton.new()
+	away.button_index = MOUSE_BUTTON_LEFT
+	away.pressed = true
+	away.position = Vector2(brackets.size.x - 2.0, brackets.size.y * 0.5)
+	away.global_position = brackets.global_position + away.position
+	brackets.get_viewport().push_input(away, true)
+	var up := away.duplicate() as InputEventMouseButton
+	up.pressed = false
+	brackets.get_viewport().push_input(up, true)
+	if not is_equal_approx(brackets.value, level) or not _panel._draft.is_empty():
+		_fail("a click on the brackets slider moved it to %s" % brackets.value)
+	brackets._gui_input(away)
+	if brackets.value != level:
+		_fail("the brackets slider jumps to the pointer: %s" % brackets.value)
+	brackets._gui_input(up)
+	root.gui_release_focus()
+	var most: float = ns.gdp_eur_bn * 0.0002
+	var rows := 0
+	for row_id in _panel._ctx["levers"]:
+		var lever: FinanceLever = _panel._ctx["levers"][row_id][0]
+		if not lever.can_drag():
+			continue
+		rows += 1
+		if lever.per_px() * lever._per_unit > most + 1e-6 or lever.per_px() > lever.step / 5.0 + 1e-9:
+			_fail("%s: a pixel is %s bn and %s of its rate (step %s)" % [row_id, lever.per_px() * lever._per_unit, lever.per_px(), lever.step])
+	if rows < 8:
+		_fail("premise: only %d rows can be dragged" % rows)
+	_panel._open_groups.clear()
+	_panel._stamp = ""
+	_panel._dirty = true
+	_panel._process(0.0)
+
+
+## Design gate on #507: a press that does not travel opens that row, never shuts it; a drag opens nothing.
+func _check_a_click_opens_the_row() -> void:
+	var health := FinanceRows.row_id(FinanceDraft.SPENDING, "health")
+	var education := FinanceRows.row_id(FinanceDraft.SPENDING, "education")
+	_panel._open_id = ""
+	_panel._on_structure_changed()
+	_panel._process(0.0)
+	_drag(_panel._ctx["levers"][health][0], 20.0)
+	_panel._process(0.0)
+	if _panel._open_id != "":
+		_fail("a drag opened %s" % _panel._open_id)
+	_panel._draft.revert()
+	_panel._on_structure_changed()
+	_panel._process(0.0)
+	for _i in 2:
+		_drag(_panel._ctx["levers"][health][0], 0.0)
+		_panel._process(0.0)
+		if _panel._open_id != health or _editor() == null:
+			_fail("click %d on health's bar left '%s' open" % [_i + 1, _panel._open_id])
+	_drag(_panel._ctx["levers"][education][0], 1.0)  # a touch too small to move it is a click
+	_panel._process(0.0)
+	if _panel._open_id != education or not _panel._draft.is_empty():
+		_fail("a touch on education's bar left '%s' open, drafting %s" % [_panel._open_id, _panel._draft.bill()])
+
+
+## QA's TAKE on #507: the wealth tax (in force at 0 %) drags on the editor's own slider, by the same rule as a row's
+## bar: 10 px was 2 % of GDP there.
+func _check_a_tax_with_no_bar_drags_as_finely() -> void:
+	for nation in ["FRA", "GBR", "DEU", "POL"]:
+		var state = GameState.new_game(_loader, nation)
+		_panel.setup(state, _loader)
+		_panel._draft.revert()
+		root.gui_release_focus()  # a focused slider holds the page's rebuild off
+		_panel._process(0.0)
+		for gid in FinanceRows.GROUP_NAME:
+			_panel._open_groups[gid] = true
+		_open(FinanceRows.row_id(FinanceDraft.TAX, "wealth"))
+		var ns = state.player()
+		var yields: Dictionary = FinanceRead.step_yields(ns)["wealth"]
+		var per_unit := float(yields["up_bn"]) / float(yields["step"])
+		var slider: HSlider = _editor()._slider
+		if slider is FinanceLever or not is_zero_approx(slider.value):
+			_fail("%s premise: the wealth tax is not on the editor's own slider at 0" % nation)
+			continue
+		_drag(slider, 10.0)
+		var moved := float(_panel._draft.value(FinanceDraft.TAX, "wealth")) * per_unit / float(ns.gdp_eur_bn)
+		if moved <= 0.0 or moved > 0.0025:
+			_fail("%s: a 10 px drag on the wealth tax moved %s of GDP" % [nation, moved])
+		if slider.step * per_unit > float(ns.gdp_eur_bn) * 0.0016:
+			_fail("%s: one arrow step on the wealth tax is worth %s bn" % [nation, slider.step * per_unit])
+
+
+## A press on the bar, `px` of travel, a release: straight to the slider, wherever the page has scrolled it.
+func _drag(bar: HSlider, px: float) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(bar.x_of(bar.value) if bar is FinanceLever else 4.0, bar.size.y * 0.5)
+	press.global_position = bar.global_position + press.position
+	bar._gui_input(press)
+	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion.position = press.position + Vector2(px, 0.0)
+	motion.global_position = press.global_position + Vector2(px, 0.0)
+	bar._gui_input(motion)
+	var release := press.duplicate() as InputEventMouseButton
+	release.pressed = false
+	release.position = motion.position
+	release.global_position = motion.global_position
+	bar._gui_input(release)
 
 
 func _check_a_drag_repaints_in_place() -> void:
@@ -321,7 +488,7 @@ func _check_the_editor_never_reads_zero_for_a_sum() -> void:
 		return
 	_open(FinanceRows.row_id(FinanceDraft.TAX, String(small[0])))
 	var want := "%s a year." % EffectsStrip.sum_text(float(yields[small[0]]["up_bn"]))
-	var steps: Array = _editor().find_children("*", "Label", true, false).filter(func(l) -> bool: return l.text.begins_with("One step"))  # i18n: ok a class name
+	var steps: Array = _editor().find_children("OneStep", "Label", true, false)  # i18n: ok a node name
 	if steps.size() != 1 or not (steps[0] as Label).text.ends_with(want):
 		_fail("%s's step line reads %s, want it to end '%s'" % [small[0], steps.map(func(l) -> String: return l.text), want])
 
@@ -377,8 +544,8 @@ func _who_says(when: String, down: bool) -> void:
 ## G14: a tax rate's step is points of rate, never "%" ("One step (5 %)" read as five percent of the money).
 func _check_a_rate_step_is_counted_in_points() -> void:
 	_open(FinanceRows.row_id(FinanceDraft.TAX, "vat"))
-	var said: Array = _editor().find_children("*", "Label", true, false).filter(func(l) -> bool: return l.text.begins_with("One step"))  # i18n: ok a class name
-	if said.size() != 1 or not (said[0] as Label).text.get_slice(":", 0).contains("point") or (said[0] as Label).text.get_slice(":", 0).contains("%"):
+	var said: Array = _editor().find_children("OneStep", "Label", true, false)  # i18n: ok a node name
+	if said.size() != 1 or not (said[0] as Label).text.get_slice(":", 0).contains("point") or (said[0] as Label).text.get_slice(":", 0).contains("%") or not (said[0] as Label).text.begins_with("+"):
 		_fail("the rate's step reads %s, want points" % [said.map(func(l) -> String: return l.text)])
 
 

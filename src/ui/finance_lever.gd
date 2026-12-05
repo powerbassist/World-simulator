@@ -1,19 +1,15 @@
-extends HSlider
+extends "res://src/ui/fine_slider.gd"
 
 ## One line's lever on the Books page in C ("the bill is the page", G3 S4, the author's pick): the line's bar IS
 ## the control. The bar is drawn to ONE money scale every row of the table shares (bn a year), so the rows
 ## compare at a glance; its colour is the line's; the ring is today and the dot the draft, as every
-## before-and-after mark on the screen draws them (ChartDots). Its end is the handle: a press or a drag
-## sets the rate whose money is under the pointer, snapped to the row's step.
+## before-and-after mark on the screen draws them (ChartDots). A drag left or right anywhere on it moves
+## the rate in small steps (fine_slider.gd), snapped to the row's step.
 ##
 ## An HSlider underneath, not a drawn Control: the value, the range, the step, value_changed and the arrow
 ## keys are the engine's, so the editor (finance_editor.gd), the goal panel's Go and the tests reach it as
-## they reached the old slider. Only the mapping from x is ours: a press is taken in _gui_input, which the
-## engine calls before the slider's own (Control::_call_gui_input), and accepted there. Its look is the
+## they reached the old slider. Only the drag is ours (fine_slider.gd). Its look is the
 ## LEVER variation (ui_theme.gd), whose track and grabber draw nothing, so _draw is the only picture.
-
-## A press let go (a click or the end of a drag): the page reads at_today() then (pass 2 T9 on #443).
-signal released
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 
@@ -31,7 +27,6 @@ var _scale_bn := 1.0
 ## Today's rate: the ring.
 var _live := 0.0
 var _color := Color.WHITE
-var _dragging := false
 ## The draft's own value, as the page paints it (NAN: the slider's value). The slider snaps its value to the step from
 ## its floor, so a rate today off that grid (Germany's 20.83 % income tax) drew its dot a step away from its ring, a
 ## move nobody made; the dot reads the draft instead.
@@ -114,11 +109,6 @@ func can_drag() -> bool:
 	return editable and _per_unit > 0.0
 
 
-## A press is being dragged (the page does not rebuild under it).
-func is_dragging() -> bool:
-	return _dragging
-
-
 func ring_x() -> float:
 	return x_of(_live)
 
@@ -137,31 +127,10 @@ func _at() -> float:
 	return value if is_nan(shown) else shown
 
 
-func _rate_at(x: float) -> float:
-	var frac := (x - PAD) / maxf(size.x - 2.0 * PAD, 1.0)
-	return frac * _scale_bn / _per_unit
-
-
-func _gui_input(event: InputEvent) -> void:
-	if not editable or _per_unit <= 0.0:
-		return
-	var button := event as InputEventMouseButton
-	if button != null and button.button_index == MOUSE_BUTTON_LEFT:
-		var was := _dragging
-		_dragging = button.pressed
-		if button.pressed:
-			value = _rate_at(button.position.x)
-		elif has_focus():
-			# A mouse hand lets go with the button: a focus kept would hold the page's rebuild off until a click elsewhere.
-			release_focus()
-		accept_event()
-		if was and not button.pressed:
-			released.emit()
-		return
-	var motion := event as InputEventMouseMotion
-	if motion != null and _dragging:
-		value = _rate_at(motion.position.x)
-		accept_event()
+## A mouse hand lets go with the button: a focus kept would hold the page's rebuild off until a click elsewhere.
+func _let_go() -> void:
+	if has_focus():
+		release_focus()
 
 
 func _draw() -> void:

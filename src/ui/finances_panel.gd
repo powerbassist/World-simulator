@@ -187,7 +187,7 @@ func _refresh(ns) -> void:
 	_editor = null
 	_ctx = {"draft": _draft, "open": _open_id, "on_open": _on_open, "tabled": FinanceAutumn.tabled_rows(ns), "cells": {}, "editor": _make_editor,
 		"parts": FinanceRead.other_parts(ns), "autumn": FinanceBill.autumn_open(_state, _loader), "on_create": _on_create, "slipping": FinanceSectors.slipping(ns, _loader), "open_groups": _open_groups, "toggle": _toggle_group,
-		"price": _price, "scale_bn": _money_scale(), "on_lever": _on_lever, "span": func(channel: String, key: String) -> Dictionary: return FinanceEditor.span(ns, _draft, channel, key)}
+		"price": _price, "scale_bn": _money_scale(), "gdp_bn": ns.gdp_eur_bn, "on_lever": _on_lever, "span": func(channel: String, key: String) -> Dictionary: return FinanceEditor.span(ns, _draft, channel, key)}
 	FinanceRows.spending(_spending_box, _book, _ctx)
 	FinanceRows.revenue(_revenue_box, _book, _state, _loader, _open_groups, _toggle_group, _ctx)
 	_table.measure(_book["groups"])
