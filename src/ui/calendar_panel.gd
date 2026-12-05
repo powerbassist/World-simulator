@@ -258,7 +258,7 @@ func _refresh_strip() -> void:
 	# V5.3-0 (b): the month is the grid's own header and today is the title bar's;
 	# (b2): the tab and the header's title already say "Diary", so the panel does not.
 
-	var rows := Calendar.upcoming(_state, K.BOOKING_HORIZON_MONTHS)
+	var rows := DiaryLabels.announced(Calendar.upcoming(_state, K.BOOKING_HORIZON_MONTHS), _state, _loader)
 	_refresh_next_up(rows)
 
 	var items := []
@@ -286,7 +286,7 @@ func _refresh_next_up(rows: Array) -> void:
 			continue
 		soonest.append(row)
 	if soonest.is_empty():
-		soonest = Calendar.later(_state, K.BOOKING_HORIZON_MONTHS, 1)
+		soonest = DiaryLabels.later(_state, _loader, 1)
 	if soonest.is_empty():
 		_next_up.text = tr("Nothing ahead.")
 		return
@@ -299,9 +299,9 @@ func _refresh_next_up(rows: Array) -> void:
 ## The footer. Without it a new game's diary opens completely blank -- France's
 ## nearest dated event is sixteen months out, past the strip's own horizon, and
 ## cooldowns do not exist until the player has acted. Measured rather than
-## guessed; see Calendar.later().
+## guessed; see Calendar.later() and DiaryLabels.later().
 func _refresh_later() -> void:
-	var rows := Calendar.later(_state, K.BOOKING_HORIZON_MONTHS, K.LATER_SHOWN)
+	var rows := DiaryLabels.later(_state, _loader, K.LATER_SHOWN)
 	if rows.is_empty():
 		return
 

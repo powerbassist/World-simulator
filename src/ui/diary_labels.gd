@@ -1,8 +1,13 @@
 extends RefCounted
 
-## The Diary's labels, out of calendar_panel.gd at the month page (its size ratchet).
+## The Diary's labels, out of calendar_panel.gd at the month page (its size ratchet), and
+## which of the calendar's rows it names at all.
 
 const K = preload("res://src/sim/calendar_constants.gd")
+const Calendar = preload("res://src/sim/calendar.gd")
+const LawGate = preload("res://src/sim/law_gate.gd")
+const Bills = preload("res://src/sim/bills.gd")
+const Law = preload("res://src/core/law.gd")
 const Strings = preload("res://src/ui/strings.gd")
 
 ## A fixed date's word in a grid cell (the long name rides on the hover).
@@ -36,6 +41,29 @@ static func short(row: Dictionary, loader) -> String:
 		var id := String(row.get("target_id", ""))
 		return loader.nation_name(id)
 	return Strings.t(String(BOOKING_SHORT.get(kind, kind)))
+
+
+## `rows` less a law's "Available again" where the wait is not what shuts it: a passage
+## writes a wait even on a law that stays shut after it (#498), and its Parliament row
+## names that rule. A diplomatic wait's ref names no law, so its row stays.
+static func announced(rows: Array, state, loader) -> Array:
+	return rows.filter(func(row: Dictionary) -> bool:
+		if String(row.get("kind", "")) != K.FIXED_COOLDOWN:
+			return true
+		var ref := String(row.get("ref", ""))
+		var law = Bills.by_id(loader, ref)
+		if law == null:  # a drafted law, a repeal included
+			for composed in Law.composed_register(state.player()):
+				if String(composed.id) == ref:
+					law = composed
+		return law == null or LawGate.shut(state.player(), law) == LawGate.COOLDOWN)
+
+
+## Calendar.later() cut to `cap` after the filter, so a dropped row leaves no hole.
+static func later(state, loader, cap: int) -> Array:
+	var spare: int = state.player().law_cooldown_months.size()
+	return announced(Calendar.later(state, K.BOOKING_HORIZON_MONTHS, cap + spare), state, loader).slice(0, cap)
+
 
 ## What each fixed-date kind is called on screen. Presentation, so it lives here
 ## rather than in calendar_constants.gd — src/sim/ names the kind, the panel says
