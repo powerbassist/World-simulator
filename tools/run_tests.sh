@@ -489,6 +489,8 @@ tests=(
   # V5.1-0a: the budget's forecast off the frame -- exact, quiet-debounced,
   # kept while it updates.
   tests/test_budget_forecast.gd
+  # The forecast's world copy: shares content, walks by StringName, same paths.
+  tests/test_forecast_copy.gd
   # Every check in this one pins a KNOWN BUG rather than a feature -- it is the
   # playability audit's register, and it turns red when somebody FIXES one.
   # See docs/playability-audit.md.

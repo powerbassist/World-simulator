@@ -37,6 +37,13 @@ const SAVED_NOT_COPIED := {
 	"region_history": "a projection has no past: the regions screen's sample, read back by nothing in the sim (V5.3 e PR B; the parent's call on #347, its copy cost)",
 }
 
+## Fields a copy shares with the original (copy SHARED), each with its reason. Only
+## CONTENT may be here: a register nothing writes after it is attached, so sharing it
+## cannot let a projection move the live game.
+const SHARED_CONTENT := {
+	"tax_library": "the data/taxes/ rows, attached at new game and load, written by nothing; its rows are the loader's own dictionaries already (the budget forecast's copy, 2026-12-05: 6.6 of 32 ms)",
+}
+
 ## The saved fields whose absence reads WRONG (absent_ok == false), as a count and
 ## the md5 of their sorted names joined by commas, at the SAVE_VERSION they were
 ## pinned at. A new field marked absent_ok = false changes the digest: bump
@@ -113,6 +120,8 @@ func _check_completeness() -> void:
 			_fail("%s is a container copied as SCALAR -- a projection would share it" % name)
 		if copy == Fields.DEEP and not container:
 			_fail("%s is a scalar marked DEEP" % name)
+		if copy == Fields.SHARED and (not container or not SHARED_CONTENT.has(name)):
+			_fail("%s is SHARED without a reason in SHARED_CONTENT -- a projection would write through it" % name)
 		if row[Fields.COL_READ] != Fields.NOT_SAVED and copy == Fields.NONE and not SAVED_NOT_COPIED.has(name):
 			_fail("%s is saved but not copied: a projection would run without it" % name)
 
@@ -141,6 +150,8 @@ func _check_round_trip(state) -> void:
 				_fail("%s is NONE but duplicate_state() carried it" % name)
 		elif copied != want:
 			_fail("%s: duplicate_state() returned %s, wanted %s" % [name, copied, want])
+		if row[Fields.COL_COPY] == Fields.SHARED and not is_same(dup.get(name), state.get(name)):
+			_fail("%s is SHARED but duplicate_state() copied it" % name)
 
 
 # --- 3. aliasing -------------------------------------------------------------
