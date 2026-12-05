@@ -34,6 +34,7 @@ const VisitBooking = preload("res://src/ui/visit_booking.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
 const LawGate = preload("res://src/sim/law_gate.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const DiaryLabels = preload("res://src/ui/diary_labels.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -157,6 +158,12 @@ func _check_only_a_wait_announces_a_return(panel, state) -> void:
 %s" % all)
 	if later.size() != K.LATER_SHOWN:
 		_fail("LATER drew %d rows of %d" % [later.size(), K.LATER_SHOWN])
+
+	# A drafted repeal is on no book: the composed register names it, and spent it is dropped.
+	ns.custom_laws["draft_spent_repeal"] = {"id": "draft_spent_repeal", "repeals": "nothing_passed"}
+	ns.law_cooldown_months["draft_spent_repeal"] = 5
+	if not DiaryLabels.announced([{"kind": K.FIXED_COOLDOWN, "ref": "draft_spent_repeal"}], state, _main._loader).is_empty():
+		_fail("a spent drafted repeal is announced as available again")
 
 
 ## The label texts under `node` as of the last refresh: the rows it replaced are still in
