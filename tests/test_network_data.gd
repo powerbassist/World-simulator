@@ -34,20 +34,16 @@ func _init() -> void:
 		union[key] = true
 	_check(union.size() == 598, "the two road files carry 598 edges, got %d" % union.size())
 	_check(rail["edges"].size() == 504, "NE rail routes 504 edges, got %d" % rail["edges"].size())
-	_check(roads["points"] == 22085 and roads["features"].size() == 863,
-		"EGM road union is 863 lines, 22 085 points, got %d, %d" % [roads["features"].size(), roads["points"]])
-	_check(rail["points"] == 16871 and rail["features"].size() == 796,
-		"NE rail union is 796 lines, 16 871 points, got %d, %d" % [rail["features"].size(), rail["points"]])
-	_check(roads_ne["features"].size() > 0, "the NE road file draws something")
-
-	var rivers := _lines("rivers_ne.geojson", "MultiLineString")
-	_check(rivers["features"].size() == 166, "166 rivers, got %d" % rivers["features"].size())
-	var lakes := _lines("lakes_ne.geojson", "")
-	_check(lakes["features"].size() == 170, "170 lakes, got %d" % lakes["features"].size())
+	# The file table of docs/network-data-gate.md: a layer cut short is as wrong as a lost edge.
+	_size("roads_egm.geojson", roads, 863, 22085)
+	_size("roads_ne.geojson", roads_ne, 62, 1931)
+	_size("rail_ne.geojson", rail, 796, 16871)
+	_size("rivers_ne.geojson", _lines("rivers_ne.geojson", "MultiLineString"), 166, 11461)
+	_size("lakes_ne.geojson", _lines("lakes_ne.geojson", ""), 170, 9280)
 	var water := _lines("waterways_egm.geojson", "LineString")
+	_size("waterways_egm.geojson", water, 3595, 17011)
 	_check(int(water.get("source_features", 0)) == 12322,
 		"navigable water comes from 12 322 features, got %s" % water.get("source_features"))
-	_check(water["features"].size() > 0, "the navigable water file draws something")
 
 	_points("ports_ne.geojson", 307, 27)
 	_points("airports_ne.geojson", 141, 41)
@@ -89,8 +85,10 @@ func _lines(name: String, kind: String) -> Dictionary:
 				stack.append_array(item)
 				continue
 			points += 1
-			# Wide enough for a river that leaves the roster box, narrow enough to catch lat/lon swapped.
-			if item.size() != 2 or absf(float(item[0])) > 180.0 or absf(float(item[1])) > 90.0:
+			# Europe's box, wide enough for a river that leaves the roster: a European lon/lat
+			# read as lat/lon falls outside it.
+			if item.size() != 2 or float(item[0]) < -25.0 or float(item[0]) > 50.0 \
+					or float(item[1]) < 34.0 or float(item[1]) > 72.0:
 				bad += 1
 	_check(bad == 0, "%s has %d malformed points" % [name, bad])
 	file["points"] = points
@@ -99,6 +97,11 @@ func _lines(name: String, kind: String) -> Dictionary:
 	if not file.has("edges"):
 		file["edges"] = []
 	return file
+
+
+func _size(name: String, file: Dictionary, features: int, points: int) -> void:
+	_check(file["features"].size() == features and file["points"] == points, "%s: %d features, %d points, got %d, %d"
+		% [name, features, points, file["features"].size(), file["points"]])
 
 
 func _points(name: String, count: int, nations: int) -> void:
