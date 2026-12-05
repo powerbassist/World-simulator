@@ -187,6 +187,8 @@ func _check_pause_after_news() -> void:
 		clock._process(40.0)  # 280 days at speed 3, were it running
 		if [clock.year, clock.month, clock.day] != date or not pause.button_pressed:
 			_fail("after the %s pause press: the date moved or the button is not lit" % press)
+	if _main._paused_for_decision:
+		_fail("the pause button left the arrival flag up")
 	_answer(ev)
 	_expect(true, "answering the news ran a clock the player had paused")
 	# A speed is still the way back, and a plain pause on a running clock stops it.

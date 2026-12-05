@@ -48,6 +48,7 @@ static func press_pause(main) -> void:
 	if not main._clock.paused:
 		Sound.cue(main, "pause")
 	main._holds.stop()
+	main._paused_for_decision = false  # or a closed system screen takes the hold again
 	main._update_top_bar()
 
 
