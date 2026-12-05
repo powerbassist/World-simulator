@@ -36,18 +36,22 @@ const Num = preload("res://src/ui/num.gd")
 const StripReadings = preload("res://src/ui/strip_readings.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
+## A door in the growth block asks for another screen; window_manager.gd opens it.
+signal tab_requested(window_id: String)
+
 ## Widest sector bar, in pixels. The bar is a share of GDP drawn to scale; the
 ## figure beside it is the one to read precisely.
 const BAR_WIDTH := 180
+const TILE_W := 150
 
 var _state
 var _loader
 var _title: Label
 ## V5.3-0 gate G3: the headline is two captioned figures, GDP and growth. It was
 ## one bare line ("EUR 2894bn   -0.09%"), and the author read the growth as the
-## budget balance the top bar shows one row up.
+## budget balance the top bar shows one row up. Tiles since the growth block: the
+## gap to potential under GDP, the trend under growth.
 var _headline: HBoxContainer
-var _headline_note: Label
 var _labour: VBoxContainer
 var _finances: VBoxContainer
 var _sectors: VBoxContainer
@@ -70,13 +74,8 @@ func _ready() -> void:
 	root.add_child(_title)
 
 	_headline = HBoxContainer.new()
-	_headline.add_theme_constant_override("separation", 28)
+	_headline.add_theme_constant_override("separation", 8)
 	root.add_child(_headline)
-
-	_headline_note = Label.new()
-	_headline_note.theme_type_variation = UiTheme.CAPTION
-	_headline_note.autowrap_mode = TextServer.AUTOWRAP_WORD
-	root.add_child(_headline_note)
 
 	root.add_child(HSeparator.new())
 	root.add_child(PanelCharts.new(self, PanelCharts.ECONOMY))
@@ -133,11 +132,8 @@ func _refresh() -> void:
 		for child in body.get_children():
 			child.queue_free()
 
-	PanelKit.figure(_headline, EffectsStrip.whole_text(ns.gdp_eur_bn), tr("GDP"))
-	PanelKit.figure(_headline, StripReadings.growth_text(ns), tr("growth"))
-	_headline_note.text = tr("Against a trend of %s%%. %s") % [
-		Num.fs(ns.trend_annual_pct, 2), _gap_sentence(Economy.output_gap_pct(ns))
-	]
+	_tile(tr("GDP"), EffectsStrip.whole_text(ns.gdp_eur_bn), _gap_words(Economy.output_gap_pct(ns)))
+	_tile(tr("Growth, a year"), StripReadings.growth_text(ns), tr("trend %s%%") % Num.f(ns.trend_annual_pct, 2))
 
 	PanelKit.figure(_labour, "%s%%" % Num.f(ns.unemployment_pct, 1), tr("unemployment"))
 	PanelKit.line(_labour, tr("Structural floor %s%%.") % Num.f(ns.structural_unemployment_pct, 1))
@@ -286,10 +282,28 @@ func _anchor_rating() -> String:
 
 ## A gap under a tenth of a point is not "above potential by 0.0%" -- rounding a
 ## real quantity to zero and then still asserting a direction reads as a bug.
-func _gap_sentence(gap: float) -> String:
+func _gap_words(gap: float) -> String:
 	if absf(gap) < 0.05:
-		return tr("Output is running at potential.")
-	return (tr("Output is above potential by %s%%.") if gap > 0.0 else tr("Output is below potential by %s%%.")) % Num.f(absf(gap), 1)
+		return tr("at potential")
+	return (tr("%s%% above potential") if gap > 0.0 else tr("%s%% under potential")) % Num.f(absf(gap), 1)
+
+
+## A headline tile: its name, its figure, and what the figure stands against.
+func _tile(caption: String, value: String, against: String) -> void:
+	var plate := PanelKit.padded_tile()
+	plate.custom_minimum_size.x = TILE_W * UiTheme.text_scale()
+	_headline.add_child(plate)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	PanelKit.tile_body(plate).add_child(column)
+	var name := PanelKit.plain_line(column, caption, PanelKit.Tone.PLAIN)
+	name.theme_type_variation = UiTheme.MICRO
+	name.uppercase = true
+	name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var figure := PanelKit.plain_line(column, value, PanelKit.Tone.PLAIN)
+	figure.theme_type_variation = UiTheme.FIGURE
+	figure.autowrap_mode = TextServer.AUTOWRAP_OFF
+	PanelKit.plain_line(column, against).autowrap_mode = TextServer.AUTOWRAP_OFF
 
 
 ## Largest first, as a share, because the question a sector list answers is

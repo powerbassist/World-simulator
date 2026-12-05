@@ -9,6 +9,7 @@ tests=(
   tests/test_clock.gd
   tests/test_economy.gd
   tests/test_growth_causes.gd
+  tests/test_growth_block.gd
   tests/test_budget.gd
   tests/test_effects_strip.gd
   tests/test_finance_sectors.gd
