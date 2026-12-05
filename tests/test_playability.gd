@@ -328,7 +328,7 @@ func _check_manual_toggle_takes_the_clock() -> void:
 		_fail("the manual-toggle arrival made no linked card")
 		return
 	# Each door pinned on its own: the programme hold is staged beside the arrival
-	# flag, the cluster's button is pressed and BOTH must drop; then both are
+	# flag, the cluster's speed is pressed and BOTH must drop; then both are
 	# re-armed and Space must drop both again -- so a door reverted to a bare
 	# toggle fails on its own line instead of hiding behind the other.
 	# V5.1-0c: with the offer unchosen the FIRST press opens its file on the Folder instead
@@ -336,13 +336,13 @@ func _check_manual_toggle_takes_the_clock() -> void:
 	# player who has seen the offer, the press is the player declining.
 	preload("res://src/ui/programme_file.gd").open(_main)
 	_main._paused_for_programme = true
-	_main._hud.clock_cluster.pause_toggled.emit()
+	_main._hud.clock_cluster.speed_selected.emit(1)
 	if clock.paused:
-		_fail("the cluster's pause button did not run the clock")
+		_fail("the cluster's speed button did not run the clock")
 	if _main._paused_for_decision:
-		_fail("the cluster's pause button left the arrival flag up")
+		_fail("the cluster's speed button left the arrival flag up")
 	if _main._paused_for_programme:
-		_fail("the cluster's pause button left the programme hold up")
+		_fail("the cluster's speed button left the programme hold up")
 	_main._paused_for_decision = true
 	_main._paused_for_programme = true
 	var space := InputEventKey.new()
