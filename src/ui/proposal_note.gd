@@ -23,6 +23,13 @@ const Music = preload("res://src/ui/music.gd")
 const FinanceBillLaw = preload("res://src/sim/finance_bill_law.gd")
 const Budget = preload("res://src/sim/budget.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const FinanceRows = preload("res://src/sim/finance_rows.gd")
+const RegionFunds = preload("res://src/sim/region_funds.gd")
+const Units = preload("res://src/sim/units.gd")
+const UnitsK = preload("res://src/sim/units_constants.gd")
+
+## How many fallen projects a verdict names before it counts the rest.
+const FELL_NAMED := 3
 
 ## main's instance id -> {law_id, card}: the card the tabling pushed, which the
 ## division's verdict is set on in place (one card follows the bill). A static
@@ -155,6 +162,41 @@ static func deficit_words(before: float, after: float) -> String:
 	return Strings.t("Deficit: %s → %s a year.") % [a, b]
 
 
+## The projects a voted-down finance bill takes with it, "" when it carried none. Their own cards left the inbox at
+## tabling (#510), so the verdict is the player's only word that the hospital or the fund did not happen.
+static func fell(state, loader, bill: Dictionary) -> String:
+	var ns = state.player()
+	var regions := {}
+	for region in loader.regions.get(ns.id, []):
+		regions[String(region.id)] = String(region.region_name)
+	var names := PackedStringArray()
+	for programme in bill.get(FinanceRows.UNITS, []):
+		var where := PackedStringArray()
+		for row in programme.get("rows", []):
+			where.append(String(regions.get(String(row["region"]), row["region"])))
+		var unit := Strings.row_name("units", Units.row(loader, String(programme["type"])))
+		var named := "%s, %s" % [unit, ", ".join(where)]
+		names.append(Strings.t("Closure: %s") % named if String(programme.get("op", "")) == UnitsK.OP_DEMOLISH else named)
+	var programmes: Dictionary = bill.get(FinanceRows.PROGRAMMES, {})
+	for action in loader.investment_actions:
+		if programmes.values().has(String(action.id)):
+			names.append(Strings.row_name("investment-actions", action))
+	var funds: Dictionary = bill.get(FinanceRows.FUNDS, {})
+	for row in funds.get("start", []):
+		var id := String(row["region_id"])
+		names.append(Strings.t("Regional fund, %s") % regions.get(id, id))
+	for row in RegionFunds.open_funds(ns):
+		if (funds.get("stop", []) as Array).has(String(row["id"])):
+			var id := String(row["region_id"])
+			names.append(Strings.t("End of the regional fund, %s") % regions.get(id, id))
+	if names.is_empty():
+		return ""
+	var rest := names.size() - FELL_NAMED
+	if rest <= 0:
+		return Strings.t("Fell with it: %s.") % "; ".join(names)
+	return Strings.tn("Fell with it: %s; and %d more.", "Fell with it: %s; and %d more.", rest) % ["; ".join(names.slice(0, FELL_NAMED)), rest]
+
+
 ## The close's Division step: the month's verdict, then the queue's heads tabled behind it.
 static func card_division(main, report: Dictionary) -> void:
 	_card_verdict(main, report)
@@ -191,6 +233,9 @@ static func _card_verdict(main, report: Dictionary) -> void:
 	var figure := ""
 	if finance and before != null:
 		figure = deficit_words(float(before), _deficit_bn(main._state))
+	if finance and not bool(result.get("passed", false)):
+		var lost := fell(main._state, main._loader, result.get("finance_bill", {}))
+		figure = lost if figure.is_empty() else ("%s %s" % [figure, lost]).strip_edges()
 	var text := body(result, main._loader.parties.get(main._state.player().id, []), figure)
 	var tabled: Dictionary = _tabled.get(main.get_instance_id(), {})
 	_tabled.erase(main.get_instance_id())
