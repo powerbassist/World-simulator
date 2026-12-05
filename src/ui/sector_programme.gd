@@ -19,7 +19,7 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
-const ProposalNote = preload("res://src/ui/proposal_note.gd")
+const DoorRefusal = preload("res://src/ui/door_refusal.gd")
 
 
 ## The sector's stops in order: [{action, intensity}], the end action first (intensity 0).
@@ -157,13 +157,13 @@ static func build(panel, parent: Control, ns, sector: String) -> void:
 	# A disabled verb says why (the retro review's item 9): the sim's reason in the tab's sentence (the
 	# firm verbs' "%s refused -- %s"), with the remedy while a programme runs; else the bill's own words.
 	if go.disabled:
-		var why := ProposalNote.body(tabling)
+		var why := DoorRefusal.text(state, loader, tabling)
 		if refusal != "":
 			var named := Strings.row_name("investment-actions", action)
 			why = Strings.t("%s refused -- %s.") % [named, Strings.t(refusal)]  # i18n: row-ok the sim's reason, its English the msgid
 			if Investment.intensity_of(ns, sector) > 0.0:
 				why = Strings.t("%s refused -- %s: end it first, then table the new one.") % [named, Strings.t(refusal)]  # i18n: row-ok the sim's reason, its English the msgid
-		PanelKit.plain_line(parent, why, PanelKit.Tone.DIM).set_meta("programme_refusal", true)
+		DoorRefusal.line(parent, why).set_meta("programme_refusal", true)
 
 
 ## The stop a typed or nudged price picks: the next stop up or down for a nudge of one

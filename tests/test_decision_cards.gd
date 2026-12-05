@@ -5,7 +5,7 @@ extends SceneTree
 ##
 ## V5.3 B7 (docs/design/v5.3-b7-density.md section 8, Interface's row): three decisions
 ## that already existed with no card pointing at them now each get a quiet card in the
-## inbox's DECISIONS lane, with a Go. A backbench bill awaiting the president's stand
+## inbox's DECISIONS lane, with a Go. The card outlives its Go (blind play 2026-12-05): only an answer takes it. A backbench bill awaiting the president's stand
 ## (Statute.awaiting_endorsement), a treaty awaiting the player's assembly (Orgs'
 ## `ratifying`), and a council division the player's vote can swing (Orgs' stamp at the
 ## session's opening, `player_swings`; the author's call 4: a division the player cannot
@@ -14,7 +14,7 @@ extends SceneTree
 ## Each Go is pressed by a real click, press and release frames apart, and must land
 ## where test_briefing_go.gd's rule says: its tab open, and an ENABLED, shown control
 ## there tagged with the card's subject (acts_on.gd). Each card is taken down once its
-## decision is settled.
+## decision is settled, never at its Go.
 
 const Click = preload("res://tests/click.gd")
 const ActsOn = preload("res://src/ui/acts_on.gd")
@@ -178,8 +178,9 @@ func _check_landed(c: Dictionary) -> void:
 	var hit := ActsOn.find(_main._windows.content(String(c["tab"])), String(c["subject"]))
 	if hit == null:
 		_fail("%s: Go to '%s' found no enabled control acting on '%s'" % [kind, c["tab"], c["subject"]])
-	if inbox.lane_of(String(c["card"])) != "":
-		_fail("%s: the card is still up after its Go" % kind)
+	# Blind play 2026-12-05: opened and left, the card stays until its decision is answered.
+	if inbox.lane_of(String(c["card"])) == "":
+		_fail("%s: the card went at its Go, its decision unanswered" % kind)
 	if _main._decision_holds_clock():
 		_fail("%s: a quiet card holds the clock" % kind)
 
@@ -205,8 +206,9 @@ func _check_settled_cards_go() -> void:
 	var bill := _stage_bill()
 	if inbox.lane_of(bill) != Inbox.DECISIONS:
 		_fail("bill: the card is not in the DECISIONS lane (%s)" % inbox.lane_of(bill))
+	# Answered on the tab: the card goes at once, not at the month's end.
 	ns.assembly_bills["pmb_test"]["endorse_bonus"] = 0.1
-	_main._assembly_news.announce()
+	inbox.settle()
 	if inbox.lane_of(bill) != "":
 		_fail("bill: the card stayed up once the stand was taken")
 	ns.assembly_bills.clear()
@@ -216,15 +218,23 @@ func _check_settled_cards_go() -> void:
 	var treaty := _stage_treaty()
 	if inbox.lane_of(treaty) != Inbox.DECISIONS:
 		_fail("treaty: the card is not in the DECISIONS lane (%s)" % inbox.lane_of(treaty))
+	# A month closing across frames: the date has moved, the council's countdown not yet. Nothing is judged on that.
+	_main._month_runner._month = RefCounted.new()
+	_main._state.month += 1
+	inbox.settle()
+	_main._state.month -= 1
+	_main._month_runner._month = null
+	if inbox.lane_of(treaty) == "":
+		_fail("treaty: the card went while the month was closing")
 	_main._state.orgs[org.id]["ratifying"]["nations"][_main._state.player_nation_id] = CouncilK.RATIFY_DONE
-	CouncilCards.check(_main)
+	inbox.settle()
 	if inbox.lane_of(treaty) != "":
 		_fail("treaty: the card stayed up once the assembly was asked")
 	var council := _stage_council()
 	if inbox.lane_of(council) != Inbox.DECISIONS:
 		_fail("council: the card is not in the DECISIONS lane (%s)" % inbox.lane_of(council))
 	_main._state.orgs[org.id]["pending"]["player_vote"] = Orgs.VOTE_FOR
-	CouncilCards.check(_main)
+	inbox.settle()
 	if inbox.lane_of(council) != "":
 		_fail("council: the card stayed up once the player had voted")
 

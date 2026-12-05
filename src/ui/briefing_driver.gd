@@ -43,8 +43,9 @@ static func register(main) -> void:
 	_games[main.get_instance_id()] = {"lines": [], "memory": {}, "state_id": 0, "pending": {}, "said_in": "", "turns": {}}
 	# The two verbs block 0 added where a Go lands (2.4); the panels only ask.
 	main._polling_panel.calm_requested.connect(func(tab: String, bloc: String) -> void: _open_laws_or(main, tab, bloc))
+	main._hud.inbox.closing = main._month_runner.running
 	main._hud.inbox.card_action.connect(func(id: String, _i: int) -> void:  # V5.3 B7: a bill card's Go
-		if main._assembly_news.take_go(id): _open_laws_or(main, "legislature", ""))
+		if main._assembly_news.is_bill_card(id): _open_laws_or(main, "legislature", ""))
 	# G2: the mark opens the read, the Presidency page; an answered file ranks the month again,
 	# so the mark never names a file that is gone (the brief's "no stale line").
 	main._hud.title_bar.chief_pressed.connect(func() -> void: read(main))
