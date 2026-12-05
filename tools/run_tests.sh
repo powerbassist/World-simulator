@@ -380,6 +380,8 @@ tests=(
   # V2.7: the graph is content, the index is mean-one in output weights, and the
   # leaf takes Dictionaries and preloads nothing but its own constants.
   tests/test_network.gd
+  # V5.4b: the imported network layers against the data gate's measured counts.
+  tests/test_network_data.gd
   tests/test_migration.gd
   # V2.6c: the third flow on the population registers -- direction, exact
   # conservation over the COMBINED flow, Luxembourg's one-region bound, and the

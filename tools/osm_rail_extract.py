@@ -22,9 +22,6 @@ import math
 import re
 from collections import Counter
 
-import osmium
-import osmium.filter
-
 KEEP = ("usage", "service", "electrified", "voltage", "maxspeed", "highspeed")
 SPEED_BANDS = (100, 160, 200, 250)  # km/h; 250 is the usual high-speed threshold
 
@@ -61,6 +58,9 @@ def main():
     ap.add_argument("out")
     ap.add_argument("--json")
     a = ap.parse_args()
+    # Imported here so the speed bands below load on a machine without pyosmium.
+    import osmium
+    import osmium.filter
 
     ways, tracker = [], osmium.IdTracker()
     for w in osmium.FileProcessor(a.pbf, osmium.osm.WAY).with_filter(osmium.filter.TagFilter(("railway", "rail"))):

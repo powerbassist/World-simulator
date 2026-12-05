@@ -84,6 +84,87 @@ SPDX-FileCopyrightText = "Glowny Urzad Statystyczny (GUS), Eurostat"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
+# V5.4b's network layers: one source per file (docs/network-data-gate.md, L1-L8), made by tools/network_import.py; credits in ATTRIBUTION.md. The EuroGlobalMap files keep their own licence, never CC BY-NC (L2).
+path = [
+  "data/network/roads_egm.geojson",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "EuroGeographics and the European National Mapping and Cadastral Authorities"
+SPDX-License-Identifier = "LicenseRef-EuroGeographics-OpenData"
+
+[[annotations]]
+# V5.4b: navigable watercourses (EuroGlobalMap NVS=3).
+path = [
+  "data/network/waterways_egm.geojson",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "EuroGeographics and the European National Mapping and Cadastral Authorities"
+SPDX-License-Identifier = "LicenseRef-EuroGeographics-OpenData"
+
+[[annotations]]
+# V5.4b: Natural Earth, public domain.
+path = [
+  "data/network/roads_ne.geojson",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Natural Earth"
+SPDX-License-Identifier = "LicenseRef-PublicDomain"
+
+[[annotations]]
+# V5.4b: Natural Earth, public domain.
+path = [
+  "data/network/rail_ne.geojson",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Natural Earth"
+SPDX-License-Identifier = "LicenseRef-PublicDomain"
+
+[[annotations]]
+# V5.4b: Natural Earth, public domain.
+path = [
+  "data/network/rivers_ne.geojson",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Natural Earth"
+SPDX-License-Identifier = "LicenseRef-PublicDomain"
+
+[[annotations]]
+# V5.4b: Natural Earth, public domain.
+path = [
+  "data/network/lakes_ne.geojson",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Natural Earth"
+SPDX-License-Identifier = "LicenseRef-PublicDomain"
+
+[[annotations]]
+# V5.4b: Natural Earth, public domain.
+path = [
+  "data/network/ports_ne.geojson",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Natural Earth"
+SPDX-License-Identifier = "LicenseRef-PublicDomain"
+
+[[annotations]]
+# V5.4b: Natural Earth, public domain.
+path = [
+  "data/network/airports_ne.geojson",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "Natural Earth"
+SPDX-License-Identifier = "LicenseRef-PublicDomain"
+
+[[annotations]]
+# V5.4b: rail speed and electrification per region pair, a Derivative Database of OpenStreetMap (L6).
+path = [
+  "data/network/rail_speed_osm.json",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "OpenStreetMap contributors"
+SPDX-License-Identifier = "ODbL-1.0"
+
+[[annotations]]
 # Busts generated from CC BY / CC BY-SA / CC0 / public-domain Wikimedia Commons photographs; credited per image in docs/portrait-attribution.md.
 path = [
   "assets/portraits/*/AUT_aichinger.webp*",

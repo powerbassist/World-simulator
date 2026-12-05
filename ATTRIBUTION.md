@@ -124,3 +124,13 @@ The shares and start quantities in `data/domains/*.json`, read on 2026-11-01; ea
 ## Construction register, Poland (V5.3 c')
 
 `data/units/stock/POL.json`: the number of general hospitals (variable 63127) and their beds (63129), 2024, by region, from the Statistics Poland (GUS) Local Data Bank, subject P2452 (https://bdl.stat.gov.pl), under Creative Commons CC BY 4.0 ("Licencja miedzynarodowa Creative Commons BY 4.0 - Uznanie autorstwa", the footer of https://bdl.stat.gov.pl, read 2026-11-18), source credit (c) Glowny Urzad Statystyczny; hospital beds by NUTS 2 region (`hlth_rs_bdsrg2`) and population (`demo_r_d2jan`), (c) European Union, 1995-2026, Eurostat, under its re-use policy. The figures were changed by the project: summed, ratios derived (beds per 1 000), the NUTS 2 regions' beds over their population. Read 2026-11-18; `tools/units_stock_pl.py --check` re-reads them.
+
+## Transport and water network (V5.4b)
+
+`data/network/`, made by `tools/network_import.py` from three sources, one source per file. Every layer is simplified for the game and is not an official product of EuroGeographics, the national mapping agencies or OpenStreetMap.
+
+**EuroGlobalMap 2026** (`roads_egm.geojson`, `waterways_egm.geojson`). This dataset includes Intellectual Property from European National Mapping and Cadastral Authorities and is licensed on behalf of these by EuroGeographics. Original dataset is available for free at https://www.mapsforeurope.org. Terms of the licence available at https://www.mapsforeurope.org/licence. All attribution statements can be found at https://ome-download-data.s3.eu-west-1.amazonaws.com/euro-global-map/documents/EGM+Attribution+statements.pdf. (c) EuroGeographics 2026. Great Britain: contains Ordnance Survey data (c) Crown copyright and database right 2026, Open Government Licence v3.0. The licence text is committed at `LICENSES/LicenseRef-EuroGeographics-OpenData.txt`.
+
+**Natural Earth v5.1.2**, 1:10m, public domain (`roads_ne.geojson` for Albania, Belarus, Bosnia and Herzegovina, Montenegro and Turkey, `rail_ne.geojson`, `rivers_ne.geojson`, `lakes_ne.geojson`, `ports_ne.geojson`, `airports_ne.geojson`).
+
+**OpenStreetMap** (`rail_speed_osm.json`: rail line speed and electrification per pair of regions, France, Germany and Poland, from Geofabrik extracts of 2026-11-27). (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright. This file is made available under the Open Database License (ODbL), https://opendatacommons.org/licenses/odbl/1-0/; the licence text is committed at `LICENSES/ODbL-1.0.txt` and the method is `tools/network_import.py`.
