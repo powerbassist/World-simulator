@@ -64,9 +64,9 @@ func _ready() -> void:
 ## Falls back to a hardcoded line rather than an empty panel: .md is not a
 ## recognised Godot resource type, so an export preset without an include
 ## filter for it would ship a build whose credits screen is blank, which is
-## worse than one whose credits screen is terse.
-func _attribution_text() -> String:
-	var text := FileAccess.get_file_as_string(ATTRIBUTION_PATH)
+## worse than one whose credits screen is terse. The photo credits follow either text.
+func _attribution_text(path := ATTRIBUTION_PATH) -> String:
+	var text := FileAccess.get_file_as_string(path)
 	if text.strip_edges().is_empty():
-		return tr("Nation economic statistics: World Bank Open Data (CC BY 4.0).\nBorder geometry: Natural Earth, public domain.")
+		text = tr("Nation economic statistics: World Bank Open Data (CC BY 4.0).\nBorder geometry: Natural Earth, public domain.")
 	return text + "\n" + FileAccess.get_file_as_string(PORTRAITS_PATH)

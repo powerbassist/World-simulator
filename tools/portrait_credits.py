@@ -1,9 +1,10 @@
 """PORTRAIT_CREDITS.txt, the photo credits the game ships, from docs/portrait-attribution.md.
 
-Dev only, never shipped, stdlib only. CC BY and BY-SA want title, author, licence with its
-link and what was changed, so the credits screen carries them and works offline. The record
-also says which character each photo became; that stays out (parent's call, 2026-12-05): the
-rows are sorted by photo title, so their order says nothing either.
+Dev only, never shipped, stdlib only. Each photo is credited by author, licence with its link,
+"modified" and its Commons page by page id, so the credits screen carries them and works
+offline. Left out (parent's licence call, 2026-12-05): the character each photo became, and the
+file title or any link that spells it, because those name the person the character plays on.
+Rows are sorted by page id, so their order says nothing either.
 
   python tools/portrait_credits.py --write | --check | --selftest
 """
@@ -15,18 +16,24 @@ ROOT = Path(__file__).resolve().parent.parent
 RECORD = ROOT / "docs" / "portrait-attribution.md"
 OUT = ROOT / "PORTRAIT_CREDITS.txt"
 
-ROW = re.compile(r'^`\w+` \(as [^)]*\): "File:(?P<title>.+?)" — (?P<author>.+?), '
-                 r'(?P<licence>cc0|public domain|pdm-owner|cc by(?:-sa)? \d\.\d(?: [a-z]{2})?)\.(?: https?://\S+)?$')  # curate_references may add the source URL
+# The one link shipped: by page id, so it spells no file name.
+LINK = r"https://commons\.wikimedia\.org/w/index\.php\?curid=(?P<page>\d+)"
+ROW = re.compile(r'^`\w+` \(as [^)]*\): "File:.+?" — (?P<author>.+?), '
+                 r'(?P<licence>cc0|public domain|pdm-owner|cc by(?:-sa)? \d\.\d(?: [a-z]{2})?)\. '
+                 r'(?P<link>' + LINK + r')$')
+# A derived work's author field can open with the original's file name.
+LEADING_FILE = re.compile(r"^\S+\.(?:jpe?g|png): ", re.I)
+FILE_NAME = re.compile(r"\.(?:jpe?g|png)\b|File:", re.I)
 
 HEAD = """PORTRAIT PHOTOGRAPHS
 
 Many portraits in this game are AI-generated pictures made with one of the photographs
-below as the starting image. Each photograph was modified: redrawn image to image into a
-new bust (also in other expressions), its background removed, cropped and resized. The
-portraits made this way are licensed CC BY-SA 4.0,
+credited below as the starting image. Each photograph was modified: redrawn image to image
+into a new bust (also in other expressions), its background removed, cropped and resized.
+The portraits made this way are licensed CC BY-SA 4.0,
 https://creativecommons.org/licenses/by-sa/4.0/. No photographer or person pictured
-endorses this game. Each photograph is on Wikimedia Commons as "File:" followed by its title,
-https://commons.wikimedia.org/
+endorses this game. Each photograph is on Wikimedia Commons; the source link after its
+credit opens its page.
 """
 
 
@@ -44,39 +51,50 @@ def licence(tag):
 
 def build(record):
     """The shipped text. A row that does not parse stops it: a photo is never left uncredited."""
-    rows = set()
+    rows = {}
     for chunk in re.split(r"(?m)^- (?=`)", record)[1:]:
-        flat = " ".join(chunk.split())
+        # A row ends at a blank line or a heading; what follows the last row is not part of it.
+        flat = " ".join(re.split(r"(?m)^(?:[ \t]*\r?$|#)", chunk)[0].split())
         m = ROW.match(flat)
         if not m:
-            raise ValueError("unreadable credit row: " + flat[:120])
-        rows.add((m["title"], m["author"], licence(m["licence"])))
-    return HEAD + "".join('\n"%s", by %s. %s.' % row for row in sorted(rows)) + "\n"
+            raise ValueError("unreadable credit row, or no Commons page-id link at its end: " + flat[:160])
+        author = LEADING_FILE.sub("", m["author"])
+        if FILE_NAME.search(author):
+            raise ValueError("a file name in the author of: " + flat[:160])
+        rows[int(m["page"])] = (author, licence(m["licence"]), m["link"])
+    return HEAD + "".join("\nBy %s. %s. Modified. Source: %s" % rows[page] for page in sorted(rows)) + "\n"
 
 
 def selftest():
-    record = ('# T\n\nIntro.\n\n'
-              '- `BBB_y` (as Vex Draal): "File:Zed.jpg" — Ann, cc by-sa 2.0. \n'
-              '- `AAA_x` (as Mo Quell): "File:Amber_(cropped).jpg" — Original: Bo\n'
-              'derivative work: Cy, cc by 2.5 se. \n'
-              '- `CCC_z` (as Ru V): "File:Mid.jpg" — Dee, cc0. \n'
-              '- `DDD_w` (as Al Po): "File:Nil.jpg" — Eve, pdm-owner. https://example.org/Nil\n')
+    link = "https://commons.wikimedia.org/w/index.php?curid="
+    rows = ['- `BBB_y` (as Vex Draal): "File:Zed_Person.jpg" — Ann, cc by-sa 2.0. %s40' % link,
+            '- `AAA_x` (as Mo Quell): "File:Amber_(cropped).jpg" — Original: Bo',
+            'derivative work: Cy, cc by 2.5 se. %s9' % link,
+            '- `CCC_z` (as Ru V): "File:Mid.jpg" — Zed_Person.jpg: Dee, cc0. %s100' % link,
+            '- `DDD_w` (as Al Po): "File:Nil.jpg" — Eve, pdm-owner. %s7' % link]
+    record = "\n".join(["# T", "", "Intro.", "", *rows, "", "A footnote after the last row.", "", "## A heading", ""])
     text = build(record)
     assert text.startswith(HEAD)
-    assert text[len(HEAD):] == (
-        '\n"Amber_(cropped).jpg", by Original: Bo derivative work: Cy. CC BY 2.5 SE, '
-        'https://creativecommons.org/licenses/by/2.5/se/.'
-        '\n"Mid.jpg", by Dee. CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/.'
-        '\n"Nil.jpg", by Eve. public domain.'
-        '\n"Zed.jpg", by Ann. CC BY-SA 2.0, https://creativecommons.org/licenses/by-sa/2.0/.\n')
-    # No character, no person id.
-    assert not any(s in text for s in ("Draal", "Quell", "AAA_x", "(as "))
-    try:
-        build('- `AAA_x` (as Mo Quell): "File:A.jpg" — Bo, all rights reserved. \n')
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("an unknown licence passed")
+    # Sorted by page id.
+    assert text[len(HEAD):].split("\n") == [
+        "",
+        "By Eve. public domain. Modified. Source: %s7" % link,
+        "By Original: Bo derivative work: Cy. CC BY 2.5 SE, https://creativecommons.org/licenses/by/2.5/se/."
+        " Modified. Source: %s9" % link,
+        "By Ann. CC BY-SA 2.0, https://creativecommons.org/licenses/by-sa/2.0/. Modified. Source: %s40" % link,
+        "By Dee. CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/. Modified. Source: %s100" % link,
+        ""]
+    # No character, no person id, no file title -- not even one an author field repeats.
+    assert not any(s in text for s in ("Draal", "Quell", "AAA_x", "(as ", "Zed", "Amber", ".jpg"))
+    for bad in ("Bo, all rights reserved. %s1" % link,  # an unknown licence
+                "Bo, cc0. ",  # no source link
+                "Bo, cc0. https://commons.wikimedia.org/wiki/File:Zed_Person.jpg",  # a link that spells it
+                "see Zed.png here, cc0. %s1" % link):  # a file name left in the author
+        try:
+            build('- `AAA_x` (as Mo Quell): "File:A.jpg" — %s\n' % bad)
+        except ValueError:
+            continue
+        raise AssertionError("passed: " + bad)
     print("selftest ok")
 
 

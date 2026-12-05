@@ -302,7 +302,8 @@ def selftest():
     # Only the segments a routed path uses keep their way's tags (Europe has millions of
     # segments), and the first way given to a segment wins.
     lines = [[[0.0, 45.0], [0.1, 45.0], [0.2, 45.0]], [[0.1, 45.0], [0.1, 45.1]], [[0.1, 45.0], [0.0, 45.0]]]
-    got = way_tags(graph, lines, [{"w": 1}, {"w": 2}, {"w": 3}], [across, lost])
+    adrift = {"why": "no_path"}  # most of Europe's unrouted rows: no path key at all
+    got = way_tags(graph, lines, [{"w": 1}, {"w": 2}, {"w": 3}], [adrift, across, lost])
     assert got == {frozenset((west, mid)): {"w": 1}, frozenset((mid, east)): {"w": 1}}
     # One extract may cover the roster: ALL is every nation a region belongs to, not a nation id.
     stub = SimpleNamespace(nation={"a": "ALB", "b": "ITA", "c": "ITA"})

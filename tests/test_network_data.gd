@@ -86,7 +86,8 @@ func _lines(name: String, kind: String) -> Dictionary:
 				continue
 			points += 1
 			# Europe's box, wide enough for a river that leaves the roster: a European lon/lat
-			# read as lat/lon falls outside it.
+			# read as lat/lon falls outside it. Widest today (2026-12-05): the rivers, lon -20.69 to
+			# 49.37 and lat 34.43 to 69.71; the ports reach 70.67 north.
 			if item.size() != 2 or float(item[0]) < -25.0 or float(item[0]) > 50.0 \
 					or float(item[1]) < 34.0 or float(item[1]) > 72.0:
 				bad += 1
