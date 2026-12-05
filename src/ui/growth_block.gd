@@ -126,7 +126,7 @@ func _table(parent: Control, model: Dictionary, colours: Dictionary, names: Dict
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(label)
 		label.add_child(ApprovalList.swatch(colours[family["id"]]))
-		_cell(label, names[family["id"]], UiTheme.MICRO, true).uppercase = true
+		_cell(label, names[family["id"]], UiTheme.HEADING, true).uppercase = true
 		if (family["rows"] as Array).is_empty():
 			_figure(row, Strings.t("nothing in force"), UiTheme.CAPTION, MOVED_W + NOW_W + GAP / UiTheme.text_scale())
 		else:

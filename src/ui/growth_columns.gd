@@ -40,6 +40,11 @@ func plot_end() -> float:
 	return scaled(PLOT_END)
 
 
+## Nothing is picked at rest; the outline follows the keyboard's walk through the months.
+func outlines_pick() -> bool:
+	return has_focus()
+
+
 func tip(month: Dictionary) -> String:
 	var lines: Array = [DateText.month_long_year(month["month"], month["year"]),
 		Strings.t("Growth %s%%, trend %s%%") % [GrowthCauses.points(month["growth"]), Num.f(month["trend"], 2)]]
@@ -60,7 +65,9 @@ func value_range() -> Vector2:
 		for pts in m["down"].values():
 			down += pts
 		out = Vector2(minf(out.x, minf(down, m["growth"])), maxf(out.y, maxf(up, m["growth"])))
-	return ChartStyle.nice_range(out.x, out.y, true)
+	# Padded, not rounded out to a tick: a rounded range halves the columns for a tenth below zero.
+	var pad := maxf((out.y - out.x) * 0.08, 0.05)
+	return Vector2(out.x - (pad if out.x < 0.0 else 0.0), out.y + pad)
 
 
 func _y(value: float, span: Vector2) -> float:

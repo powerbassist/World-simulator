@@ -84,6 +84,11 @@ func plot_end() -> float:
 	return size.y - scaled(TOP)
 
 
+## Whether the picked month wears its outline: a chart nobody picks in says when.
+func outlines_pick() -> bool:
+	return true
+
+
 ## The marks, between the hover column and the picked month's outline.
 func draw_marks() -> void:
 	pass
@@ -104,7 +109,8 @@ func _draw() -> void:
 			draw_line(Vector2(column_x(i), scaled(TOP)), Vector2(column_x(i), plot_end()), UiTheme.NEUTRAL_BAR, 1.0)
 	draw_marks()
 	# An outline and not a fill: a fill one step off the sheet reads at 1.1:1 and is lost.
-	draw_rect(column_rect(_picked), UiTheme.TEXT_DIM, false, 1.0)
+	if outlines_pick():
+		draw_rect(column_rect(_picked), UiTheme.TEXT_DIM, false, 1.0)
 	if has_focus():
 		draw_rect(Rect2(Vector2.ZERO, size).grow(-1.0), UiTheme.accent(), false, 2.0)
 

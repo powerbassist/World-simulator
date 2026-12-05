@@ -77,7 +77,6 @@ func _ready() -> void:
 	_headline.add_theme_constant_override("separation", 8)
 	root.add_child(_headline)
 
-	root.add_child(HSeparator.new())
 	root.add_child(PanelCharts.new(self, PanelCharts.ECONOMY))
 
 	var columns := HBoxContainer.new()
