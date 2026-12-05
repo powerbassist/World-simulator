@@ -89,7 +89,7 @@ func _rebuild() -> void:
 	var page := FileRead.describe(_main, InboxFiles.of(inbox, _file_id))
 	FileView.build(_body, page, func(index: int) -> void:
 		var taken := EventDecided.snapshot(_main._state, page, index)
-		if InboxFiles.press(inbox, _file_id, index):
+		if InboxFiles.press(inbox, _file_id, index) and not _main._event_cards.has(_file_id):  # the card goes only when it answered
 			_decided = taken
 		_dirty = true)
 	if page.is_empty():

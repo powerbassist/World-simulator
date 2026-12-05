@@ -399,13 +399,13 @@ func _build_page(ns) -> void:
 	if _selected != ProgrammeFile.KEY or ProgrammeFile.offer(_main).is_empty():
 		_picker.hide()
 	_primary = null
+	if not _selected.begins_with("file:") and not _selected.begins_with("desk:"):
+		_shown_event = ""
+		_shown_request = ""
 	if not _decided.is_empty() and _selected.begins_with("record:%s|" % _decided["page"]["event_id"]):
 		EventDecided.build(_page, _decided, _main._windows.open, func() -> void:
 			select(""))
 		return
-	if not _selected.begins_with("file:") and not _selected.begins_with("desk:"):
-		_shown_event = ""
-		_shown_request = ""
 	if _selected == ProgrammeFile.KEY:
 		if not ProgrammeFile.offer(_main).is_empty():
 			_programme_term = int(ns.terms_served)

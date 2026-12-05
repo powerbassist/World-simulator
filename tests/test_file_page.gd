@@ -563,6 +563,15 @@ func _check_a_carded_file_in_the_folder() -> void:
 	if _main._event_cards.has(card):
 		_fail("the Folder's file button did not answer the card")
 	_check_says(folder._page, ["Decided ·", "Your answer", "What happens next", "Not chosen"], "the Folder's carded file, answered")
+	# Another file answered next must not bring the event back as its answer.
+	var other: String = _main._hud.inbox.push("A treaty", "Body", [{"label": "Sign"}])
+	folder.select("file:" + other)
+	folder.press(0)
+	_main._hud.inbox.dismiss(other)
+	folder._dirty = true
+	folder._process(0.0)
+	if folder.selected() != "file:" + other:
+		_fail("answering another file shows the last event's answer: %s" % folder.selected())
 
 
 ## A tax and the other revenue say their own sentence (no event is needed: the rows read the query's money alone).
