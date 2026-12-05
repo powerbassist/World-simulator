@@ -27,6 +27,7 @@ const FinanceUnits = preload("res://src/ui/finance_units.gd")
 const FinanceSectors = preload("res://src/ui/finance_sectors.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const LedgerBox = preload("res://src/ui/ledger_box.gd")
+const FineSlider = preload("res://src/ui/fine_slider.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
@@ -165,7 +166,7 @@ func _lever(parent: Control, step: float, lo: float, hi: float, decimals: int, b
 		_caption(line, reach_lo, reach_hi, decimals)
 		parent.add_child(line)
 		return [row_lever, held]
-	var slider := HSlider.new()
+	var slider := FineSlider.new()  # the same drag as the row's bar; no money known here, so a fifth of a step a pixel
 	slider.scrollable = false  # the wheel scrolls the books, never the rate (QA's TAKE on #443, as the row's bar)
 	slider.min_value = lo
 	slider.max_value = hi if hi > lo else lo + step

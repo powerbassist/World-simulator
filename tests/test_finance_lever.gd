@@ -4,8 +4,8 @@ extends SceneTree
 ## Non-zero exit on any failure.
 ##
 ## G3 S4, Books in C ("the bill is the page"): each line's bar is its own lever. The bar is drawn to ONE
-## money scale shared by every row (bn a year), so a press at the bar's end must land on the rate whose
-## money is under the pointer, not on a linear rate track; the rate snaps to the row's step; the ring
+## money scale shared by every row (bn a year). A drag is relative and fine (fine_slider.gd): a press moves
+## nothing, travel adds a fifth of a step a pixel at most; the rate snaps to the row's step; the ring
 ## stays at today and the dot follows the draft; a row at vote or not set here takes no press; the
 ## keyboard still steps it (an HSlider underneath, so the editor and the goal panel's Go reach it as before).
 
@@ -82,7 +82,7 @@ func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == 3:
 		_check_geometry()
-		_check_press_maps_money()
+		_check_drag_is_relative()
 		_check_locked()
 		_check_keys()
 		_check_off_grid()
@@ -114,37 +114,56 @@ func _check_geometry() -> void:
 
 
 
-## A press at the x of 300 bn sets 30 % (300 bn / 10 bn a point); a press between steps snaps.
-func _check_press_maps_money() -> void:
+## A press moves nothing wherever it lands; travel adds a fifth of the 0.5 step a pixel (0.1), snapped to the step,
+## and never more than most_per_px.
+func _check_drag_is_relative() -> void:
 	_changes = 0
 	_released = 0
 	_click(_lever, _lever.x_of(26.0))
-	# Pass 2 T9: the page reads at_today() when the hand lets go.
-	if _released != 1:
-		_fail("a press let go emitted %d released" % _released)
-	if not is_equal_approx(_lever.value, 26.0):
-		_fail("a press at 260 bn's x set %s, not 26" % _lever.value)
-	if _changes != 1:
-		_fail("one press emitted %d value_changed" % _changes)
+	if not is_equal_approx(_lever.value, 20.0) or _changes != 0 or _released != 0:
+		_fail("a click away from the dot moved the rate: %s (%d changes, %d released)" % [_lever.value, _changes, _released])
 	# Pass 1 on #443: a mouse hand lets go with the button; a focus kept held the Books page's rebuild off.
 	if _lever.has_focus() or _lever.is_dragging():
 		_fail("a released press left the lever focused or dragging")
-	_click(_lever, _lever.x_of(24.2))
-	if not is_equal_approx(_lever.value, 24.0):
-		_fail("a press at 24.2's x did not snap to the 0.5 step: %s" % _lever.value)
-	# A drag carries the value with the pointer.
-	_press(_lever, _lever.x_of(24.0), true)
-	var move := InputEventMouseMotion.new()
-	move.position = _lever.get_global_rect().position + Vector2(_lever.x_of(12.0), 10.0)
-	move.global_position = move.position
-	move.button_mask = MOUSE_BUTTON_MASK_LEFT
-	root.push_input(move, true)
-	_press(_lever, _lever.x_of(12.0), false)
-	if not is_equal_approx(_lever.value, 12.0):
-		_fail("a drag to 120 bn's x left %s, not 12" % _lever.value)
+	_travel(_lever, _lever.x_of(26.0), [25.0])
+	if not is_equal_approx(_lever.value, 22.5):
+		_fail("25 px of travel from 20 gave %s, not 22.5" % _lever.value)
+	# Pass 2 T9: the page reads at_today() when the hand lets go.
+	if _released != 1:
+		_fail("a drag let go emitted %d released" % _released)
+	_travel(_lever, 40.0, [-10.0])
+	if not is_equal_approx(_lever.value, 21.5):
+		_fail("10 px back gave %s, not 21.5" % _lever.value)
+	# Out and back is a drag too: released, at the value it started from.
+	_released = 0
+	_travel(_lever, 40.0, [25.0, 0.0])
+	if not is_equal_approx(_lever.value, 21.5) or _released != 1:
+		_fail("a drag out and back left %s with %d released" % [_lever.value, _released])
+	# Past the control's own end the drag still follows.
+	_travel(_lever, _lever.x_of(21.5), [_lever.size.x + 100.0])
+	if not is_equal_approx(_lever.value, 30.0):
+		_fail("a drag past the control's end stopped at %s" % _lever.value)
+	_lever.value = 20.0
+	_lever.most_per_px = 0.02
+	_travel(_lever, 40.0, [100.0])
+	if not is_equal_approx(_lever.value, 22.0):
+		_fail("100 px at 0.02 a pixel gave %s, not 22" % _lever.value)
+	_lever.most_per_px = INF
 	_lever.value = 20.0
 	if not is_equal_approx(_lever.ring_x(), _lever.x_of(20.0)):
 		_fail("the ring is not at today")
+
+
+## A press at the lever's `x`, motion to each offset from it in turn, a release at the last.
+func _travel(control: Control, x: float, offsets: Array) -> void:
+	_press(control, x, true)
+	for dx in offsets:
+		var move := InputEventMouseMotion.new()
+		move.position = control.get_global_rect().position + Vector2(x + dx, 10.0)
+		move.global_position = move.position
+		move.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(move, true)
+	_press(control, x + offsets.back(), false)
 
 
 func _check_locked() -> void:

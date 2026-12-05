@@ -66,6 +66,7 @@ func _process(_delta: float) -> bool:
 			_panel.setup(_state, _loader)
 		3:
 			_check_the_slider_grid_and_range()
+			_check_a_short_drag_is_a_small_move()
 			_check_a_drag_repaints_in_place()
 			_check_a_typed_rate_is_exact()
 			_check_a_refused_entry_puts_the_figure_back()
@@ -234,6 +235,79 @@ func _check_the_slider_grid_and_range() -> void:
 		_fail("the knob stays past the reach at %s" % line.value)
 	_panel._open_groups.clear()
 	_panel._draft.revert()
+
+
+## The closing gate's pain 6: a 10 px drag moved Infrastructure by 2.3 points of GDP. A drag is relative and fine --
+## about 0.1 % of GDP for a few pixels on every row with money -- the arrows are one step, the box takes any figure.
+func _check_a_short_drag_is_a_small_move() -> void:
+	var ns = _state.player()
+	for gid in FinanceRows.GROUP_NAME:
+		_panel._open_groups[gid] = true
+	var id := FinanceRows.row_id(FinanceDraft.SPENDING, "infrastructure")
+	_open(id)
+	var live := float(ns.spending_pct_gdp["infrastructure"])
+	var bar: FinanceLever = _panel._ctx["levers"][id][0]
+	_drag(bar, 10.0)
+	var moved: float = _panel._draft.value(FinanceDraft.SPENDING, "infrastructure") - live
+	if moved <= 0.0 or moved > 0.2 + 1e-6:
+		_fail("a 10 px drag moved infrastructure by %s %% of GDP" % moved)
+	_panel._draft.revert()
+	_panel._on_structure_changed()
+	_panel._process(0.0)
+	bar = _panel._ctx["levers"][id][0]
+	bar.grab_focus()
+	var key := InputEventKey.new()
+	key.keycode = KEY_RIGHT
+	key.pressed = true
+	bar.get_viewport().push_input(key, true)
+	if not is_equal_approx(_panel._draft.value(FinanceDraft.SPENDING, "infrastructure"), live + bar.step):
+		_fail("an arrow moved infrastructure to %s from %s" % [_panel._draft.value(FinanceDraft.SPENDING, "infrastructure"), live])
+	root.gui_release_focus()
+	_open(id)
+	for figure in [float(_editor()._hi), float(_editor()._lo)]:
+		var box: LineEdit = _editor()._box
+		box.text = str(figure)
+		box.text_submitted.emit(box.text)
+		if not is_equal_approx(_panel._draft.value(FinanceDraft.SPENDING, "infrastructure"), figure):
+			_fail("the box did not set %s: %s" % [figure, _panel._draft.value(FinanceDraft.SPENDING, "infrastructure")])
+	_panel._draft.revert()
+	_panel._on_structure_changed()
+	_panel._process(0.0)
+	# The same rule on every row with money: no pixel is worth more than 0.02 % of GDP, nor more than a fifth of a step.
+	var most: float = ns.gdp_eur_bn * 0.0002
+	var rows := 0
+	for row_id in _panel._ctx["levers"]:
+		var lever: FinanceLever = _panel._ctx["levers"][row_id][0]
+		if not lever.can_drag():
+			continue
+		rows += 1
+		if lever.per_px() * lever._per_unit > most + 1e-6 or lever.per_px() > lever.step / 5.0 + 1e-9:
+			_fail("%s: a pixel is %s bn and %s of its rate (step %s)" % [row_id, lever.per_px() * lever._per_unit, lever.per_px(), lever.step])
+	if rows < 8:
+		_fail("premise: only %d rows can be dragged" % rows)
+	_panel._open_groups.clear()
+	_panel._stamp = ""
+	_panel._dirty = true
+	_panel._process(0.0)
+
+
+## A press on the bar, `px` of travel, a release: straight to the lever, wherever the page has scrolled it.
+func _drag(bar: FinanceLever, px: float) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(bar.x_of(bar.value), bar.size.y * 0.5)
+	press.global_position = bar.global_position + press.position
+	bar._gui_input(press)
+	var motion := InputEventMouseMotion.new()
+	motion.position = press.position + Vector2(px, 0.0)
+	motion.global_position = press.global_position + Vector2(px, 0.0)
+	bar._gui_input(motion)
+	var release := press.duplicate() as InputEventMouseButton
+	release.pressed = false
+	release.position = motion.position
+	release.global_position = motion.global_position
+	bar._gui_input(release)
 
 
 func _check_a_drag_repaints_in_place() -> void:
