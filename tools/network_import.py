@@ -11,8 +11,10 @@ GeoJSON in lon/lat at 4 decimals, simplified at the probe's SIMPLIFY_DEG. One so
       --osm FRA,2026-11-27T21:21:21Z,rail_fra.geojson [--osm DEU,DATE,PATH ...]
 
 NE_DIR holds Natural Earth v5.1.2's railroads, rivers_lake_centerlines, lakes, ports and
-airports GeoJSON. --osm takes tools/osm_rail_extract.py's output, one per nation, with the
-extract's replication date. The same inputs give the same bytes.
+airports GeoJSON. --osm takes tools/osm_rail_extract.py's output, one per nation or one
+for them all (ALL, the Europe extract), with the extract's replication date. The same inputs
+give the same bytes. With the Europe extract the build peaks at 6.5 GB of memory and takes
+about 8 minutes.
 """
 import argparse
 import hashlib
@@ -20,6 +22,7 @@ import json
 import os
 import sys
 from collections import Counter
+from types import SimpleNamespace
 
 import network_gate_probe as net
 from osm_rail_extract import band, speed
@@ -27,6 +30,7 @@ from osm_rail_extract import band, speed
 JOIN_KM = 2.0  # #472's headline joins
 FIVE = ("ALB", "BIH", "BLR", "MNE", "TUR")  # the nations EGM's road layer lacks
 NAVIGABLE = "NVS=3"
+EVERY_NATION = "ALL"  # an --osm spec's nation when its extract covers the whole roster
 ELECTRIFIED = ("contact_line", "rail", "yes", "contact_line;rail", "4th_rail")
 DECIMALS = 4
 
@@ -231,12 +235,29 @@ def build(args):
         build_speeds(args, loc, city, edges, corridors)
 
 
+def covered_by(nation, loc):
+    """The nations one --osm spec covers: its own, or every nation of the regions."""
+    return set(loc.nation.values()) if nation == EVERY_NATION else {nation}
+
+
+def way_tags(graph, lines, ways, rows):
+    """The tags of the way behind each segment a routed path uses; the first way given wins."""
+    used = {frozenset(s) for s in net.used_segments(rows)}
+    tags = {}
+    for pts, way in zip(lines, ways):
+        nodes = [graph.key[(round(p[0], 5), round(p[1], 5))] for p in pts]
+        for u, v in zip(nodes, nodes[1:]):
+            if frozenset((u, v)) in used:
+                tags.setdefault(frozenset((u, v)), way)
+    return tags
+
+
 def build_speeds(args, loc, city, edges, corridors):
     """One ODbL table: for each edge inside the nations given, its rail path's speed and power."""
     lines, ways, extracts, covered = [], [], [], set()
     for spec in args.osm:
         nation, date, path = spec.split(",", 2)
-        covered.add(nation)
+        covered |= covered_by(nation, loc)
         extracts.append({"nation": nation, "replication": date, "sha256": sha256(path)})
         for props, geom in net.features(path):
             for pts in net.lines_of(geom):
@@ -245,11 +266,7 @@ def build_speeds(args, loc, city, edges, corridors):
                     ways.append(props)
     mine = [e for e in edges if loc.nation[e[0]] in covered and loc.nation[e[1]] in covered]
     graph, rows = route(loc, city, mine, corridors, lines)
-    tags = {}
-    for pts, way in zip(lines, ways):
-        nodes = [graph.key[(round(p[0], 5), round(p[1], 5))] for p in pts]
-        for u, v in zip(nodes, nodes[1:]):
-            tags.setdefault(frozenset((u, v)), way)
+    tags = way_tags(graph, lines, ways, rows)
     out = [{"a": r["a"], "b": r["b"], "km": r["route_km"], **rail_attributes(graph, r["path"], tags)}
            for r in rows if net.routed(r)]
     write(args.out, "rail_speed_osm.json", {**OSM, "nations": sorted(covered), "edges_inside": len(mine)},
@@ -282,6 +299,14 @@ def selftest():
     nation = {"a": "ALB", "b": "ITA", "c": "ITA", "d": "FRA"}
     rows = [{"a": a, "b": b, "why": "ok", "detour": 1.0, "corridor": 1.0} for a, b in ("ab", "bc", "ac", "cd")]
     assert [(r["a"], r["b"]) for r in for_five(rows, nation, {("a", "c")})] == [("a", "b")]
+    # Only the segments a routed path uses keep their way's tags (Europe has millions of
+    # segments), and the first way given to a segment wins.
+    lines = [[[0.0, 45.0], [0.1, 45.0], [0.2, 45.0]], [[0.1, 45.0], [0.1, 45.1]], [[0.1, 45.0], [0.0, 45.0]]]
+    got = way_tags(graph, lines, [{"w": 1}, {"w": 2}, {"w": 3}], [across, lost])
+    assert got == {frozenset((west, mid)): {"w": 1}, frozenset((mid, east)): {"w": 1}}
+    # One extract may cover the roster: ALL is every nation a region belongs to, not a nation id.
+    stub = SimpleNamespace(nation={"a": "ALB", "b": "ITA", "c": "ITA"})
+    assert covered_by("ALL", stub) == {"ALB", "ITA"} and covered_by("FRA", stub) == {"FRA"}
     # Navigable water: two features that share an end become one line.
     assert water_lines([[[0.0, 45.0], [0.1, 45.0]], [[0.1, 45.0], [0.2, 45.0]]]) == [[[0.0, 45.0], [0.2, 45.0]]]
     # The file is one text for one input: header first, one feature per line, a final newline.

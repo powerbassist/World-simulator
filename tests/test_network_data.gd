@@ -116,10 +116,21 @@ func _points(name: String, count: int, nations: int) -> void:
 
 
 ## OpenStreetMap's attributes, ODbL, in their own file: edges inside the nations imported,
-## each with its shares. #472 routed 28, 20 and 31 edges inside DEU, FRA and POL.
+## each with its shares. From the Europe extract of 2026-12-04, so every nation of the regions
+## is named and 456 of the 640 edges have a row. #472 routed 28, 20 and 31 edges inside DEU,
+## FRA and POL, and the Europe build keeps them.
 func _speeds() -> void:
 	var file := _json(DIR + "rail_speed_osm.json")
 	_check(file.get("licence", "") == "ODbL-1.0", "the OSM file says ODbL")
+	var roster := {}
+	for nation in _nation_of.values():
+		roster[nation] = true
+	var named := {}
+	for nation in file.get("nations", []):
+		_check(roster.has(nation), "speeds: %s is a nation of the regions" % nation)
+		named[nation] = true
+	_check(named.size() == 41, "the speed file names 41 nations, got %d" % named.size())
+	_check(file.get("edges", []).size() == 456, "OSM gives 456 edges a speed, got %d" % file.get("edges", []).size())
 	var inside := {}
 	for row in file.get("edges", []):
 		var key := "%s %s" % [row["a"], row["b"]]
