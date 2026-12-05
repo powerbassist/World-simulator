@@ -340,7 +340,7 @@ class MainHost extends DevRegistry.Host:
 			return main._save_load_panel.save_blocked()
 		if not SaveManager.valid_slot_name(slot):
 			return "'%s' is not a usable slot name" % slot
-		var error: String = SaveManager.save_game(main._state, main._clock, slot)
+		var error: String = SaveManager.save_game(main._state, main._clock, slot, preload("res://src/ui/game_reload.gd").inbox_of(main))
 		if error.is_empty():
 			main._pause_menu.stamp()
 		main._save_load_panel.mark_dirty()
