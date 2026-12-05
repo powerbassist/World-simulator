@@ -52,10 +52,9 @@ func _process(_delta: float) -> bool:
 		Strings.set_language("fr")
 		_panel._refresh()
 	elif _frame == 4:
-		for box in _panel._headline.get_children():
-			for child in box.get_children():
-				if child is Label and child.theme_type_variation == UiTheme.FIGURE_LABEL and child.get_line_count() > 1:
-					_fail("the headline caption '%s' wraps to %d lines in French" % [child.text, child.get_line_count()])
+		for child in _labels(_panel._headline):
+			if child.theme_type_variation != UiTheme.FIGURE and child.get_line_count() > 1:
+				_fail("the headline caption '%s' wraps to %d lines in French" % [child.text, child.get_line_count()])
 		Strings.set_language("en")
 		_finish()
 	return false
@@ -94,11 +93,12 @@ func _figure_box(value: String):
 	return null
 
 
+## A figure's caption: under it (PanelKit.figure) or over it in small capitals (a tile).
 func _caption(box) -> String:
 	if box == null:
 		return ""
 	for child in box.get_children():
-		if child is Label and child.theme_type_variation == UiTheme.FIGURE_LABEL:
+		if child is Label and child.theme_type_variation in [UiTheme.FIGURE_LABEL, UiTheme.MICRO]:
 			return String(child.text)
 	return ""
 

@@ -31,23 +31,28 @@ const Trends = preload("res://src/ui/trends.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const PanelCharts = preload("res://src/ui/panel_charts.gd")
+const ChartSeries = preload("res://src/ui/chart_series.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const Num = preload("res://src/ui/num.gd")
 const StripReadings = preload("res://src/ui/strip_readings.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
+## A door in the growth block asks for another screen; window_manager.gd opens it.
+signal tab_requested(window_id: String)
+
 ## Widest sector bar, in pixels. The bar is a share of GDP drawn to scale; the
 ## figure beside it is the one to read precisely.
 const BAR_WIDTH := 180
+const TILE_W := 150
 
 var _state
 var _loader
 var _title: Label
 ## V5.3-0 gate G3: the headline is two captioned figures, GDP and growth. It was
 ## one bare line ("EUR 2894bn   -0.09%"), and the author read the growth as the
-## budget balance the top bar shows one row up.
+## budget balance the top bar shows one row up. Tiles since the growth block: the
+## gap to potential under GDP, the trend under growth.
 var _headline: HBoxContainer
-var _headline_note: Label
 var _labour: VBoxContainer
 var _finances: VBoxContainer
 var _sectors: VBoxContainer
@@ -70,15 +75,9 @@ func _ready() -> void:
 	root.add_child(_title)
 
 	_headline = HBoxContainer.new()
-	_headline.add_theme_constant_override("separation", 28)
+	_headline.add_theme_constant_override("separation", 8)
 	root.add_child(_headline)
 
-	_headline_note = Label.new()
-	_headline_note.theme_type_variation = UiTheme.CAPTION
-	_headline_note.autowrap_mode = TextServer.AUTOWRAP_WORD
-	root.add_child(_headline_note)
-
-	root.add_child(HSeparator.new())
 	root.add_child(PanelCharts.new(self, PanelCharts.ECONOMY))
 
 	var columns := HBoxContainer.new()
@@ -133,15 +132,18 @@ func _refresh() -> void:
 		for child in body.get_children():
 			child.queue_free()
 
-	PanelKit.figure(_headline, EffectsStrip.whole_text(ns.gdp_eur_bn), tr("GDP"))
-	PanelKit.figure(_headline, StripReadings.growth_text(ns), tr("growth"))
-	_headline_note.text = tr("Against a trend of %s%%. %s") % [
-		Num.fs(ns.trend_annual_pct, 2), _gap_sentence(Economy.output_gap_pct(ns))
-	]
+	_add_headline(tr("GDP"), EffectsStrip.whole_text(ns.gdp_eur_bn), _gap_words(Economy.output_gap_pct(ns)))
+	_add_headline(tr("Growth, a year"), StripReadings.growth_text(ns), tr("trend %s%%") % Num.f(ns.trend_annual_pct, 2))
 
-	PanelKit.figure(_labour, "%s%%" % Num.f(ns.unemployment_pct, 1), tr("unemployment"))
-	PanelKit.line(_labour, tr("Structural floor %s%%.") % Num.f(ns.structural_unemployment_pct, 1))
-	_trend(_labour, "unemployment_pct")
+	# Once a chart above draws its line it carries that figure, the level at its end and the movement along it: said once
+	# (the word budget). With under two points it draws none, so the column still says it.
+	var unemployment_drawn := _charted("unemployment_pct")
+	var debt_drawn := _charted("debt_to_gdp_pct")
+	if not unemployment_drawn:
+		PanelKit.figure(_labour, "%s%%" % Num.f(ns.unemployment_pct, 1), tr("unemployment"))
+	PanelKit.line(_labour, tr("Unemployment floor %s%%.") % Num.f(ns.structural_unemployment_pct, 1))
+	if not unemployment_drawn:
+		_trend(_labour, "unemployment_pct")
 	PanelKit.line(_labour, tr("Population %sM.") % Num.f((ns.population / 1_000_000.0), 1))
 
 	# V1.5b. Here rather than under GOVERNMENT on the overview beside the delivery
@@ -230,8 +232,9 @@ func _refresh() -> void:
 	var money := StripReadings.read("deficit", _state, _loader)
 	PanelKit.figure(_finances, String(money["text"]), String(money["caption"]).to_lower())
 	_trend(_finances, "deficit_pct_gdp")
-	PanelKit.line(_finances, tr("Debt %s%% of GDP.") % Num.f(ns.debt_to_gdp_pct(), 1))
-	_trend(_finances, "debt_to_gdp_pct")
+	if not debt_drawn:
+		PanelKit.line(_finances, tr("Debt %s%% of GDP.") % Num.f(ns.debt_to_gdp_pct(), 1))
+		_trend(_finances, "debt_to_gdp_pct")
 	PanelKit.line(_finances, tr("Debt service costs %s%% of GDP.") % Num.f(ns.debt_service_pct_gdp, 1))
 
 	# V2.8, under the debt-service line because both are standing claims on the same
@@ -277,6 +280,11 @@ func _refresh() -> void:
 	_fill_sectors(ns)
 
 
+## Whether the chart of `key` draws a line: the same series it draws (panel_charts.gd), two points or more.
+func _charted(key: String) -> bool:
+	return ChartSeries.values(ChartSeries.last(_state, PanelCharts.ECONOMY_MONTHS), key).size() >= 2
+
+
 ## The letter every game opens on, because every game opens at the anchor. Computed
 ## rather than written down, so a content edit to RATING_BANDS cannot leave this panel
 ## calling a normal rating a downgrade.
@@ -286,10 +294,23 @@ func _anchor_rating() -> String:
 
 ## A gap under a tenth of a point is not "above potential by 0.0%" -- rounding a
 ## real quantity to zero and then still asserting a direction reads as a bug.
-func _gap_sentence(gap: float) -> String:
+func _gap_words(gap: float) -> String:
 	if absf(gap) < 0.05:
-		return tr("Output is running at potential.")
-	return (tr("Output is above potential by %s%%.") if gap > 0.0 else tr("Output is below potential by %s%%.")) % Num.f(absf(gap), 1)
+		return tr("at potential")
+	return (tr("%s%% above potential") if gap > 0.0 else tr("%s%% under potential")) % Num.f(absf(gap), 1)
+
+
+## A headline tile: the kit's figure tile, its name over the figure in small capitals
+## (the Books head's order) and under it what the figure stands against.
+func _add_headline(caption: String, value: String, against: String) -> void:
+	var plate := PanelKit.figure_tile(_headline, value, caption)
+	plate.custom_minimum_size.x = TILE_W * UiTheme.text_scale()
+	var box := PanelKit.tile_body(plate).get_child(0)
+	var caption_label := box.get_child(1) as Label
+	caption_label.theme_type_variation = UiTheme.MICRO
+	caption_label.uppercase = true
+	box.move_child(caption_label, 0)
+	PanelKit.plain_line(box, against).autowrap_mode = TextServer.AUTOWRAP_OFF
 
 
 ## Largest first, as a share, because the question a sector list answers is

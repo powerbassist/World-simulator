@@ -46,8 +46,9 @@ func _process(_delta: float) -> bool:
 				console.run_command("skip 4")
 			_main._windows.open("economy")
 		9:
-			_check_lines("economy", 4)
+			_check_lines("economy", 3)
 			_check_revenue_against_spending()
+			_check_growth_door()
 			_main._windows.open("legislature")
 		13:
 			pass
@@ -124,6 +125,28 @@ func _check_revenue_against_spending() -> void:
 	var ends := [float(flows[0]._series[0]["values"][-1]), float(flows[0]._series[1]["values"][-1])]
 	if absf(ends[0] - float(last["total_revenue_pct_gdp"])) > 1e-9 or absf(ends[1] - float(last["total_spending_pct_gdp"])) > 1e-9:
 		_fail("the revenue-against-spending line ends at %s, not the history's revenue and spending" % [ends])
+
+
+## The growth block's table reads the game's own month, and its first door (the trend's,
+## to Finances) opens that screen through the window manager.
+func _check_growth_door() -> void:
+	var last: Dictionary = _main._state.history[-1]
+	if last.get("growth_terms", {}).is_empty():
+		_fail("the game's history carries no growth terms")
+		return
+	var charts := _charts("economy")
+	var rows: Array = charts.find_children("*", "HBoxContainer", true, false).filter(
+		func(n: Node) -> bool: return n.get_meta("term", "") == "trend")
+	if rows.size() != 1:
+		_fail("the economy has no long-run trend row (%d)" % rows.size())
+		return
+	var doors: Array = rows[0].find_children("*", "Button", true, false)
+	if doors.is_empty():
+		_fail("the long-run trend row has no door")
+		return
+	doors[0].pressed.emit()
+	if not _main._windows.open_ids().has("finances"):
+		_fail("the trend's door did not open Finances: %s is open" % [_main._windows.open_ids()])
 
 
 ## Regions: the share-of-output bars left the tab at screen 6 (Gameplay's regions brief,
