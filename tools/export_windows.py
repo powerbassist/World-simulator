@@ -48,7 +48,7 @@ EXE_NAME = "NationSimulator.exe"
 # What the exe needs at runtime; everything else (tools/, tests/, docs/, reports/,
 # .obsidian/, the design vault) stays out of the stage altogether.
 STAGE_ROOTS = ("src", "data", "assets", "addons")
-STAGE_FILES = ("export_presets.cfg", "version.json")
+STAGE_FILES = ("export_presets.cfg", "version.json", "ATTRIBUTION.md")
 # Extensions the game reads as bytes/text (see the docstring). The .ttf is NOT here:
 # ui_theme.gd load()s the imported FontFile first and only falls back to bytes.
 KEEP_EXT = (".ogg", ".svg", ".dialogue")
@@ -189,7 +189,8 @@ def audit(pck: Path) -> list[str]:
     for rel in must:
         if rel not in names:
             problems.append("missing raw file: " + rel)
-    for core in ("project.binary", "src/ui/menu.tscn.remap", "src/ui/main.tscn.remap", "version.json"):
+    # ATTRIBUTION.md: the credits screen reads it, and the data licences want their statements in the game.
+    for core in ("project.binary", "src/ui/menu.tscn.remap", "src/ui/main.tscn.remap", "version.json", "ATTRIBUTION.md"):
         if core not in names:
             problems.append("missing: " + core)
     # The font is the one asset load()ed as a resource, so it ships in its imported form.
