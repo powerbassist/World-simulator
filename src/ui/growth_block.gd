@@ -65,8 +65,10 @@ func _build() -> void:
 	if model.is_empty():
 		_cell(root, Strings.t("Fills in as the months pass."), UiTheme.CAPTION)
 		return
-	PanelKit.segmented(head, [{"id": "month", "label": Strings.t("Last month")}, {"id": "year", "label": Strings.t("This year")},
-		{"id": "term", "label": Strings.t("The term")}], span, _pick)
+	var spans: Array = []
+	for pick in [["month", Strings.t("Last month")], ["year", Strings.t("This year")], ["term", Strings.t("The term")]]:
+		spans.append({"id": pick[0], "label": pick[1]})
+	PanelKit.segmented(head, spans, span, _pick)
 
 	var colours: Dictionary = GrowthCauses.family_colours(UiTheme.accent())
 	var names := {"yours": Strings.t("Your decisions"), "out": Strings.t("Outside your hands"), "knock": Strings.t("Knock-on effects")}
@@ -148,7 +150,7 @@ func _cause(table: Control, cause: Dictionary, indent: float, moved_look: String
 		var gap := Control.new()
 		gap.custom_minimum_size.x = indent * UiTheme.text_scale() - GAP
 		row.add_child(gap)
-	_cell(row, cause["name"], "", true).autowrap_mode = TextServer.AUTOWRAP_WORD
+	_cell(row, cause["name"], "", true).autowrap_mode = TextServer.AUTOWRAP_WORD  # i18n: row-ok worded by growth_causes.gd
 	var moved := _moved(row, cause["moved"])
 	if moved_look != "" and absf(cause["moved"]) < GrowthCauses.ZERO:
 		moved.theme_type_variation = moved_look

@@ -132,8 +132,8 @@ func _refresh() -> void:
 		for child in body.get_children():
 			child.queue_free()
 
-	_tile(tr("GDP"), EffectsStrip.whole_text(ns.gdp_eur_bn), _gap_words(Economy.output_gap_pct(ns)))
-	_tile(tr("Growth, a year"), StripReadings.growth_text(ns), tr("trend %s%%") % Num.f(ns.trend_annual_pct, 2))
+	_add_headline(tr("GDP"), EffectsStrip.whole_text(ns.gdp_eur_bn), _gap_words(Economy.output_gap_pct(ns)))
+	_add_headline(tr("Growth, a year"), StripReadings.growth_text(ns), tr("trend %s%%") % Num.f(ns.trend_annual_pct, 2))
 
 	PanelKit.figure(_labour, "%s%%" % Num.f(ns.unemployment_pct, 1), tr("unemployment"))
 	PanelKit.line(_labour, tr("Structural floor %s%%.") % Num.f(ns.structural_unemployment_pct, 1))
@@ -288,22 +288,17 @@ func _gap_words(gap: float) -> String:
 	return (tr("%s%% above potential") if gap > 0.0 else tr("%s%% under potential")) % Num.f(absf(gap), 1)
 
 
-## A headline tile: its name, its figure, and what the figure stands against.
-func _tile(caption: String, value: String, against: String) -> void:
-	var plate := PanelKit.padded_tile()
+## A headline tile: the kit's figure tile, its name over the figure in small capitals
+## (the Books head's order) and under it what the figure stands against.
+func _add_headline(caption: String, value: String, against: String) -> void:
+	var plate := PanelKit.figure_tile(_headline, value, caption)
 	plate.custom_minimum_size.x = TILE_W * UiTheme.text_scale()
-	_headline.add_child(plate)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 2)
-	PanelKit.tile_body(plate).add_child(column)
-	var name := PanelKit.plain_line(column, caption, PanelKit.Tone.PLAIN)
+	var box := PanelKit.tile_body(plate).get_child(0)
+	var name := box.get_child(1) as Label
 	name.theme_type_variation = UiTheme.MICRO
 	name.uppercase = true
-	name.autowrap_mode = TextServer.AUTOWRAP_OFF
-	var figure := PanelKit.plain_line(column, value, PanelKit.Tone.PLAIN)
-	figure.theme_type_variation = UiTheme.FIGURE
-	figure.autowrap_mode = TextServer.AUTOWRAP_OFF
-	PanelKit.plain_line(column, against).autowrap_mode = TextServer.AUTOWRAP_OFF
+	box.move_child(name, 0)
+	PanelKit.plain_line(box, against).autowrap_mode = TextServer.AUTOWRAP_OFF
 
 
 ## Largest first, as a share, because the question a sector list answers is
