@@ -126,9 +126,11 @@ static func _push(main, subject: String, title: String, body: String, opens: Dic
 	if not main.has_meta(CARDS):
 		main.set_meta(CARDS, {})
 		inbox.card_action.connect(_on_open.bind(main))
-		var register = main._windows.content("register")
-		if register != null:
-			register.warning_left.connect(_left.bind(main))
+	# Every push, not once: a register that was not there at the first is connected at the next (pass 2 T1 on #510).
+	var register = main._windows.content("register")
+	var left := _left.bind(main)
+	if register != null and not register.warning_left.is_connected(left):
+		register.warning_left.connect(left)
 	var cards: Dictionary = main.get_meta(CARDS)
 	for card in cards.keys():
 		if inbox.lane_of(String(card)) == "":

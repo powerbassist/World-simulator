@@ -333,7 +333,7 @@ func _check_held(verb: String, meta: String) -> void:
 		_fail("%s: the verb is live while a law holds the slot" % verb)
 	var line = _with_meta(meta)
 	var want := "%s %s" % [BillVerbs.tabled_reason(_main._state.player(), _main._loader),
-		Strings.t("Leave a month free of laws to table the finance bill.")]
+		Strings.t("To table the finance bill, keep a month free of laws.")]
 	if line == null or not (line as Control).is_visible_in_tree() or (line as Label).text != want:
 		_fail("%s: no visible line says why (%s)" % [meta, line.text if line != null else "<none>"])
 	elif (line as Label).theme_type_variation != "":

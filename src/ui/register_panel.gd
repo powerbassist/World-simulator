@@ -274,9 +274,9 @@ func _sum() -> int:
 	return n
 
 
-## Why building `placed` of the selected type would be refused now (the warning bar's Build here).
-func why_not(placed: Array) -> String:
-	return _why_not({FinanceRows.UNITS: [{"type": _type, "op": UK.OP_BUILD, "rows": placed}]})
+## Why building `placed` of `type_id` would be refused now (the warning bar's Build here).
+func why_not(type_id: String, placed: Array) -> String:
+	return _why_not({FinanceRows.UNITS: [{"type": type_id, "op": UK.OP_BUILD, "rows": placed}]})
 
 
 ## Why the press would be refused now, read before it (the very rule tabling meets).

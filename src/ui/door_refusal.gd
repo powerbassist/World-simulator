@@ -27,7 +27,7 @@ static func text(state, loader, why: Dictionary) -> String:
 	var held := BillVerbs.tabled_reason(ns, loader, func(id: String):
 		var law = Legislature.open_law(state, ns, loader, id)
 		return law if law != null else Bills.by_id(loader, id))
-	return "%s %s" % [held, Strings.t("Leave a month free of laws to table the finance bill.")]
+	return "%s %s" % [held, Strings.t("To table the finance bill, keep a month free of laws.")]
 
 
 ## The line under the press: body type in the "not possible" tone, hidden when there is nothing to say.
