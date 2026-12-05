@@ -1,0 +1,195 @@
+extends SceneTree
+
+## Headless test: godot --headless --script res://tests/test_load_inbox.gd
+## Non-zero exit on any failure.
+##
+## The 2026-12-05 blind replay, blocker 5: saved on 12 Feb, played a month, loaded -- the date,
+## the clock and the figures came back, but the finance bill's verdict, "Your term" and six of
+## seven news items were gone. And the clock audit's lapse guard: the desk's cards came back but
+## the unseen set stayed empty, so a quiet decision could be decided for the player with no stop.
+##
+## A load now gives back the inbox the save held: every note (its group count, its fold opened,
+## read or not, its tag, where it stands -- the verdict above the decisions, the countdown kept),
+## and every unanswered desk entry counts as unseen again, so the guard holds the clock for it.
+## Driven through main.gd's real save and load handlers and its own month, a frame at a time.
+
+const ResultTone = preload("res://src/ui/result_tone.gd")
+const ProposalNote = preload("res://src/ui/proposal_note.gd")
+const EffectsLedger = preload("res://src/ui/effects_ledger.gd")
+
+const SLOT := "__test_load_inbox__"
+const LONG := "The first sentence of a long dispatch sets the scene. The second sentence carries the detail the player opened the note for. The third goes on past any fold, so More has something to show."
+
+var _failures: Array[String] = []
+var _main
+var _frame := 0
+var _saved: Array = []
+## The two quiet desk entries: one in its last month at the save, one a month before it.
+var _last := ""
+var _next := ""
+var _term_body := ""
+var _waiting := ""
+
+
+func _init() -> void:
+	_main = load("res://src/ui/main.tscn").instantiate()
+	root.add_child(_main)
+
+
+func _process(_delta: float) -> bool:
+	_frame += 1
+	if _waiting != "":
+		if _main._month_runner.running():
+			return false
+		var step := _waiting
+		_waiting = ""
+		call(step)
+		return false
+	match _frame:
+		3:
+			_stage_and_save()
+		5:
+			_play_a_month_after_the_save()
+		10:
+			_main = _main._on_load_requested(SLOT)
+		14:
+			_check_the_inbox_came_back()
+			_check_the_guard_sees_the_desk()
+			_month(_main)
+			_waiting = "_check_a_month_after_the_load"
+		400:
+			_fail("timed out")
+			_finish()
+	return false
+
+
+func _stage_and_save() -> void:
+	var inbox = _main._hud.inbox
+	var ns = _main._state.player()
+	if _main._term_card_id == "" or inbox.lane_of(_main._term_card_id) == "":
+		_fail("premise: a new game has no 'Your term' card")
+	# Two quiet questions on the desk, as a quiet arrival leaves them: in the queue, no hold.
+	var Events := load("res://src/sim/events.gd")
+	ns.event_queue.clear()
+	var now: int = Events._absolute_month(int(_main._state.year), int(_main._state.month))
+	for ev in _main._loader.events:
+		if bool(ev.interrupt) or ev.choices.is_empty():
+			continue
+		Events.announce(ns, ev, now, Events.region_names(ns, _main._loader))
+		var entry: Dictionary = ns.event_queue[-1]
+		if _last == "":
+			_last = String(entry["event_id"])
+			entry["months_left"] = 1
+		else:
+			_next = String(entry["event_id"])
+			entry["months_left"] = 2
+			break
+	# Seven news items: four read in the Folder, then three more; one landed twice, one tagged,
+	# one long and opened.
+	for i in 4:
+		inbox.push("Dispatch %d" % i, "Item %d of the morning's news." % i)
+	inbox.push("Dispatch 0", "Item 0 of the morning's news.")  # its twin: one row, x2
+	inbox.news_seen()
+	var long_id: String = inbox.push("Long dispatch", LONG)
+	inbox._toggle(long_id)  # More, pressed
+	ResultTone.push(inbox, "Tagged dispatch", "A result that went your way.", ResultTone.GOOD)
+	inbox.push("Late dispatch", "The last item, unread.")
+	# The latest consequence card, which a load also re-derives from the register (C6): it must
+	# come back once, not grouped with itself.
+	_main._state.recent_effects.clear()
+	_main._state.recent_effects.append({"label": "The saved decision", "year": 2026, "month": 1,
+		"movements": [{"label": "Approval", "change": -2.0, "unit": "pp", "severity": -0.4}]})
+	EffectsLedger.restore_card(_main._state, inbox)
+	# The finance bill's verdict, standing at the top as the division leaves it.
+	var verdict: String = ResultTone.push(inbox, "Finance bill", "Carried 301 to 270. The deficit narrows.", ResultTone.GOOD)
+	ProposalNote._stand(_main, verdict)
+	_term_body = _row_body(inbox, _main._term_card_id)
+	_saved = _describe(_main)
+	if _saved.size() < 10:
+		_fail("premise: %d notes staged, not 10: %s" % [_saved.size(), str(_saved)])
+	_main._on_save_requested(SLOT)
+
+
+## After the save the game moves on: notes taken away, a new one, the countdown card closed,
+## a month run. None of it may come back with the load.
+func _play_a_month_after_the_save() -> void:
+	var inbox = _main._hud.inbox
+	inbox.clear_notes()
+	inbox.push("After the save", "Nothing of this belongs to the saved game.")
+	_month(_main)
+
+
+func _check_the_inbox_came_back() -> void:
+	var now := _describe(_main)
+	if str(now) != str(_saved):
+		_fail("the loaded inbox is not the saved one:\n saved %s\n loaded %s" % [str(_saved), str(now)])
+
+
+func _check_the_guard_sees_the_desk() -> void:
+	var unseen: Dictionary = _main._unseen_events
+	# In its last month at the save: the guard holds the clock for it at the load, before the
+	# first tick would decide it for the player.
+	if not bool(unseen.get(_last, false)):
+		_fail("the decision in its last month is not held after the load: %s" % str(unseen))
+	if not _main._holds.holds("decision"):
+		_fail("the load does not hold the clock for the decision in its last month")
+	# A month before: unseen, quiet, so the guard catches it when its last month comes.
+	if not unseen.has(_next) or bool(unseen[_next]):
+		_fail("the other decision is not unseen and quiet after the load: %s" % str(unseen))
+
+
+func _check_a_month_after_the_load() -> void:
+	var inbox = _main._hud.inbox
+	if not bool(_main._unseen_events.get(_next, false)):
+		_fail("a month after the load the guard did not hold for the decision now in its last month: %s" % str(_main._unseen_events))
+	for row in _describe(_main):
+		if String(row[2]).contains("×"):
+			_fail("a restored note grouped with a re-pushed twin: %s" % str(row))
+	# The countdown is the game's card again: the month moved it.
+	if _main._term_card_id == "" or _row_body(inbox, _main._term_card_id) == _term_body:
+		_fail("'Your term' did not count down after the load: '%s'" % _row_body(inbox, _main._term_card_id))
+	# The verdict stood one month and went back among the notes, read.
+	for row in _describe(_main):
+		if String(row[1]) == "FINANCE BILL" and (String(row[0]) != "notes" or not bool(row[6])):
+			_fail("the finance verdict did not settle among the notes, read: %s" % str(row))
+	_finish()
+
+
+## The inbox's notes as the player meets them, top to bottom: where each stands, its title as
+## shown, its body, its count, whether it is opened, kept whole, read, and its tag.
+func _describe(main) -> Array:
+	var inbox = main._hud.inbox
+	var out := []
+	for place in [["head", inbox._head], ["kept", inbox._kept], ["notes", inbox._rows[inbox.NOTES]]]:
+		for card in (place[1] as Node).get_children():
+			var id: String = inbox._id_of(card)
+			if not inbox._notes.has(id):
+				continue
+			var note: Dictionary = inbox._notes[id]
+			var tag: Label = card.get_child(0).get_node_or_null("ResultTone")
+			out.append([place[0], String((note["head"] as Label).text), String(note["body"]), int(note["count"]),
+				bool(note["open"]), bool(note.get("whole", false)), inbox._read.has(id), tag.text if tag != null else ""])
+	return out
+
+
+func _row_body(inbox, id: String) -> String:
+	return String(inbox._notes[id]["body"]) if inbox._notes.has(id) else ""
+
+
+func _month(main) -> void:
+	var next: int = int(main._state.year) * 12 + int(main._state.month) + 1
+	var year := floori((next - 1) / 12.0)
+	main._on_month_elapsed(year, next - year * 12)
+
+
+func _fail(msg: String) -> void:
+	_failures.append(msg)
+
+
+func _finish() -> void:
+	DirAccess.remove_absolute("user://saves/%s.json" % SLOT)
+	if _failures.is_empty():
+		print("test_load_inbox: all checks passed")
+	for f in _failures:
+		printerr("FAIL: %s" % f)
+	quit(1 if not _failures.is_empty() else 0)

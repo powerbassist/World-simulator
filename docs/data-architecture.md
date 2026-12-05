@@ -402,6 +402,15 @@ Systems in `src/sim/` read and write `GameState`. Nothing else does. The UI read
 
 Live state is serialised to a JSON save file. The whole `GameState` object, written in one go, read in one go.
 
+Two siblings sit beside it at the file's top level, because neither is simulation state: `day`
+(the Clock's, read back into it) and, since the V5.3 load-inbox card, `inbox` -- the UI's block,
+what the inbox held that no register knows (its notes, read or not, opened or not, where they
+stood). `SaveManager` writes and returns `inbox` as an opaque Dictionary and never reads inside
+it, so the UI still writes nothing into `GameState`; `src/ui/game_reload.gd` builds it and puts
+it back. A file without it loads with the inbox rebuilt from the registers alone, which reads
+correctly, so it earned no `save_version` bump. The decisions are not in it: after a load every
+unanswered desk entry counts as unseen again, so the lapse guard still stops the clock for it.
+
 > [!warning] `to_dict()` hands out the LIVE dictionaries, not copies
 > Found at V1.4a, in a test that had to be rewritten around it.
 > `GameState.to_dict()` and `NationState.to_dict()` build a fresh **outer**

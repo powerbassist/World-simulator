@@ -1404,7 +1404,7 @@ func _resolve_summit(choice_id: String) -> void:
 
 
 func _on_save_requested(slot: String) -> void:
-	var error := SaveManager.save_game(_state, _clock, slot)
+	var error := SaveManager.save_game(_state, _clock, slot, GameReload.inbox_of(self))
 	if error.is_empty():
 		_pause_menu.stamp()
 		_save_load_panel.report(tr("Saved '%s'.") % slot)
