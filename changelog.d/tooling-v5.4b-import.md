@@ -1,1 +1,1 @@
-None: data only, not drawn yet
+Fixed: The credits screen in a downloaded build shows the full credits, not a two-line stand-in.
