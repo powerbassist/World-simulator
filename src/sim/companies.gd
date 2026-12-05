@@ -535,6 +535,17 @@ static func _tick_shares(ns, loader) -> void:
 ## Exactly 0.0 for every nation in every month with no subsidy standing and no
 ## burden on any sector.
 static func firm_impulse_pct(ns, loader) -> float:
+	# V5.3 PR 3: aid's growth follows the money, the budget's own spending path. Economy's
+	# growth_terms splits this sum by that same product, so a change here changes it there.
+	return clampf(EK.GAP_CLOSE * EK.MULT_SPENDING * Aid.subsidy_bill_pct_gdp(ns, loader) + regulation_impulse_pct(ns, loader), -K.FIRM_IMPULSE_MAX_PCT, K.FIRM_IMPULSE_MAX_PCT)
+
+
+## The burden's half of firm_impulse_pct, %/yr, unclamped: what the sector rules in
+## force (laws, and the burdens an event choice wrote) cost growth, never the aid. Its
+## own query so Economy's growth_terms can name it apart from aid (a law's burden read
+## as "Your aid to firms" in the 2026-12-05 replay) and a page can price a rule with the
+## term's own expression. Exactly 0.0 with no burden on any sector.
+static func regulation_impulse_pct(ns, loader) -> float:
 	if ns.gdp_eur_bn <= 0.0:
 		return 0.0
 	var burdened := 0.0
@@ -548,11 +559,7 @@ static func firm_impulse_pct(ns, loader) -> float:
 		# regulating its sector costs. That interaction is the point of running both
 		# verbs against one register rather than two.
 		burdened += burden * (output_eur_bn(ns, company) / ns.gdp_eur_bn) / K.GDP_SHARE_REFERENCE
-	return clampf(
-		# V5.3 PR 3: aid's growth follows the money, the budget's own spending path.
-		EK.GAP_CLOSE * EK.MULT_SPENDING * Aid.subsidy_bill_pct_gdp(ns, loader) - K.REGULATION_GROWTH_BETA * burdened,
-		-K.FIRM_IMPULSE_MAX_PCT, K.FIRM_IMPULSE_MAX_PCT
-	)
+	return -K.REGULATION_GROWTH_BETA * burdened
 
 
 ## Points ADDED to structural unemployment by the firm layer -- negative when the
