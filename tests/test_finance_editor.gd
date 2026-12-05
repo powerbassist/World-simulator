@@ -67,6 +67,7 @@ func _process(_delta: float) -> bool:
 		3:
 			_check_the_slider_grid_and_range()
 			_check_a_short_drag_is_a_small_move()
+			_check_a_click_opens_the_row()
 			_check_a_drag_repaints_in_place()
 			_check_a_typed_rate_is_exact()
 			_check_a_refused_entry_puts_the_figure_back()
@@ -328,6 +329,31 @@ func _check_a_short_drag_is_a_small_move() -> void:
 	_panel._process(0.0)
 
 
+## Design gate on #507: a press that does not travel opens that row, never shuts it; a drag opens nothing.
+func _check_a_click_opens_the_row() -> void:
+	var health := FinanceRows.row_id(FinanceDraft.SPENDING, "health")
+	var education := FinanceRows.row_id(FinanceDraft.SPENDING, "education")
+	_panel._open_id = ""
+	_panel._on_structure_changed()
+	_panel._process(0.0)
+	_drag(_panel._ctx["levers"][health][0], 20.0)
+	_panel._process(0.0)
+	if _panel._open_id != "":
+		_fail("a drag opened %s" % _panel._open_id)
+	_panel._draft.revert()
+	_panel._on_structure_changed()
+	_panel._process(0.0)
+	for _i in 2:
+		_drag(_panel._ctx["levers"][health][0], 0.0)
+		_panel._process(0.0)
+		if _panel._open_id != health or _editor() == null:
+			_fail("click %d on health's bar left '%s' open" % [_i + 1, _panel._open_id])
+	_drag(_panel._ctx["levers"][education][0], 1.0)  # a touch too small to move it is a click
+	_panel._process(0.0)
+	if _panel._open_id != education or not _panel._draft.is_empty():
+		_fail("a touch on education's bar left '%s' open, drafting %s" % [_panel._open_id, _panel._draft.bill()])
+
+
 ## A press on the bar, `px` of travel, a release: straight to the lever, wherever the page has scrolled it.
 func _drag(bar: FinanceLever, px: float) -> void:
 	var press := InputEventMouseButton.new()
@@ -433,7 +459,7 @@ func _check_the_editor_never_reads_zero_for_a_sum() -> void:
 		return
 	_open(FinanceRows.row_id(FinanceDraft.TAX, String(small[0])))
 	var want := "%s a year." % EffectsStrip.sum_text(float(yields[small[0]]["up_bn"]))
-	var steps: Array = _editor().find_children("*", "Label", true, false).filter(func(l) -> bool: return l.text.begins_with("One step"))  # i18n: ok a class name
+	var steps: Array = _editor().find_children("OneStep", "Label", true, false)  # i18n: ok a node name
 	if steps.size() != 1 or not (steps[0] as Label).text.ends_with(want):
 		_fail("%s's step line reads %s, want it to end '%s'" % [small[0], steps.map(func(l) -> String: return l.text), want])
 
@@ -489,8 +515,8 @@ func _who_says(when: String, down: bool) -> void:
 ## G14: a tax rate's step is points of rate, never "%" ("One step (5 %)" read as five percent of the money).
 func _check_a_rate_step_is_counted_in_points() -> void:
 	_open(FinanceRows.row_id(FinanceDraft.TAX, "vat"))
-	var said: Array = _editor().find_children("*", "Label", true, false).filter(func(l) -> bool: return l.text.begins_with("One step"))  # i18n: ok a class name
-	if said.size() != 1 or not (said[0] as Label).text.get_slice(":", 0).contains("point") or (said[0] as Label).text.get_slice(":", 0).contains("%"):
+	var said: Array = _editor().find_children("OneStep", "Label", true, false)  # i18n: ok a node name
+	if said.size() != 1 or not (said[0] as Label).text.get_slice(":", 0).contains("point") or (said[0] as Label).text.get_slice(":", 0).contains("%") or not (said[0] as Label).text.begins_with("+"):
 		_fail("the rate's step reads %s, want points" % [said.map(func(l) -> String: return l.text)])
 
 

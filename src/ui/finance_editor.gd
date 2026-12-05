@@ -125,7 +125,8 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 	if channel == FinanceDraft.TAX:
 		var yields: Dictionary = FinanceRead.step_yields(ns).get(key, {})
 		if yields.has("up_bn"):
-			PanelKit.plain_line(self, Strings.t("One step (%s): %s a year.") % [FinanceUnits.step(LedgerBox.text(float(yields["step"]), decimals), float(yields["step"]), code), EffectsStrip.sum_text(float(yields["up_bn"]))], PanelKit.Tone.DIM)
+			var one := PanelKit.plain_line(self, Strings.t("+%s: %s a year.") % [FinanceUnits.step(LedgerBox.text(float(yields["step"]), decimals), float(yields["step"]), code), EffectsStrip.sum_text(float(yields["up_bn"]))], PanelKit.Tone.DIM)
+			one.name = "OneStep"  # i18n: ok a node name, found by tests
 	_sync()
 
 

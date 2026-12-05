@@ -8,6 +8,8 @@ extends HSlider
 
 ## A drag that moved the value was let go (the page reads at_today() then, pass 2 T9 on #443).
 signal released
+## A press let go that moved nothing (the Books page opens the row: the box is the way to any figure).
+signal clicked
 
 const PX_PER_STEP := 5.0
 const GDP_PER_PX := 0.0002
@@ -41,6 +43,13 @@ static func step_for(sim_step: float, per_unit: float, gdp_bn: float) -> float:
 	return minf(best, sim_step)
 
 
+## The row's money paces it: its step (step_for) and the most a pixel adds. Before the value is set.
+func pace(sim_step: float, per_unit: float, gdp_bn: float) -> void:
+	step = step_for(sim_step, per_unit, gdp_bn)
+	if per_unit > 0.0 and gdp_bn > 0.0:
+		most_per_px = gdp_bn * GDP_PER_PX / per_unit
+
+
 func per_px() -> float:
 	return minf(step / PX_PER_STEP, most_per_px)
 
@@ -64,6 +73,8 @@ func _gui_input(event: InputEvent) -> void:
 			_from_x = button.global_position.x
 		elif _dragging:
 			_end()
+			if not _travelled:
+				clicked.emit()
 		return
 	var motion := event as InputEventMouseMotion
 	if motion != null and _dragging:

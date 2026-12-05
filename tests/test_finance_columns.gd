@@ -527,8 +527,8 @@ func _check_rate_words() -> void:
 	_panel._draft.drop(FinanceDraft.TAX, "alcohol_duty")
 	# The editor's step line names an index step the same way: "index 10", never a bare 10.
 	await _open(FinanceDraft.TAX, "alcohol_duty")
-	var steps: Array = _panel._editor.find_children("*", "Label", true, false).filter(func(l) -> bool: return l.text.begins_with("One step"))  # i18n: ok a class name
-	if steps.size() != 1 or not (steps[0] as Label).text.begins_with("One step (index 10):"):
+	var steps: Array = _panel._editor.find_children("OneStep", "Label", true, false)  # i18n: ok a node name
+	if steps.size() != 1 or not (steps[0] as Label).text.begins_with("+index 10:"):
 		_fail("the index step reads %s" % [steps.map(func(l) -> String: return l.text)])
 
 

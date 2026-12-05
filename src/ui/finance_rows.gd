@@ -293,11 +293,8 @@ static func _money_cells(row: Control, id: String, channel: String, key: String,
 	lever.min_value = float(reach["track_lo"])
 	lever.max_value = maxf(float(reach["track_hi"]), float(reach["track_lo"]) + float(reach["step"]))
 	var per_unit := today_bn / rate if rate > 0.0 else 0.0
-	var gdp_bn := float(ctx.get("gdp_bn", INF))
-	lever.step = FinanceLever.step_for(float(reach["step"]), per_unit, gdp_bn)
+	lever.pace(float(reach["step"]), per_unit, float(ctx.get("gdp_bn", INF)))
 	lever.setup(per_unit, float(ctx.get("scale_bn", maxf(today_bn, 1.0))), draft.live(channel, key), color)
-	if per_unit > 0.0 and gdp_bn > 0.0:
-		lever.most_per_px = gdp_bn * FinanceLever.GDP_PER_PX / per_unit
 	lever.set_block_signals(true)
 	lever.value = draft.value(channel, key)
 	lever.set_block_signals(false)
@@ -310,7 +307,13 @@ static func _money_cells(row: Control, id: String, channel: String, key: String,
 		lever.released.connect(func() -> void:
 			if lever.at_today():
 				(ctx["on_lever"] as Callable).call(channel, key, draft.live(channel, key)))
-	lever.tooltip_text = Strings.t("Drag left or right for small steps; type an exact figure in the box under the open row.")
+	if ctx.has("on_open"):
+		# A click on the bar opens its row, never shuts it (on_open toggles): the box is under it (Design on #507).
+		lever.clicked.connect(func() -> void:
+			if String(ctx["open"]) != id:
+				(ctx["on_open"] as Callable).call(id))
+	if lever.can_drag():  # a locked bar opens nothing
+		lever.tooltip_text = Strings.t("Drag left or right for small steps; click to open the exact figure.")
 	_cell(row, bn_text(today_bn), "", FIGURE_WIDTH).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var balance := _cell(row, "", "", BALANCE_WIDTH)
 	balance.name = "Balance_" + id.replace(":", "_")  # i18n: ok a node name, found by tests
