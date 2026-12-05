@@ -58,7 +58,7 @@ func _process(_delta: float) -> bool:
 			_press_go()
 		9:
 			var panel = _main._windows.content("region")
-			if not _main._windows.is_open("region") or _card() != null or String(panel._game.open_region) != String(_worst["region"].id):
+			if not _main._windows.is_open("region") or _card() == null or String(panel._game.open_region) != String(_worst["region"].id):
 				_fail("an older card: its Go did not land (tab open %s, card up %s, region '%s')" % [_main._windows.is_open("region"), _card() != null, panel._game.open_region])
 			_finish()
 	return false
@@ -152,8 +152,17 @@ func _check_go_landed() -> void:
 	var panel = _main._windows.content("region")
 	if String(panel._game.open_region) != String(_worst["region"].id):
 		_fail("Go: the tab opened '%s', the card named %s" % [panel._game.open_region, _worst["region"].id])
+	# Blind play 2026-12-05: opened and left, the card stays until a fund answers it.
+	var inbox = _main._hud.inbox
+	inbox.settle()
+	if _card() == null:
+		_fail("Go: the card left the inbox, its decision unanswered")
+	var ns = _main._state.player()
+	ns.tabled_bill = {"law_id": "finance:test", "finance": {"funds": {"start": [{"region_id": String(_worst["region"].id)}]}}}
+	inbox.settle()
 	if _card() != null:
-		_fail("Go: the card is still up")
+		_fail("Go: the card stayed once the fund was in the finance bill")
+	ns.tabled_bill = {}
 	# The pick's own refocus: a region low in the list comes into view.
 	var focused: Control = _main.get_viewport().gui_get_focus_owner()
 	if focused == null or not (focused is Button) or (focused as Button).text != String(_worst["region"].region_name):

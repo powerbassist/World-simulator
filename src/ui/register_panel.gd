@@ -16,12 +16,14 @@ extends PanelContainer
 ## Union's line (B2, the envelope) joins the strip in slice 2, from the sim's reads.
 
 signal closed
+## "Leave it" pressed on a warning: its inbox card goes (register_warning.gd).
+signal warning_left(type_id: String, region_id: String)
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
-const ProposalNote = preload("res://src/ui/proposal_note.gd")
+const DoorRefusal = preload("res://src/ui/door_refusal.gd")
 const RegisterWhere = preload("res://src/ui/register_where.gd")
 const RegisterProgramme = preload("res://src/ui/register_programme.gd")
 const RegisterDoor = preload("res://src/ui/register_door.gd")
@@ -254,7 +256,7 @@ func _figure_unit(row: Dictionary) -> String:
 
 func table_programme() -> bool:
 	var answer: Dictionary = FinanceBill.table(_state, _loader, {FinanceRows.UNITS: [{"type": _type, "op": UK.OP_BUILD, "rows": rows()}]})
-	_refusal = "" if bool(answer.get("tabled", false)) else _reason(answer)
+	_refusal = "" if bool(answer.get("tabled", false)) else DoorRefusal.text(_state, _loader, answer)
 	_dirty = true
 	# The bill moved: every panel reads it (firm_commands.invest's sweep).
 	var windows: Node = self
@@ -272,24 +274,21 @@ func _sum() -> int:
 	return n
 
 
+## Why building `placed` of `type_id` would be refused now (the warning bar's Build here).
+func why_not(type_id: String, placed: Array) -> String:
+	return _why_not({FinanceRows.UNITS: [{"type": type_id, "op": UK.OP_BUILD, "rows": placed}]})
+
+
 ## Why the press would be refused now, read before it (the very rule tabling meets).
 func _why_not(bill: Dictionary) -> String:
-	if rows().is_empty():
+	if ((bill[FinanceRows.UNITS] as Array)[0]["rows"] as Array).is_empty():
 		return tr("Place at least one unit.")
 	# The same programme already in the bill: a second press would add nothing (FinanceRows.merge).
 	var held: Array = (_state.player().tabled_bill.get("finance", {}) as Dictionary).get(FinanceRows.UNITS, [])
 	for kept in held:
 		if FinanceRows.same_units_row(kept, (bill[FinanceRows.UNITS] as Array)[0]):
 			return tr("This programme is already in the finance bill.")
-	var answer: Dictionary = FinanceBill.refusal(_state, _loader, bill)
-	return "" if answer.is_empty() else _reason(answer)
-
-
-## The register's own reason when it gave one, else the bill's, said as every tabling says it.
-func _reason(answer: Dictionary) -> String:
-	if String(answer.get("reason", "")) != "":
-		return Strings.t(String(answer["reason"]))
-	return ProposalNote.body(answer, _loader.parties.get(_state.player().id, []))
+	return DoorRefusal.text(_state, _loader, FinanceBill.refusal(_state, _loader, bill))
 
 
 ## The sim's quote for the rows, {} while the rows cannot be tabled as a programme.
