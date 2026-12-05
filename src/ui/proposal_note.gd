@@ -28,8 +28,10 @@ const RegionFunds = preload("res://src/sim/region_funds.gd")
 const Units = preload("res://src/sim/units.gd")
 const UnitsK = preload("res://src/sim/units_constants.gd")
 
-## How many fallen projects a verdict names before it counts the rest.
+## How many projects a list names before it counts the rest; one left over is named, never counted.
 const FELL_NAMED := 3
+## A programme names its regions up to this many, then says how many ("By population" can reach them all).
+const REGIONS_NAMED := 2
 
 ## main's instance id -> {law_id, card}: the card the tabling pushed, which the
 ## division's verdict is set on in place (one card follows the bill). A static
@@ -162,9 +164,9 @@ static func deficit_words(before: float, after: float) -> String:
 	return Strings.t("Deficit: %s → %s a year.") % [a, b]
 
 
-## The projects a voted-down finance bill takes with it, "" when it carried none. Their own cards left the inbox at
-## tabling (#510), so the verdict is the player's only word that the hospital or the fund did not happen.
-static func fell(state, loader, bill: Dictionary) -> String:
+## The projects a finance text takes with it when it is voted down or `withdrawn`, "" when it carried none. Their own
+## cards left the inbox at tabling (#510), so this is the player's only word that the hospital did not happen.
+static func fell(state, loader, bill: Dictionary, withdrawn := false) -> String:
 	var ns = state.player()
 	var regions := {}
 	for region in loader.regions.get(ns.id, []):
@@ -176,6 +178,8 @@ static func fell(state, loader, bill: Dictionary) -> String:
 			where.append(String(regions.get(String(row["region"]), row["region"])))
 		var unit := Strings.row_name("units", Units.row(loader, String(programme["type"])))
 		var named := "%s, %s" % [unit, ", ".join(where)]
+		if where.size() > REGIONS_NAMED:
+			named = Strings.tn("%s, %d region", "%s, %d regions", where.size()) % [unit, where.size()]
 		names.append(Strings.t("Closure: %s") % named if String(programme.get("op", "")) == UnitsK.OP_DEMOLISH else named)
 	var programmes: Dictionary = bill.get(FinanceRows.PROGRAMMES, {})
 	for action in loader.investment_actions:
@@ -192,9 +196,11 @@ static func fell(state, loader, bill: Dictionary) -> String:
 	if names.is_empty():
 		return ""
 	var rest := names.size() - FELL_NAMED
-	if rest <= 0:
-		return Strings.t("Fell with it: %s.") % "; ".join(names)
-	return Strings.tn("Fell with it: %s; and %d more.", "Fell with it: %s; and %d more.", rest) % ["; ".join(names.slice(0, FELL_NAMED)), rest]
+	if rest <= 1:
+		var all := Strings.t("Withdrawn with the bill: %s.") if withdrawn else Strings.t("Fell with the bill: %s.")
+		return all % "; ".join(names)
+	var counted := Strings.tn("Withdrawn with the bill: %s; and %d more.", "Withdrawn with the bill: %s; and %d more.", rest) 		if withdrawn else Strings.tn("Fell with the bill: %s; and %d more.", "Fell with the bill: %s; and %d more.", rest)
+	return counted % ["; ".join(names.slice(0, FELL_NAMED)), rest]
 
 
 ## The close's Division step: the month's verdict, then the queue's heads tabled behind it.

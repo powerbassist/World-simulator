@@ -10,7 +10,8 @@ extends SceneTree
 ## gives none; the next close sends it back among the notes.
 ##
 ## A defeated bill also takes the projects tabled into it (their own cards left the inbox when
-## they were tabled), so its verdict names them, three at most and then a count.
+## they were tabled), so its verdict names them: four at most, else three and a count of two or
+## more. A programme over three or more regions says how many. Withdrawing the bill names them too.
 
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const BillQueue = preload("res://src/sim/bill_queue.gd")
@@ -68,13 +69,14 @@ func _process(_delta: float) -> bool:
 			_month()
 			_main._state.player().seats_by_party = _seats
 		15:
-			_check("a defeated bill", false, ["Defeated", "stays at %s" % _seen[1], "Fell with it: %s; %s." % _projects])
+			_check("a defeated bill", false, ["Defeated", "stays at %s" % _seen[1], "Fell with the bill: %s; %s." % _projects])
 			# The queued path: its tabling card exists, and the verdict is set on it in place.
 			BillQueue.add(_main._state, {"finance": {"tax_rates_pct": {"vat": 0.5}}})
 			_month()
 			_month()
 		18:
 			_check("a queued bill", true, ["Carried", "%s → %s" % [_seen[0], _seen[1]]])
+			_check_withdrawn()
 			for failure in _failures:
 				printerr("FAIL: " + failure)
 			if _failures.is_empty():
@@ -164,7 +166,23 @@ func _table_projects() -> void:
 	_projects = [Strings.row_name("investment-actions", action), "Regional fund, %s" % region.region_name]
 
 
-## Every kind of row is named for what did not happen, three at most, and a bill of rates alone says nothing.
+## Withdrawn by the footer's own button, the bill names the projects that go with it.
+func _check_withdrawn() -> void:
+	_table_projects()
+	_main._windows.open("finances")
+	var page = _main._windows.frame("finances")._content
+	page._stamp = ""
+	page._dirty = true
+	page._process(0.0)
+	page._foot.find_child("Withdraw", true, false).pressed.emit()
+	var wanted := "Withdrawn with the bill: %s; %s." % _projects
+	var cards: Array = _main._hud.inbox.notes().filter(
+		func(n): return String(n["title"]) == Strings.t("Finance bill withdrawn"))
+	if cards.size() != 1 or not String(cards[0]["body"]).contains(wanted):
+		_failures.append("the withdrawal reads %s, without '%s'" % [cards, wanted])
+
+
+## Every kind of row is named for what did not happen, and a bill of rates alone says nothing.
 func _check_fall_words() -> void:
 	var ns = _main._state.player()
 	var regions: Array = _main._loader.regions[ns.id]
@@ -173,16 +191,26 @@ func _check_fall_words() -> void:
 	var rows := [{"region": String(regions[0].id), "units": 1}, {"region": String(regions[1].id), "units": 2}]
 	var unit := Strings.row_name("units", preload("res://src/sim/units.gd").row(_main._loader, "hospital"))
 	ns.region_funds.append({"id": "held_fund", "region_id": String(regions[0].id), "status": RegionFunds.OPEN})
+	var third := {"region": String(regions[2].id), "units": 1}
 	var cases := [
 		[{"tax_rates_pct": {"vat": 0.5}}, ""],
-		[{"units": [{"type": "hospital", "op": "build", "rows": rows}]}, "Fell with it: %s, %s, %s." % [unit, a, b]],
-		[{"units": [{"type": "hospital", "op": "demolish", "rows": rows.slice(0, 1)}]}, "Fell with it: Closure: %s, %s." % [unit, a]],
-		[{"funds": {"stop": ["held_fund"]}}, "Fell with it: End of the regional fund, %s." % a],
+		[{"units": [{"type": "hospital", "op": "build", "rows": rows}]}, "Fell with the bill: %s, %s, %s." % [unit, a, b]],
+		[{"units": [{"type": "hospital", "op": "build", "rows": rows + [third]}]}, "Fell with the bill: %s, 3 regions." % unit],
+		[{"units": [{"type": "hospital", "op": "demolish", "rows": rows + [third]}]},
+			"Fell with the bill: Closure: %s, 3 regions." % unit],
+		[{"units": [{"type": "hospital", "op": "demolish", "rows": rows.slice(0, 1)}]},
+			"Fell with the bill: Closure: %s, %s." % [unit, a]],
+		[{"funds": {"stop": ["held_fund"]}}, "Fell with the bill: End of the regional fund, %s." % a],
 	]
-	var five := {"units": [{"type": "hospital", "op": "build", "rows": rows.slice(0, 1)}], "funds": {"start": [], "stop": []}}
-	for i in range(4):
-		five["funds"]["start"].append({"region_id": String(regions[i].id)})
-	cases.append([five, "Fell with it: %s, %s; Regional fund, %s; Regional fund, %s; and 2 more." % [unit, a, a, b]])
+	var one := {"units": [{"type": "hospital", "op": "build", "rows": rows.slice(0, 1)}], "funds": {"start": [], "stop": []}}
+	for i in range(3):
+		one["funds"]["start"].append({"region_id": String(regions[i].id)})
+	var funded := "Regional fund, %s; Regional fund, %s" % [a, b]
+	var c := String(regions[2].region_name)
+	cases.append([one.duplicate(true),
+		"Fell with the bill: %s, %s; %s; Regional fund, %s." % [unit, a, funded, c]])
+	one["funds"]["start"].append({"region_id": String(regions[3].id)})
+	cases.append([one, "Fell with the bill: %s, %s; %s; and 2 more." % [unit, a, funded]])
 	for case in cases:
 		var said := ProposalNote.fell(_main._state, _main._loader, case[0])
 		if said != String(case[1]):
