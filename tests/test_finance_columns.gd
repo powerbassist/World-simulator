@@ -414,6 +414,22 @@ func _check_the_dragged_bar() -> void:
 	if _panel._table.columns():
 		_fail("a bar let go still holds the arrangement")
 	root.gui_release_focus()
+	# The editor's own slider (the brackets) says it is dragged too (pass 2 on #507): it consumes the press itself.
+	await _at(PAGE_2K)
+	await _open(FinanceDraft.TAX, "income")
+	var own: HSlider = _panel._editor._brackets
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	own._gui_input(press)
+	_panel._table.size.x = PAGE_1080
+	_panel._table._process(0.0)
+	if not _panel._table.columns():
+		_fail("the table re-laid itself under the editor's dragged slider")
+	press.pressed = false
+	own._gui_input(press)
+	_panel._table._process(0.0)
+	root.gui_release_focus()
 
 
 ## On the handle where it stands, so the draft does not move.

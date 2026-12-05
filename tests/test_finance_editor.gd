@@ -337,6 +337,7 @@ func _drag(bar: FinanceLever, px: float) -> void:
 	press.global_position = bar.global_position + press.position
 	bar._gui_input(press)
 	var motion := InputEventMouseMotion.new()
+	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
 	motion.position = press.position + Vector2(px, 0.0)
 	motion.global_position = press.global_position + Vector2(px, 0.0)
 	bar._gui_input(motion)

@@ -83,6 +83,7 @@ func _process(_delta: float) -> bool:
 	if _frame == 3:
 		_check_geometry()
 		_check_drag_is_relative()
+		_check_pass_two()
 		_check_locked()
 		_check_keys()
 		_check_off_grid()
@@ -169,6 +170,76 @@ func _travel(control: Control, x: float, offsets: Array) -> void:
 		move.button_mask = MOUSE_BUTTON_MASK_LEFT
 		root.push_input(move, true)
 	_press(control, x + offsets.back(), false)
+
+
+## Pass 2 on #507.
+func _check_pass_two() -> void:
+	# A rate of 0 has no money per point: its bar takes no drag either.
+	_travel(_dead, 100.0, [200.0])
+	if not is_equal_approx(_dead.value, 0.0) or _dead.is_dragging():
+		_fail("a bar that draws nothing was dragged to %s" % _dead.value)
+	# A rate off the grid (Germany's 20.83) moves nothing until the travel is worth half a step.
+	var odd := FinanceLever.new()
+	odd.custom_minimum_size = Vector2(412, 20)
+	_lever.get_parent().add_child(odd)
+	odd.setup(10.0, 400.0, 20.83, Color.WHITE)
+	odd.max_value = 30.0
+	odd.step = 1.0
+	odd.value = 20.83
+	var moves := [0]
+	odd.value_changed.connect(func(_v: float) -> void: moves[0] += 1)
+	var start := odd.value
+	for px in [1.0, -1.0, 2.0, -2.0]:  # 0.2 a pixel: all under half the step
+		odd._gui_input(_button(Vector2.ZERO, true))
+		odd._gui_input(_motion(Vector2(px, 0.0), MOUSE_BUTTON_MASK_LEFT))
+		odd._gui_input(_button(Vector2(px, 0.0), false))
+	if moves[0] != 0 or odd.value != start:
+		_fail("a touch under half a step moved an off-grid rate to %s from %s (%d changes)" % [odd.value, start, moves[0]])
+	odd.queue_free()
+	# The step the player drags by divides the sim's: 0.2 under a 0.5 sim step would not hold the sim's grid.
+	for case in [[0.5, 0.3], [5.0, 0.19], [5.0, 0.55], [2.0, 0.45], [10.0, 2.4], [1.0, 0.24], [0.05, 0.02]]:
+		var sim: float = case[0]
+		var step: float = FinanceLever.step_for(sim, 10.0, float(case[1]) * 10.0 / 0.001)
+		var times := sim / step
+		if step > sim + 1e-9 or absf(times - roundf(times)) > 1e-6:
+			_fail("step_for(%s, most %s) gives %s, which does not divide the sim's" % [sim, case[1], step])
+	for gdp in [0.0, -5.0]:
+		if not is_equal_approx(FinanceLever.step_for(2.0, 10.0, gdp), 2.0):
+			_fail("a GDP of %s gives a step of %s" % [gdp, FinanceLever.step_for(2.0, 10.0, gdp)])
+	# A drag never outlives its button: lost button, lost focus, hidden.
+	_lever.value = 20.0
+	_lever._gui_input(_button(Vector2.ZERO, true))
+	_lever._gui_input(_motion(Vector2(50.0, 0.0), 0))
+	if _lever.is_dragging() or not is_equal_approx(_lever.value, 20.0):
+		_fail("a motion with the button up dragged to %s (dragging %s)" % [_lever.value, _lever.is_dragging()])
+	_lever.grab_focus()
+	_lever._gui_input(_button(Vector2.ZERO, true))
+	_lever.release_focus()
+	if _lever.is_dragging():
+		_fail("a lever that lost the focus is still dragged")
+	_lever._gui_input(_button(Vector2.ZERO, true))
+	_lever.hide()
+	if _lever.is_dragging():
+		_fail("a hidden lever is still dragged")
+	_lever.show()
+	_lever.value = 20.0
+
+
+func _button(at: Vector2, down: bool) -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	event.position = at
+	event.global_position = at
+	return event
+
+
+func _motion(at: Vector2, mask: int) -> InputEventMouseMotion:
+	var event := InputEventMouseMotion.new()
+	event.position = at
+	event.global_position = at
+	event.button_mask = mask
+	return event
 
 
 func _check_locked() -> void:

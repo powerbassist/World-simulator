@@ -296,7 +296,7 @@ static func _money_cells(row: Control, id: String, channel: String, key: String,
 	var gdp_bn := float(ctx.get("gdp_bn", INF))
 	lever.step = FinanceLever.step_for(float(reach["step"]), per_unit, gdp_bn)
 	lever.setup(per_unit, float(ctx.get("scale_bn", maxf(today_bn, 1.0))), draft.live(channel, key), color)
-	if per_unit > 0.0:
+	if per_unit > 0.0 and gdp_bn > 0.0:
 		lever.most_per_px = gdp_bn * FinanceLever.GDP_PER_PX / per_unit
 	lever.set_block_signals(true)
 	lever.value = draft.value(channel, key)

@@ -8,6 +8,7 @@ extends PanelContainer
 
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const FinanceLever = preload("res://src/ui/finance_lever.gd")
+const FineSlider = preload("res://src/ui/fine_slider.gd")
 const GapBars = preload("res://src/ui/gap_bars.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
@@ -74,12 +75,12 @@ func _process(_delta: float) -> void:
 		_lay()
 
 
-## A row's bar dragged, or the pointer down on the editor's slider (which cannot say it is dragged).
+## A row's bar or the editor's slider dragged, or the pointer down on a focused slider that cannot say so.
 func _held() -> bool:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is HSlider and is_ancestor_of(focus) and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 		return true
-	return find_children("*", "HSlider", true, false).any(func(bar) -> bool: return bar is FinanceLever and bar.is_dragging())  # i18n: ok a class name
+	return find_children("*", "HSlider", true, false).any(func(bar) -> bool: return bar is FineSlider and bar.is_dragging())  # i18n: ok a class name
 
 
 ## Read the rows just built (call it after every rebuild, before anything dresses them) and lay them out.
