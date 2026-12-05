@@ -544,15 +544,18 @@ static func firm_impulse_pct(ns, loader) -> float:
 ## force (laws, and the burdens an event choice wrote) cost growth, never the aid. Its
 ## own query so Economy's growth_terms can name it apart from aid (a law's burden read
 ## as "Your aid to firms" in the 2026-12-05 replay) and a page can price a rule with the
-## term's own expression. Exactly 0.0 with no burden on any sector.
-static func regulation_impulse_pct(ns, loader) -> float:
+## term's own expression. Exactly 0.0 with no burden on any sector. `added` ({sector:
+## burden}) prices the register as a law would leave it (Legislature.apply()'s clamp), so
+## a page reads a rule's cost as this minus the bare call; the month passes none.
+static func regulation_impulse_pct(ns, loader, added := {}) -> float:
 	if ns.gdp_eur_bn <= 0.0:
 		return 0.0
 	var burdened := 0.0
 	# Walk.priced(): the firms this walk could price, in roster order; every one it
-	# leaves out adds exactly 0.0 (V5.0c2, the argument is that file's header).
-	for company in Walk.priced(ns, firms_of(loader, ns.id)):
-		var burden := regulation_burden_of(ns, company.sector)
+	# leaves out adds exactly 0.0 (V5.0c2, the argument is that file's header) -- with
+	# no burden yet standing, so a priced addition walks the whole roster.
+	for company in (Walk.priced(ns, firms_of(loader, ns.id)) if added.is_empty() else firms_of(loader, ns.id)):
+		var burden := clampf(regulation_burden_of(ns, company.sector) + float(added.get(company.sector, 0.0)), -K.REGULATION_BURDEN_MAX, K.REGULATION_BURDEN_MAX)
 		if burden == 0.0:
 			continue
 		# Read through the LIVE share, so a subsidy that grew a firm also raises what

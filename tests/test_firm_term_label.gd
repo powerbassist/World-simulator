@@ -9,7 +9,8 @@ extends SceneTree
 ## two verbs), and growth_terms reported the sum as aid. Now the burden's share is its
 ## own term, "regulation", worded as the player's rules on firms; and its size sits in
 ## the band REGULATION_GROWTH_BETA declares for one rule (0.05-0.60 a year). Run on the
-## real month (WorldMonth), the Act passed by Legislature.apply() as a division does.
+## real month (WorldMonth), the Act passed by Legislature.apply() as a division does; and
+## the bill page prices the burden with the term's own query, so it says what passing costs.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
@@ -18,6 +19,7 @@ const Legislature = preload("res://src/sim/legislature.gd")
 const Bills = preload("res://src/sim/bills.gd")
 const Companies = preload("res://src/sim/companies.gd")
 const GrowthCauses = preload("res://src/ui/growth_causes.gd")
+const BriefingSections = preload("res://src/ui/briefing_sections.gd")
 
 const LAW_ID := "competition_enforcement"
 ## Passed in April, read to July: the replay's months.
@@ -55,8 +57,10 @@ func _check_the_act_reads_as_a_rule() -> void:
 	if law == null or float(law.effects.get("company", {}).get("burden", 0.0)) <= 0.0:
 		_fail("stage: %s carries no sector burden any more" % LAW_ID)
 		return
+	var promised := NAN
 	while state.month <= LAST_MONTH:
 		if state.month == PASS_MONTH:
+			promised = _page_cost(BriefingSections.effect_lines(law.effects, ns, false, _loader))
 			Legislature.apply(state, ns, law, _loader)
 		WorldMonth.tick_month(state, _loader)
 		state.month += 1
@@ -72,6 +76,9 @@ func _check_the_act_reads_as_a_rule() -> void:
 		_fail("the Act's burden is not in the regulation term: %s" % str(terms))
 	if -rule > BAND_MAX:
 		_fail("one rule costs %f points a year, past the declared %f" % [-rule, BAND_MAX])
+	# The page said what the sim applies: its printed figure (two decimals) is the term's.
+	if is_nan(promised) or absf(promised + rule) > 0.01:
+		_fail("the page promised a cost of %s, the term reads %f" % [str(promised), rule])
 	# The term is the query's own expression, so a page that prices a rule with it reads the
 	# term: equal but for the month's lag (Economy reads what Companies cached a month ago).
 	if absf(rule - Companies.regulation_impulse_pct(ns, _loader)) > 0.01 * absf(rule):
@@ -87,6 +94,14 @@ func _check_the_act_reads_as_a_rule() -> void:
 				named = true
 	if not named:
 		_fail("no row names the Act's burden as a rule: %s" % str(model.get("families")))
+
+
+## The figure of the bill page's "That costs N points of growth a year." line, NAN without one.
+func _page_cost(lines: Array[String]) -> float:
+	for line in lines:
+		if line.begins_with("That costs ") and line.ends_with(" points of growth a year."):
+			return float(line.trim_prefix("That costs ").trim_suffix(" points of growth a year."))
+	return NAN
 
 
 ## The other half: aid alone stands, no rule; the rules' row reads nothing and aid holds the
