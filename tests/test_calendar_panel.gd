@@ -168,6 +168,12 @@ func _check_only_a_wait_announces_a_return(panel, state) -> void:
 	if panel._next_up.text.contains(shut_line) or not panel._next_up.text.contains(open_line):
 		_fail("Next past the horizon read '%s'" % panel._next_up.text)
 
+	# A drafted law's wait row says its name, never its id.
+	ns.custom_laws["draft_named"] = {"id": "draft_named", "name": "Harbour Dues Act"}
+	var named: String = panel._fixed_text({"kind": K.FIXED_COOLDOWN, "ref": "draft_named"})
+	if named != "Available again: Harbour Dues Act":
+		_fail("a drafted law's wait row read '%s'" % named)
+
 	# A drafted repeal is on no book: the composed register names it, and spent it is dropped.
 	ns.custom_laws["draft_spent_repeal"] = {"id": "draft_spent_repeal", "repeals": "nothing_passed"}
 	ns.law_cooldown_months["draft_spent_repeal"] = 5

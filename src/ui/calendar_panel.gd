@@ -33,7 +33,6 @@ const Projects = preload("res://src/sim/projects.gd")
 const Cabinet = preload("res://src/sim/cabinet.gd")
 const CabinetK = preload("res://src/sim/cabinet_constants.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const Bills = preload("res://src/sim/bills.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const VisitBooking = preload("res://src/ui/visit_booking.gd")
 const DiaryBooking = preload("res://src/ui/diary_booking.gd")
@@ -625,7 +624,7 @@ func _action_name(id: String) -> String:
 
 
 func _law_name(id: String) -> String:
-	return Strings.law_name(Bills.by_id(_loader, id), id)
+	return Strings.law_name(DiaryLabels.law_of(_loader, _state.player(), id), id)
 
 
 func _party_name(id: String) -> String:

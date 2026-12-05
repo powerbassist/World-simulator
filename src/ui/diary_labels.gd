@@ -50,13 +50,18 @@ static func announced(rows: Array, state, loader) -> Array:
 	return rows.filter(func(row: Dictionary) -> bool:
 		if String(row.get("kind", "")) != K.FIXED_COOLDOWN:
 			return true
-		var ref := String(row.get("ref", ""))
-		var law = Bills.by_id(loader, ref)
-		if law == null:  # a drafted law, a repeal included
-			for composed in Law.composed_register(state.player()):
-				if String(composed.id) == ref:
-					law = composed
+		var law = law_of(loader, state.player(), String(row.get("ref", "")))
 		return law == null or LawGate.shut(state.player(), law) == LawGate.COOLDOWN)
+
+
+## The law behind a diary row: the book's, else a drafted one from the register.
+static func law_of(loader, ns, id: String):
+	var law = Bills.by_id(loader, id)
+	if law == null:
+		for composed in Law.composed_register(ns):
+			if String(composed.id) == id:
+				return composed
+	return law
 
 
 ## Calendar.later() cut to `cap` after the filter, so a dropped row leaves no hole.
