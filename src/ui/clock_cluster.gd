@@ -15,7 +15,7 @@ const DateText = preload("res://src/ui/date_text.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Icon = preload("res://src/ui/icon.gd")
 
-signal pause_toggled
+signal pause_pressed
 signal speed_selected(speed: int)
 
 ## The English names, for tests and callers that want the table; the interface prints
@@ -56,7 +56,7 @@ func _ready() -> void:
 	segments.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	add_child(segments)
 	_pause_button = _button(segments, tr("Pause (Space)"), "pause")
-	_pause_button.pressed.connect(func(): pause_toggled.emit())
+	_pause_button.pressed.connect(func(): pause_pressed.emit())
 	for s in [1, 2, 3]:
 		var button := _button(segments, tr("Speed %d (%d)") % [s, s], s)
 		button.pressed.connect(func(): speed_selected.emit(s))

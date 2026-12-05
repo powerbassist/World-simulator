@@ -13,7 +13,9 @@ extends SceneTree
 ##   3. Save / Load holds the clock while it is open, from either door, and a failed
 ##      load changes nothing more;
 ##   4. the first Space after a scene closes is the clock's: no button eats it (a guard,
-##      green before clock_holds.gd too: the gate's late stop did not reproduce here).
+##      green before clock_holds.gd too: the gate's late stop did not reproduce here);
+##   5. the cluster's pause only stops: news that has just stopped the clock is not
+##      un-stopped by it (blind play 2026-12-05, two months lost), nor by the answer.
 ## The presses are real (pushed through the viewport), so focus is part of the check.
 
 const Audiences = preload("res://src/sim/audiences.gd")
@@ -41,10 +43,12 @@ func _process(_delta: float) -> bool:
 		3:
 			# No day may pass on its own: every check reads the holds, not the frame time.
 			_main._clock.set_process(false)
+			_check_pause_keeps_the_offer()
 			_check_the_programme_choice()
 			_check_save_load()
 			_check_the_state_visit()
 			_check_the_interrupt()
+			_check_pause_after_news()
 			_check_the_election_then_the_programme()
 			_main._clock.paused = true
 			_open_an_audience()
@@ -78,6 +82,22 @@ func _process(_delta: float) -> bool:
 			_finish()
 			return true
 	return false
+
+
+## A pause press on a new game keeps the offer's guard: the next speed opens the Folder. Then
+## Space runs and Pause stops, so the choice that follows meets a clock the player paused.
+func _check_pause_keeps_the_offer() -> void:
+	var cluster = _main._hud.clock_cluster
+	_click(cluster._pause_button)
+	_click(cluster._speed_buttons[1])
+	_expect(true, "a speed after a pause press ran the clock past an offer never shown")
+	if not _main._windows.is_open("events"):
+		_fail("a speed after a pause press did not open the offer on the Folder")
+	_main._windows.close("events")
+	_space()
+	_expect(false, "premise: Space with the offer shown did not run the clock")
+	_click(cluster._pause_button)
+	_expect(true, "the pause button did not stop the clock on the new game")
 
 
 func _check_the_programme_choice() -> void:
@@ -125,11 +145,11 @@ func _running() -> void:
 	_main._clock.paused = false
 
 
-## Space and the cluster's play, under a scene: refused, so its hold stands.
+## Space and the cluster, under a scene: refused, so its hold stands.
 func _check_no_press_runs_it(under: String) -> void:
 	_expect(true, "%s did not hold the clock" % under)
 	_space()
-	_main._hud.clock_cluster.pause_toggled.emit()
+	_main._hud.clock_cluster.speed_selected.emit(1)
 	_expect(true, "a play press ran the clock behind %s" % under)
 
 
@@ -164,6 +184,67 @@ func _check_the_interrupt() -> void:
 	ns.event_queue.clear()
 
 
+## News lands on a running clock and stops it; the player, who meant to stop it, then presses
+## the pause button. Real clicks; the clock is driven by hand through its own _process().
+func _check_pause_after_news() -> void:
+	var clock = _main._clock
+	var pause: Button = _main._hud.clock_cluster._pause_button
+	var ev = Events.event_by_id(_main._loader, "for_arms_export_row")
+	if ev == null or bool(ev.interrupt):
+		_fail("premise: for_arms_export_row missing or an interrupt")
+		return
+	_land_news(ev)
+	_expect(true, "premise: the arriving news did not stop the clock")
+	var date := [clock.year, clock.month, clock.day]
+	for press in ["first", "second"]:
+		_click(pause)
+		_expect(true, "the %s pause press after news left the clock running" % press)
+		clock._process(40.0)  # 280 days at speed 3, were it running
+		if [clock.year, clock.month, clock.day] != date or not pause.button_pressed:
+			_fail("after the %s pause press: the date moved or the button is not lit" % press)
+	if _main._paused_for_decision:
+		_fail("the pause button left the arrival flag up")
+	_answer(ev)
+	_expect(true, "answering the news ran a clock the player had paused")
+	# A speed is still the way back, and a plain pause on a running clock stops it.
+	_click(_main._hud.clock_cluster._speed_buttons[3])
+	_expect(false, "a speed press did not run the clock again")
+	_click(pause)
+	_expect(true, "the pause button did not stop a running clock")
+	# A press made while a month closed, replayed after its news (month_runner.gd).
+	_land_news(ev)
+	_main._month_runner.replaying = true
+	_click(pause)
+	_main._month_runner.replaying = false
+	_answer(ev)
+	_expect(true, "a pause replayed after a month close was lost to the answer")
+
+
+## The month end's own door for what arrived (desk_cards.gd), on a clock running at speed 3.
+func _land_news(ev) -> void:
+	var state = _main._state
+	var ns = state.player()
+	ns.event_queue.clear()
+	_main._unseen_events.clear()
+	_running()
+	_main._clock.set_speed(3)
+	var before := Trends.snapshot_now(state)
+	Events.announce(ns, ev, int(state.year) * 12 + int(state.month), Events.region_names(ns, _main._loader))
+	_main._card_events(int(state.year), int(state.month), {}, before)
+
+
+func _answer(ev) -> void:
+	if Events.answer(_main._state, _main._loader, String(ev.id), String(ev.choices[0]["id"])).is_empty():
+		_fail("premise: could not answer the news")
+	_main._unseen_events.clear()
+	_main._resume_if_decision_settled()
+
+
+func _click(button: Button) -> void:
+	Click.half(root, button, true)
+	Click.half(root, button, false)
+
+
 ## A real month end with a vote in it, on a running clock. The offer is shut while the
 ## result is dismissed, so the election's own hold is what is read; then it is opened
 ## again, mid-game, on a running clock.
@@ -189,6 +270,7 @@ func _check_the_election_then_the_programme() -> void:
 	var chosen: int = ns.programme_chosen_term
 	ns.programme_chosen_term = ns.terms_served
 	_main._resume_if_decision_settled()  # nothing else holds the clock
+	_main._hud.clock_cluster.pause_pressed.emit()  # a pause press under the result changes nothing
 	# The footer's own two lines (election_panel.gd).
 	_main._election_panel.hide()
 	_main._election_panel.dismissed.emit()
