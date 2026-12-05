@@ -10,6 +10,8 @@ extends SceneTree
 ## NOW is the last entry's term, the picker changes MOVED, a family with no cause
 ## says so, a game with nothing to compare says that too, a door asks for its
 ## screen, and the two other families never wear a hue near the player's accent.
+## Under the block, unemployment and debt are not said a second time once their
+## charts draw a line (the word budget); before that the sentences stay.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
@@ -17,6 +19,7 @@ const EconomyPanel = preload("res://src/ui/economy_panel.gd")
 const GrowthCauses = preload("res://src/ui/growth_causes.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const AccentRule = preload("res://src/ui/accent_rule.gd")
+const Num = preload("res://src/ui/num.gd")
 
 const TERMS := ["trend", "gap", "demand", "external", "coercion", "firm", "unrest",
 	"cycle", "inflation", "energy", "process", "clamp"]
@@ -74,6 +77,16 @@ func _process(_delta: float) -> bool:
 		10:
 			if not _words(_panel).contains("nothing in force"):
 				_fail("a family with no cause does not read 'nothing in force'")
+			_check_said_once(true)
+			_months_of(_history() + _history())
+		13:
+			_check_said_once(true)
+			var trends := _words(_panel).count("over 6 months.")
+			if trends != 1:
+				_fail("%d six-month sentences under the charts, only the deficit's belongs" % trends)
+			_months_of(_history().slice(-1))
+		16:
+			_check_said_once(false)
 			_finish()
 	return false
 
@@ -90,7 +103,7 @@ func _history() -> Array:
 			terms[TERMS[i]] = value
 			sum += value
 		out.append({"year": stamps[m][0], "month": stamps[m][1], "growth_terms": terms, "growth_annual_pct": sum,
-			"unemployment_pct": 7.0, "debt_to_gdp_pct": 110.0, "total_revenue_pct_gdp": 46.0, "total_spending_pct_gdp": 51.0})
+			"unemployment_pct": 7.0, "debt_to_gdp_pct": 110.0, "deficit_pct_gdp": 5.0, "total_revenue_pct_gdp": 46.0, "total_spending_pct_gdp": 51.0})
 	return out
 
 
@@ -197,9 +210,26 @@ func _quiet_month() -> void:
 		for term in ["demand", "firm", "process", "energy"]:
 			entry["growth_annual_pct"] -= entry["growth_terms"][term]
 			entry["growth_terms"][term] = 0.0
+	_months_of(history)
+
+
+func _months_of(history: Array) -> void:
 	var twin = GameState.new_game(_loader, "FRA")
 	twin.history.assign(history)
 	_panel.setup(twin, _loader)
+
+
+## With a chart line drawn the figure is on the chart; with none it is only in the column.
+func _check_said_once(charted: bool) -> void:
+	var words := "
+" + _words(_panel)
+	for sentence in ["
+unemployment
+", "
+Debt %s%% of GDP." % Num.f(_panel.get("_state").player().debt_to_gdp_pct(), 1)]:
+		if words.contains(sentence) == charted:
+			_fail("%s a line on the charts, '%s' is %s" % ["with" if charted else "without",
+				sentence.strip_edges(), "said again" if charted else "nowhere"])
 
 
 func _find(node: Node, wanted: Callable) -> Node:

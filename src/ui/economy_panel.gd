@@ -134,9 +134,14 @@ func _refresh() -> void:
 	_add_headline(tr("GDP"), EffectsStrip.whole_text(ns.gdp_eur_bn), _gap_words(Economy.output_gap_pct(ns)))
 	_add_headline(tr("Growth, a year"), StripReadings.growth_text(ns), tr("trend %s%%") % Num.f(ns.trend_annual_pct, 2))
 
-	PanelKit.figure(_labour, "%s%%" % Num.f(ns.unemployment_pct, 1), tr("unemployment"))
+	# Once the charts above draw a line they carry unemployment and debt, the level at its end and the movement along it:
+	# said once (the word budget). With a single month they draw none, so the column still says both.
+	var charted: bool = _state.history.size() >= 2
+	if not charted:
+		PanelKit.figure(_labour, "%s%%" % Num.f(ns.unemployment_pct, 1), tr("unemployment"))
 	PanelKit.line(_labour, tr("Structural floor %s%%.") % Num.f(ns.structural_unemployment_pct, 1))
-	_trend(_labour, "unemployment_pct")
+	if not charted:
+		_trend(_labour, "unemployment_pct")
 	PanelKit.line(_labour, tr("Population %sM.") % Num.f((ns.population / 1_000_000.0), 1))
 
 	# V1.5b. Here rather than under GOVERNMENT on the overview beside the delivery
@@ -225,8 +230,9 @@ func _refresh() -> void:
 	var money := StripReadings.read("deficit", _state, _loader)
 	PanelKit.figure(_finances, String(money["text"]), String(money["caption"]).to_lower())
 	_trend(_finances, "deficit_pct_gdp")
-	PanelKit.line(_finances, tr("Debt %s%% of GDP.") % Num.f(ns.debt_to_gdp_pct(), 1))
-	_trend(_finances, "debt_to_gdp_pct")
+	if not charted:
+		PanelKit.line(_finances, tr("Debt %s%% of GDP.") % Num.f(ns.debt_to_gdp_pct(), 1))
+		_trend(_finances, "debt_to_gdp_pct")
 	PanelKit.line(_finances, tr("Debt service costs %s%% of GDP.") % Num.f(ns.debt_service_pct_gdp, 1))
 
 	# V2.8, under the debt-service line because both are standing claims on the same
