@@ -31,6 +31,10 @@ const USABLE_BAND_PX := 886.0
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const VisitBooking = preload("res://src/ui/visit_booking.gd")
+const Legislature = preload("res://src/sim/legislature.gd")
+const LawGate = preload("res://src/sim/law_gate.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const DiaryLabels = preload("res://src/ui/diary_labels.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -93,6 +97,100 @@ func _run() -> void:
 	_check_the_form_offers_what_can_be_booked(panel)
 	_check_away_line_months(panel, state)
 	_check_a_visit_verb_opens_the_fold(panel)
+	_check_only_a_wait_announces_a_return(panel, state)  # last: it passes two laws
+
+
+## #498: a passage writes a wait even on a law that stays shut after it (an electoral Act in
+## force). The Diary says "Available again" only where the wait is what shuts the law, and a
+## row it drops leaves no hole in LATER.
+func _check_only_a_wait_announces_a_return(panel, state) -> void:
+	var ns = state.player()
+	var act = null
+	var plain = null
+	for law in _main._loader.laws:
+		if law.once or law.cooldown_months <= 0 or law.repeals != "":
+			continue
+		var inst: Dictionary = law.effects.get("institutional", {})
+		if act == null and inst.has("election_system") and String(inst["election_system"]) != ns.election_system:
+			act = law
+		elif plain == null and inst.is_empty():
+			plain = law
+	if act == null or plain == null:
+		_fail("stage: no repeatable electoral Act and plain law with a wait")
+		return
+	Legislature.apply(state, ns, act, _main._loader)
+	Legislature.apply(state, ns, plain, _main._loader)
+	if LawGate.shut(ns, act) != LawGate.IN_FORCE or LawGate.shut(ns, plain) != LawGate.COOLDOWN:
+		_fail("stage: the gate reads '%s' for the Act and '%s' for the plain law" % [LawGate.shut(ns, act), LawGate.shut(ns, plain)])
+		return
+	var shut_line: String = "Available again: %s" % Strings.law_name(act)
+	var open_line: String = "Available again: %s" % Strings.law_name(plain)
+
+	# Inside the horizon: the Act's wait ends first, so "Next" is where it would be named.
+	state.appointments.clear()  # "Next" would name an earlier booking
+	ns.law_cooldown_months[act.id] = 1
+	ns.law_cooldown_months[plain.id] = 2
+	_refresh(panel)
+	if panel._next_up.text.contains(shut_line) or not panel._next_up.text.contains(open_line):
+		_fail("Next read '%s', not the plain law's return" % panel._next_up.text)
+	for months in [1, 2]:
+		var total: int = state.year * 12 + (state.month - 1) + months
+		panel._grid.show_month(total / 12, total % 12 + 1)
+		panel._grid._pick(1)
+		var day := "\n".join(_live_lines(panel._body))
+		if months == 1 and day.contains(shut_line):
+			_fail("the month page announces a law in force: '%s'" % shut_line)
+		if months == 2 and not day.contains(open_line):
+			_fail("the month page lost the plain law's return: '%s'" % day)
+
+	# Past the horizon: LATER drops the Act and still fills to its cap.
+	ns.law_cooldown_months[act.id] = K.BOOKING_HORIZON_MONTHS + 1
+	ns.law_cooldown_months[plain.id] = K.BOOKING_HORIZON_MONTHS + 2
+	for i in K.LATER_SHOWN:
+		ns.diplo_cooldown_months["state_visit|%s" % state.nations.keys()[i]] = K.BOOKING_HORIZON_MONTHS + 3
+	_refresh(panel)
+	var lines := _live_lines(panel._body)
+	var later := lines.slice(lines.find("LATER") + 1)  # the footer is the body's last section
+	var all := "\n".join(later)
+	if all.contains(shut_line) or not all.contains(open_line):
+		_fail("LATER read:\n%s" % all)
+	if later.size() != K.LATER_SHOWN:
+		_fail("LATER drew %d rows of %d" % [later.size(), K.LATER_SHOWN])
+
+	# Nothing inside the horizon: "Next" then reads past it, and skips the Act there too.
+	state.appointments.clear()
+	ns.diplo_cooldown_months.clear()
+	ns.event_queue.clear()
+	for org in state.orgs.values():
+		org["months_to_next"] = 0
+	if not Calendar.upcoming(state, K.BOOKING_HORIZON_MONTHS).is_empty():
+		_fail("stage: the horizon is not empty: %s" % [Calendar.upcoming(state, K.BOOKING_HORIZON_MONTHS)])
+	_refresh(panel)
+	if panel._next_up.text.contains(shut_line) or not panel._next_up.text.contains(open_line):
+		_fail("Next past the horizon read '%s'" % panel._next_up.text)
+
+	# A drafted law's wait row says its name, never its id.
+	ns.custom_laws["draft_named"] = {"id": "draft_named", "name": "Harbour Dues Act"}
+	var named: String = panel._fixed_text({"kind": K.FIXED_COOLDOWN, "ref": "draft_named"})
+	if named != "Available again: Harbour Dues Act":
+		_fail("a drafted law's wait row read '%s'" % named)
+
+	# A drafted repeal is on no book: the composed register names it, and spent it is dropped.
+	ns.custom_laws["draft_spent_repeal"] = {"id": "draft_spent_repeal", "repeals": "nothing_passed"}
+	ns.law_cooldown_months["draft_spent_repeal"] = 5
+	if not DiaryLabels.announced([{"kind": K.FIXED_COOLDOWN, "ref": "draft_spent_repeal"}], state, _main._loader).is_empty():
+		_fail("a spent drafted repeal is announced as available again")
+
+
+## The label texts under `node` as of the last refresh: the rows it replaced are still in
+## the tree until the frame ends.
+func _live_lines(node) -> Array:
+	if node.is_queued_for_deletion():
+		return []
+	var out: Array = [node.text] if node is Label else []
+	for child in node.get_children():
+		out.append_array(_live_lines(child))
+	return out
 
 
 ## The two lines main.gd's own comment predicted three sessions ago. Checked
