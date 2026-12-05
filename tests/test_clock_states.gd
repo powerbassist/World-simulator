@@ -91,6 +91,7 @@ func _process(_delta: float) -> bool:
 	_check_the_request_speed()
 	_check_the_hold_line()
 	_check_one_writer()
+	_check_the_offer_under_placement()
 	_finish()
 	return true
 
@@ -469,6 +470,19 @@ func _check_the_hold_line() -> void:
 	_main._resume_if_decision_settled() if _main.has_method("_resume_if_decision_settled") else _main._settle_decision()
 	if not _main._hud.clock_cluster.hold_reason().is_empty():
 		_fail("the line came back on a clock the player paused: " + _main._hud.clock_cluster.hold_reason())
+
+
+## The press that opens the offer drops an armed placement first, or the Folder would open over
+## a live reticle.
+func _check_the_offer_under_placement() -> void:
+	_enter("UNSEEN")
+	_arm()
+	_space()
+	if not _main._windows.is_open("events"):
+		_fail("placing: Space did not open the offer")
+	if _main._map_view.is_placing():
+		_fail("placing: the offer opened over an armed reticle")
+	_layer = ""
 
 
 ## One owner: no other file of the interface writes the clock's pause or speed.

@@ -64,6 +64,7 @@ the layer refuses it).
 A play by hand (Space or a speed that runs) drops **every** hold. The decision card and the offer stay. Space is a
 toggle on what the clock shows, also on a hold the game took (ruled 2026-12-05: a visible "paused by the game"
 mark is the answer to that trap, not a first press that does nothing).
+The press that opens the offer drops an armed placement first.
 
 ### The game's events
 
