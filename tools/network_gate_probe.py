@@ -457,6 +457,55 @@ def coord_text(points):
     return out
 
 
+def corridors_of(loc, city, edges):
+    """The regions each edge's line may run through: its own two, and any the straight line crosses."""
+    corridors = {}
+    for a_id, b_id, ekm, kind in edges:
+        a, b = city[a_id], city[b_id]
+        steps = max(2, int(ekm / 2.0))
+        crossed = {loc.find(a[0] + (b[0] - a[0]) * t / steps, a[1] + (b[1] - a[1]) * t / steps) for t in range(steps + 1)}
+        # A ferry's open water is its own corridor: None (no region) counts as inside on a sea edge.
+        corridors[(a_id, b_id)] = (crossed | {a_id, b_id}) - ({None} if kind == "land" else set())
+    return corridors
+
+
+def route_all(graph, loc, city, edges, corridors, snap_km):
+    """One search per edge: a row each, with the path and the numbers the routed rule reads."""
+    out = []
+    for a_id, b_id, ekm, kind in edges:
+        res, why = graph.route(city[a_id], city[b_id], snap_km, EXPLORE_MAX * ekm + 2 * snap_km)
+        row = {"a": a_id, "b": b_id, "km": ekm, "kind": kind, "why": why}
+        if res:
+            path, length = res
+            corridor = corridors[(a_id, b_id)]
+            inside = total = 0.0
+            for u, v in zip(path, path[1:]):
+                p, q = graph.xy[u], graph.xy[v]
+                d = km(p, q)
+                total += d
+                if loc.find((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) in corridor:
+                    inside += d
+            row.update(path=path, route_km=round(length, 1), detour=round(length / ekm, 3),
+                       corridor=round(inside / total, 3) if total else 0.0)
+        out.append(row)
+    return out
+
+
+def routed(r, detour=DETOUR_MAX, corr=CORRIDOR_MIN):
+    return r["why"] == "ok" and r["detour"] <= detour and r["corridor"] >= corr
+
+
+def used_segments(rows):
+    """The graph segments of every routed path, each once. A set of int pairs added in row order,
+    so one input gives one iteration order, and chains() the same polylines."""
+    used = set()
+    for r in rows:
+        if routed(r):
+            for u, v in zip(r["path"], r["path"][1:]):
+                used.add((min(u, v), max(u, v)))
+    return used
+
+
 def route_cmd(args):
     loc = Locator()
     city = anchors()
@@ -474,13 +523,7 @@ def route_cmd(args):
     print("components %d, largest %s" % (len(comps), comps[:5]))
     print("line types", types.most_common(8))
 
-    corridors = {}
-    for a_id, b_id, ekm, kind in edges:
-        a, b = city[a_id], city[b_id]
-        steps = max(2, int(ekm / 2.0))
-        crossed = {loc.find(a[0] + (b[0] - a[0]) * t / steps, a[1] + (b[1] - a[1]) * t / steps) for t in range(steps + 1)}
-        # A ferry's open water is its own corridor: None (no region) counts as inside on a sea edge.
-        corridors[(a_id, b_id)] = (crossed | {a_id, b_id}) - ({None} if kind == "land" else set())
+    corridors = corridors_of(loc, city, edges)
     land = [(a, b) for a, b, _, kind in edges if kind == "land"]
     # Land edges only: a sea edge's corridor holds None (open water), which is not a region.
     print("land edges whose straight line crosses a third region: %d of %d" % (
@@ -488,30 +531,9 @@ def route_cmd(args):
 
     def run(snap_km):
         # One search per radius: a wider one reaches pieces of linework a narrower one misses.
-        out = []
-        for a_id, b_id, ekm, kind in edges:
-            res, why = graph.route(city[a_id], city[b_id], snap_km, EXPLORE_MAX * ekm + 2 * snap_km)
-            row = {"a": a_id, "b": b_id, "km": ekm, "kind": kind, "why": why}
-            if res:
-                path, length = res
-                corridor = corridors[(a_id, b_id)]
-                inside = total = 0.0
-                for u, v in zip(path, path[1:]):
-                    p, q = graph.xy[u], graph.xy[v]
-                    d = km(p, q)
-                    total += d
-                    if loc.find((p[0] + q[0]) / 2, (p[1] + q[1]) / 2) in corridor:
-                        inside += d
-                row.update(path=path, route_km=round(length, 1), detour=round(length / ekm, 3),
-                           corridor=round(inside / total, 3) if total else 0.0)
-            out.append(row)
-        return out
-
-    def routed(r, detour=DETOUR_MAX, corr=CORRIDOR_MIN):
-        return r["why"] == "ok" and r["detour"] <= detour and r["corridor"] >= corr
+        return route_all(graph, loc, city, edges, corridors, snap_km)
 
     rows = run(SNAP_KM)
-    used = set()
     by_kind = Counter(r["kind"] for r in rows)
     head = {k: sum(1 for r in rows if r["kind"] == k and routed(r)) for k in by_kind}
     print("\nROUTED (snap<=%g km, detour<=%g, corridor>=%g): %d of %d  (land %d of %d, sea %d of %d)" % (
@@ -539,11 +561,7 @@ def route_cmd(args):
     nat_fail = Counter(loc.nation[r["a"]] for r in rows if not routed(r)) + Counter(loc.nation[r["b"]] for r in rows if not routed(r))
     print("failed edge ends by nation", nat_fail.most_common(15))
 
-    for r in rows:
-        if routed(r):
-            for u, v in zip(r["path"], r["path"][1:]):
-                used.add((min(u, v), max(u, v)))
-    polys = chains(used)
+    polys = chains(used_segments(rows))
     raw_pts = [coord_text(graph.xy[n] for n in line) for line in polys]
     raw_vertices = sum(len(t) for t in raw_pts)
     raw_bytes = sum(len(",".join(t)) + 1 for t in raw_pts)
