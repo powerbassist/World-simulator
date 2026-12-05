@@ -43,7 +43,7 @@ static var _tabled := {}
 static var _told := {}
 ## main's instance id -> the deficit (bn a year) the tabled finance bill's division found.
 static var _deficit_before := {}
-## main's instance id -> the finance verdict's card, at the top of the inbox until the next close.
+## main's instance id -> the finance verdict's card, or a withdrawal's that named projects, at the top of the inbox until the next close.
 static var _standing := {}
 
 
@@ -268,7 +268,7 @@ static func _card_verdict(main, report: Dictionary) -> void:
 		_stand(main, card)
 
 
-## The finance verdict stands at the top of the inbox, whole: as a plain note it folded into the
+## The finance verdict, or a withdrawal naming projects, stands at the top of the inbox, whole: as a plain note it folded into the
 ## "News: N" line and the player only found it in Parliament (the V5.3 closing gate, pain 10).
 static func _stand(main, card: String) -> void:
 	_standing[main.get_instance_id()] = card
