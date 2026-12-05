@@ -24,6 +24,9 @@ ROW = re.compile(r'^`\w+` \(as [^)]*\): "File:.+?" — (?P<author>.+?), '
 # A derived work's author field can open with the original's file name.
 LEADING_FILE = re.compile(r"^\S+\.(?:jpe?g|png): ", re.I)
 FILE_NAME = re.compile(r"\.(?:jpe?g|png)\b|File:", re.I)
+# Page ids shipped without an author: CC0 owes none, and this one's author field names the
+# person pictured (parent's licence call, 2026-12-05).
+UNNAMED = frozenset({192772751})
 
 HEAD = """PORTRAIT PHOTOGRAPHS
 
@@ -49,7 +52,7 @@ def licence(tag):
     return "%s, https://creativecommons.org/licenses/%s/" % (name, path)
 
 
-def build(record):
+def build(record, unnamed=UNNAMED):
     """The shipped text. A row that does not parse stops it: a photo is never left uncredited."""
     rows = {}
     for chunk in re.split(r"(?m)^- (?=`)", record)[1:]:
@@ -61,8 +64,14 @@ def build(record):
         author = LEADING_FILE.sub("", m["author"])
         if FILE_NAME.search(author):
             raise ValueError("a file name in the author of: " + flat[:160])
-        rows[int(m["page"])] = (author, licence(m["licence"]), m["link"])
-    return HEAD + "".join("\nBy %s. %s. Modified. Source: %s" % rows[page] for page in sorted(rows)) + "\n"
+        page = int(m["page"])
+        by = "By %s. " % author
+        if page in unnamed:
+            if m["licence"].startswith("cc "):
+                raise ValueError("a licence that asks for the author, on an unnamed row: " + flat[:160])
+            by = ""
+        rows[page] = (by, licence(m["licence"]), m["link"])
+    return HEAD + "".join("\n%s%s. Modified. Source: %s" % rows[page] for page in sorted(rows)) + "\n"
 
 
 def selftest():
@@ -86,6 +95,15 @@ def selftest():
         ""]
     # No character, no person id, no file title -- not even one an author field repeats.
     assert not any(s in text for s in ("Draal", "Quell", "AAA_x", "(as ", "Zed", "Amber", ".jpg"))
+    # A CC0 photo may go without its author; a licence that asks for the credit may not.
+    assert "\nCC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/. Modified. Source: %s100\n" % link in build(
+        record, unnamed={100})
+    try:
+        build(record, unnamed={40})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a CC BY-SA author was dropped")
     for bad in ("Bo, all rights reserved. %s1" % link,  # an unknown licence
                 "Bo, cc0. ",  # no source link
                 "Bo, cc0. https://commons.wikimedia.org/wiki/File:Zed_Person.jpg",  # a link that spells it
