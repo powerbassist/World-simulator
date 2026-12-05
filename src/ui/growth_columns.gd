@@ -11,6 +11,8 @@ const HEIGHT := 200.0
 ## The plot's bottom edge; the month labels and then the line key sit under it.
 const PLOT_END := 158.0
 const WIDTH := 240.0
+## The trend's dashes: wider than a hairline, which falls between pixel rows and vanishes at the 0.75 interface size.
+const TREND_WIDTH := 1.5
 const BAR_MAX := 26.0
 ## A part under this many pixels tall is not drawn.
 const PART_PX := 1.5
@@ -98,7 +100,7 @@ func draw_marks() -> void:
 	# The trend month by month: each column stands on its own month's.
 	for i in _months.size():
 		var at := _y(_months[i]["trend"], span)
-		draw_dashed_line(Vector2(column_x(i) - step() * 0.5, at), Vector2(column_x(i) + step() * 0.5, at), UiTheme.TEXT_DIM, 1.0, 3.0)
+		draw_dashed_line(Vector2(column_x(i) - step() * 0.5, at), Vector2(column_x(i) + step() * 0.5, at), UiTheme.TEXT_DIM, TREND_WIDTH, 3.0)
 	if line.size() > 1:
 		draw_polyline(line, UiTheme.TEXT, 2.0, true)
 	for i in line.size():
@@ -125,7 +127,7 @@ func _draw_labels() -> void:
 			text(Vector2(first_x, y), first, UiTheme.TEXT_DIM)
 	var key_y := size.y - scaled(5.0)
 	var mid := key_y - font_px() * 0.35
-	draw_dashed_line(Vector2(0.0, mid), Vector2(scaled(18.0), mid), UiTheme.TEXT_DIM, 1.0, 3.0)
+	draw_dashed_line(Vector2(0.0, mid), Vector2(scaled(18.0), mid), UiTheme.TEXT_DIM, TREND_WIDTH, 3.0)
 	text(Vector2(scaled(24.0), key_y), Strings.t("trend"), UiTheme.TEXT_DIM)
 	var next := scaled(38.0) + font.get_string_size(Strings.t("trend"), HORIZONTAL_ALIGNMENT_LEFT, -1, font_px()).x
 	draw_circle(Vector2(next, mid), scaled(3.0), UiTheme.TEXT)
