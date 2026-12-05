@@ -109,7 +109,7 @@ static func _money_rows(effect: Dictionary, tags: Array) -> Array:
 						else Strings.t("Books: %s down, revenue %s a year, from this month, with no vote.")) % [Labels.tax(String(lever)), sum])
 				_:
 					out.append(Strings.t("Books: other revenue %s a year, from this month, with no vote.") % sum)
-	var line := Strings.t(String(GrowthCauses.TERMS["firm"][2]))
+	var line := Strings.t(String(GrowthCauses.TERMS["regulation"][2]))
 	for sector in effect["sectors"]:
 		var moved := float(effect["sectors"][sector])
 		if is_zero_approx(moved):

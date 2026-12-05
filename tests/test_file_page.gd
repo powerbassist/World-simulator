@@ -538,7 +538,7 @@ func _check_the_folder_and_the_other_rows() -> void:
 			folder._process(0.0)
 			var words := "%s’s burden grew: growth, on Economy’s line ‘%s’." if moved > 0.0 \
 				else "%s’s burden eased: growth, on Economy’s line ‘%s’."
-			_check_says(folder._page, [words % [Labels.sector(sector), Strings.t(String(GrowthCauses.TERMS["firm"][2]))]],
+			_check_says(folder._page, [words % [Labels.sector(sector), Strings.t(String(GrowthCauses.TERMS["regulation"][2]))]],
 				"%s.%s answered" % [other.id, other.choices[i]["id"]])
 	if swept.size() != 2:
 		_fail("premise: a relief and a burden were not both answered (%s)" % [swept.keys()])
