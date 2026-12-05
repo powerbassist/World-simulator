@@ -16,7 +16,7 @@ RECORD = ROOT / "docs" / "portrait-attribution.md"
 OUT = ROOT / "PORTRAIT_CREDITS.txt"
 
 ROW = re.compile(r'^`\w+` \(as [^)]*\): "File:(?P<title>.+?)" — (?P<author>.+?), '
-                 r'(?P<licence>cc0|public domain|pdm-owner|cc by(?:-sa)? \d\.\d(?: [a-z]{2})?)\.$')
+                 r'(?P<licence>cc0|public domain|pdm-owner|cc by(?:-sa)? \d\.\d(?: [a-z]{2})?)\.(?: https?://\S+)?$')  # curate_references may add the source URL
 
 HEAD = """PORTRAIT PHOTOGRAPHS
 
@@ -60,7 +60,7 @@ def selftest():
               '- `AAA_x` (as Mo Quell): "File:Amber_(cropped).jpg" — Original: Bo\n'
               'derivative work: Cy, cc by 2.5 se. \n'
               '- `CCC_z` (as Ru V): "File:Mid.jpg" — Dee, cc0. \n'
-              '- `DDD_w` (as Al Po): "File:Nil.jpg" — Eve, pdm-owner. \n')
+              '- `DDD_w` (as Al Po): "File:Nil.jpg" — Eve, pdm-owner. https://example.org/Nil\n')
     text = build(record)
     assert text.startswith(HEAD)
     assert text[len(HEAD):] == (

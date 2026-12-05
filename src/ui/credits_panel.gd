@@ -41,7 +41,8 @@ func _ready() -> void:
 	root.add_child(scroll)
 
 	var body := Label.new()
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD
+	# SMART: the credits hold file names and links wider than the panel, which must still show.
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.custom_minimum_size.x = 500
 	body.text = _attribution_text()

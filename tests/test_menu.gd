@@ -222,6 +222,11 @@ func _check_structure() -> void:
 	for wanted in ["OpenStreetMap contributors", "PORTRAIT PHOTOGRAPHS", "creativecommons.org/licenses/by-sa/4.0/"]:
 		if not credits.contains(wanted):
 			_fail("the credits screen lacks %s" % wanted)
+	# A photo title or a licence link is wider than the panel: wrapped between words only, its
+	# end is clipped away (328 characters were, 2026-12-05).
+	var scroll: ScrollContainer = _menu._credits_panel.find_children("*", "ScrollContainer", true, false)[0]
+	if (scroll.get_child(0) as Label).autowrap_mode != TextServer.AUTOWRAP_WORD_SMART:
+		_fail("the credits do not break a word wider than the panel")
 
 	_menu._show(_menu._load_panel)
 	if not _menu._load_panel.get_parent().visible:
