@@ -23,7 +23,7 @@ const SLOTS := {"out": 3, "knock": 5}
 const NEAR_DEGREES := 30.0
 
 ## term -> its family, the screen its door opens ("" for none: the player has no
-## lever there), its name, and its name while it moves back toward zero. Whole
+## lever there; Diplomacy opens with no nation picked and no verb), its name, and its name while it moves back toward zero. Whole
 ## sentences, never a name plus a suffix. "trend" is the base the rest sit on.
 const TERMS := {
 	"trend": ["base", "finances", "Long-run trend", ""],  # i18n: msgid
@@ -32,8 +32,8 @@ const TERMS := {
 	"process": ["yours", "companies", "Nationalisations under way", "Nationalisations under way, easing"],  # i18n: msgid
 	"energy": ["yours", "energy", "Energy", "Energy, easing"],  # i18n: msgid
 	"cycle": ["out", "", "Business cycle", "Business cycle, easing"],  # i18n: msgid
-	"external": ["out", "diplomacy", "Trading partners", "Trading partners, easing"],  # i18n: msgid
-	"coercion": ["out", "diplomacy", "Sanctions against you", "Sanctions against you, easing"],  # i18n: msgid
+	"external": ["out", "", "Trading partners", "Trading partners, easing"],  # i18n: msgid
+	"coercion": ["out", "", "Sanctions against you", "Sanctions against you, easing"],  # i18n: msgid
 	"gap": ["knock", "", "Catch-up", "Catch-up, easing"],  # i18n: msgid
 	"unrest": ["knock", "society", "Strikes", "Strikes, easing"],  # i18n: msgid
 	"inflation": ["knock", "", "High prices", "High prices, easing"],  # i18n: msgid

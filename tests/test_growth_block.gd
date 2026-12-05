@@ -54,8 +54,16 @@ func _process(_delta: float) -> bool:
 			_moved_before = _cell("demand", "moved")
 			if _moved_before == "":
 				_fail("the table has no row for the budget")
+			_segment("term").grab_focus()
 			_press_segment("term")
 		7:
+			var focused := root.gui_get_focus_owner()
+			if focused == null or focused.get_meta("segment", "") != "term":
+				_fail("picking a span from the keyboard leaves the focus on %s" % focused)
+			# Diplomacy opens with no nation picked and no verb: no door leads there.
+			for term in ["external", "coercion"]:
+				if _find(_row(term), func(n: Node) -> bool: return n is Button) != null:
+					_fail("the %s row has a door to a screen without its lever" % term)
 			var after := _cell("demand", "moved")
 			if after == _moved_before:
 				_fail("picking The term left MOVED at %s" % after)
@@ -218,8 +226,12 @@ func _cell(term: String, column: String) -> String:
 	return label.text if label != null else ""
 
 
+func _segment(id: String) -> Button:
+	return _find(_panel, func(n: Node) -> bool: return n is Button and n.get_meta("segment", "") == id) as Button
+
+
 func _press_segment(id: String) -> void:
-	var button := _find(_panel, func(n: Node) -> bool: return n is Button and n.get_meta("segment", "") == id)
+	var button := _segment(id)
 	if button == null:
 		_fail("no %s segment in the picker" % id)
 		return

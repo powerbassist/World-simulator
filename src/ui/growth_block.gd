@@ -102,7 +102,14 @@ func _pick(id: String) -> void:
 		return
 	span = id
 	_on_span.call(id)
+	var focused := get_viewport().gui_get_focus_owner()
+	var held: bool = focused != null and is_ancestor_of(focused)
 	_build()
+	# The rebuild freed the segment the keyboard stood on: it goes back to the picked one.
+	if held:
+		for button in find_children("*", "Button", true, false):  # i18n: ok a class name
+			if button.get_meta("segment", "") == id:
+				button.grab_focus()
 
 
 func _table(parent: Control, model: Dictionary, colours: Dictionary, names: Dictionary) -> void:
