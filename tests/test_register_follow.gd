@@ -26,6 +26,8 @@ const UnitEnvelope = preload("res://src/sim/unit_envelope.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
 const BriefingDriver = preload("res://src/ui/briefing_driver.gd")
 const RegisterWarning = preload("res://src/ui/register_warning.gd")
+const BillVerbs = preload("res://src/ui/bill_verbs.gd")
+const Strings = preload("res://src/ui/strings.gd")
 const ActsOn = preload("res://src/ui/acts_on.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const Num = preload("res://src/ui/num.gd")
@@ -35,6 +37,9 @@ const FinanceRowsUi = preload("res://src/ui/finance_rows.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const AnswerRow = preload("res://src/ui/answer_row.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const RegisterDoor = preload("res://src/ui/register_door.gd")
+const DoorRefusal = preload("res://src/ui/door_refusal.gd")
+const FinanceBill = preload("res://src/sim/finance_bill.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -88,18 +93,46 @@ func _process(_delta: float) -> bool:
 			_check_band_marks()
 			_check_blocs_line()
 			_check_union_line()
-			_press(_with_meta("warning_build", _register))
+			# Blind play 2026-12-05: Open leaves the card up until its decision is answered.
+			if _go() == null:
+				_fail("the warning's card left the inbox on Open, unanswered")
+			# A law holds the slot: Build here is greyed and says why before any press.
+			_main._state.player().tabled_bill = {"law_id": String(_main._loader.laws[0].id), "referendum": false,
+				"vote_year": 2026, "vote_month": 1, "vote_day": 31}
+			_register.mark_dirty()
+		8:
+			_check_build_held()
+			_main._state.player().tabled_bill = {}
+			_register.mark_dirty()
 		9:
+			if _with_meta("warning_build", _register).disabled or _with_meta("warning_refusal", _register) != null:
+				_fail("with the slot free Build here is still held")
+			_press(_with_meta("warning_build", _register))
+		10:
 			_check_built_from_the_warning()
+			_main._hud.inbox.settle()
+			if _go() != null:
+				_fail("the warning's card stayed once its programme was tabled")
 			# Answered by tabling: a load does not raise it again.
 			RegisterWarning.restore_after_load(_main)
 			if _go() != null:
 				_fail("a warning already tabled came back after a load")
+			_check_bar_judges_the_warnings_type()
+			_check_no_advice_without_a_law()
 			# Leave it, on a sheet opened from the warning again with the bill empty.
 			_main._state.player().tabled_bill = {}
 			_register.open_from_warning(String(_note["type"]), String(_note["region"]), 1)
 		11:
+			# As if the register had not been there at the first push.
+			for c in _register.warning_left.get_connections():
+				_register.warning_left.disconnect(c["callable"])
+			RegisterWarning.restore_after_load(_main)
+			if _go() == null:
+				_fail("premise: no card from the load before Leave it")
 			_press(_with_meta("warning_leave", _register))
+			_main._hud.inbox.settle()
+			if _go() != null:
+				_fail("Leave it left the warning's card in the inbox")
 			_check_restored_after_a_load()
 		13:
 			if _with_meta("warning_bar", _register) != null:
@@ -226,10 +259,66 @@ func _check_opened_from_the_warning() -> void:
 	var build = _with_meta("warning_build", _register)
 	var answers: Array = UnitWarnings.answers(_main._state, _main._state.player(), _main._loader, type_id, region)
 	var debt := EffectsStrip.size_text(float(answers[1]["debt_eur_bn"]), 2)
-	if build == null or not _text_under(build.get_parent().get_parent()).contains(debt):
+	if build == null or not _text_under(build.get_parent().get_parent().get_parent()).contains(debt):
 		_fail("the build answer does not say the sim's %s" % debt)
 	if _with_meta("warning_leave", _register) == null:
 		_fail("no Leave it on the warning")
+
+
+func _check_build_held() -> void:
+	var build = _with_meta("warning_build", _register)
+	if build == null or not build.disabled:
+		_fail("Build here is live while a law holds the slot")
+	var why = _with_meta("warning_refusal", _register)
+	var want := "%s %s" % [BillVerbs.tabled_reason(_main._state.player(), _main._loader),
+		Strings.t("To table the finance bill, keep a month free of laws.")]
+	if why == null or why.text != want or why.theme_type_variation != "":
+		_fail("Build here's refusal is not said in body type: '%s'" % ("<none>" if why == null else why.text))
+
+
+## The bar judges and tables the warning's type, whatever type the sheet has picked (pass 2 T2 on #510).
+func _check_bar_judges_the_warnings_type() -> void:
+	var warned := String(_note["type"])
+	var others: Array = _register._offered().filter(func(t): return String(t) != warned)
+	if others.is_empty():
+		_fail("premise: no second type to pick beside %s" % warned)
+		return
+	var warning := {"type": warned, "region": String(_note["region"]), "month": 1}
+	var held: Dictionary = _main._state.player().tabled_bill.duplicate(true)
+	for slot_free in [false, true]:
+		_main._state.player().tabled_bill = {} if slot_free else held.duplicate(true)
+		_register._type = String(others[0])
+		var box := VBoxContainer.new()
+		_main.add_child(box)
+		RegisterDoor.bar(_register, box, _main._state, _main._loader, warning)
+		var build = _with_meta("warning_build", box)
+		if not slot_free and not build.disabled:
+			_fail("Build here is live with the warning's programme in the bill, another type picked")
+		if slot_free:
+			_press(build)
+			var units: Array = (_main._state.player().tabled_bill.get("finance", {}) as Dictionary).get("units", [])
+			if units.size() != 1 or String(units[0]["type"]) != warned:
+				_fail("Build here tabled %s, not the warned %s" % [units, warned])
+		box.free()
+	_main._state.player().tabled_bill = held
+	_register._type = warned
+	_register.mark_dirty()
+
+
+## "Keep a month free of laws" is for a law in the slot only (pass 2 T3 on #510): a finance bill waiting in the
+## queue refuses in its own words.
+func _check_no_advice_without_a_law() -> void:
+	var ns = _main._state.player()
+	var held: Dictionary = ns.tabled_bill
+	var queue: Array = ns.bill_queue.duplicate(true)
+	ns.tabled_bill = {}
+	ns.bill_queue.append({"finance": {}})
+	var said := DoorRefusal.text(_main._state, _main._loader, FinanceBill.refusal(_main._state, _main._loader,
+		{"spending_pct_gdp": {"health": 0.1}}))
+	if said == "" or said.contains(Strings.t("To table the finance bill, keep a month free of laws.")):
+		_fail("a queued finance bill's refusal reads '%s'" % said)
+	ns.bill_queue.assign(queue)
+	ns.tabled_bill = held
 
 
 ## The band read once: the chart's warning rows are the sim's band, and the chip says why.
@@ -586,8 +675,7 @@ func _check_overrun_arrivals() -> void:
 	RegisterWarning.arrive(_main, {"units": [{"kind": "overrun_landed", "id": String(p["id"]), "eur_m": 1.0},
 		{"kind": "overrun_defaulted", "id": String(p["id"]), "eur_m": 80.0},
 		{"kind": "lapse_warning", "eur_m": 120.0, "year": 2027}]})
-	# Pass 2 T1 on #448: the card names the last month to answer, the month before the ask is paid
-	# (read before its Open, which takes the card away).
+	# Pass 2 T1 on #448: the card names the last month to answer, the month before the ask is paid.
 	var last := _last(p)
 	var asked := _text_under(_main._hud.inbox)
 	if not asked.contains(DateText.month_long_year((last - 1) % 12 + 1, (last - 1) / 12)):
@@ -603,6 +691,9 @@ func _check_overrun_arrivals() -> void:
 		_press(opens[0])
 		if not _main._windows.is_open("programmes"):
 			_fail("an overrun card's Open did not show the Building tab")
+		_main._hud.inbox.settle()
+		if _cards_on(RegisterWarning.OVERRUN + String(p["id"])).is_empty():
+			_fail("an overrun card left the inbox on Open, its ask unanswered")
 	var text := _text_under(_main._hud.inbox)
 	if not text.contains("80\u00a0m\u00a0€") or not text.contains("0.12\u00a0bn\u00a0€"):
 		_fail("the default and the lapse are not noted: '%s'" % text.left(300))
@@ -624,8 +715,7 @@ func _other_region() -> String:
 	return ""
 
 
-## Pass 1 on the pass-2 delta: an ask answered on the Building tab takes its card with it at the
-## next month end.
+## Pass 1 on the pass-2 delta: an ask answered on the Building tab takes its card with it.
 func _check_answered_ask_settles() -> void:
 	var p: Dictionary = _main._state.player().unit_programmes[0]
 	# The card must be there first, or the check below proves nothing (QA on 4183559b).
@@ -634,7 +724,7 @@ func _check_answered_ask_settles() -> void:
 		_fail("premise: no overrun card to settle")
 		return
 	p["answer"] = UK.OVERRUN_PAY
-	RegisterWarning.arrive(_main, {"units": []})
+	_main._hud.inbox.settle()
 	p.erase("answer")
 	for b in _main._hud.inbox.find_children("*", "Button", true, false):
 		if ActsOn.acts_on(b, RegisterWarning.OVERRUN + String(p["id"])) and not _gone(b):

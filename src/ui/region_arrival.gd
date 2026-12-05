@@ -6,6 +6,8 @@ extends RefCounted
 ## `arrival`), one quiet card says so in Regions.problem()'s own figure, with a Go on that
 ## region.
 ##
+## Its Open keeps the card: it goes once a fund for the region is tabled or runs, or at its X.
+##
 ## IT SPENDS NONE OF THE 4 + 6 A YEAR (docs/design/decision-surfaces.md): the card waits in
 ## the inbox and never touches the clock. It is one card, for the worst region only: a
 ## nation's spread is standing, and a card per region past the line would be the noise that
@@ -80,6 +82,7 @@ static func check(main) -> void:
 	var card: String = inbox.push(String(found["region"].region_name), RegionFund.problem_text(found["problem"]),
 		[{"label": Strings.t("Open"), "acts_on": SUBJECT + id}])
 	memory["cards"][card] = id
+	inbox.until(card, func() -> bool: return _answered(main, id))
 
 
 static func _on_go(card: String, _index: int, main) -> void:
@@ -87,8 +90,11 @@ static func _on_go(card: String, _index: int, main) -> void:
 	if not cards.has(card):
 		return
 	# The panel's one way in: out of any city, the sheet open, its row in view, the map centred.
-	# Refused (a scene holds the screen): the card stays for later.
-	if not main._windows.content("region").open_region_at(String(cards[card])):
-		return
-	cards.erase(card)
-	main._hud.inbox.dismiss(card)
+	main._windows.content("region").open_region_at(String(cards[card]))
+
+
+## A fund for the region is in the finance bill, or runs.
+static func _answered(main, region_id: String) -> bool:
+	var ns = main._state.player()
+	return RegionFund.in_bill(ns, "start", region_id) \
+		or RegionFunds.open_funds(ns).any(func(row) -> bool: return String(row["region_id"]) == region_id)
