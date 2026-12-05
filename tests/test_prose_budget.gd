@@ -174,7 +174,10 @@ const TOTAL_PENDING := {
 ## Economy "what drives growth" (the author's pick C): the block's rows and captions, less the 10 words under it that its
 ## charts already say (unemployment, debt). The parent's ruling, B first and the remainder raised: Economy 130 -> 158 (the
 ## tab read under its ceiling before), a stated rise 3435 -> 3459, to the parent.
-const TOTAL_SUM_CEILING := 3459
+## A sector burden's growth cost on the bill page (the parent's call on the aid-to-firms card: "the page shows the
+## yearly growth cost the sim will actually apply"): "That costs 0.49 points of growth a year." under the Parliament
+## tab's first law, a stated rise 3459 -> 3466 (+7), to the parent.
+const TOTAL_SUM_CEILING := 3466
 const TOTAL_SUM_TARGET := 3600
 
 ## V5.3 a + b step 2, band A6 (docs/design/v5.3-ab.md section 9): an opened sector
