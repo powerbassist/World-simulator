@@ -27,6 +27,7 @@ const FinanceUnits = preload("res://src/ui/finance_units.gd")
 const FinanceSectors = preload("res://src/ui/finance_sectors.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const LedgerBox = preload("res://src/ui/ledger_box.gd")
+const FineSlider = preload("res://src/ui/fine_slider.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
@@ -124,7 +125,8 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 	if channel == FinanceDraft.TAX:
 		var yields: Dictionary = FinanceRead.step_yields(ns).get(key, {})
 		if yields.has("up_bn"):
-			PanelKit.plain_line(self, Strings.t("One step (%s): %s a year.") % [FinanceUnits.step(LedgerBox.text(float(yields["step"]), decimals), float(yields["step"]), code), EffectsStrip.sum_text(float(yields["up_bn"]))], PanelKit.Tone.DIM)
+			var one := PanelKit.plain_line(self, Strings.t("+%s: %s a year.") % [FinanceUnits.step(LedgerBox.text(float(yields["step"]), decimals), float(yields["step"]), code), EffectsStrip.sum_text(float(yields["up_bn"]))], PanelKit.Tone.DIM)
+			one.name = "OneStep"  # i18n: ok a node name, found by tests
 	_sync()
 
 
@@ -165,11 +167,15 @@ func _lever(parent: Control, step: float, lo: float, hi: float, decimals: int, b
 		_caption(line, reach_lo, reach_hi, decimals)
 		parent.add_child(line)
 		return [row_lever, held]
-	var slider := HSlider.new()
+	var slider := FineSlider.new()  # the same drag as the row's bar
 	slider.scrollable = false  # the wheel scrolls the books, never the rate (QA's TAKE on #443, as the row's bar)
 	slider.min_value = lo
 	slider.max_value = hi if hi > lo else lo + step
 	slider.step = step
+	# A tax with no bar (in force at 0 %, or being created) still has money, so it is paced by it (QA on #507: the
+	# wealth tax's 10 px was 2 % of GDP). The brackets have none; a spending line's step is already the rule's.
+	if lever_channel == FinanceDraft.TAX:
+		slider.pace(step, _bn_per_unit(lever_key, step), float(_state.player().gdp_eur_bn))
 	slider.custom_minimum_size.x = 150
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -183,6 +189,16 @@ func _lever(parent: Control, step: float, lo: float, hi: float, decimals: int, b
 	_caption(line, reach_lo, reach_hi, decimals)
 	parent.add_child(line)
 	return [slider, box]
+
+
+## A tax's money a year per unit of its rate, from what one sim step books: in force, FinanceRead's; a birth, priced
+## as a bill of its one row.
+func _bn_per_unit(kind: String, step: float) -> float:
+	var ns = _state.player()
+	if ns.tax_rates_pct.has(kind):
+		var yields: Dictionary = FinanceRead.step_yields(ns).get(kind, {})
+		return absf(float(yields.get("up_bn", yields.get("down_bn", 0.0)))) / step
+	return absf(_price.bill_balance_bn({FinanceBill.CREATE: {kind: step}})) / step
 
 
 func _caption(line: Control, reach_lo: float, reach_hi: float, decimals: int) -> void:

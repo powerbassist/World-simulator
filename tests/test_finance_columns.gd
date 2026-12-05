@@ -414,6 +414,22 @@ func _check_the_dragged_bar() -> void:
 	if _panel._table.columns():
 		_fail("a bar let go still holds the arrangement")
 	root.gui_release_focus()
+	# The editor's own slider (the brackets) says it is dragged too (pass 2 on #507): it consumes the press itself.
+	await _at(PAGE_2K)
+	await _open(FinanceDraft.TAX, "income")
+	var own: HSlider = _panel._editor._brackets
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	own._gui_input(press)
+	_panel._table.size.x = PAGE_1080
+	_panel._table._process(0.0)
+	if not _panel._table.columns():
+		_fail("the table re-laid itself under the editor's dragged slider")
+	press.pressed = false
+	own._gui_input(press)
+	_panel._table._process(0.0)
+	root.gui_release_focus()
 
 
 ## On the handle where it stands, so the draft does not move.
@@ -511,8 +527,8 @@ func _check_rate_words() -> void:
 	_panel._draft.drop(FinanceDraft.TAX, "alcohol_duty")
 	# The editor's step line names an index step the same way: "index 10", never a bare 10.
 	await _open(FinanceDraft.TAX, "alcohol_duty")
-	var steps: Array = _panel._editor.find_children("*", "Label", true, false).filter(func(l) -> bool: return l.text.begins_with("One step"))  # i18n: ok a class name
-	if steps.size() != 1 or not (steps[0] as Label).text.begins_with("One step (index 10):"):
+	var steps: Array = _panel._editor.find_children("OneStep", "Label", true, false)  # i18n: ok a node name
+	if steps.size() != 1 or not (steps[0] as Label).text.begins_with("+index 10:"):
 		_fail("the index step reads %s" % [steps.map(func(l) -> String: return l.text)])
 
 

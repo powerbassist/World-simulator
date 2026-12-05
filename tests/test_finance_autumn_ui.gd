@@ -58,6 +58,7 @@ func _process(_delta: float) -> bool:
 			_check_the_verbs_in_the_autumn()
 			_check_a_birth_is_a_row_named_everywhere()
 			_check_taking_a_birth_back()
+			_check_a_birth_drags_finely()
 			_check_an_abolition()
 			_check_a_clicked_verb_rebuilds_at_once()
 			_check_births_and_abolitions_are_priced()
@@ -115,6 +116,47 @@ func _check_space_after_a_mouse_abolish() -> void:
 	if held != null and _panel.is_ancestor_of(held):
 		_fail("a mouse click on Abolish left code focus on %s" % held.name)
 	draft.revert()
+	_rebuild()
+
+
+## QA's TAKE on #507: a tax being created has no bar either, so the editor's slider paces it: 10 px under 0.25 % of GDP.
+func _check_a_birth_drags_finely() -> void:
+	var draft = _panel.shared_draft()
+	var ns = _state.player()
+	for gid in FinanceRows.GROUP_NAME:
+		_panel._open_groups[gid] = true
+	for kind: String in ns.tax_library:
+		if ns.tax_rates_pct.has(kind) or not ns.tax_library[kind].has("rate_range_pct"):
+			continue
+		var from: float = TaxLibrary.step_pct(ns, kind)
+		draft.set_create(kind, from)
+		_rebuild()
+		_panel.open_row("tax_rates_pct", kind)
+		_rebuild()
+		var slider: HSlider = _panel._editor._slider if _panel._editor != null else null
+		if slider == null:
+			_fail("setup: the birth of %s has no slider" % kind)
+			draft.revert()
+			continue
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.pressed = true
+		slider._gui_input(press)
+		var motion := InputEventMouseMotion.new()
+		motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+		motion.global_position = Vector2(10.0, 0.0)
+		slider._gui_input(motion)
+		var release := press.duplicate() as InputEventMouseButton
+		release.pressed = false
+		slider._gui_input(release)
+		var to: float = draft.value("tax_rates_pct", kind)
+		var moved: float = absf(_panel._price.bill_balance_bn({FinanceBill.CREATE: {kind: to}}) - _panel._price.bill_balance_bn({FinanceBill.CREATE: {kind: from}}))
+		var per_unit: float = moved / maxf(to - from, 1e-9)
+		if slider.step * per_unit > float(ns.gdp_eur_bn) * 0.0016 or slider.per_px() * per_unit > float(ns.gdp_eur_bn) * 0.00021:
+			_fail("the birth of %s is paced %s bn a step, %s bn a pixel" % [kind, slider.step * per_unit, slider.per_px() * per_unit])
+		if to <= from or moved > float(ns.gdp_eur_bn) * 0.0025:
+			_fail("a 10 px drag on the birth of %s went %s to %s, %s bn" % [kind, from, to, moved])
+		draft.revert()
 	_rebuild()
 
 

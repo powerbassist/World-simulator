@@ -4,8 +4,8 @@ extends SceneTree
 ## Non-zero exit on any failure.
 ##
 ## G3 S4, Books in C ("the bill is the page"): each line's bar is its own lever. The bar is drawn to ONE
-## money scale shared by every row (bn a year), so a press at the bar's end must land on the rate whose
-## money is under the pointer, not on a linear rate track; the rate snaps to the row's step; the ring
+## money scale shared by every row (bn a year). A drag is relative and fine (fine_slider.gd): a press moves
+## nothing, travel adds a fifth of a step a pixel at most; the rate snaps to the row's step; the ring
 ## stays at today and the dot follows the draft; a row at vote or not set here takes no press; the
 ## keyboard still steps it (an HSlider underneath, so the editor and the goal panel's Go reach it as before).
 
@@ -82,7 +82,8 @@ func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == 3:
 		_check_geometry()
-		_check_press_maps_money()
+		_check_drag_is_relative()
+		_check_pass_two()
 		_check_locked()
 		_check_keys()
 		_check_off_grid()
@@ -114,37 +115,137 @@ func _check_geometry() -> void:
 
 
 
-## A press at the x of 300 bn sets 30 % (300 bn / 10 bn a point); a press between steps snaps.
-func _check_press_maps_money() -> void:
+## A press moves nothing wherever it lands; travel adds a fifth of the 0.5 step a pixel (0.1), snapped to the step,
+## and never more than most_per_px.
+func _check_drag_is_relative() -> void:
 	_changes = 0
 	_released = 0
 	_click(_lever, _lever.x_of(26.0))
-	# Pass 2 T9: the page reads at_today() when the hand lets go.
-	if _released != 1:
-		_fail("a press let go emitted %d released" % _released)
-	if not is_equal_approx(_lever.value, 26.0):
-		_fail("a press at 260 bn's x set %s, not 26" % _lever.value)
-	if _changes != 1:
-		_fail("one press emitted %d value_changed" % _changes)
+	if not is_equal_approx(_lever.value, 20.0) or _changes != 0 or _released != 0:
+		_fail("a click away from the dot moved the rate: %s (%d changes, %d released)" % [_lever.value, _changes, _released])
 	# Pass 1 on #443: a mouse hand lets go with the button; a focus kept held the Books page's rebuild off.
 	if _lever.has_focus() or _lever.is_dragging():
 		_fail("a released press left the lever focused or dragging")
-	_click(_lever, _lever.x_of(24.2))
-	if not is_equal_approx(_lever.value, 24.0):
-		_fail("a press at 24.2's x did not snap to the 0.5 step: %s" % _lever.value)
-	# A drag carries the value with the pointer.
-	_press(_lever, _lever.x_of(24.0), true)
-	var move := InputEventMouseMotion.new()
-	move.position = _lever.get_global_rect().position + Vector2(_lever.x_of(12.0), 10.0)
-	move.global_position = move.position
-	move.button_mask = MOUSE_BUTTON_MASK_LEFT
-	root.push_input(move, true)
-	_press(_lever, _lever.x_of(12.0), false)
-	if not is_equal_approx(_lever.value, 12.0):
-		_fail("a drag to 120 bn's x left %s, not 12" % _lever.value)
+	_travel(_lever, _lever.x_of(26.0), [25.0])
+	if not is_equal_approx(_lever.value, 22.5):
+		_fail("25 px of travel from 20 gave %s, not 22.5" % _lever.value)
+	# Pass 2 T9: the page reads at_today() when the hand lets go.
+	if _released != 1:
+		_fail("a drag let go emitted %d released" % _released)
+	_travel(_lever, 40.0, [-10.0])
+	if not is_equal_approx(_lever.value, 21.5):
+		_fail("10 px back gave %s, not 21.5" % _lever.value)
+	# Out and back is a drag too: released, at the value it started from.
+	_released = 0
+	_travel(_lever, 40.0, [25.0, 0.0])
+	if not is_equal_approx(_lever.value, 21.5) or _released != 1:
+		_fail("a drag out and back left %s with %d released" % [_lever.value, _released])
+	# Past the control's own end the drag still follows.
+	_travel(_lever, _lever.x_of(21.5), [_lever.size.x + 100.0])
+	if not is_equal_approx(_lever.value, 30.0):
+		_fail("a drag past the control's end stopped at %s" % _lever.value)
+	# QA on #507 (its accumulating mutant): the value is the press's plus the whole travel, so 25 motions of 1 px reach
+	# what one of 25 does. Added motion by motion, each fifth of a step would snap away and the bar never move.
 	_lever.value = 20.0
+	_travel(_lever, 40.0, range(1, 26))
+	if not is_equal_approx(_lever.value, 22.5):
+		_fail("25 motions of 1 px from 20 gave %s, not 22.5" % _lever.value)
+	_lever.value = 20.0
+	_lever.most_per_px = 0.02
+	_travel(_lever, 40.0, [100.0])
+	if not is_equal_approx(_lever.value, 22.0):
+		_fail("100 px at 0.02 a pixel gave %s, not 22" % _lever.value)
+	_lever.most_per_px = INF
+	# A touch too small to move the rate is no drag: no release, so a figure typed near today is not put back to it.
+	_lever.value = 20.0
+	_released = 0
+	_travel(_lever, 40.0, [1.0])
+	if not is_equal_approx(_lever.value, 20.0) or _released != 0:
+		_fail("a 1 px touch left %s with %d released" % [_lever.value, _released])
 	if not is_equal_approx(_lever.ring_x(), _lever.x_of(20.0)):
 		_fail("the ring is not at today")
+
+
+## A press at the lever's `x`, motion to each offset from it in turn, a release at the last.
+func _travel(control: Control, x: float, offsets: Array) -> void:
+	_press(control, x, true)
+	for dx in offsets:
+		var move := InputEventMouseMotion.new()
+		move.position = control.get_global_rect().position + Vector2(x + dx, 10.0)
+		move.global_position = move.position
+		move.button_mask = MOUSE_BUTTON_MASK_LEFT
+		root.push_input(move, true)
+	_press(control, x + offsets.back(), false)
+
+
+## Pass 2 on #507.
+func _check_pass_two() -> void:
+	# A rate of 0 has no money per point: its bar takes no drag either.
+	_travel(_dead, 100.0, [200.0])
+	if not is_equal_approx(_dead.value, 0.0) or _dead.is_dragging():
+		_fail("a bar that draws nothing was dragged to %s" % _dead.value)
+	# A rate off the grid (Germany's 20.83) moves nothing until the travel is worth half a step.
+	var odd := FinanceLever.new()
+	odd.custom_minimum_size = Vector2(412, 20)
+	_lever.get_parent().add_child(odd)
+	odd.setup(10.0, 400.0, 20.83, Color.WHITE)
+	odd.max_value = 30.0
+	odd.step = 1.0
+	odd.value = 20.83
+	var moves := [0]
+	odd.value_changed.connect(func(_v: float) -> void: moves[0] += 1)
+	var start := odd.value
+	for px in [1.0, -1.0, 2.0, -2.0]:  # 0.2 a pixel: all under half the step
+		odd._gui_input(_button(Vector2.ZERO, true))
+		odd._gui_input(_motion(Vector2(px, 0.0), MOUSE_BUTTON_MASK_LEFT))
+		odd._gui_input(_button(Vector2(px, 0.0), false))
+	if moves[0] != 0 or odd.value != start:
+		_fail("a touch under half a step moved an off-grid rate to %s from %s (%d changes)" % [odd.value, start, moves[0]])
+	odd.queue_free()
+	# The step the player drags by divides the sim's: 0.2 under a 0.5 sim step would not hold the sim's grid.
+	for case in [[0.5, 0.3], [5.0, 0.19], [5.0, 0.55], [2.0, 0.45], [10.0, 2.4], [1.0, 0.24], [0.05, 0.02]]:
+		var sim: float = case[0]
+		var step: float = FinanceLever.step_for(sim, 10.0, float(case[1]) * 10.0 / 0.001)
+		var times := sim / step
+		if step > sim + 1e-9 or absf(times - roundf(times)) > 1e-6:
+			_fail("step_for(%s, most %s) gives %s, which does not divide the sim's" % [sim, case[1], step])
+	for gdp in [0.0, -5.0]:
+		if not is_equal_approx(FinanceLever.step_for(2.0, 10.0, gdp), 2.0):
+			_fail("a GDP of %s gives a step of %s" % [gdp, FinanceLever.step_for(2.0, 10.0, gdp)])
+	# A drag never outlives its button: lost button, lost focus, hidden.
+	_lever.value = 20.0
+	_lever._gui_input(_button(Vector2.ZERO, true))
+	_lever._gui_input(_motion(Vector2(50.0, 0.0), 0))
+	if _lever.is_dragging() or not is_equal_approx(_lever.value, 20.0):
+		_fail("a motion with the button up dragged to %s (dragging %s)" % [_lever.value, _lever.is_dragging()])
+	_lever.grab_focus()
+	_lever._gui_input(_button(Vector2.ZERO, true))
+	_lever.release_focus()
+	if _lever.is_dragging():
+		_fail("a lever that lost the focus is still dragged")
+	_lever._gui_input(_button(Vector2.ZERO, true))
+	_lever.hide()
+	if _lever.is_dragging():
+		_fail("a hidden lever is still dragged")
+	_lever.show()
+	_lever.value = 20.0
+
+
+func _button(at: Vector2, down: bool) -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	event.position = at
+	event.global_position = at
+	return event
+
+
+func _motion(at: Vector2, mask: int) -> InputEventMouseMotion:
+	var event := InputEventMouseMotion.new()
+	event.position = at
+	event.global_position = at
+	event.button_mask = mask
+	return event
 
 
 func _check_locked() -> void:
