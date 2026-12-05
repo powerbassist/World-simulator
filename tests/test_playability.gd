@@ -160,7 +160,6 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 	_main._holds.by_hand()
 	clock.paused = false
 	var ordinary_ev = null
-	_main._holds._reasons["programme"] = true
 	_main._holds.hold("programme")
 	for candidate in _main._loader.events:
 		if not bool(candidate.interrupt):
@@ -200,7 +199,6 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 	if not _main._decision_holds_clock():
 		_fail("an interrupt event on the desk did not hold the clock")
 	# The pause menu gives back what it found: an interrupt's hold stays held.
-	_main._holds._reasons.erase("programme")
 	_main._holds.release("programme")
 	_main._enforce_interrupt()
 	_main._open_pause_menu()
@@ -256,7 +254,6 @@ func _check_programme_then_interrupt_releases_the_clock() -> void:
 	Events.announce(ns, interrupt_ev, month, regions)
 	_main._holds.by_hand()
 	clock.paused = false
-	_main._holds._reasons["programme"] = true
 	_main._holds.hold("programme")
 	_main._hold_for_decision()
 	_main._settle_decision()
@@ -266,7 +263,6 @@ func _check_programme_then_interrupt_releases_the_clock() -> void:
 		_fail("the resume released the clock over a pending interrupt and an open programme")
 	# _on_programme_chosen's exit state: the programme flag down, the clock kept down
 	# by the interrupt's own hold.
-	_main._holds._reasons.erase("programme")
 	_main._holds.release("programme")
 	if not _main._decision_holds_clock():
 		_fail("with the programme flag down the pending interrupt should still hold the clock")
@@ -467,9 +463,8 @@ func _check_protected_plain_card_survives_eviction() -> void:
 
 ## Pass 19 (follow-up A): the player runs the clock past a term start. The offer
 ## goes empty with no choice, and the (protected) programme card plus the
-## programme hold are stale -- left up, every later arrival answer takes the
-## programme branch of _settle_decision(), drops the arrival flag and
-## never resumes. _enforce_term_start_programme() (it runs every month end) must
+## programme hold are stale -- left up, the clock stays held for an offer that no
+## longer exists. _enforce_term_start_programme() (it runs every month end) must
 ## clear both. Staged by marking the term's programme chosen, which is the
 ## structural reason Programme.available() is empty; undone after.
 func _check_stale_programme_hold_clears() -> void:
