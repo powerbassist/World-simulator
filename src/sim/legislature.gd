@@ -171,8 +171,7 @@ static func _settle_referendum(state, ns, loader, verdict: Dictionary) -> void:
 		return
 	if bool(verdict.get("passed", false)):
 		apply(state, ns, law, loader)
-	elif law.cooldown_months > 0:
-		ns.law_cooldown_months[law.id] = law.cooldown_months
+	elif law.cooldown_months > 0: ns.law_cooldown_months[law.id] = law.cooldown_months
 
 
 ## Call off the referendum in flight -- the player's command. Referendum.withdraw()
@@ -350,8 +349,7 @@ static func _review_and_apply(state, ns, law, loader, result: Dictionary) -> voi
 	if Judiciary.strikes_down(ns, law):
 		result["passed"] = false
 		result["struck_down"] = true
-		if law.cooldown_months > 0:
-			ns.law_cooldown_months[law.id] = law.cooldown_months
+		if law.cooldown_months > 0: ns.law_cooldown_months[law.id] = law.cooldown_months
 		return
 	apply(state, ns, law, loader)
 
@@ -611,8 +609,17 @@ static func apply(state, ns, law, loader) -> void:
 	var before := _effect_snapshot(ns, law.effects)
 	apply_effects(state, ns, law.effects, loader, "laws")
 	_record_ledger(state, ns, law, before, _effect_snapshot(ns, law.effects))
+	# A passage writes the same wait a defeat does (the author's call, 2026-12-04, pain 11 of
+	# the V5.3 gate): a repeatable law came back the month after it passed and a second
+	# passage stacked its effects, so a law could be a monthly entitlement. Here and not
+	# at the division, because apply() is every path on which a bill takes effect. ALWAYS,
+	# even where the passage shuts the law by another rule (an electoral Act now in force):
+	# #498's QA measured two Acts alternating every month without it. The row names that
+	# rule first instead (law_gate.gd's order).
 	if law.once:
 		ns.passed_law_ids[law.id] = true
+	elif law.cooldown_months > 0:
+		ns.law_cooldown_months[law.id] = law.cooldown_months
 
 
 ## The channels this law's passage actually moved, keyed as the ledger stores

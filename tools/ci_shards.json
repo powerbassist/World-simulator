@@ -28,6 +28,7 @@
    "tests/test_demography.gd",
    "tests/test_cycle.gd",
    "tests/test_statute_ledger.gd",
+   "tests/test_law_reoffer.gd",
    "tests/test_commodities.gd",
    "tests/test_front_page_entry.gd",
    "tests/test_top_bar_desk.gd",
