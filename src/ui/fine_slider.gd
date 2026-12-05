@@ -11,6 +11,8 @@ signal released
 
 const PX_PER_STEP := 5.0
 const GDP_PER_PX := 0.0002
+## The most one step is meant to be worth, of GDP (step_for).
+const GDP_PER_STEP := 0.001
 
 ## The most one pixel adds, in the slider's own unit, where the row's money is known (GDP_PER_PX of GDP).
 var most_per_px := INF
@@ -18,6 +20,23 @@ var _dragging := false
 var _travelled := false
 var _from := 0.0
 var _from_x := 0.0
+
+
+## The step the player drags and arrows by: `sim_step`, or finer where that is worth more than GDP_PER_STEP of GDP
+## (France's income tax: 5 points were 2.5 % of it) -- then the 1, 2 or 5 nearest it on a log scale, as the sim rounds
+## its own. `per_unit` bn a year per unit of the value; no money, or no GDP, keeps the sim's.
+static func step_for(sim_step: float, per_unit: float, gdp_bn: float) -> float:
+	if per_unit <= 0.0 or not is_finite(gdp_bn):
+		return sim_step
+	var most := gdp_bn * GDP_PER_STEP / per_unit
+	if most >= sim_step:
+		return sim_step
+	var power := pow(10.0, floorf(log(most) / log(10.0)))
+	var best := power
+	for m in [2.0, 5.0, 10.0]:
+		if absf(log(m * power / most)) < absf(log(best / most)):
+			best = m * power
+	return minf(best, sim_step)
 
 
 func per_px() -> float:

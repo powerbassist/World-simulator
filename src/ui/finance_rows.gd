@@ -292,11 +292,12 @@ static func _money_cells(row: Control, id: String, channel: String, key: String,
 	var reach: Dictionary = (ctx["span"] as Callable).call(channel, key) if ctx.has("span") else {"track_lo": 0.0, "track_hi": maxf(rate * 2.0, 1.0), "step": 0.1}
 	lever.min_value = float(reach["track_lo"])
 	lever.max_value = maxf(float(reach["track_hi"]), float(reach["track_lo"]) + float(reach["step"]))
-	lever.step = float(reach["step"])
 	var per_unit := today_bn / rate if rate > 0.0 else 0.0
+	var gdp_bn := float(ctx.get("gdp_bn", INF))
+	lever.step = FinanceLever.step_for(float(reach["step"]), per_unit, gdp_bn)
 	lever.setup(per_unit, float(ctx.get("scale_bn", maxf(today_bn, 1.0))), draft.live(channel, key), color)
 	if per_unit > 0.0:
-		lever.most_per_px = float(ctx.get("gdp_bn", INF)) * FinanceLever.GDP_PER_PX / per_unit
+		lever.most_per_px = gdp_bn * FinanceLever.GDP_PER_PX / per_unit
 	lever.set_block_signals(true)
 	lever.value = draft.value(channel, key)
 	lever.set_block_signals(false)

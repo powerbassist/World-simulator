@@ -4,8 +4,8 @@ extends SceneTree
 ## Non-zero exit on any failure.
 ##
 ## V5.3 screen 4, Finances slice 2: the rows are the controls. Pinned: opening a row drafts nothing (for every
-## row of the four playable nations, so an off-grid rate is never snapped); the slider steps by the SIM's step
-## and stands on the kind's range, a spending line on its reach either side of today; a drag writes the draft and
+## row of the four playable nations, so an off-grid rate is never snapped); the slider steps by the SIM's step, or
+## a finer one where that step is worth more than about 0.1 % of GDP (the "One step" line stays the sim's), and stands on the kind's range, a spending line on its reach either side of today; a drag writes the draft and
 ## repaints the figures in place WITHOUT rebuilding the slider that is being held; a typed rate is exact and
 ## held to the range; a word in the box is put back; the effect line is the strip's own figure; the footer's one
 ## button tables the draft, is never a dead verb (a refusal disables it and says why), and a tabled row is locked
@@ -215,8 +215,15 @@ func _check_the_slider_grid_and_range() -> void:
 	for kind in ns.tax_rates_pct:
 		_open(FinanceRows.row_id(FinanceDraft.TAX, String(kind)))
 		var slider: HSlider = _editor()._slider
-		if not is_equal_approx(slider.step, TaxLibrary.step_pct(ns, String(kind))):
-			_fail("%s's slider steps by %s, the sim's step is %s" % [kind, slider.step, TaxLibrary.step_pct(ns, String(kind))])
+		# Never coarser than the sim's, and one step never worth much over 0.1 % of GDP (1, 2 or 5, so up to 0.16);
+		# where the sim's own step is that small, or the row has no money to measure, it is the sim's.
+		var sim: float = TaxLibrary.step_pct(ns, String(kind))
+		var per_unit: float = slider._per_unit if slider is FinanceLever else 0.0
+		var worth: float = per_unit / ns.gdp_eur_bn
+		if slider.step > sim + 1e-9 or slider.step * worth > 0.0016:
+			_fail("%s's slider steps by %s (%s of GDP), the sim's step is %s" % [kind, slider.step, slider.step * worth, sim])
+		if sim * worth <= 0.001 and not is_equal_approx(slider.step, sim):
+			_fail("%s's slider steps by %s though the sim's %s is already fine" % [kind, slider.step, sim])
 		var span: Array = ns.tax_library[kind]["rate_range_pct"]
 		if not is_equal_approx(slider.min_value, float(span[0])) or not is_equal_approx(slider.max_value, float(span[1])):
 			_fail("%s's slider stands on %s to %s, the range is %s" % [kind, slider.min_value, slider.max_value, span])
@@ -274,6 +281,16 @@ func _check_a_short_drag_is_a_small_move() -> void:
 	_panel._on_structure_changed()
 	_panel._process(0.0)
 	# The same rule on every row with money: no pixel is worth more than 0.02 % of GDP, nor more than a fifth of a step.
+	# VAT's own step is 2 points, over 1 % of GDP: dragged and arrowed it is a fine one.
+	var vat := FinanceRows.row_id(FinanceDraft.TAX, "vat")
+	var vat_bar: FinanceLever = _panel._ctx["levers"][vat][0]
+	_drag(vat_bar, 10.0)
+	var vat_moved: float = (_panel._draft.value(FinanceDraft.TAX, "vat") - float(ns.tax_rates_pct["vat"])) * vat_bar._per_unit / ns.gdp_eur_bn
+	if vat_moved <= 0.0 or vat_moved > 0.0025:
+		_fail("a 10 px drag moved VAT's money by %s of GDP" % vat_moved)
+	_panel._draft.revert()
+	_panel._on_structure_changed()
+	_panel._process(0.0)
 	var most: float = ns.gdp_eur_bn * 0.0002
 	var rows := 0
 	for row_id in _panel._ctx["levers"]:
