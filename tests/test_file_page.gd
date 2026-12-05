@@ -45,6 +45,8 @@ const EventPoints = preload("res://src/sim/event_points.gd")
 const ChartDiverge = preload("res://src/ui/chart_diverge.gd")
 const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
+const GrowthCauses = preload("res://src/ui/growth_causes.gd")
+const EventDecided = preload("res://src/ui/event_decided.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -534,12 +536,45 @@ func _check_the_folder_and_the_other_rows() -> void:
 			swept[signf(burden)] = true
 			buttons[i].pressed.emit()
 			folder._process(0.0)
-			var words := "%s’s burden grew: growth, on Economy’s line ‘Your aid to firms’." if moved > 0.0 \
-				else "%s’s burden eased: growth, on Economy’s line ‘Your aid to firms’."
-			_check_says(folder._page, [words % Labels.sector(sector)], "%s.%s answered" % [other.id, other.choices[i]["id"]])
+			var words := "%s’s burden grew: growth, on Economy’s line ‘%s’." if moved > 0.0 \
+				else "%s’s burden eased: growth, on Economy’s line ‘%s’."
+			_check_says(folder._page, [words % [Labels.sector(sector), Strings.t(String(GrowthCauses.TERMS["firm"][2]))]],
+				"%s.%s answered" % [other.id, other.choices[i]["id"]])
 	if swept.size() != 2:
 		_fail("premise: a relief and a burden were not both answered (%s)" % [swept.keys()])
 	ns.event_queue.clear()
+	_check_a_carded_file_in_the_folder()
+	_check_the_revenue_rows()
+
+
+## A carded event on the Folder is answered through the card's own door and main's handler, not _on_choose.
+func _check_a_carded_file_in_the_folder() -> void:
+	var card := _ask_the_crossing()
+	var folder = _main._events_panel
+	_main._windows.open("events")
+	folder.select("file:" + card)
+	var buttons: Array[Button] = []
+	_buttons(folder._page, buttons)
+	if buttons.size() != 3:
+		_fail("premise: the Folder's file page has %d buttons" % buttons.size())
+		return
+	buttons[1].pressed.emit()
+	folder._process(0.0)
+	if _main._event_cards.has(card):
+		_fail("the Folder's file button did not answer the card")
+	_check_says(folder._page, ["Decided ·", "Your answer", "What happens next", "Not chosen"], "the Folder's carded file, answered")
+
+
+## A tax and the other revenue say their own sentence (no event is needed: the rows read the query's money alone).
+func _check_the_revenue_rows() -> void:
+	var raised: Array = [Labels.tax("vat"), EffectsStrip.sum_text(2.0)]
+	var lowered: Array = [Labels.tax("vat"), EffectsStrip.sum_text(-2.0)]
+	for case in [[{"tax_rates_pct": {"vat": 2.0}}, "Books: %s up, revenue %s a year, from this month, with no vote." % raised],
+			[{"tax_rates_pct": {"vat": -2.0}}, "Books: %s down, revenue %s a year, from this month, with no vote." % lowered],
+			[{"other_revenue_pct_gdp": {"": 1.5}}, "Books: other revenue %s a year, from this month, with no vote." % EffectsStrip.sum_text(1.5)]]:
+		var rows: Array = EventDecided._money_rows({"money": case[0], "sectors": {}}, [])
+		if rows != [case[1]]:
+			_fail("%s reads %s, not '%s'" % [case[0], rows, case[1]])
 
 
 ## Every choice of data/events that moves a spending line, a tax or the other revenue says one sum per thing it

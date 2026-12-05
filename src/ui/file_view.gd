@@ -82,7 +82,22 @@ static func build(parent: Control, page: Dictionary, press: Callable, face := FA
 		var headed := choices.any(func(c: Dictionary) -> bool: return String(c["short"]) != "" or c.has("effect"))
 		for i in choices.size():
 			row.add_child(_card(choices[i], i, headed, press))
+		if choices.any(func(c: Dictionary) -> bool: return c.has("effect")):
+			_level(row.find_children("choice_head", "Label", true, false))
 	return root
+
+
+## The charts of one page stand on one line: every card's name is as tall as the tallest, so a
+## name that wraps does not push its chart below the others.
+static func _level(heads: Array) -> void:
+	var level := func() -> void:
+		var tallest := 0.0
+		for head in heads:
+			tallest = maxf(tallest, (head as Label).get_minimum_size().y)
+		for head in heads:
+			(head as Label).custom_minimum_size.y = tallest
+	for head in heads:
+		(head as Label).resized.connect(level, CONNECT_DEFERRED)
 
 
 static func _person(who: Dictionary, face: Vector2) -> Control:
@@ -110,11 +125,14 @@ static func _card(choice: Dictionary, index: int, headed: bool, press: Callable)
 	column.add_theme_constant_override("separation", 6)
 	card.add_child(column)
 	var short := String(choice["short"])
-	var named := HBoxContainer.new()
-	named.add_theme_constant_override("separation", 8)
-	column.add_child(named)
+	var named: HBoxContainer = null
+	if headed or bool(choice["default"]):  # an empty row would still take its gap
+		named = HBoxContainer.new()
+		named.add_theme_constant_override("separation", 8)
+		column.add_child(named)
 	if headed:
 		var head := Label.new()
+		head.name = "choice_head"
 		head.text = String(choice["words"])
 		head.theme_type_variation = UiTheme.LEAD
 		head.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
