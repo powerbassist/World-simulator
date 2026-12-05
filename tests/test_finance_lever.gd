@@ -144,6 +144,12 @@ func _check_drag_is_relative() -> void:
 	_travel(_lever, _lever.x_of(21.5), [_lever.size.x + 100.0])
 	if not is_equal_approx(_lever.value, 30.0):
 		_fail("a drag past the control's end stopped at %s" % _lever.value)
+	# QA on #507 (its accumulating mutant): the value is the press's plus the whole travel, so 25 motions of 1 px reach
+	# what one of 25 does. Added motion by motion, each fifth of a step would snap away and the bar never move.
+	_lever.value = 20.0
+	_travel(_lever, 40.0, range(1, 26))
+	if not is_equal_approx(_lever.value, 22.5):
+		_fail("25 motions of 1 px from 20 gave %s, not 22.5" % _lever.value)
 	_lever.value = 20.0
 	_lever.most_per_px = 0.02
 	_travel(_lever, 40.0, [100.0])
