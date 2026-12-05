@@ -62,7 +62,7 @@ func _check_the_beat_holds_and_hides() -> void:
 	space.keycode = KEY_SPACE
 	space.pressed = true
 	_main._unhandled_input(space)
-	_main._hud.clock_cluster.pause_toggled.emit()
+	_main._hud.clock_cluster.pause_pressed.emit()
 	_main._hud.clock_cluster.speed_selected.emit(3)
 	if not clock.paused:
 		_fail("a door ran the clock past the polls closing")

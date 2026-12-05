@@ -13,6 +13,7 @@ extends RefCounted
 ## by itself (the 5.3 closing gate, pain 3).
 
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
+const Sound = preload("res://src/ui/sound.gd")
 
 var _clock: Node
 var _reasons := {}
@@ -39,12 +40,24 @@ func release(reason: String) -> void:
 		_clock.paused = _before
 
 
+## The pause button, which only ever stops: news had just stopped the clock, the player's
+## press meant for the running one toggled it back, and the next did the same (blind play
+## 2026-12-05, two months lost). Every hold goes with it, so no answer gives the clock back.
+## Space is the toggle and a speed is the way back (main.gd).
+static func press_pause(main) -> void:
+	if not main._clock.paused:
+		Sound.cue(main, "pause")
+	main._holds.stop()
+	main._paused_for_decision = false  # or a closed system screen takes the hold again
+	main._update_top_bar()
+
+
 ## The player's own press overrides every hold; the caller then toggles.
 func by_hand() -> void:
 	_reasons.clear()
 
 
-## Stopped, with nothing to give it back: a new game.
+## Stopped, with nothing to give it back: a new game, or the pause button.
 func stop() -> void:
 	_reasons.clear()
 	_clock.paused = true
