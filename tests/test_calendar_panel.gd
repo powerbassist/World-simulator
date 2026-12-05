@@ -147,9 +147,10 @@ func _check_only_a_wait_announces_a_return(panel, state) -> void:
 	ns.law_cooldown_months[act.id] = K.BOOKING_HORIZON_MONTHS + 1
 	ns.law_cooldown_months[plain.id] = K.BOOKING_HORIZON_MONTHS + 2
 	for i in K.LATER_SHOWN:
-		ns.diplo_cooldown_months["state_visit|%s" % ["DEU", "ITA", "ESP", "POL", "BEL", "NLD"][i]] = K.BOOKING_HORIZON_MONTHS + 3
+		ns.diplo_cooldown_months["state_visit|%s" % state.nations.keys()[i]] = K.BOOKING_HORIZON_MONTHS + 3
 	_refresh(panel)
-	var later := _live_lines(panel._body).filter(func(line: String) -> bool: return line.begins_with("    "))
+	var lines := _live_lines(panel._body)
+	var later := lines.slice(lines.find("LATER") + 1)  # the footer is the body's last section
 	var all := "\n".join(later)
 	if all.contains(shut_line) or not all.contains(open_line):
 		_fail("LATER read:\n%s" % all)

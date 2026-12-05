@@ -57,10 +57,8 @@ static func announced(rows: Array, state, loader) -> Array:
 ## The law behind a diary row: the book's, else a drafted one from the register.
 static func law_of(loader, ns, id: String):
 	var law = Bills.by_id(loader, id)
-	if law == null:
-		for composed in Law.composed_register(ns):
-			if String(composed.id) == id:
-				return composed
+	if law == null and ns.custom_laws.has(id):
+		return Law.composed_from_dict(ns.custom_laws[id])
 	return law
 
 
