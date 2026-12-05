@@ -11,7 +11,10 @@ extends RefCounted
 ## A row is [name, copy, read, default, absent_ok]:
 ##   copy      how duplicate_state() carries it -- SCALAR assigned, DEEP through
 ##             duplicate(true) (every container, so a projection owns every level
-##             of what it ticks), NONE not at all.
+##             of what it ticks), NONE not at all, SHARED by reference -- CONTENT
+##             only, a register nothing writes after it is attached (the budget
+##             forecast's copy, 2026-12-05: tax_library's deep copy was 6.6 of its
+##             32 ms, for rows that are the loader's own dictionaries anyway).
 ##   read      how from_dict() restores it, or NOT_SAVED when to_dict() leaves it
 ##             out. VALUE casts to the default's type; COPIED deep-copies the
 ##             payload; the rest name a reader in nation_field_readers.gd.
@@ -32,7 +35,7 @@ extends RefCounted
 # the size ratchet's 300 at V5.2c's `exposures` row, and five consts were four lines.
 enum { COL_NAME, COL_COPY, COL_READ, COL_DEFAULT, COL_ABSENT_OK }
 
-enum { NONE, SCALAR, DEEP }
+enum { NONE, SCALAR, DEEP, SHARED }
 enum {
 	NOT_SAVED, VALUE, COPIED, FLOAT_MAP, INT_MAP, STRING_MAP, SORTED_STRINGS, ROWS,
 	FLOAT_MAP_TYPED, STRING_MAP_TYPED, BOOL_MAP_TYPED, PLEDGES, PROGRAMME,
@@ -287,7 +290,7 @@ const FIELDS := [
 	["processes", DEEP, ROWS, [], true],  # V5.3 a: absent is nothing in progress
 	["sector_shares", DEEP, COPIED, {}, true],  # V5.3 a: absent is nothing moved (overrides only)
 	["sector_factor", DEEP, NOT_SAVED, {}, true],  # V5.3 a: derived, re-derived on load (Sectors.rebuild)
-	["tax_library", DEEP, NOT_SAVED, {}, true],  # V5.3 e: content, re-attached on load (TaxLibrary.reattach)
+	["tax_library", SHARED, NOT_SAVED, {}, true],  # V5.3 e: content, re-attached on load (TaxLibrary.reattach)
 	["sector_priorities", DEEP, COPIED, {}, true],  # V5.3 a: absent is no priority
 	["sector_priority_rest", DEEP, COPIED, {}, true],  # V5.3 a: absent is no wait
 	["sector_drift", DEEP, COPIED, {}, true],  # V5.3 a + b: absent is a drift that begins next month

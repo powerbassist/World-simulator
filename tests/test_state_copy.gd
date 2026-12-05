@@ -23,6 +23,7 @@ const Economy = preload("res://src/sim/economy.gd")
 const Budget = preload("res://src/sim/budget.gd")
 const Opinion = preload("res://src/sim/opinion.gd")
 const Relations = preload("res://src/core/relations.gd")
+const Fields = preload("res://src/core/nation_fields.gd")
 
 const SENTINEL_KEY := "__test_state_copy_sentinel__"
 const SENTINEL_NUMBER := -987654.321
@@ -40,6 +41,7 @@ const NOT_COPIED := {
 }
 
 var _failures: Array[String] = []
+var _shared := {}
 
 
 func _init() -> void:
@@ -110,6 +112,9 @@ func _init() -> void:
 			Events.announce(staged_ns, staged_event, 1234, {})
 			staged_ns.event_history.append({"event_id": "copy_probe_event", "event_name": "Copy probe", "choice_id": "copy_probe_choice", "choice_label": "Copy probe", "defaulted": false, "year": 2026, "month": 1})
 
+	for row in Fields.FIELDS:
+		if row[Fields.COL_COPY] == Fields.SHARED:
+			_shared[row[Fields.COL_NAME]] = true
 	var copy = state.duplicate_state()
 
 	_check_pair("GameState", state, copy)
@@ -130,6 +135,12 @@ func _check_pair(where: String, original, copy) -> void:
 
 	for name in names:
 		if NOT_COPIED.has(name):
+			continue
+		# A SHARED row is content the copy reads through the original's reference;
+		# test_nation_fields.gd holds each one's reason, and here it must be that reference.
+		if where.begins_with("NationState") and _shared.has(name):
+			if not is_same(original.get(name), copy.get(name)):
+				_fail("%s.%s: SHARED content was copied" % [where, name])
 			continue
 		var a = original.get(name)
 		var b = copy.get(name)

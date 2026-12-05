@@ -11,14 +11,28 @@ const F = preload("res://src/core/nation_fields.gd")
 const Readers = preload("res://src/core/nation_field_readers.gd")
 
 
-## `dst` is a fresh NationState; every copied container is its own.
-static func copy_into(src, dst) -> void:
+## The copy's names by kind, as StringNames, built once at load: get()/set() by a
+## String name interns it on every call, and the per-row match on top of that was
+## about a third of the budget forecast's 32 ms world copy (41 nations x 263 rows).
+static var _assigned: Array[StringName] = _names_of([F.SCALAR, F.SHARED])
+static var _deep: Array[StringName] = _names_of([F.DEEP])
+
+
+static func _names_of(kinds: Array) -> Array[StringName]:
+	var out: Array[StringName] = []
 	for row in F.FIELDS:
-		match row[F.COL_COPY]:
-			F.SCALAR:
-				dst.set(row[F.COL_NAME], src.get(row[F.COL_NAME]))
-			F.DEEP:
-				dst.set(row[F.COL_NAME], src.get(row[F.COL_NAME]).duplicate(true))
+		if kinds.has(row[F.COL_COPY]):
+			out.append(StringName(row[F.COL_NAME]))
+	return out
+
+
+## `dst` is a fresh NationState; every copied container is its own, except a SHARED
+## row's content, which the copy reads through the same reference.
+static func copy_into(src, dst) -> void:
+	for name in _assigned:
+		dst.set(name, src.get(name))
+	for name in _deep:
+		dst.set(name, src.get(name).duplicate(true))
 
 
 ## The values ARE the live fields, as they always were: the save path stringifies
