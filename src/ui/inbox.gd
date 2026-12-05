@@ -82,6 +82,7 @@ var _lane_of := {}   # id -> lane
 var _asked := {}     # id -> {title, body, actions}: what a decision or request row asks, for the file page
 var _notes := {}     # id -> {title, body, head, count, open, more}: a NOTES row's group and fold
 var _next_id := 0
+var _until := {}  # id -> Callable, true once the card's decision is answered (until())
 var _slid := false
 ## V5.3-0 gate G9 ("no clear all button for notes"): beside the NOTES heading, shown
 ## while a note stands. Notes only -- a decision is never cleared in bulk.
@@ -409,9 +410,35 @@ static func fold(text: String) -> String:
 	return text.substr(0, cut) + FOLD_MARK
 
 
+## A decision card stays, opened or not, until its decision is answered (blind play 2026-12-05, #9: "the inbox card
+## vanished once opened"). `answered` is asked every frame, so every way of answering takes the card and none of them
+## has to say so.
+func until(id: String, answered: Callable) -> void:
+	if _cards.has(id):
+		_until[id] = answered
+
+
+## True while a month closes across frames (month_runner.gd): the state is half a month then, so no card is judged on it.
+var closing := Callable()
+
+
+## Takes down every card whose decision is answered.
+func settle() -> void:
+	if closing.is_valid() and closing.call():
+		return
+	for id in _until.keys():
+		if _until[id].call():
+			dismiss(id)
+
+
+func _process(_delta: float) -> void:
+	settle()
+
+
 func dismiss(id: String) -> void:
 	if not _cards.has(id):
 		return
+	_until.erase(id)
 	var card: Control = _cards[id]
 	var lane: String = _lane_of[id]
 	_cards.erase(id)
