@@ -96,9 +96,9 @@ func _check_the_election_holds() -> void:
 	_key(KEY_SPACE)
 	if not clock.paused:
 		_fail("Space ran the clock behind the election result")
-	_main._hud.clock_cluster.pause_toggled.emit()
+	_main._hud.clock_cluster.pause_pressed.emit()
 	if not clock.paused:
-		_fail("the cluster's play ran the clock behind the election result")
+		_fail("the cluster's pause ran the clock behind the election result")
 	_main._hud.clock_cluster.speed_selected.emit(3)
 	if not clock.paused:
 		_fail("a speed click ran the clock behind the election result")
