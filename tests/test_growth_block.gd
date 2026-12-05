@@ -21,7 +21,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const AccentRule = preload("res://src/ui/accent_rule.gd")
 const Num = preload("res://src/ui/num.gd")
 
-const TERMS := ["trend", "gap", "demand", "external", "coercion", "firm", "unrest",
+const TERMS := ["trend", "gap", "demand", "external", "coercion", "firm", "regulation", "unrest",
 	"cycle", "inflation", "energy", "process", "clamp"]
 
 var _failures: Array[String] = []
@@ -215,7 +215,7 @@ func _apart(a: Color, b: Color) -> float:
 func _quiet_month() -> void:
 	var history := _history()
 	for entry in history:
-		for term in ["demand", "firm", "process", "energy"]:
+		for term in ["demand", "firm", "regulation", "process", "energy"]:
 			entry["growth_annual_pct"] -= entry["growth_terms"][term]
 			entry["growth_terms"][term] = 0.0
 	_months_of(history)
