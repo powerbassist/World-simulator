@@ -729,8 +729,8 @@ func _build_sidebar() -> void:
 	)
 
 
-## The player's own pause/play (Space, the clock cluster's button, and since
-## V5.1-d1a a speed picked on a paused clock) -- the only manual doors; everything
+## The player's own pause/play: Space, and since V5.1-d1a a speed picked on a paused
+## clock. The cluster's pause button only stops (ClockHolds.press_pause); everything
 ## else holds and releases through _holds (clock_holds.gd).
 ## A manual toggle means the player has taken ownership of the clock, so the
 ## arrival and programme flags drop with every hold, so no later answer, X or
@@ -748,8 +748,8 @@ func _toggle_pause_by_hand() -> void:
 	# click on the pre-month UI and state.
 	if _month_runner.replaying and _clock.paused: return
 	# A scene owns the clock (QA on #54: the clock ran behind "RE-ELECTED"): the
-	# election result holds until its Continue, by every door -- Space, the
-	# cluster's play, a speed (V5.1-d1a, G4) -- not only by the key.
+	# election result holds until its Continue, by every door -- Space and a
+	# speed (V5.1-d1a, G4) -- not only by the key.
 	if _stack != null and not _stack.accepts_hotkeys(): return
 	# V5.1-0c. The offer lives only until the clock first runs in a term, so the
 	# press that would forfeit it opens its file on the Folder instead -- once: when
@@ -787,7 +787,7 @@ func _exit_tree() -> void:
 ## places the pieces and deliberately wires none of them -- it has no clock and
 ## no GameState, and giving it either would put game control in a layout file.
 func _wire_hud() -> void:
-	_hud.clock_cluster.pause_toggled.connect(_toggle_pause_by_hand)
+	_hud.clock_cluster.pause_pressed.connect(ClockHolds.press_pause.bind(self))
 	_hud.clock_cluster.speed_selected.connect(_set_speed_by_hand)
 	_hud.title_bar.save_load_requested.connect(func():
 		_save_from_menu = false
