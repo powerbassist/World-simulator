@@ -131,7 +131,7 @@ func _check_the_guard_sees_the_desk() -> void:
 	# first tick would decide it for the player.
 	if not bool(unseen.get(_last, false)):
 		_fail("the decision in its last month is not held after the load: %s" % str(unseen))
-	if not bool(_main._paused_for_decision):
+	if not _main._holds.holds("decision"):
 		_fail("the load does not hold the clock for the decision in its last month")
 	# A month before: unseen, quiet, so the guard catches it when its last month comes.
 	if not unseen.has(_next) or bool(unseen[_next]):
