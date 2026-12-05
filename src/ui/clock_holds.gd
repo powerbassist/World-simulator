@@ -14,7 +14,6 @@ extends RefCounted
 
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const Sound = preload("res://src/ui/sound.gd")
-const ProgrammeFile = preload("res://src/ui/programme_file.gd")
 
 var _clock: Node
 var _reasons := {}
@@ -44,24 +43,13 @@ func release(reason: String) -> void:
 ## The pause button, which only ever stops: news had just stopped the clock, the player's
 ## press meant for the running one toggled it back, and the next did the same (blind play
 ## 2026-12-05, two months lost). Every hold goes with it, so no answer gives the clock back.
-## Space is the toggle and a speed is the way back (main.gd). Under a scene or a system
-## screen a held clock needs nothing: those holds and flags are theirs, as the keys leave them.
+## Space is the toggle and a speed is the way back (main.gd).
 static func press_pause(main) -> void:
-	if main._stack.top() < ScreenStack.SCENE or not main._clock.paused:
-		if not main._clock.paused:
-			Sound.cue(main, "pause")
-		main._holds.stop()
-		taken_by_hand(main, true)
-	main._update_top_bar()  # the toggle button lit again after its own click
-
-
-## What a hand on the clock takes from the game's own pauses, by either door (the pause
-## button, and main.gd's toggle): both flags, so no later answer or CHOOSE gives the clock
-## back. `keep_offer`, the button's: it never passes the offer's guard (main.gd), so the flag
-## of an offer the Folder has not shown stays for the next play press to read (V5.1-0c).
-static func taken_by_hand(main, keep_offer := false) -> void:
-	main._paused_for_decision = false
-	main._paused_for_programme = keep_offer and main._paused_for_programme and ProgrammeFile.offer_waits(main)
+	if not main._clock.paused:
+		Sound.cue(main, "pause")
+	main._holds.stop()
+	main._paused_for_decision = false  # or a closed system screen takes the hold again
+	main._update_top_bar()
 
 
 ## The player's own press overrides every hold; the caller then toggles.

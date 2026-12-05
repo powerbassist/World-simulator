@@ -96,13 +96,9 @@ func _check_the_election_holds() -> void:
 	_key(KEY_SPACE)
 	if not clock.paused:
 		_fail("Space ran the clock behind the election result")
-	_main._paused_for_decision = true
 	_main._hud.clock_cluster.pause_pressed.emit()
 	if not clock.paused:
 		_fail("the cluster's pause ran the clock behind the election result")
-	if not _main._holds._reasons.has("election") or not _main._paused_for_decision:
-		_fail("a pause press under the election result took the scene's hold or the arrival flag")
-	_main._paused_for_decision = false
 	_main._hud.clock_cluster.speed_selected.emit(3)
 	if not clock.paused:
 		_fail("a speed click ran the clock behind the election result")

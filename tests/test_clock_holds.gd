@@ -43,6 +43,7 @@ func _process(_delta: float) -> bool:
 		3:
 			# No day may pass on its own: every check reads the holds, not the frame time.
 			_main._clock.set_process(false)
+			_check_pause_keeps_the_offer()
 			_check_the_programme_choice()
 			_check_save_load()
 			_check_the_state_visit()
@@ -81,6 +82,22 @@ func _process(_delta: float) -> bool:
 			_finish()
 			return true
 	return false
+
+
+## A pause press on a new game keeps the offer's guard: the next speed opens the Folder. Then
+## Space runs and Pause stops, so the choice that follows meets a clock the player paused.
+func _check_pause_keeps_the_offer() -> void:
+	var cluster = _main._hud.clock_cluster
+	_click(cluster._pause_button)
+	_click(cluster._speed_buttons[1])
+	_expect(true, "a speed after a pause press ran the clock past an offer never shown")
+	if not _main._windows.is_open("events"):
+		_fail("a speed after a pause press did not open the offer on the Folder")
+	_main._windows.close("events")
+	_space()
+	_expect(false, "premise: Space with the offer shown did not run the clock")
+	_click(cluster._pause_button)
+	_expect(true, "the pause button did not stop the clock on the new game")
 
 
 func _check_the_programme_choice() -> void:
@@ -253,6 +270,7 @@ func _check_the_election_then_the_programme() -> void:
 	var chosen: int = ns.programme_chosen_term
 	ns.programme_chosen_term = ns.terms_served
 	_main._resume_if_decision_settled()  # nothing else holds the clock
+	_main._hud.clock_cluster.pause_pressed.emit()  # a pause press under the result changes nothing
 	# The footer's own two lines (election_panel.gd).
 	_main._election_panel.hide()
 	_main._election_panel.dismissed.emit()
