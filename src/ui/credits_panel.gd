@@ -17,6 +17,9 @@ signal closed
 
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const ATTRIBUTION_PATH := "res://ATTRIBUTION.md"
+## The portrait photos' CC BY(-SA) credits, made by tools/portrait_credits.py. Apart from
+## ATTRIBUTION.md because their titles name real people, which no other file may.
+const PORTRAITS_PATH := "res://PORTRAIT_CREDITS.txt"
 
 
 func _ready() -> void:
@@ -65,4 +68,5 @@ func _attribution_text() -> String:
 	var text := FileAccess.get_file_as_string(ATTRIBUTION_PATH)
 	if text.strip_edges().is_empty():
 		return tr("Nation economic statistics: World Bank Open Data (CC BY 4.0).\nBorder geometry: Natural Earth, public domain.")
-	return text
+	return text + "
+" + FileAccess.get_file_as_string(PORTRAITS_PATH)

@@ -68,10 +68,10 @@ ten nations in scope — rather than the database.
 
 The committed portraits under `assets/portraits/` are AI-generated images
 produced locally with RunDiffusion's Juggernaut X (Hyper variant, CivitAI,
-https://civitai.com/models/133005/juggernaut-xl), then duotoned by this repo's
+https://civitai.com/models/133005/juggernaut-xl), then cut out and cropped by this repo's
 own `tools/portraits.gd`. The model's licence permits use with credit; this is
-the credit. Every face is fictional — the roster is invented, and the prompts
-describe archetypes rather than naming any real person.
+the credit. Every character is fictional — the roster is invented, and the prompts
+describe archetypes rather than naming any real person. The photographs used as starting images are credited at the end of these credits (`PORTRAIT_CREDITS.txt`).
 
 The generation recipe (`tools/portraits_generate.py` +
 `tools/portraits_workflow.json`) depends on the local ComfyUI install that ran

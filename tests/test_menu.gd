@@ -217,6 +217,12 @@ func _check_structure() -> void:
 		if panel.get_parent().visible:
 			_fail("%s panel's holder is visible before anything opened it" % named[0])
 
+	# The licences' statements are in the game: both credit files, not the fallback line.
+	var credits: String = _menu._credits_panel._attribution_text()
+	for wanted in ["OpenStreetMap contributors", "PORTRAIT PHOTOGRAPHS", "creativecommons.org/licenses/by-sa/4.0/"]:
+		if not credits.contains(wanted):
+			_fail("the credits screen lacks %s" % wanted)
+
 	_menu._show(_menu._load_panel)
 	if not _menu._load_panel.get_parent().visible:
 		_fail("opening the load panel did not show its holder")
