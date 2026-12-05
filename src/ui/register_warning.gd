@@ -8,8 +8,9 @@ extends RefCounted
 ##   overrun_defaulted  a note: no answer by its date, so the overrun was paid;
 ##   lapse_warning      a note: the Union's money that lapses unless voted in time.
 ## RegionArrival's shape: a card waits and never touches the clock; out of government none comes;
-## one live card a subject (a second arrival beside an unanswered one is dropped); a card's Open
-## that cannot show its tab (a scene holds the screen) keeps the card.
+## one live card a subject (a second arrival beside an unanswered one is dropped). Open shows the tab
+## and keeps the card: it goes once answered (the programme tabled or building, Leave it, the ask's
+## answer), or at its X.
 ##
 ## What a card opens lives on main as a meta, not in a static: a load swaps in a fresh main
 ## (GameReload.swap). The inbox is not saved, so restore_after_load() raises again what still
@@ -38,7 +39,6 @@ static func arrive(main, report: Dictionary) -> void:
 	if not _ours(main):
 		return
 	var ns = main._state.player()
-	_settle(main, ns)
 	for note in report.get("units", []):
 		match String(note.get("kind", "")):
 			UnitWarnings.KIND:
@@ -76,15 +76,22 @@ static func restore_after_load(main) -> void:
 		_ask(main, String(copy["id"]))
 
 
-## An overrun card whose ask was answered on the Building tab goes (its Open would show nothing).
-static func _settle(main, ns) -> void:
+## Whether the card's decision is answered: a warning once its type is tabled or building there, an overrun ask once
+## it has its answer (or its programme is gone).
+static func _answered(main, w: Dictionary) -> bool:
+	var ns = main._state.player()
+	if String(w["kind"]) == "warning":
+		return _building(ns, String(w["type"]), String(w["region"])) or _tabled(ns, String(w["type"]), String(w["region"]))
+	var p := _programme(ns, String(w["id"]))
+	return p.is_empty() or p.has("answer")
+
+
+## "Leave it" on the register's bar answers the warning.
+static func _left(type_id: String, region: String, main) -> void:
 	var cards: Dictionary = main.get_meta(CARDS, {})
 	for card in cards.keys():
-		if String(cards[card]["kind"]) == "overrun":
-			var p := _programme(ns, String(cards[card]["id"]))
-			if p.is_empty() or p.has("answer"):
-				main._hud.inbox.dismiss(String(card))
-				cards.erase(card)
+		if String(cards[card]["subject"]) == SUBJECT + type_id + "|" + region:
+			main._hud.inbox.dismiss(String(card))
 
 
 static func _ours(main) -> bool:
@@ -119,6 +126,9 @@ static func _push(main, subject: String, title: String, body: String, opens: Dic
 	if not main.has_meta(CARDS):
 		main.set_meta(CARDS, {})
 		inbox.card_action.connect(_on_open.bind(main))
+		var register = main._windows.content("register")
+		if register != null:
+			register.warning_left.connect(_left.bind(main))
 	var cards: Dictionary = main.get_meta(CARDS)
 	for card in cards.keys():
 		if inbox.lane_of(String(card)) == "":
@@ -129,6 +139,7 @@ static func _push(main, subject: String, title: String, body: String, opens: Dic
 	var card: String = inbox.push(title, body, open)
 	opens["subject"] = subject
 	cards[card] = opens
+	inbox.until(card, func() -> bool: return _answered(main, opens))
 
 
 static func _on_open(card: String, _index: int, main) -> void:
@@ -143,11 +154,6 @@ static func _on_open(card: String, _index: int, main) -> void:
 	if String(w["kind"]) == "warning":
 		panel.open_from_warning(String(w["type"]), String(w["region"]), int(w["month"]))
 	main._windows.open(tab)
-	# Refused (a scene holds the screen): the card stays for later, as RegionArrival's does.
-	if not main._windows.is_open(tab):
-		return
-	cards.erase(card)
-	main._hud.inbox.dismiss(card)
 
 
 static func _programme(ns, programme_id: String) -> Dictionary:

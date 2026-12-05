@@ -332,9 +332,12 @@ func _check_held(verb: String, meta: String) -> void:
 	if button == null or not (button as Button).disabled:
 		_fail("%s: the verb is live while a law holds the slot" % verb)
 	var line = _with_meta(meta)
-	var want := BillVerbs.tabled_reason(_main._state.player(), _main._loader)
+	var want := "%s %s" % [BillVerbs.tabled_reason(_main._state.player(), _main._loader),
+		Strings.t("Leave a month free of laws to table the finance bill.")]
 	if line == null or not (line as Control).is_visible_in_tree() or (line as Label).text != want:
 		_fail("%s: no visible line says why (%s)" % [meta, line.text if line != null else "<none>"])
+	elif (line as Label).theme_type_variation != "":
+		_fail("%s: the reason is not in body type (%s)" % [meta, (line as Label).theme_type_variation])
 
 
 ## Stop on a running fund closes it, and the row said whom it angers before.

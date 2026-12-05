@@ -22,6 +22,7 @@ const UnitBuild = preload("res://src/sim/unit_build.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const DoorRefusal = preload("res://src/ui/door_refusal.gd")
 
 const WIDTH := 360.0
 
@@ -125,10 +126,8 @@ static func _press(panel, body: Control) -> void:
 	press.pressed.connect(func() -> void: panel.table_programme())
 	PanelKit.buttons(body).add_child(press)
 	var said: String = why if why != "" else panel._refusal
-	var refusal := PanelKit.plain_line(body, said, PanelKit.Tone.PLAIN)
-	refusal.theme_type_variation = UiTheme.WARN_TEXT
+	var refusal := DoorRefusal.line(body, said)
 	refusal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	refusal.visible = said != ""
 	refusal.set_meta("refusal", true)
 
 
