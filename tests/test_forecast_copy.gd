@@ -15,8 +15,7 @@ extends SceneTree
 ##     drafts give from a copy that owns every container, the old copy;
 ##   - the live state, content included, is byte for byte what it was after that
 ##     projection ran: nothing writes through a shared reference;
-##   - the copy stays well under the old walk's time, measured beside it in this
-##     process (a ratio, because an absolute bound is the CI runner's speed).
+##   - the copy shares every SHARED row by identity and owns every DEEP container.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
@@ -26,11 +25,6 @@ const Forecast = preload("res://src/ui/budget_forecast.gd")
 const F = preload("res://src/core/nation_fields.gd")
 
 const MONTHS := 24
-## Median new copy over median old copy. Measured 0.5 (16 against 32 ms, Windows,
-## headless); 0.8 leaves room for a noisy runner and still fails a copy that went back
-## to deep-copying the library or to the per-row match.
-const MAX_RATIO := 0.8
-const ROUNDS := 7
 
 var _failures: Array[String] = []
 
@@ -44,7 +38,7 @@ func _init() -> void:
 		return
 	var state = GameState.new_game(loader, "FRA")
 	_check_paths_and_live_state(state, loader)
-	_check_copy_time(state)
+	_check_copy_shape(state)
 	_finish()
 
 
@@ -119,28 +113,22 @@ func _old_nations(src, dst) -> void:
 				dst.set(row[F.COL_NAME], src.get(row[F.COL_NAME]).duplicate(true))
 
 
-func _check_copy_time(state) -> void:
-	# The library alone is a third of the saving and would pass the ratio: pinned by identity.
-	if not is_same(state.duplicate_state().player().tax_library, state.player().tax_library):
+## Structural, not timed (a wall clock goes red on a loaded runner, pass 2 on #506):
+## the copy shares every SHARED row by identity, the 6.6 ms the library cost, and owns
+## every DEEP container, which is what a projection step writes into.
+func _check_copy_shape(state) -> void:
+	var copy = state.duplicate_state()
+	for id in state.nations:
+		for row in F.FIELDS:
+			var name: String = row[F.COL_NAME]
+			var shared: bool = is_same(copy.nations[id].get(name), state.nations[id].get(name))
+			if row[F.COL_COPY] == F.SHARED and not shared:
+				_fail("%s.%s is SHARED but the copy deep-copied it" % [id, name])
+			if row[F.COL_COPY] == F.DEEP and shared:
+				_fail("%s.%s is DEEP but the copy holds the live container" % [id, name])
+	# The loop holds the copy to the table; this holds the table to the saving.
+	if not is_same(copy.player().tax_library, state.player().tax_library):
 		_fail("the copy deep-copies tax_library again (6.6 of the old 32 ms)")
-	var NationState = state.player().get_script()
-	var old_usec: Array = []
-	var new_usec: Array = []
-	for i in ROUNDS:
-		var t := Time.get_ticks_usec()
-		for id in state.nations:
-			_old_nations(state.nations[id], NationState.new())
-		old_usec.append(Time.get_ticks_usec() - t)
-		t = Time.get_ticks_usec()
-		for id in state.nations:
-			state.nations[id].duplicate_state()
-		new_usec.append(Time.get_ticks_usec() - t)
-	old_usec.sort()
-	new_usec.sort()
-	var ratio := float(new_usec[ROUNDS / 2]) / maxf(1.0, float(old_usec[ROUNDS / 2]))
-	print("test_forecast_copy: nations copied in %d usec, the old walk %d (ratio %.2f)" % [new_usec[ROUNDS / 2], old_usec[ROUNDS / 2], ratio])
-	if ratio > MAX_RATIO:
-		_fail("the nation copy takes %.2f of the old walk's time, over %.2f: did a SHARED row go DEEP, or the walk back to row by row?" % [ratio, MAX_RATIO])
 
 
 func _fail(message: String) -> void:

@@ -290,6 +290,9 @@ const FIELDS := [
 	["processes", DEEP, ROWS, [], true],  # V5.3 a: absent is nothing in progress
 	["sector_shares", DEEP, COPIED, {}, true],  # V5.3 a: absent is nothing moved (overrides only)
 	["sector_factor", DEEP, NOT_SAVED, {}, true],  # V5.3 a: derived, re-derived on load (Sectors.rebuild)
+	# SHARED, so every duplicate_state() copy holds the live nation's dictionary: safe while
+	# it is read-only after attach/reattach (whole-value replacement only). An in-place write
+	# (`tax_library[k] = ...`, a row's field, erase) on any copy would move the live game.
 	["tax_library", SHARED, NOT_SAVED, {}, true],  # V5.3 e: content, re-attached on load (TaxLibrary.reattach)
 	["sector_priorities", DEEP, COPIED, {}, true],  # V5.3 a: absent is no priority
 	["sector_priority_rest", DEEP, COPIED, {}, true],  # V5.3 a: absent is no wait

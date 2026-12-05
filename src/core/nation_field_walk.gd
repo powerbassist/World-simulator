@@ -28,6 +28,8 @@ static func _names_of(kinds: Array) -> Array[StringName]:
 
 ## `dst` is a fresh NationState; every copied container is its own, except a SHARED
 ## row's content, which the copy reads through the same reference.
+## Kinds, not table rows, set the order: NationState has no setters, so no field reads
+## a sibling while it is written.
 static func copy_into(src, dst) -> void:
 	for name in _assigned:
 		dst.set(name, src.get(name))
