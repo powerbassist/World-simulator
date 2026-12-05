@@ -118,7 +118,9 @@ static func _others(key: String, value, money: Dictionary) -> Array[Dictionary]:
 	match key:
 		"society":
 			for term in value:
-				out.append(_society(String(term), float(value[term])))
+				var tag := _society(String(term), float(value[term]))
+				tag["society"] = true  # the answered file gives these a sentence of their own
+				out.append(tag)
 		"spending_pct_gdp":
 			for lever in value:
 				var label: String = Labels.portfolio(String(lever))

@@ -8,8 +8,9 @@ extends RefCounted
 ## Pure over `main`'s registers, read-only: the player's answer goes back through
 ## `Inbox.press`, which is the card's own button, so nothing here writes.
 ##
-##   kind "event"    the desk entry's event: a speaker's face and line, each choice with the
-##                   tags it carries (effect_tags.gd) and its default marked;
+##   kind "event"    the desk entry's event: a speaker's face and line, each choice with what
+##                   it books by voter group (EventPoints.of), its tags (effect_tags.gd) and its
+##                   default marked;
 ##   kind "request"  an audience request: the person, their ask, each answer with its price;
 ##   kind "other"    any other row (a treaty, a council vote, a bill, a fund): its words and
 ##                   its own answers.
@@ -18,6 +19,7 @@ extends RefCounted
 ## answer is taken, never a day the sim does not hold.
 
 const Events = preload("res://src/sim/events.gd")
+const EventPoints = preload("res://src/sim/event_points.gd")
 const Audiences = preload("res://src/sim/audiences.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const DateText = preload("res://src/ui/date_text.gd")
@@ -130,14 +132,20 @@ static func _event(main, id: String, event_id: String, file: Dictionary) -> Dict
 		who = _who(main, speaker, quote)
 	var choices: Array = []
 	var actions: Array = file["actions"]
+	var booked := EventPoints.of(main._state, main._loader, event_id)
 	for i in mini(actions.size(), ev.choices.size()):
 		var choice: Dictionary = ev.choices[i]
 		var tags := EffectTags.of(choice, EffectTags.booked(main._state, main._loader, choice))
 		var row := _choice(actions[i], Strings.choice_label(ev.id, choice), Strings.choice_short(ev.id, choice),
 			tags, bool(choice.get("is_default", false)), Strings.choice_summary(ev.id, choice))
 		row["tip"] = EffectTags.hover(tags)  # priced with the tags, when the page is built
+		row["effect"] = booked["choices"][String(choice.get("id", ""))]
+		# What the group chart does not draw: money, a sector, society.
+		var rest: Dictionary = (choice.get("effects", {}) as Dictionary).duplicate()
+		rest.erase("bloc_offset")
+		row["rest"] = EffectTags.of({"effects": rest}, row["effect"]["money"])
 		choices.append(row)
-	return {"id": id, "kind": "event", "micro": Strings.t("Decision"), "title": title, "situation": Strings.row_summary("events", ev),
+	return {"id": id, "kind": "event", "event_id": event_id, "half_months": int(booked["half_months"]), "micro": Strings.t("Decision"), "title": title, "situation": Strings.row_summary("events", ev),
 		"by_text": _by(last), "by_month": last, "who": who, "choices": choices, "subject": subject_of(main, ev)}
 
 

@@ -19,6 +19,9 @@ extends SceneTree
 ##     tags and on the page button's hover, never folded into "+N"; a choice with no money shows none;
 ##   - an event answered blind (the author's pick B, 2026-12-05): its inbox card carries no answer, names what
 ##     silence does and only opens the file;
+##   - the figures by voter group (the pick's second half): six a choice, the sim query's own, never the UI's
+##     arithmetic; two choices whose words read alike read apart; after the answer the file stays as "Decided"
+##     with the figures booked, what happens next in dated rows, and what was not chosen;
 ##   - the `short` label: optional, at most SHORT_MAX characters, absent reads as no short.
 
 const GameEvent = preload("res://src/core/event.gd")
@@ -38,6 +41,10 @@ const Strings = preload("res://src/ui/strings.gd")
 const Events = preload("res://src/sim/events.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const Labels = preload("res://src/ui/labels.gd")
+const EventPoints = preload("res://src/sim/event_points.gd")
+const ChartDiverge = preload("res://src/ui/chart_diverge.gd")
+const Num = preload("res://src/ui/num.gd")
+const DateText = preload("res://src/ui/date_text.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -63,6 +70,8 @@ func _process(_delta: float) -> bool:
 	_check_every_option_keeps_its_title()
 	_check_the_crossing_says_its_cost()
 	_check_every_money_choice_says_it()
+	_check_the_chart_and_the_decided_file()
+	_check_the_folder_and_the_other_rows()
 	_finish()
 	return true
 
@@ -341,6 +350,198 @@ func _check_the_crossing_says_its_cost() -> void:
 	ns.event_queue.clear()
 
 
+const CROSSING := "for_neighbour_checks"
+
+
+func _ask_the_crossing() -> String:
+	var ns = _main._state.player()
+	var ev = Events.event_by_id(_main._loader, CROSSING)
+	var entry := {"event_id": CROSSING, "event_name": ev.event_name, "months_left": 3, "severity": 1,
+		"category": ev.category, "interrupt": false}
+	ns.event_queue.assign([entry])
+	DeskCards.push(_main, ev, entry)
+	for id in _main._event_cards:
+		if String(_main._event_cards[id]) == CROSSING:
+			return String(id)
+	return ""
+
+
+## The group charts drawn under `node`, each as {blocs: [bar values], text: every word of it}.
+func _charts(node: Node) -> Array:
+	return node.find_children("*", "", true, false).filter(func(n: Node) -> bool:
+		return n.has_meta("event_chart") and not n.is_queued_for_deletion()).map(func(chart: Node) -> Dictionary:
+			var said := PackedStringArray()
+			_texts(chart, said)
+			return {"bars": chart.find_children("*", "", true, false).filter(func(n: Node) -> bool:
+				return n.get_script() == ChartDiverge).map(func(n) -> float: return n.value), "text": " | ".join(said)})
+
+
+## The chart says, group by group in the sim's order, what the query says for `effect`.
+func _check_a_chart(chart: Dictionary, effect: Dictionary, what: String) -> void:
+	var bars: Array = chart["bars"]
+	if bars.size() != OpinionK.BLOC_KEYS.size():
+		_fail("%s draws %d groups, not %d" % [what, bars.size(), OpinionK.BLOC_KEYS.size()])
+		return
+	for i in bars.size():
+		var bloc: String = OpinionK.BLOC_KEYS[i]
+		var points := float(effect["blocs"].get(bloc, 0.0))
+		var want := 0.0 if absf(points) < 0.05 else points
+		if not is_equal_approx(float(bars[i]), want):
+			_fail("%s draws %f for %s, the query says %f" % [what, bars[i], bloc, points])
+		var row := "%s | %d %% | %s" % [Labels.bloc(bloc), roundi(100.0 * float(OpinionK.BLOC_SIZE[bloc])),
+			Num.f(0.0, 1) if want == 0.0 else Num.fs(want, 1)]
+		if not String(chart["text"]).contains(row):
+			_fail("%s has no row '%s': %s" % [what, row, chart["text"]])
+	var total := float(effect["total"])
+	if not String(chart["text"]).contains("%s pt" % (Num.f(0.0, 1) if absf(total) < 0.05 else Num.fs(total, 1))):
+		_fail("%s does not give the weighted total %f: %s" % [what, effect["total"], chart["text"]])
+
+
+func _said(node: Node) -> String:
+	var out := PackedStringArray()
+	_texts(node, out)
+	return "\n".join(out).to_lower()  # headings are drawn upper case
+
+
+func _check_says(node: Node, wanted: Array, what: String) -> void:
+	var said := _said(node)
+	for want in wanted:
+		if not said.contains(String(want).to_lower()):
+			_fail("%s does not say '%s': %s" % [what, want, said])
+
+
+func _live_button(node: Node, text: String) -> Button:
+	for b in node.find_children("*", "Button", true, false):
+		if (b as Button).text == text and not b.is_queued_for_deletion():
+			return b
+	return null
+
+
+func _by_month(months: int) -> String:
+	var last := int(_main._state.year) * 12 + int(_main._state.month) - 1 + months
+	var year := floori(last / 12.0)
+	var month := last % 12 + 1
+	return "By %s" % (DateText.month_long(month) if year == int(_main._state.year) else DateText.month_long_year(month, year))
+
+
+func _check_the_chart_and_the_decided_file() -> void:
+	var ev = Events.event_by_id(_main._loader, CROSSING)
+	var card := _ask_the_crossing()
+	var asked := EventPoints.of(_main._state, _main._loader, CROSSING)
+	FilesDriver.activated(_main, card)
+	var view = FilesDriver.view_of(_main)
+	view._rebuild()
+	var charts := _charts(view)
+	if charts.size() != ev.choices.size():
+		_fail("the crossing's file draws %d charts for %d choices" % [charts.size(), ev.choices.size()])
+		return
+	for i in charts.size():
+		_check_a_chart(charts[i], asked["choices"][ev.choices[i]["id"]], "the crossing's choice %d" % i)
+	if charts[1]["bars"] == charts[2]["bars"]:
+		_fail("'%s' and '%s' read alike: %s" % [ev.choices[1]["id"], ev.choices[2]["id"], charts[1]["bars"]])
+	_check_says(view, ["What each group thinks of you", "All voters, weighted", "No money, no sector touched."], "the crossing's file")
+	_main._hud.inbox.push("Another file", "Body", [{"label": "Yes"}])  # something still waits after the answer
+	var buttons: Array[Button] = []
+	_buttons(view, buttons)
+	buttons[1].pressed.emit()
+	view._rebuild()
+	var chosen := String(ev.choices[1]["id"])
+	var today: String = DateText.date_long(int(_main._state.day), int(_main._state.month), int(_main._state.year))
+	_check_says(view, ["Decided · %s" % today, "Your answer", Strings.choice_label(ev.id, ev.choices[1]), "What happens next", "Now",
+		"Booked on what each group thinks of you: %s" % Labels.bloc("rural"), "on Opinion’s Events line.", _by_month(int(asked["half_months"])),
+		"More than half", "It does not wear off.", "Money, sectors", "Nothing: this answer moves opinion only.", "Not chosen",
+		Strings.choice_label(ev.id, ev.choices[0]) + ":", Strings.choice_label(ev.id, ev.choices[2]) + ":"], "the answered file")
+	_check_says(view, ["Still on your desk"], "the answered file")
+	if _live_button(view, "Another file") == null:
+		_fail("the answered file does not open what still waits")
+	var after := _charts(view)
+	if after.size() != 1:
+		_fail("the answered file draws %d charts, not the chosen choice's one" % after.size())
+	else:
+		# The figures asked before the answer: asked again now they would be another month's.
+		_check_a_chart(after[0], asked["choices"][chosen], "the answered file")
+	var door := _live_button(view, "Opinion ›")
+	if door == null:
+		_fail("the answered file has no door to Opinion")
+	else:
+		_main._windows.close_all()
+		door.pressed.emit()
+		if not _main._windows.is_open("society"):
+			_fail("'Opinion ›' opened %s" % [_main._windows.open_ids()])
+	_main._windows.open("file")
+	view._rebuild()
+	var close := _live_button(view, "Close")
+	if close == null:
+		_fail("the answered file has no Close")
+		return
+	close.pressed.emit()
+	if _main._windows.is_open("file"):
+		_fail("Close left the answered file open")
+	_main._windows.open("file")
+	view._rebuild()
+	if _said(view).contains("what happens next"):
+		_fail("a closed file came back as the answer")
+
+
+## The Folder answers a desk entry with no card the same way; a money answer says what the Books take, a sector
+## answer names the growth line.
+func _check_the_folder_and_the_other_rows() -> void:
+	var ns = _main._state.player()
+	var ev = Events.event_by_id(_main._loader, CROSSING)
+	ns.event_queue.assign([{"event_id": CROSSING, "event_name": ev.event_name, "months_left": 3, "severity": 1,
+		"category": ev.category, "interrupt": false}])
+	var asked := EventPoints.of(_main._state, _main._loader, CROSSING)
+	var folder = _main._events_panel
+	_main._windows.open("events")
+	folder.select("desk:" + CROSSING)
+	var buttons: Array[Button] = []
+	_buttons(folder._page, buttons)
+	if buttons.size() != ev.choices.size():
+		_fail("premise: the Folder's desk page has %d buttons" % buttons.size())
+		return
+	buttons[0].pressed.emit()
+	folder._process(0.0)
+	var bn := float(asked["choices"]["staff_the_crossing"]["money"]["spending_pct_gdp"]["infrastructure"])
+	_check_says(folder._page, ["Decided ·", "What happens next", "Books: %s spending %s a year, from this month, with no vote."
+		% [Labels.portfolio("infrastructure"), EffectsStrip.sum_text(bn)]], "the Folder after a money answer")
+	if _said(folder._page).contains("nothing: this answer moves opinion only."):
+		_fail("a money answer reads 'opinion only'")
+	var close := _live_button(folder._page, "Close")
+	if close == null:
+		_fail("the Folder's answered page has no Close")
+	else:
+		close.pressed.emit()
+		folder._process(0.0)
+		if _said(folder._page).contains("what happens next"):
+			_fail("the Folder's Close left the answered page")
+	# A sector answer: relief and burden each name the line Economy draws it under.
+	var swept := {}
+	for other in _main._loader.events:
+		for i in other.choices.size():
+			var burden := float((other.choices[i]["effects"].get("company", {}) as Dictionary).get("burden", 0.0))
+			if burden == 0.0 or swept.has(signf(burden)):
+				continue
+			ns.event_queue.assign([{"event_id": String(other.id), "months_left": 2}])
+			folder.select("desk:" + String(other.id))
+			buttons = []
+			_buttons(folder._page, buttons)
+			if i >= buttons.size() or buttons[i].disabled:
+				continue
+			var sector := String(other.choices[i]["effects"]["company"]["sector"])
+			var moved: float = EventPoints.of(_main._state, _main._loader, String(other.id))["choices"][other.choices[i]["id"]]["sectors"][sector]
+			if is_zero_approx(moved):
+				continue
+			swept[signf(burden)] = true
+			buttons[i].pressed.emit()
+			folder._process(0.0)
+			var words := "%s’s burden grew: growth, on Economy’s line ‘Your aid to firms’." if moved > 0.0 \
+				else "%s’s burden eased: growth, on Economy’s line ‘Your aid to firms’."
+			_check_says(folder._page, [words % Labels.sector(sector)], "%s.%s answered" % [other.id, other.choices[i]["id"]])
+	if swept.size() != 2:
+		_fail("premise: a relief and a burden were not both answered (%s)" % [swept.keys()])
+	ns.event_queue.clear()
+
+
 ## Every choice of data/events that moves a spending line, a tax or the other revenue says one sum per thing it
 ## moves: other revenue alone (the applier does not recompute for it), and three cuts at once (nothing folds them away).
 func _check_every_money_choice_says_it() -> void:
@@ -453,6 +654,7 @@ func _check_a_gone_file() -> void:
 	AudienceDriver.refresh(_main)
 	var view = FilesDriver.view_of(_main)
 	_main._windows.open("file")
+	view.show_file("card_gone")
 	view._rebuild()
 	var texts := PackedStringArray()
 	_texts(view, texts)
