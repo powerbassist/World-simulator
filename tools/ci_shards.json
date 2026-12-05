@@ -353,6 +353,7 @@
    "tests/test_dev_commands.gd",
    "tests/test_budget_forecast.gd",
    "tests/test_forecast_copy.gd",
+   "tests/test_event_points.gd",
    "tests/test_playability.gd",
    "tests/test_acknowledgments.gd",
    "tests/test_strings.gd",
