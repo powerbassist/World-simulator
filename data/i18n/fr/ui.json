@@ -342,7 +342,7 @@
   "%s pts unemployment": "%s pt de chômage",
   "Backing it earns %s goodwill (+%s); opposing it costs %s; abstaining costs nothing.": "La soutenir rapporte %s de crédit (+%s) ; s'y opposer coûte %s ; s'abstenir ne coûte rien.",
   "You are paying %s%% of GDP in side-payments to this council (%d months left).": "Vous versez %s %% du PIB en compensations à ce Conseil (%d mois restants).",
-  "Structural floor %s%%.": "Plancher structurel : %s %%.",
+  "Unemployment floor %s%%.": "Plancher structurel : %s %%.",
   "Population %sM.": "Population : %s M.",
   "Inflation %s%%, %s since the start.": "Inflation : %s %%, %s depuis le début.",
   "Debt %s%% of GDP.": "Dette : %s %% du PIB.",

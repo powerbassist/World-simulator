@@ -141,7 +141,7 @@ func _refresh() -> void:
 	var debt_drawn := _charted("debt_to_gdp_pct")
 	if not unemployment_drawn:
 		PanelKit.figure(_labour, "%s%%" % Num.f(ns.unemployment_pct, 1), tr("unemployment"))
-	PanelKit.line(_labour, tr("Structural floor %s%%.") % Num.f(ns.structural_unemployment_pct, 1))
+	PanelKit.line(_labour, tr("Unemployment floor %s%%.") % Num.f(ns.structural_unemployment_pct, 1))
 	if not unemployment_drawn:
 		_trend(_labour, "unemployment_pct")
 	PanelKit.line(_labour, tr("Population %sM.") % Num.f((ns.population / 1_000_000.0), 1))
