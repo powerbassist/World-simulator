@@ -137,8 +137,7 @@ func _check_only_a_wait_announces_a_return(panel, state) -> void:
 		var total: int = state.year * 12 + (state.month - 1) + months
 		panel._grid.show_month(total / 12, total % 12 + 1)
 		panel._grid._pick(1)
-		var day := "
-".join(_live_lines(panel._body))
+		var day := "\n".join(_live_lines(panel._body))
 		if months == 1 and day.contains(shut_line):
 			_fail("the month page announces a law in force: '%s'" % shut_line)
 		if months == 2 and not day.contains(open_line):
@@ -151,13 +150,23 @@ func _check_only_a_wait_announces_a_return(panel, state) -> void:
 		ns.diplo_cooldown_months["state_visit|%s" % ["DEU", "ITA", "ESP", "POL", "BEL", "NLD"][i]] = K.BOOKING_HORIZON_MONTHS + 3
 	_refresh(panel)
 	var later := _live_lines(panel._body).filter(func(line: String) -> bool: return line.begins_with("    "))
-	var all := "
-".join(later)
+	var all := "\n".join(later)
 	if all.contains(shut_line) or not all.contains(open_line):
-		_fail("LATER read:
-%s" % all)
+		_fail("LATER read:\n%s" % all)
 	if later.size() != K.LATER_SHOWN:
 		_fail("LATER drew %d rows of %d" % [later.size(), K.LATER_SHOWN])
+
+	# Nothing inside the horizon: "Next" then reads past it, and skips the Act there too.
+	state.appointments.clear()
+	ns.diplo_cooldown_months.clear()
+	ns.event_queue.clear()
+	for org in state.orgs.values():
+		org["months_to_next"] = 0
+	if not Calendar.upcoming(state, K.BOOKING_HORIZON_MONTHS).is_empty():
+		_fail("stage: the horizon is not empty: %s" % [Calendar.upcoming(state, K.BOOKING_HORIZON_MONTHS)])
+	_refresh(panel)
+	if panel._next_up.text.contains(shut_line) or not panel._next_up.text.contains(open_line):
+		_fail("Next past the horizon read '%s'" % panel._next_up.text)
 
 	# A drafted repeal is on no book: the composed register names it, and spent it is dropped.
 	ns.custom_laws["draft_spent_repeal"] = {"id": "draft_spent_repeal", "repeals": "nothing_passed"}
