@@ -207,6 +207,9 @@ func register(id: String, title: String, content: Control, key: int = KEY_NONE, 
 	# called hide_close_button() after each of its 18 registrations until V5.2 C6.
 	if content.has_method("hide_close_button"):
 		content.hide_close_button()
+	# A panel with a door to another screen says which; opening it is this class's job.
+	if content.has_signal("tab_requested") and not content.is_connected("tab_requested", open):
+		content.connect("tab_requested", open)
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if OWN_SHEETS.has(id):
 		page.set_own_sheets()

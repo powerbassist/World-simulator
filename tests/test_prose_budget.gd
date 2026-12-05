@@ -72,7 +72,7 @@ const TOTAL_BUDGET := {"people": 250, "legislature": 450, "finances": 184, "regi
 	"overview": 170, "register": 137, "programmes": 15, "calendar": 128, "society": 106}
 const TOTAL_PENDING := {
 	"campaign": 140,
-	"diplomacy": 22, "economy": 130, "energy": 118,
+	"diplomacy": 22, "economy": 158, "energy": 118,
 	"orgs": 610,
 	"majority": 99,
 }
@@ -171,7 +171,10 @@ const TOTAL_PENDING := {
 ## Society "The record" (V5.3 approval causes C): the tab leaves TOTAL_PENDING for TOTAL_BUDGET at what it measured
 ## (106) with the six bloc tiles naming their families on hover only (the parent's ruling) and its sentences cut to
 ## captions: the list of causes replaced the per-bloc charts for no more words; a stated fall 3443 -> 3435.
-const TOTAL_SUM_CEILING := 3435
+## Economy "what drives growth" (the author's pick C): the block's rows and captions, less the 10 words under it that its
+## charts already say (unemployment, debt). The parent's ruling, B first and the remainder raised: Economy 130 -> 158 (the
+## tab read under its ceiling before), a stated rise 3435 -> 3459, to the parent.
+const TOTAL_SUM_CEILING := 3459
 const TOTAL_SUM_TARGET := 3600
 
 ## V5.3 a + b step 2, band A6 (docs/design/v5.3-ab.md section 9): an opened sector
