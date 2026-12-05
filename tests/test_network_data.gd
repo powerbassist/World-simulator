@@ -126,8 +126,8 @@ func _speeds() -> void:
 			total += float(share)
 		_check(absf(total - 1.0) < 0.01, "%s: speed shares sum to 1, got %f" % [key, total])
 		_check(float(row["electrified"]) >= 0.0 and float(row["electrified"]) <= 1.0, "%s: electrified is a share" % key)
-		var nation: String = _nation_of[row["a"]]
-		if nation == _nation_of[row["b"]]:
+		var nation: String = _nation_of.get(row["a"], "")
+		if nation == _nation_of.get(row["b"], "?"):
 			inside[nation] = int(inside.get(nation, 0)) + 1
 	for pair in [["DEU", 28], ["FRA", 20], ["POL", 31]]:
 		_check(int(inside.get(pair[0], 0)) == pair[1],

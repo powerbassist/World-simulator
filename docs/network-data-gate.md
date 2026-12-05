@@ -419,12 +419,12 @@ input.
 
 | File | Source | Features | Points | Bytes | Carries |
 |---|---|---|---|---|---|
-| `roads_egm.geojson` | EGM `RoadL` + `FerryL` | 863 lines | 22 085 | 474 195 | 554 edges, each with its km by the line |
+| `roads_egm.geojson` | EGM `RoadL` + `FerryL` | 863 lines | 22 085 | 474 348 | 554 edges, each with its km by the line |
 | `roads_ne.geojson` | NE roads | 62 lines | 1 931 | 40 788 | 44 edges with an end in the five that EGM does not route |
 | `rail_ne.geojson` | NE railroads | 796 lines | 16 871 | 376 004 | 504 edges |
 | `rivers_ne.geojson` | NE rivers + lake centrelines | 166 rivers | 11 461 | 219 712 | name |
 | `lakes_ne.geojson` | NE lakes | 170 lakes | 9 280 | 181 593 | name |
-| `waterways_egm.geojson` | EGM `WatrcrsL`, `NVS=3` | 3 595 lines | 17 011 | 601 076 | from 12 322 source features |
+| `waterways_egm.geojson` | EGM `WatrcrsL`, `NVS=3` | 3 595 lines | 17 011 | 601 229 | from 12 322 source features |
 | `ports_ne.geojson` | NE ports | 307 | 307 | 39 468 | name, region |
 | `airports_ne.geojson` | NE airports | 141 | 141 | 21 106 | name, type, region |
 | `rail_speed_osm.json` | OSM (FRA, DEU, POL) | 86 edges | | 11 468 | km, speed-band shares, electrified share |

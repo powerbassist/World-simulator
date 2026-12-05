@@ -30,11 +30,14 @@ NAVIGABLE = "NVS=3"
 ELECTRIFIED = ("contact_line", "rail", "yes", "contact_line;rail", "4th_rail")
 DECIMALS = 4
 
+EGM_STATEMENTS = ("https://ome-download-data.s3.eu-west-1.amazonaws.com/euro-global-map/documents/"
+                  "EGM+Attribution+statements.pdf")
 EGM = {"source": "EuroGlobalMap 2026, (c) EuroGeographics", "licence": "LicenseRef-EuroGeographics-OpenData",
        "attribution": "This dataset includes Intellectual Property from European National Mapping and "
                       "Cadastral Authorities and is licensed on behalf of these by EuroGeographics. Original "
                       "dataset is available for free at https://www.mapsforeurope.org. Terms of the licence "
-                      "available at https://www.mapsforeurope.org/licence",
+                      "available at https://www.mapsforeurope.org/licence All attribution statements can be found at "
+                      + EGM_STATEMENTS,
        "changes": "simplified for the game, not an official product of EuroGeographics or the national "
                   "mapping agencies"}
 NATURAL_EARTH = {"source": "Natural Earth v5.1.2, 1:10m", "licence": "LicenseRef-PublicDomain",
@@ -284,6 +287,8 @@ def selftest():
     # The file is one text for one input: header first, one feature per line, a final newline.
     text = document({"source": "S"}, "features", [{"a": 1}, {"a": 2}])
     assert text == '{"source":"S",\n"features":[\n{"a":1},\n{"a":2}\n]}\n'
+    # The licence's long statement ends by pointing at the per-agency credits.
+    assert EGM["attribution"].endswith("All attribution statements can be found at " + EGM_STATEMENTS)
     print("selftest ok")
 
 
