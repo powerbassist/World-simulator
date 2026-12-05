@@ -311,7 +311,7 @@ class MainHost extends DevRegistry.Host:
 		return "%d-%02d-%02d" % [clock.year, clock.month, clock.day]
 
 	func set_speed(n: int) -> String:
-		main._clock.set_speed(n)
+		main._holds.pick_speed(n)
 		main._update_top_bar()
 		return "speed %d" % n
 
@@ -321,7 +321,7 @@ class MainHost extends DevRegistry.Host:
 	## the open holds give back (clock_holds.gd).
 	func set_paused(mode: String) -> String:
 		var want: bool = not main._clock.paused if mode.is_empty() else mode == "on"
-		if want != main._clock.paused and main._stack.accepts_hotkeys():
+		if want != main._clock.paused and main._stack.accepts_clock():
 			main._toggle_pause_by_hand()
 		main._holds.force(want)
 		main._update_top_bar()

@@ -81,7 +81,7 @@ func _start() -> void:
 
 
 func _check_month_end() -> void:
-	var holds: bool = _main._decision_holds_clock() or _main._paused_for_programme
+	var holds: bool = _main._decision_holds_clock() or _main._holds.holds("programme")
 	if _main._clock.paused and not holds:
 		_fail("the month end paused the clock with nothing else holding it")
 	if not _main._hud.title_bar.chief_mark.visible:
@@ -97,7 +97,7 @@ func _check_month_end() -> void:
 func _check_opened() -> void:
 	if not _main._windows.is_open("overview"):
 		_fail("a click on the mark did not open the Presidency page")
-	if _main._clock.paused and not (_main._decision_holds_clock() or _main._paused_for_programme):
+	if _main._clock.paused and not (_main._decision_holds_clock() or _main._holds.holds("programme")):
 		_fail("the read paused the clock")
 	var line := String(_main._hud.clock_cluster._reason.text)
 	if line.contains("briefing"):

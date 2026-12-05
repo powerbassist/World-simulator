@@ -32,7 +32,7 @@ func _process(_delta: float) -> bool:
 	if _frame < 3:
 		return false
 	_main._clock.set_process(false)
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("programme")
 	_check_a_speed_plays()
 	_check_a_replayed_speed_keeps_the_hold()
 	_check_the_election_holds()
@@ -61,15 +61,15 @@ func _check_a_speed_plays() -> void:
 func _check_a_replayed_speed_keeps_the_hold() -> void:
 	var clock = _main._clock
 	clock.paused = true
-	_main._paused_for_decision = true
+	_main._holds._reasons["decision"] = true
 	_main._month_runner.replaying = true
 	_key(KEY_2)
 	_main._month_runner.replaying = false
 	if clock.speed != 2:
 		_fail("a replayed speed key was dropped instead of setting the speed")
-	if not clock.paused or not _main._paused_for_decision:
+	if not clock.paused or not _main._holds.holds("decision"):
 		_fail("a speed key replayed after a month close resumed the clock a decision held")
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("decision")
 	# QA RECORD on #63: two presses made while one month closed are both "pause" --
 	# the first pauses the running clock, the second must not resume it.
 	clock.paused = false

@@ -163,12 +163,11 @@ static func card_events(main, year: int, month: int, desk_before: Dictionary, be
 	# in the month it lands.
 	guard_lapses(main, ns)
 
-	# The unseen set's third door re-check: the pause is re-judged AFTER the
+	# The unseen set's third door re-check: the hold is re-judged AFTER the
 	# arrivals, not beside the departure erase above -- a same-month
 	# resolve-and-replace (one default fires, another crisis lands) must not
-	# resume past the fresh arrival. The same three lines the card-answer path
-	# runs.
-	main._resume_if_decision_settled()
+	# drop it past the fresh arrival. The same call the card-answer path makes.
+	main._settle_decision()
 
 
 ## V4.8c, THE LAPSE GUARD -- the arrival pause's contract, kept for a quiet

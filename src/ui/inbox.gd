@@ -9,7 +9,7 @@ extends PanelContainer
 ## **Three lanes, by what a row asks of the player.** DECISIONS holds a row with
 ## answers or one its pusher protects (the term-start programme); a decision is
 ## never evicted -- the desk is bounded by the simulation, not by this column,
-## and an evicted question read as "dismissed" would restart a held clock.
+## and an evicted question read as "dismissed" would drop the hold on it.
 ## REQUESTS is V5.2's audiences (C9: their own lane, not the desk's slots); it
 ## shows its empty state until the request register exists. NOTES holds the rest
 ## and keeps the newest NOTES_MAX, the oldest going first: news the player has

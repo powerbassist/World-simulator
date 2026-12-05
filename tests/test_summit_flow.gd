@@ -48,7 +48,7 @@ func _process(_delta: float) -> bool:
 	var panel = _main._summit_panel
 	match _step:
 		0:
-			_main._paused_for_programme = false
+			_main._holds._reasons.erase("programme")
 			_main._clock.set_process(false)
 			_main._holds.by_hand()
 			_main._clock.paused = false

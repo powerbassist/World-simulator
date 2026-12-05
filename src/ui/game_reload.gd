@@ -155,9 +155,9 @@ static func set_clock(main) -> void:
 	clock.year = main._state.year
 	clock.month = main._state.month
 	clock.day = int(main.pending_save["day"])
-	clock.paused = true
+	main._holds.stop()
 	if int(main.pending_save.get("speed", 0)) > 0:
-		clock.set_speed(int(main.pending_save["speed"]))
+		main._holds.pick_speed(int(main.pending_save["speed"]))
 	main._state.day = clock.day
 
 

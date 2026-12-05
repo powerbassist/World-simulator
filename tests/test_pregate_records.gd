@@ -77,8 +77,8 @@ func _check_titles() -> void:
 func _check_hold_line_clears() -> void:
 	# Nothing holds: the term's programme offer (which does hold at boot) set aside.
 	_main._clock.paused = true
-	_main._paused_for_decision = false
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("decision")
+	_main._holds._reasons.erase("programme")
 	_main._hud.clock_cluster.refresh(_main._clock, "Paused: The queue at the crossing needs an answer.")
 	_main._hud.inbox.card_dismissed.emit("card_none")
 	if _main._hud.clock_cluster.hold_reason() != "":
