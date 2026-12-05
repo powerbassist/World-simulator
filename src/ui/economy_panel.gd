@@ -31,6 +31,7 @@ const Trends = preload("res://src/ui/trends.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const PanelCharts = preload("res://src/ui/panel_charts.gd")
+const ChartSeries = preload("res://src/ui/chart_series.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const Num = preload("res://src/ui/num.gd")
 const StripReadings = preload("res://src/ui/strip_readings.gd")
@@ -134,13 +135,14 @@ func _refresh() -> void:
 	_add_headline(tr("GDP"), EffectsStrip.whole_text(ns.gdp_eur_bn), _gap_words(Economy.output_gap_pct(ns)))
 	_add_headline(tr("Growth, a year"), StripReadings.growth_text(ns), tr("trend %s%%") % Num.f(ns.trend_annual_pct, 2))
 
-	# Once the charts above draw a line they carry unemployment and debt, the level at its end and the movement along it:
-	# said once (the word budget). With a single month they draw none, so the column still says both.
-	var charted: bool = _state.history.size() >= 2
-	if not charted:
+	# Once a chart above draws its line it carries that figure, the level at its end and the movement along it: said once
+	# (the word budget). With under two points it draws none, so the column still says it.
+	var unemployment_drawn := _charted("unemployment_pct")
+	var debt_drawn := _charted("debt_to_gdp_pct")
+	if not unemployment_drawn:
 		PanelKit.figure(_labour, "%s%%" % Num.f(ns.unemployment_pct, 1), tr("unemployment"))
 	PanelKit.line(_labour, tr("Structural floor %s%%.") % Num.f(ns.structural_unemployment_pct, 1))
-	if not charted:
+	if not unemployment_drawn:
 		_trend(_labour, "unemployment_pct")
 	PanelKit.line(_labour, tr("Population %sM.") % Num.f((ns.population / 1_000_000.0), 1))
 
@@ -230,7 +232,7 @@ func _refresh() -> void:
 	var money := StripReadings.read("deficit", _state, _loader)
 	PanelKit.figure(_finances, String(money["text"]), String(money["caption"]).to_lower())
 	_trend(_finances, "deficit_pct_gdp")
-	if not charted:
+	if not debt_drawn:
 		PanelKit.line(_finances, tr("Debt %s%% of GDP.") % Num.f(ns.debt_to_gdp_pct(), 1))
 		_trend(_finances, "debt_to_gdp_pct")
 	PanelKit.line(_finances, tr("Debt service costs %s%% of GDP.") % Num.f(ns.debt_service_pct_gdp, 1))
@@ -278,6 +280,11 @@ func _refresh() -> void:
 	_fill_sectors(ns)
 
 
+## Whether the chart of `key` draws a line: the same series it draws (panel_charts.gd), two points or more.
+func _charted(key: String) -> bool:
+	return ChartSeries.values(ChartSeries.last(_state, PanelCharts.ECONOMY_MONTHS), key).size() >= 2
+
+
 ## The letter every game opens on, because every game opens at the anchor. Computed
 ## rather than written down, so a content edit to RATING_BANDS cannot leave this panel
 ## calling a normal rating a downgrade.
@@ -299,10 +306,10 @@ func _add_headline(caption: String, value: String, against: String) -> void:
 	var plate := PanelKit.figure_tile(_headline, value, caption)
 	plate.custom_minimum_size.x = TILE_W * UiTheme.text_scale()
 	var box := PanelKit.tile_body(plate).get_child(0)
-	var name := box.get_child(1) as Label
-	name.theme_type_variation = UiTheme.MICRO
-	name.uppercase = true
-	box.move_child(name, 0)
+	var caption_label := box.get_child(1) as Label
+	caption_label.theme_type_variation = UiTheme.MICRO
+	caption_label.uppercase = true
+	box.move_child(caption_label, 0)
 	PanelKit.plain_line(box, against).autowrap_mode = TextServer.AUTOWRAP_OFF
 
 

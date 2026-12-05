@@ -150,6 +150,8 @@ static func family_colours(accent: Color) -> Dictionary:
 	var out := {"yours": AccentRule.fill(accent)}
 	var taken: Array = [accent.h * 360.0]
 	for family in SLOTS:
+		# Its own slot stands when every hue is too near: a family is never left without a colour.
+		out[family] = ChartStyle.CATEGORICAL[SLOTS[family]]
 		for step in ChartStyle.CATEGORICAL.size():
 			var colour: Color = ChartStyle.CATEGORICAL[(int(SLOTS[family]) + step) % ChartStyle.CATEGORICAL.size()]
 			if taken.all(func(hue: float) -> bool: return AccentRule.hue_distance(colour.h * 360.0, hue) >= NEAR_DEGREES):

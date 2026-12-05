@@ -11,8 +11,8 @@
   "src/sim/legislature.gd": 558,
   "src/sim/orgs.gd": 736,
   "src/sim/statute.gd": 441,
-    "src/ui/calendar_panel.gd": 404,
-    "src/ui/main.gd": 863,
+  "src/ui/calendar_panel.gd": 404,
+  "src/ui/main.gd": 863,
   "src/ui/map_view.gd": 876
  }
 }

@@ -87,6 +87,14 @@ func _process(_delta: float) -> bool:
 			_months_of(_history().slice(-1))
 		16:
 			_check_said_once(false)
+			# Months of history, one of them carrying the two figures: the charts still draw no line.
+			var thin := _history()
+			for entry in thin.slice(0, -1):
+				entry.erase("unemployment_pct")
+				entry.erase("debt_to_gdp_pct")
+			_months_of(thin)
+		19:
+			_check_said_once(false)
 			_finish()
 	return false
 
@@ -221,12 +229,8 @@ func _months_of(history: Array) -> void:
 
 ## With a chart line drawn the figure is on the chart; with none it is only in the column.
 func _check_said_once(charted: bool) -> void:
-	var words := "
-" + _words(_panel)
-	for sentence in ["
-unemployment
-", "
-Debt %s%% of GDP." % Num.f(_panel.get("_state").player().debt_to_gdp_pct(), 1)]:
+	var words := "\n" + _words(_panel)
+	for sentence in ["\nunemployment\n", "\nDebt %s%% of GDP." % Num.f(_panel.get("_state").player().debt_to_gdp_pct(), 1)]:
 		if words.contains(sentence) == charted:
 			_fail("%s a line on the charts, '%s' is %s" % ["with" if charted else "without",
 				sentence.strip_edges(), "said again" if charted else "nowhere"])
