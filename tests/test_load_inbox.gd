@@ -12,6 +12,8 @@ extends SceneTree
 ## read or not, its tag, where it stands -- the verdict above the decisions, the countdown kept),
 ## and every unanswered desk entry counts as unseen again, so the guard holds the clock for it.
 ## Driven through main.gd's real save and load handlers and its own month, a frame at a time.
+## The notes lane is full at the save (pass 2 T1: the cap evicted a saved note when a head or
+## kept row was pushed back through it), and a "Your term" the player cleared stays cleared (T2).
 
 const ResultTone = preload("res://src/ui/result_tone.gd")
 const ProposalNote = preload("res://src/ui/proposal_note.gd")
@@ -28,7 +30,11 @@ var _saved: Array = []
 var _last := ""
 var _next := ""
 var _term_body := ""
+var _interrupt := ""
 var _waiting := ""
+## A step to call once the frame count reaches _then_frame (a fresh main's first frames after a load).
+var _then := ""
+var _then_frame := 0
 
 
 func _init() -> void:
@@ -44,6 +50,11 @@ func _process(_delta: float) -> bool:
 		var step := _waiting
 		_waiting = ""
 		call(step)
+		return false
+	if _then != "" and _frame >= _then_frame:
+		var then := _then
+		_then = ""
+		call(then)
 		return false
 	match _frame:
 		3:
@@ -84,6 +95,21 @@ func _stage_and_save() -> void:
 			_next = String(entry["event_id"])
 			entry["months_left"] = 2
 			break
+	# An interrupt beside them: it holds through its own path (main._enforce_interrupt), so a load
+	# leaves it out of the unseen set, as no played arrival's quiet entry stands for it (pass 2 T7).
+	for ev in _main._loader.events:
+		if bool(ev.interrupt) and not ev.choices.is_empty():
+			Events.announce(ns, ev, now, Events.region_names(ns, _main._loader))
+			_interrupt = String(ev.id)
+			for entry in ns.event_queue:
+				if String(entry["event_id"]) == _interrupt:
+					entry["months_left"] = 3
+			break
+	if _interrupt == "":
+		_fail("premise: no interrupt event with choices in the content")
+	# The lane at its cap: older news the items below push down to the bottom.
+	for i in inbox.NOTES_MAX:
+		inbox.push("Older dispatch %d" % i, "An older item, %d." % i)
 	# Seven news items: four read in the Folder, then three more; one landed twice, one tagged,
 	# one long and opened.
 	for i in 4:
@@ -93,7 +119,6 @@ func _stage_and_save() -> void:
 	var long_id: String = inbox.push("Long dispatch", LONG)
 	inbox._toggle(long_id)  # More, pressed
 	ResultTone.push(inbox, "Tagged dispatch", "A result that went your way.", ResultTone.GOOD)
-	inbox.push("Late dispatch", "The last item, unread.")
 	# The latest consequence card, which a load also re-derives from the register (C6): it must
 	# come back once, not grouped with itself.
 	_main._state.recent_effects.clear()
@@ -103,10 +128,14 @@ func _stage_and_save() -> void:
 	# The finance bill's verdict, standing at the top as the division leaves it.
 	var verdict: String = ResultTone.push(inbox, "Finance bill", "Carried 301 to 270. The deficit narrows.", ResultTone.GOOD)
 	ProposalNote._stand(_main, verdict)
+	# After the verdict, which stood out of the lane and left it one short of the cap.
+	inbox.push("Late dispatch", "The last item, unread.")
 	_term_body = _row_body(inbox, _main._term_card_id)
 	_saved = _describe(_main)
 	if _saved.size() < 10:
 		_fail("premise: %d notes staged, not 10: %s" % [_saved.size(), str(_saved)])
+	if inbox._rows[inbox.NOTES].get_child_count() != inbox.NOTES_MAX:
+		_fail("premise: the notes lane holds %d at the save, not NOTES_MAX" % inbox._rows[inbox.NOTES].get_child_count())
 	_main._on_save_requested(SLOT)
 
 
@@ -123,6 +152,9 @@ func _check_the_inbox_came_back() -> void:
 	var now := _describe(_main)
 	if str(now) != str(_saved):
 		_fail("the loaded inbox is not the saved one:\n saved %s\n loaded %s" % [str(_saved), str(now)])
+	var terms := now.filter(func(row): return String(row[1]) == "YOUR TERM")
+	if terms.size() != 1 or _row_body(_main._hud.inbox, _main._term_card_id) == "":
+		_fail("the load does not give back one 'Your term' card, linked: %s" % str(terms))
 
 
 func _check_the_guard_sees_the_desk() -> void:
@@ -133,6 +165,8 @@ func _check_the_guard_sees_the_desk() -> void:
 		_fail("the decision in its last month is not held after the load: %s" % str(unseen))
 	if not _main._holds.holds("decision"):
 		_fail("the load does not hold the clock for the decision in its last month")
+	if unseen.has(_interrupt):
+		_fail("the loaded interrupt entered the unseen set: %s" % str(unseen))
 	# A month before: unseen, quiet, so the guard catches it when its last month comes.
 	if not unseen.has(_next) or bool(unseen[_next]):
 		_fail("the other decision is not unseen and quiet after the load: %s" % str(unseen))
@@ -152,7 +186,41 @@ func _check_a_month_after_the_load() -> void:
 	for row in _describe(_main):
 		if String(row[1]) == "FINANCE BILL" and (String(row[0]) != "notes" or not bool(row[6])):
 			_fail("the finance verdict did not settle among the notes, read: %s" % str(row))
+	# The player clears "Your term" (its X), saves and loads: it does not come back.
+	inbox.dismiss(_main._term_card_id)
+	_main._on_save_requested(SLOT)
+	_main = _main._on_load_requested(SLOT)
+	_then = "_check_the_cleared_term_stays_cleared"
+	_then_frame = _frame + 4
+
+
+func _check_the_cleared_term_stays_cleared() -> void:
+	_check_no_term_card("after the load")
+	_month(_main)
+	_waiting = "_check_no_term_card_a_month_on"
+
+
+func _check_no_term_card_a_month_on() -> void:
+	_check_no_term_card("a month after the load")
+	_check_bad_rows_are_skipped()
 	_finish()
+
+
+## The block is the file's (pass 2 T3): a hand-edited or cut one skips what does not read, and the
+## rows that do still land. Rows go in bottom up, so the good row, first, lands after every bad one.
+func _check_bad_rows_are_skipped() -> void:
+	var GameReload := load("res://src/ui/game_reload.gd")
+	GameReload._restore_inbox(_main, {"notes": "not a list"})
+	GameReload._restore_inbox(_main, {"notes": [{"title": "Good row", "body": "It reads."}, "not a row",
+		{"title": 7, "body": "a number for a title"}, {"title": "No body"}]})
+	var titles := _describe(_main).map(func(row): return String(row[1]))
+	if not titles.has("GOOD ROW") or titles.has("NO BODY") or titles.has("7"):
+		_fail("a bad inbox block row was not skipped, or a good one was lost with it: %s" % str(titles))
+
+
+func _check_no_term_card(when: String) -> void:
+	if _main._term_card_id != "" or _describe(_main).any(func(row): return String(row[1]) == "YOUR TERM"):
+		_fail("a 'Your term' the player cleared came back %s: '%s'" % [when, _main._term_card_id])
 
 
 ## The inbox's notes as the player meets them, top to bottom: where each stands, its title as

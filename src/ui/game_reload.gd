@@ -110,12 +110,18 @@ static func inbox_of(main) -> Dictionary:
 ## row a re-deriver has already put back (the latest consequence card) is that row: push() hands
 ## back the twin it groups with, and the saved count and read mark are then set over the grouping's.
 ## The ids are new: the countdown and the standing verdict are re-linked to their owners, which keep
-## them moving from here.
+## them moving from here. The cap waits until every row is in place (inbox.gd's cap_notes). The block
+## is the file's, so a row that does not read (a hand edit, a cut file) is skipped, never the load.
 static func _restore_inbox(main, block: Dictionary) -> void:
 	var inbox = main._hud.inbox
-	var rows: Array = block.get("notes", [])
+	var rows = block.get("notes", [])
+	if not rows is Array:
+		return
+	inbox.cap_notes = false
 	for i in range(rows.size() - 1, -1, -1):
-		var row: Dictionary = rows[i]
+		var row = rows[i]
+		if not row is Dictionary or not row.get("title") is String or not row.get("body") is String:
+			continue
 		var id: String = inbox.push(String(row["title"]), String(row["body"]))
 		var note: Dictionary = inbox._notes[id]
 		note["count"] = int(row.get("count", 1))
@@ -145,6 +151,8 @@ static func _restore_inbox(main, block: Dictionary) -> void:
 		inbox._show_note(id)
 	inbox._show_news()
 	main._industry_news.announce()
+	inbox.cap_notes = true
+	inbox.trim_notes()
 	main._refresh_term_card()
 
 
