@@ -156,7 +156,7 @@ func _check_the_agenda_tab_is_gone() -> void:
 ## the Folder has SHOWN the offer: the next press, with the Folder closed again, runs.
 func _check_play_does_not_forfeit_the_offer(state, ns, loader) -> void:
 	_forget()
-	if not _main._clock.paused or not _main._paused_for_programme:
+	if not _main._clock.paused or not _main._holds.holds("programme"):
 		_fail("the guard check needs the term-start hold up")
 		return
 	_main._toggle_pause_by_hand()
@@ -174,7 +174,7 @@ func _check_play_does_not_forfeit_the_offer(state, ns, loader) -> void:
 		_fail("the second Space reopened the Folder")
 	# The clock has not ticked: the offer stands and the enforcement re-raises the hold and the card.
 	_main._enforce_term_start_programme()
-	if not _main._clock.paused or not _main._paused_for_programme:
+	if not _main._clock.paused or not _main._holds.holds("programme"):
 		_fail("re-enforcing an unchosen term start did not restore the hold")
 	# Pass 2 T2: the card closed with its X while the hold stands. The file follows the offer, not the
 	# card: it stays in To answer, the first Space reaches it, the second runs.
@@ -205,7 +205,7 @@ func _check_an_empty_offer_releases_the_hold(state, ns, loader) -> void:
 	var was := int(ns.programme_chosen_term)
 	ns.programme_chosen_term = int(ns.terms_served)  # the offer is empty
 	_main._drop_programme_card()
-	_main._paused_for_programme = true
+	_main._holds._reasons["programme"] = true
 	_main._clock.paused = true
 	_main._toggle_pause_by_hand()
 	if _main._clock.paused:

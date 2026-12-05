@@ -43,7 +43,7 @@ func _process(_delta: float) -> bool:
 	if _frame < 3:
 		return false
 	if _frame == 3:
-		_main._paused_for_programme = false
+		_main._holds._reasons.erase("programme")
 		_main._clock.paused = true
 		_cases = [
 			{"kind": "bill", "setup": _stage_bill},

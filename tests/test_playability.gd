@@ -75,8 +75,8 @@ func _run() -> void:
 	# The boot may leave the clock held by the term-start programme; these checks
 	# drive bare arrivals, so release every independent owner once, up front. Each
 	# check still stages and asserts its own pause.
-	_main._paused_for_programme = false
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("programme")
+	_main._holds._reasons.erase("decision")
 	_main._state.player().event_queue.clear()
 	_main._holds.by_hand()
 	_main.get_node("Clock").paused = false
@@ -126,8 +126,8 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 	ns.event_queue.clear()
 	_main._unseen_events.clear()
 	_main._event_cards.clear()
-	_main._paused_for_decision = false
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("decision")
+	_main._holds._reasons.erase("programme")
 	_main._holds.by_hand()
 	clock.paused = false
 	Events.announce(ns, interrupt_ev, month, regions)
@@ -149,18 +149,18 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 		var answered: Dictionary = Events.answer(_main._state, _main._loader, String(interrupt_ev.id), String(interrupt_ev.choices[0]["id"]))
 		if answered.is_empty():
 			_fail("could not answer the interrupt after its card was dismissed")
-		_main._resume_if_decision_settled()
-		if _main._paused_for_decision or not clock.paused:
+		_main._settle_decision()
+		if _main._holds.holds("decision") or not clock.paused:
 			_fail("answering an X-closed interrupt kept its flag, or started the clock")
 
 	ns.event_queue.clear()
 	_main._unseen_events.clear()
 	_main._event_cards.clear()
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("decision")
 	_main._holds.by_hand()
 	clock.paused = false
 	var ordinary_ev = null
-	_main._paused_for_programme = true
+	_main._holds._reasons["programme"] = true
 	_main._holds.hold("programme")
 	for candidate in _main._loader.events:
 		if not bool(candidate.interrupt):
@@ -188,19 +188,19 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 	ns.event_queue.clear()
 	_main._event_cards.clear()
 	_main._unseen_events.clear()
-	_main._paused_for_decision = true
+	_main._holds._reasons["decision"] = true
 	_main._unseen_events["pin_unseen_event"] = true
 	if not _main._decision_holds_clock():
 		_fail("an unseen arrival under the decision pause did not hold the clock")
 	_main._unseen_events.clear()
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("decision")
 	if _main._decision_holds_clock():
 		_fail("nothing unseen and nothing interrupting still held the clock")
 	Events.announce(ns, interrupt_ev, month, regions)
 	if not _main._decision_holds_clock():
 		_fail("an interrupt event on the desk did not hold the clock")
 	# The pause menu gives back what it found: an interrupt's hold stays held.
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("programme")
 	_main._holds.release("programme")
 	_main._enforce_interrupt()
 	_main._open_pause_menu()
@@ -227,8 +227,8 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 		_main._hud.inbox.dismiss(leftover)
 	_main._event_cards.clear()
 	_main._unseen_events.clear()
-	_main._paused_for_decision = false
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("decision")
+	_main._holds._reasons.erase("programme")
 	_main._holds.by_hand()
 	clock.paused = false
 
@@ -238,7 +238,7 @@ func _check_interrupt_card_x_keeps_the_clock() -> void:
 ## release it. With the programme branch tested first, the first resume dropped the
 ## arrival flag, and the later answer's resume returned at its first line -- the
 ## clock stayed down for ever. Staged as the state the doors read, then driven
-## through the same Events.answer / _resume_if_decision_settled calls the answer
+## through the same Events.answer / _settle_decision calls the answer
 ## paths make.
 func _check_programme_then_interrupt_releases_the_clock() -> void:
 	var Events := load("res://src/sim/events.gd")
@@ -256,32 +256,32 @@ func _check_programme_then_interrupt_releases_the_clock() -> void:
 	Events.announce(ns, interrupt_ev, month, regions)
 	_main._holds.by_hand()
 	clock.paused = false
-	_main._paused_for_programme = true
+	_main._holds._reasons["programme"] = true
 	_main._holds.hold("programme")
 	_main._hold_for_decision()
-	_main._resume_if_decision_settled()
-	if not _main._paused_for_decision:
+	_main._settle_decision()
+	if not _main._holds.holds("decision"):
 		_fail("the resume dropped the arrival flag while an interrupt was still pending")
 	if not clock.paused:
 		_fail("the resume released the clock over a pending interrupt and an open programme")
 	# _on_programme_chosen's exit state: the programme flag down, the clock kept down
 	# by the interrupt's own hold.
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("programme")
 	_main._holds.release("programme")
 	if not _main._decision_holds_clock():
 		_fail("with the programme flag down the pending interrupt should still hold the clock")
 	var answered: Dictionary = Events.answer(_main._state, _main._loader, String(interrupt_ev.id), String(interrupt_ev.choices[0]["id"]))
 	if answered.is_empty():
 		_fail("could not answer the interrupt after the programme was chosen")
-	_main._resume_if_decision_settled()
-	if _main._paused_for_decision or not clock.paused:
+	_main._settle_decision()
+	if _main._holds.holds("decision") or not clock.paused:
 		_fail("answering the interrupt after the programme choice kept its flag, or started the clock")
 
 	ns.event_queue.clear()
 	_main._unseen_events.clear()
 	_main._event_cards.clear()
-	_main._paused_for_decision = false
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("decision")
+	_main._holds._reasons.erase("programme")
 	_main._holds.by_hand()
 	clock.paused = false
 
@@ -289,7 +289,7 @@ func _check_programme_then_interrupt_releases_the_clock() -> void:
 ## Pass 19 (item 1): the arrival pause belongs to the player until they touch the
 ## clock. Arrival -> the player runs past it (cluster button) and pauses again
 ## (Space) -> X on the last unseen card must leave the clock paused: the stale
-## arrival flag used to let _resume_if_decision_settled() unpause against the
+## arrival flag used to let _settle_decision() unpause against the
 ## player's own pause. Both manual paths are driven through their real doors (the
 ## cluster's signal, a real key event). The unseen mark must survive the toggles --
 ## the cards are still unseen, only the clock's ownership moved.
@@ -310,14 +310,14 @@ func _check_manual_toggle_takes_the_clock() -> void:
 	for leftover in _main._event_cards.keys().duplicate():
 		_main._hud.inbox.dismiss(leftover)
 	_main._event_cards.clear()
-	_main._paused_for_decision = false
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("decision")
+	_main._holds._reasons.erase("programme")
 	_main._holds.by_hand()
 	clock.paused = false
 	Events.announce(ns, ev, Events._absolute_month(int(_main._state.year), int(_main._state.month)),
 		Events.region_names(ns, _main._loader))
 	_main._card_events(_main._state.year, _main._state.month, {}, {})
-	if not clock.paused or not _main._paused_for_decision or not _main._unseen_events.has(String(ev.id)):
+	if not clock.paused or not _main._holds.holds("decision") or not _main._unseen_events.has(String(ev.id)):
 		_fail("the manual-toggle staging did not arm the arrival pause")
 		return
 	var card_id := ""
@@ -335,33 +335,33 @@ func _check_manual_toggle_takes_the_clock() -> void:
 	# of running the clock (test_programme_file pins that); the file shown, as it is for a
 	# player who has seen the offer, the press is the player declining.
 	preload("res://src/ui/programme_file.gd").open(_main)
-	_main._paused_for_programme = true
+	_main._holds._reasons["programme"] = true
 	_main._hud.clock_cluster.speed_selected.emit(1)
 	if clock.paused:
 		_fail("the cluster's speed button did not run the clock")
-	if _main._paused_for_decision:
+	if _main._holds.holds("decision"):
 		_fail("the cluster's speed button left the arrival flag up")
-	if _main._paused_for_programme:
+	if _main._holds.holds("programme"):
 		_fail("the cluster's speed button left the programme hold up")
-	_main._paused_for_decision = true
-	_main._paused_for_programme = true
+	_main._holds._reasons["decision"] = true
+	_main._holds._reasons["programme"] = true
 	var space := InputEventKey.new()
 	space.keycode = KEY_SPACE
 	space.pressed = true
 	_main._unhandled_input(space)
 	if not clock.paused:
 		_fail("Space did not pause the clock")
-	if _main._paused_for_decision:
+	if _main._holds.holds("decision"):
 		_fail("Space left the arrival flag up")
-	if _main._paused_for_programme:
+	if _main._holds.holds("programme"):
 		_fail("Space left the programme hold up")
 	clock.paused = false
-	_main._paused_for_decision = true
-	_main._paused_for_programme = true
+	_main._holds._reasons["decision"] = true
+	_main._holds._reasons["programme"] = true
 	_main._hud.clock_cluster.pause_pressed.emit()
-	if not clock.paused or _main._paused_for_decision:
+	if not clock.paused or _main._holds.holds("decision"):
 		_fail("the cluster's pause button did not stop the clock and drop the arrival flag")
-	if not _main._paused_for_programme:
+	if not _main._holds.holds("programme"):
 		_fail("the cluster's pause button dropped the offer's guard")
 	_main._windows.close("events")
 	if not _main._unseen_events.has(String(ev.id)):
@@ -424,8 +424,8 @@ func _check_manual_toggle_takes_the_clock() -> void:
 	for leftover in _main._event_cards.keys().duplicate():
 		_main._hud.inbox.dismiss(leftover)
 	_main._event_cards.clear()
-	_main._paused_for_decision = false
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("decision")
+	_main._holds._reasons.erase("programme")
 	_main._holds.by_hand()
 	clock.paused = false
 
@@ -459,8 +459,8 @@ func _check_protected_plain_card_survives_eviction() -> void:
 	if not String(_main._programme_card_id).is_empty():
 		_main._hud.inbox.dismiss(_main._programme_card_id)
 		_main._programme_card_id = ""
-	_main._paused_for_programme = false
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("programme")
+	_main._holds._reasons.erase("decision")
 	_main._holds.by_hand()
 	clock.paused = false
 
@@ -468,7 +468,7 @@ func _check_protected_plain_card_survives_eviction() -> void:
 ## Pass 19 (follow-up A): the player runs the clock past a term start. The offer
 ## goes empty with no choice, and the (protected) programme card plus the
 ## programme hold are stale -- left up, every later arrival answer takes the
-## programme branch of _resume_if_decision_settled(), drops the arrival flag and
+## programme branch of _settle_decision(), drops the arrival flag and
 ## never resumes. _enforce_term_start_programme() (it runs every month end) must
 ## clear both. Staged by marking the term's programme chosen, which is the
 ## structural reason Programme.available() is empty; undone after.
@@ -481,17 +481,17 @@ func _check_stale_programme_hold_clears() -> void:
 		_fail("the staged state still offers a programme (nothing to pin the stale hold on)")
 	_main._programme_card_id = _main._hud.inbox.push("stale programme", "body", [], null, true)
 	var stale_card: String = _main._programme_card_id
-	_main._paused_for_programme = true
+	_main._holds._reasons["programme"] = true
 	_main._enforce_term_start_programme()
-	if _main._paused_for_programme:
+	if _main._holds.holds("programme"):
 		_fail("the stale programme hold survived a month end with no offer")
 	if _main._hud.inbox._cards.has(stale_card):
 		_fail("the stale programme card survived a month end with no offer")
 	if not String(_main._programme_card_id).is_empty():
 		_fail("the stale programme card id was not cleared")
 	ns.programme_chosen_term = saved_term
-	_main._paused_for_programme = false
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("programme")
+	_main._holds._reasons.erase("decision")
 	_main._holds.by_hand()
 	clock.paused = false
 
@@ -629,8 +629,8 @@ func _check_decision_arrival_stops_the_clock() -> void:
 	if Events.is_pending(ns):
 		_fail("answering from the card left the decision pending")
 		return
-	if clock.paused:
-		_fail("the decision was answered and the clock is still stopped")
+	if _main._holds.holds("decision") or not clock.paused:
+		_fail("the answered decision kept its hold, or ran the clock by itself")
 
 
 ## V4.4 wave 3 (the unseen-set ghost): an id must leave _unseen_events when it
@@ -672,8 +672,8 @@ func _check_departed_and_dismissed_events_leave_the_unseen_set() -> void:
 	if _main._unseen_events.has(String(ev.id)):
 		_fail("an expired event's id stayed in _unseen_events -- the ghost")
 		return
-	if _main._paused_for_decision or clock.paused:
-		_fail("the desk emptied and the clock stayed paused over nothing")
+	if _main._holds.holds("decision") or not clock.paused:
+		_fail("the desk emptied: the hold stayed, or the clock ran by itself")
 
 	# The same default must also dismiss the event's arrival card -- the two
 	# are linked by _event_cards (card id -> event id) and a card whose event
@@ -720,8 +720,8 @@ func _check_departed_and_dismissed_events_leave_the_unseen_set() -> void:
 	if _main._unseen_events.has(String(ev.id)):
 		_fail("a dismissed card left its event's id in _unseen_events")
 		return
-	if _main._paused_for_decision or clock.paused:
-		_fail("the last unseen card was dismissed and the clock is still stopped")
+	if _main._holds.holds("decision") or not clock.paused:
+		_fail("the last unseen card was dismissed: the hold stayed, or the clock ran by itself")
 
 
 ## V4.4 wave 4: a card linked to an event (_event_cards) must go when that event
