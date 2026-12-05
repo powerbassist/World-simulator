@@ -9,9 +9,10 @@ extends VBoxContainer
 ##
 ## What each kind draws, all from GameState.history (chart_series.gd) or the
 ## current state, never a series computed here:
-##   ECONOMY   growth, unemployment and debt over the last ten years of history; then
-##             revenue against spending over the term (V5.2 b+, moved from the Budget
-##             tab with it at Finances slice 5);
+##   ECONOMY   what drives growth (growth_block.gd, the author's pick C) beside
+##             unemployment and debt over the last ten years of history; then revenue
+##             against spending over the term (V5.2 b+, moved from the Budget tab with
+##             it at Finances slice 5);
 ##   SEATS     the assembly by party, with the majority marked;
 ## V5.2 b+ added the last three at the author's gate b: the charts "sont plus
 ## digestes que des chiffres bruts seul, et pourrai s'etendre a d'autres panneaux".
@@ -22,6 +23,7 @@ const ChartStyle = preload("res://src/ui/chart_style.gd")
 const PartyChip = preload("res://src/ui/party_chip.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const ElectionK = preload("res://src/sim/election_constants.gd")
+const GrowthBlock = preload("res://src/ui/growth_block.gd")
 
 enum { ECONOMY, SEATS }
 
@@ -31,6 +33,8 @@ const ECONOMY_MONTHS := 120
 var _panel: Control
 var _kind := ECONOMY
 var _signature := ""
+## The growth block's picked span, kept across its rebuilds.
+var _span := "month"
 
 
 func _init(panel: Control, kind: int) -> void:
@@ -78,10 +82,23 @@ func _build(state) -> void:
 	match _kind:
 		ECONOMY:
 			var years := ChartSeries.last(state, ECONOMY_MONTHS)
-			var grid := _grid(3)
-			_line(grid, Strings.t("Growth"), ChartSeries.values(years, "growth_annual_pct"), years, {"unit": "%", "zero": true})
-			_line(grid, Strings.t("Unemployment"), ChartSeries.values(years, "unemployment_pct"), years, {"unit": "%"})
-			_line(grid, Strings.t("Debt"), ChartSeries.values(years, "debt_to_gdp_pct"), years, {"unit": Strings.t("% of GDP")})
+			var top := HBoxContainer.new()
+			top.add_theme_constant_override("separation", 24)
+			add_child(top)
+			var block := GrowthBlock.new()
+			block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			block.size_flags_stretch_ratio = 2.0
+			block.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			top.add_child(block)
+			block.setup(state.history, int(state.player().months_in_term), _span,
+				func(id: String) -> void: _span = id,
+				func(id: String) -> void: _panel.emit_signal("tab_requested", id))
+			var side := VBoxContainer.new()
+			side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			side.add_theme_constant_override("separation", 10)
+			top.add_child(side)
+			_line(side, Strings.t("Unemployment"), ChartSeries.values(years, "unemployment_pct"), years, {"unit": "%"})
+			_line(side, Strings.t("Debt"), ChartSeries.values(years, "debt_to_gdp_pct"), years, {"unit": Strings.t("% of GDP")})
 			# The gap between the two lines is the deficit, month by month: the one
 			# figure the strip prints, drawn as what makes it.
 			var term := ChartSeries.term_window(state)
@@ -95,15 +112,6 @@ func _build(state) -> void:
 			var seated := _seat_parts(ns, _panel.get("_loader"))
 			ChartKit.hemicycle(self, Strings.t("By party; the line is a majority"), seated[0],
 				{"marker": 0.5, "unit": Strings.t(" seats"), "places": 0, "colors": seated[1]})
-
-
-func _grid(columns: int) -> GridContainer:
-	var grid := GridContainer.new()
-	grid.columns = columns
-	grid.add_theme_constant_override("h_separation", 24)
-	grid.add_theme_constant_override("v_separation", 12)
-	add_child(grid)
-	return grid
 
 
 func _line(parent: Control, title: String, values: PackedFloat64Array, entries: Array, opts: Dictionary) -> void:

@@ -18,7 +18,7 @@ const CalendarK = preload("res://src/sim/calendar_constants.gd")
 ## prefixes. A sentence reads its date in full (G3 decision 4), so a new short label raises its row here.
 const SHORT_CALLS := {"approval_causes_chart.gd": 1, "approval_draw.gd": 1, "audience_driver.gd": 2, "audience_verbs.gd": 2, "calendar_panel.gd": 2, "chart_line.gd": 1,
 	"diary_grid.gd": 6, "events_panel.gd": 3, "file_read.gd": 1, "finance_foot.gd": 1,
-	"finance_sheet.gd": 1, "front_page.gd": 1, "lever_words.gd": 1, "order_paper.gd": 3, "person_card.gd": 4,
+	"finance_sheet.gd": 1, "front_page.gd": 1, "growth_columns.gd": 2, "lever_words.gd": 1, "order_paper.gd": 3, "person_card.gd": 4,
 	"overview_term.gd": 1, "register_lanes.gd": 1, "sectors_timeline.gd": 2, "term_lane.gd": 5, "term_reads.gd": 1, "timeline_bar.gd": 2,
 	"visit_booking.gd": 2, "works_bill.gd": 1, "works_lane.gd": 1, "works_sheet.gd": 1}
 
