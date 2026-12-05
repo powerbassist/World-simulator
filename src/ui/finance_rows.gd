@@ -310,7 +310,7 @@ static func _money_cells(row: Control, id: String, channel: String, key: String,
 		lever.released.connect(func() -> void:
 			if lever.at_today():
 				(ctx["on_lever"] as Callable).call(channel, key, draft.live(channel, key)))
-	lever.tooltip_text = Strings.t("Drag left or right to move it in small steps; the box under the open row takes the exact figure.")
+	lever.tooltip_text = Strings.t("Drag left or right for small steps; type an exact figure in the box under the open row.")
 	_cell(row, bn_text(today_bn), "", FIGURE_WIDTH).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	var balance := _cell(row, "", "", BALANCE_WIDTH)
 	balance.name = "Balance_" + id.replace(":", "_")  # i18n: ok a node name, found by tests
