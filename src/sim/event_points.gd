@@ -59,8 +59,9 @@ static func of(state, loader, event_id: String) -> Dictionary:
 	var player = state.player()
 	var ev = null
 	for candidate in loader.events:
-		if String(candidate.id) == event_id:
+		if String(candidate.id) == event_id:  # Events.event_by_id's first match; a preload of events.gd would be a cycle
 			ev = candidate
+			break
 	if player == null or ev == null:
 		return {}
 	var choices := {}
@@ -74,6 +75,8 @@ static func of(state, loader, event_id: String) -> Dictionary:
 ## tick's own arithmetic, not a logarithm: at 0.25 nine tenths lands at month 9 by 0.0001.
 static func months_to_feel(share: float) -> int:
 	share = clampf(share, 0.0, 0.999)  # all of it is never felt: the gap only halves and halves
+	if OpinionK.INERTIA_RATE <= 0.0:
+		return -1  # approval never moves: nothing is ever felt
 	var left := 1.0
 	var months := 0
 	while left > 1.0 - share:
@@ -84,32 +87,44 @@ static func months_to_feel(share: float) -> int:
 
 static func _choice(state, loader, player, effects: Dictionary) -> Dictionary:
 	var ns = player.duplicate_state()
-	Budget.recompute(state, ns)  # the money baseline as booked() takes it: the applier recomputes only for spending and rates
-	var spending: Dictionary = ns.spending_pct_gdp.duplicate()
-	var revenue: Dictionary = ns.revenue_pct_gdp.duplicate()
 	var burden: Dictionary = ns.regulation_burden.duplicate()
 	var blocs := apply(state, ns, effects, loader)
 	var total := 0.0
 	for bloc in blocs:
 		total += float(OpinionK.BLOC_SIZE.get(bloc, 0.0)) * float(blocs[bloc])
-	var money := {}
-	if MONEY.any(func(key: String) -> bool: return effects.has(key)):
-		Budget.recompute(state, ns)  # the applier does not for the other revenue alone
-		var of_gdp: float = ns.gdp_eur_bn / 100.0
-		for key in MONEY:
-			if not effects.has(key):
-				continue
-			money[key] = {}
-			for lever in (effects[key] if effects[key] is Dictionary else {"": 0.0}):
-				var moved := 0.0
-				if key == "spending_pct_gdp":
-					moved = float(ns.spending_pct_gdp.get(lever, 0.0)) - float(spending.get(lever, 0.0))
-				else:
-					var line := "other" if lever == "" else String(lever)
-					moved = float(ns.revenue_pct_gdp.get(line, 0.0)) - float(revenue.get(line, 0.0))
-				money[key][lever] = moved * of_gdp
 	var sectors := {}
 	if effects.has("company"):
 		var sector := String(effects["company"].get("sector", ""))
 		sectors[sector] = float(ns.regulation_burden.get(sector, 0.0)) - float(burden.get(sector, 0.0))
+	var money := {}
+	for key in MONEY:
+		if effects.has(key):
+			money[key] = effects[key]
+	if not money.is_empty():
+		money = _money(state, loader, player, money)
 	return {"blocs": blocs, "total": total, "money": money, "sectors": sectors}
+
+
+## The money a year, EffectTags.booked()'s road to the figure: the money keys ALONE applied to their own
+## copy, so a channel that also moves revenue (corruption, growth) cannot make the card and the inbox
+## disagree. {key: {lever: EUR bn}}; "" is the other revenue's lever.
+static func _money(state, loader, player, money: Dictionary) -> Dictionary:
+	var ns = player.duplicate_state()
+	Budget.recompute(state, ns)  # the baseline as booked() takes it: the applier recomputes only for spending and rates
+	var spending: Dictionary = ns.spending_pct_gdp.duplicate()
+	var revenue: Dictionary = ns.revenue_pct_gdp.duplicate()
+	Legislature.apply_effects(state, ns, money, loader, "events")
+	Budget.recompute(state, ns)  # the applier does not for the other revenue alone
+	var of_gdp: float = ns.gdp_eur_bn / 100.0
+	var out := {}
+	for key in money:
+		out[key] = {}
+		for lever in (money[key] if money[key] is Dictionary else {"": 0.0}):
+			var moved := 0.0
+			if key == "spending_pct_gdp":
+				moved = float(ns.spending_pct_gdp.get(lever, 0.0)) - float(spending.get(lever, 0.0))
+			else:
+				var line := "other" if lever == "" else String(lever)
+				moved = float(ns.revenue_pct_gdp.get(line, 0.0)) - float(revenue.get(line, 0.0))
+			out[key][lever] = moved * of_gdp
+	return out

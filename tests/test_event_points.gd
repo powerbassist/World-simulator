@@ -29,10 +29,6 @@ const EVENT := "for_neighbour_checks"
 const NO_MONEY := "make_it_a_summit_item"
 const MONEY := "staff_the_crossing"
 const EPS := 1e-9
-## One read of a three-choice event: three nation copies and their appliers, about 2 ms on the
-## author's machine (2026-12-05). Bounded against ONE world copy timed in the same process, so a
-## slow runner slows both sides: a read that copied the world would cost at least that.
-
 var _failures: Array[String] = []
 
 
@@ -49,6 +45,7 @@ func _init() -> void:
 	_check_near_the_bound(state, loader)
 	_check_months(state, loader)
 	_check_cost(state, loader)
+	_check_money_everywhere(state, loader)
 	_check_no_ownership_bill(loader)
 	_finish()
 
@@ -143,20 +140,41 @@ func _check_months(state, loader) -> void:
 				_fail("%s: %.3f felt at month %d against nine tenths at %d" % [bloc, felt, month, most])
 
 
+## One read of a three-choice event: three nation copies and their appliers, about 2 ms on the
+## author's machine (2026-12-05). Bounded against ONE world copy timed in the same process, so a
+## slow runner slows both sides: a read that copied the world would cost at least that.
+
 func _check_cost(state, loader) -> void:
 	EventPoints.of(state, loader, EVENT)  # warm
-	var runs := 20
-	var t0 := Time.get_ticks_usec()
-	for i in runs:
-		EventPoints.of(state, loader, EVENT)
-	var ms := float(Time.get_ticks_usec() - t0) / 1000.0 / runs
-	t0 = Time.get_ticks_usec()
-	for i in runs:
-		state.duplicate_state()
-	var world_ms := float(Time.get_ticks_usec() - t0) / 1000.0 / runs
-	print("EventPoints.of, three choices: %.2f ms a read; one world copy %.2f ms" % [ms, world_ms])
-	if ms >= world_ms:
-		_fail("one read cost %.2f ms, a world copy %.2f: a world copy crept in?" % [ms, world_ms])
+	var read := INF
+	var world := INF
+	for batch in 5:  # the best of five batches a side: a GC pause or a busy core spoils one, not the bound
+		var t0 := Time.get_ticks_usec()
+		for i in 5:
+			EventPoints.of(state, loader, EVENT)
+		read = minf(read, float(Time.get_ticks_usec() - t0) / 5000.0)
+		t0 = Time.get_ticks_usec()
+		for i in 5:
+			state.duplicate_state()
+		world = minf(world, float(Time.get_ticks_usec() - t0) / 5000.0)
+	print("EventPoints.of, three choices: %.2f ms a read; one world copy %.2f ms (best of five batches)" % [read, world])
+	if read >= world:
+		_fail("one read cost %.2f ms, a world copy %.2f: a world copy crept in?" % [read, world])
+
+
+## Every choice of every event: the card's money is the inbox card's own booked() figure.
+func _check_money_everywhere(state, loader) -> void:
+	var priced := 0
+	for ev in loader.events:
+		var read := EventPoints.of(state, loader, String(ev.id))
+		for choice in ev.choices:
+			var card: Dictionary = read["choices"][String(choice.get("id", ""))]
+			var money := EffectTags.booked(state, loader, choice)
+			priced += 1 if not money.is_empty() else 0
+			if var_to_str(money) != var_to_str(card["money"]):
+				_fail("%s.%s: the card's money %s is not the inbox's %s" % [ev.id, choice.get("id"), card["money"], money])
+	if priced == 0:
+		_fail("no choice in content books money: the sweep pins nothing")
 
 
 ## The read copies the nation alone because the applier writes only the nation; an ownership
