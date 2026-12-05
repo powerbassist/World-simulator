@@ -73,6 +73,7 @@ static func of(state, loader, event_id: String) -> Dictionary:
 ## by INERTIA_RATE a month (Opinion's tick), so after n months 1 - (1 - rate)^n is felt. The
 ## tick's own arithmetic, not a logarithm: at 0.25 nine tenths lands at month 9 by 0.0001.
 static func months_to_feel(share: float) -> int:
+	share = clampf(share, 0.0, 0.999)  # all of it is never felt: the gap only halves and halves
 	var left := 1.0
 	var months := 0
 	while left > 1.0 - share:

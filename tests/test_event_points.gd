@@ -29,9 +29,9 @@ const EVENT := "for_neighbour_checks"
 const NO_MONEY := "make_it_a_summit_item"
 const MONEY := "staff_the_crossing"
 const EPS := 1e-9
-## One read of a three-choice event, in ms: three nation copies and their appliers. Measured
-## 2026-12-05 on the author's machine at about 2.2 ms (a whole-state copy was 33 ms a choice); the bound leaves CI room.
-const BOUND_MS := 10.0
+## One read of a three-choice event: three nation copies and their appliers, about 2 ms on the
+## author's machine (2026-12-05). Bounded against ONE world copy timed in the same process, so a
+## slow runner slows both sides: a read that copied the world would cost at least that.
 
 var _failures: Array[String] = []
 
@@ -122,7 +122,7 @@ func _check_months(state, loader) -> void:
 	var read := EventPoints.of(state, loader, EVENT)
 	var half := int(read["half_months"])
 	var most := int(read["most_months"])
-	if half != 3 or most != 9:
+	if half != 3 or most != 9 or EventPoints.months_to_feel(1.0) <= most:
 		_fail("at INERTIA_RATE %.2f half is felt at 3 months and nine tenths at 9, read %d and %d" % [OpinionK.INERTIA_RATE, half, most])
 	var points: Dictionary = read["choices"][NO_MONEY]["blocs"]
 	var answered = state.duplicate_state()
@@ -150,9 +150,13 @@ func _check_cost(state, loader) -> void:
 	for i in runs:
 		EventPoints.of(state, loader, EVENT)
 	var ms := float(Time.get_ticks_usec() - t0) / 1000.0 / runs
-	print("EventPoints.of, three choices: %.2f ms a read" % ms)
-	if ms > BOUND_MS:
-		_fail("one read cost %.2f ms, over %.1f: a world copy crept in?" % [ms, BOUND_MS])
+	t0 = Time.get_ticks_usec()
+	for i in runs:
+		state.duplicate_state()
+	var world_ms := float(Time.get_ticks_usec() - t0) / 1000.0 / runs
+	print("EventPoints.of, three choices: %.2f ms a read; one world copy %.2f ms" % [ms, world_ms])
+	if ms >= world_ms:
+		_fail("one read cost %.2f ms, a world copy %.2f: a world copy crept in?" % [ms, world_ms])
 
 
 ## The read copies the nation alone because the applier writes only the nation; an ownership
