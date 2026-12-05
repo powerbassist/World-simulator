@@ -291,6 +291,26 @@ func _check_a_short_drag_is_a_small_move() -> void:
 	_panel._draft.revert()
 	_panel._on_structure_changed()
 	_panel._process(0.0)
+	# The editor's own slider (the brackets; a kind with no money on its bar) drags the same way: a press moves nothing.
+	_open(FinanceRows.row_id(FinanceDraft.TAX, "income"))
+	var brackets: HSlider = _editor()._brackets
+	var level := brackets.value
+	var away := InputEventMouseButton.new()
+	away.button_index = MOUSE_BUTTON_LEFT
+	away.pressed = true
+	away.position = Vector2(brackets.size.x - 2.0, brackets.size.y * 0.5)
+	away.global_position = brackets.global_position + away.position
+	brackets.get_viewport().push_input(away, true)
+	var up := away.duplicate() as InputEventMouseButton
+	up.pressed = false
+	brackets.get_viewport().push_input(up, true)
+	if not is_equal_approx(brackets.value, level) or not _panel._draft.is_empty():
+		_fail("a click on the brackets slider moved it to %s" % brackets.value)
+	brackets._gui_input(away)
+	if brackets.value != level:
+		_fail("the brackets slider jumps to the pointer: %s" % brackets.value)
+	brackets._gui_input(up)
+	root.gui_release_focus()
 	var most: float = ns.gdp_eur_bn * 0.0002
 	var rows := 0
 	for row_id in _panel._ctx["levers"]:

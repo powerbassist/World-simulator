@@ -149,7 +149,12 @@ func _check_drag_is_relative() -> void:
 	if not is_equal_approx(_lever.value, 22.0):
 		_fail("100 px at 0.02 a pixel gave %s, not 22" % _lever.value)
 	_lever.most_per_px = INF
+	# A touch too small to move the rate is no drag: no release, so a figure typed near today is not put back to it.
 	_lever.value = 20.0
+	_released = 0
+	_travel(_lever, 40.0, [1.0])
+	if not is_equal_approx(_lever.value, 20.0) or _released != 0:
+		_fail("a 1 px touch left %s with %d released" % [_lever.value, _released])
 	if not is_equal_approx(_lever.ring_x(), _lever.x_of(20.0)):
 		_fail("the ring is not at today")
 

@@ -4,9 +4,9 @@ extends HSlider
 ## sets the value under the pointer, so a press jumped and 10 px moved a line by points of GDP. Here a press
 ## grabs the value where it stands and each pixel of travel adds per_px(): a fifth of a step, and never more
 ## money than GDP_PER_PX of GDP -- about 0.1 % of GDP for a few pixels. The box beside it takes any figure; the
-## arrows are the engine's, one step. A press that does not travel changes nothing.
+## arrows are the engine's, one step. A press that moves nothing changes nothing.
 
-## A press that travelled was let go (the page reads at_today() then, pass 2 T9 on #443).
+## A drag that moved the value was let go (the page reads at_today() then, pass 2 T9 on #443).
 signal released
 
 const PX_PER_STEP := 5.0
@@ -68,8 +68,10 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	var motion := event as InputEventMouseMotion
 	if motion != null and _dragging:
-		_travelled = true
+		var before := value
 		value = _from + (motion.global_position.x - _from_x) * per_px()
+		# Travelled once the rate moved: a touch too small to move it must not read as a release near today.
+		_travelled = _travelled or value != before
 		accept_event()
 
 
