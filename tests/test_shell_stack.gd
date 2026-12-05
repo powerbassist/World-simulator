@@ -251,14 +251,14 @@ func _check_arrival_under_a_scene() -> void:
 	ns.event_queue.clear()
 	_main._unseen_events.clear()
 	_main._event_cards.clear()
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("decision")
 	clock.paused = false
 
 	_main._windows.open("summit")
 	var month: int = Events._absolute_month(int(_main._state.year), int(_main._state.month))
 	Events.announce(ns, interrupt_ev, month, Events.region_names(ns, _main._loader))
 	_main._enforce_interrupt()
-	if not clock.paused or not _main._paused_for_decision:
+	if not clock.paused or not _main._holds.holds("decision"):
 		_fail("an interrupt under a scene did not hold the clock")
 	if _main._windows.is_open("events") or _main._hud.inbox.is_slid():
 		_fail("an interrupt under a scene opened Dispatches or slid the inbox under it")
@@ -270,7 +270,7 @@ func _check_arrival_under_a_scene() -> void:
 		_fail("the scene closed over a held interrupt and the inbox is not up")
 
 	ns.event_queue.clear()
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("decision")
 	clock.paused = false
 	_main._windows.close_all()
 
@@ -426,7 +426,7 @@ func _stage_interrupt_with(tab: String) -> String:
 func _clear_interrupt() -> void:
 	_main._state.player().event_queue.clear()
 	_main._unseen_events.clear()
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("decision")
 	_main.get_node("Clock").paused = false
 	_main._hud.inbox.slide_out()
 	_main._windows.close_all()

@@ -57,8 +57,8 @@ func _minor_event():
 ## running and no hold of any other kind.
 func _stage(ev, called: bool) -> Dictionary:
 	var ns = _main._state.player()
-	_main._paused_for_programme = false
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("programme")
+	_main._holds._reasons.erase("decision")
 	_main._unseen_events.clear()
 	ns.event_queue.clear()
 	Events.announce(ns, ev, _now(), Events.region_names(ns, _main._loader))
@@ -103,7 +103,7 @@ func _check_control_holds() -> void:
 	DeskCards.guard_lapses(_main, _main._state.player())
 	if not _main._decision_holds_clock():
 		_fail("control: the lapse guard no longer holds an ordinary minor event in its last month")
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("decision")
 	_main._unseen_events.clear()
 	_main._clock.paused = false
 

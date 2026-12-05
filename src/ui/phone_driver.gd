@@ -33,7 +33,7 @@ static func register(main, on_change: Callable) -> void:
 	var dialog := PhoneDialog.new()
 	main._stack.add(ScreenStack.SCENE, dialog, true, dialog.close)
 	dialog.hide()
-	var game := {"dialog": dialog, "person_id": "", "was_paused": false, "on_change": on_change}
+	var game := {"dialog": dialog, "person_id": "", "on_change": on_change}
 	_games[main.get_instance_id()] = game
 	dialog.dialed.connect(func(what: String, args: Dictionary) -> void: _dial(main, game, what, args))
 	dialog.closed.connect(func() -> void: _hang_up(main, game))

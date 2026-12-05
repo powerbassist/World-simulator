@@ -516,7 +516,7 @@ func _check_a_pending_decision_keeps_the_hold() -> void:
 	_named("SheetClose").pressed.emit()
 	await _frames(2)
 	_expect_closed("a decision waiting at the close", true)
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("decision")
 	_main._unseen_events = {}
 	_main._holds.by_hand()
 

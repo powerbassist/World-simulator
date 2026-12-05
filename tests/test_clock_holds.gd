@@ -179,7 +179,7 @@ func _check_the_interrupt() -> void:
 	_expect(true, "an interrupt did not hold the clock")
 	if Events.answer(state, _main._loader, String(ev.id), String(ev.choices[0]["id"])).is_empty():
 		_fail("premise: could not answer the interrupt")
-	_main._resume_if_decision_settled()
+	_main._settle_decision()
 	_expect(true, "answering an interrupt started the clock")
 	ns.event_queue.clear()
 
@@ -202,7 +202,7 @@ func _check_pause_after_news() -> void:
 		clock._process(40.0)  # 280 days at speed 3, were it running
 		if [clock.year, clock.month, clock.day] != date or not pause.button_pressed:
 			_fail("after the %s pause press: the date moved or the button is not lit" % press)
-	if _main._paused_for_decision:
+	if _main._holds.holds("decision"):
 		_fail("the pause button left the arrival flag up")
 	_answer(ev)
 	_expect(true, "answering the news ran a clock the player had paused")
@@ -237,7 +237,7 @@ func _answer(ev) -> void:
 	if Events.answer(_main._state, _main._loader, String(ev.id), String(ev.choices[0]["id"])).is_empty():
 		_fail("premise: could not answer the news")
 	_main._unseen_events.clear()
-	_main._resume_if_decision_settled()
+	_main._settle_decision()
 
 
 func _click(button: Button) -> void:
@@ -269,7 +269,7 @@ func _check_the_election_then_the_programme() -> void:
 	_main._unseen_events.clear()
 	var chosen: int = ns.programme_chosen_term
 	ns.programme_chosen_term = ns.terms_served
-	_main._resume_if_decision_settled()  # nothing else holds the clock
+	_main._settle_decision()  # nothing else holds the clock
 	_main._hud.clock_cluster.pause_pressed.emit()  # a pause press under the result changes nothing
 	# The footer's own two lines (election_panel.gd).
 	_main._election_panel.hide()

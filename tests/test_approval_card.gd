@@ -78,7 +78,7 @@ func _process(_delta: float) -> bool:
 		_check_the_scroll_survives()
 		_stage_causes()
 		# A new game holds the clock for the programme; this is about the key.
-		_main._paused_for_programme = false
+		_main._holds._reasons.erase("programme")
 	# A real click, then real keys, frames apart as a hand's are.
 	if _frame == 32:
 		_click(_main._hud.portrait_card.approval_button)

@@ -6,7 +6,7 @@ extends RefCounted
 ## hold names its cause on the clock cluster and brings the card it is about to the
 ## top of the inbox (Inbox.raise_card), whether the inbox moved or not.
 ##
-## Read off main.gd's own hold registers rather than handed in by each caller, so
+## Read off the clock's owner (clock_holds.gd) rather than handed in by each caller, so
 ## the arrival, the lapse guard, an interrupt and the term-start programme all say
 ## it through one door.
 
@@ -32,10 +32,12 @@ static func show(main) -> String:
 	if PhoneDriver.calling(main) != "":
 		return Strings.t("Paused: on the phone with %s.") % PhoneDriver.calling(main)
 	var held := ""
-	if Events.interrupt_pending(ns):
+	# Only while the game holds for a decision: a clock the player paused has no line.
+	var deciding: bool = main._holds.holds("decision")
+	if deciding and Events.interrupt_pending(ns):
 		var ev = Events.pending_event(ns, main._loader)
 		held = String(ev.id) if ev != null else ""
-	if held.is_empty():
+	if deciding and held.is_empty():
 		# The unseen event that HOLDS (true): a quiet one on the desk is unseen too,
 		# and is not why the clock stopped (QA on #73).
 		for event_id in main._unseen_events:
@@ -49,7 +51,7 @@ static func show(main) -> String:
 		var ev = Events.event_by_id(main._loader, held)
 		if ev != null:
 			return Strings.t("Paused: %s needs an answer.") % Strings.row_name("events", ev)
-	if main._paused_for_programme:
+	if main._holds.holds("programme"):
 		main._hud.inbox.raise_card(main._programme_card_id)
 		return Strings.t("Paused: choose the term's programme.")
 	return ""

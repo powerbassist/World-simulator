@@ -37,7 +37,7 @@ func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == 3:
 		_main._clock.set_process(false)
-		_main._paused_for_programme = false
+		_main._holds._reasons.erase("programme")
 		_main._on_nation_clicked("DEU")
 	elif _frame == 5:
 		_check_the_row_books_a_visit()
