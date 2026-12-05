@@ -121,6 +121,15 @@ Every shipped `start_regard_offset` is inside its range, and, where the gitignor
 numbers only. The basis and the mark are never committed: nothing but numbers ships.
 
 ```bash
+python tools/portrait_credits.py --check
+```
+
+The portrait photo credits: `PORTRAIT_CREDITS.txt`, which ships in the game, still matches
+`docs/portrait-attribution.md`. After a portrait photo is added, rejected or re-credited, run
+`python tools/portrait_credits.py --write`; each record row ends with the photo's Commons
+page-id link, or the tool refuses it. Never edit the file by hand. CI runs it, after `--selftest`.
+
+```bash
 reuse lint
 ```
 

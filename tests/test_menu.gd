@@ -217,6 +217,20 @@ func _check_structure() -> void:
 		if panel.get_parent().visible:
 			_fail("%s panel's holder is visible before anything opened it" % named[0])
 
+	# The licences' statements are in the game: both credit files, not the fallback line.
+	var credits: String = _menu._credits_panel._attribution_text()
+	for wanted in ["OpenStreetMap contributors", "PORTRAIT PHOTOGRAPHS", "creativecommons.org/licenses/by-sa/4.0/"]:
+		if not credits.contains(wanted):
+			_fail("the credits screen lacks %s" % wanted)
+	# The photo credits are owed even where ATTRIBUTION.md did not ship.
+	if not _menu._credits_panel._attribution_text("res://no_such_file.md").contains("PORTRAIT PHOTOGRAPHS"):
+		_fail("the fallback credits lack the portrait photographs")
+	# A photo title or a licence link is wider than the panel: wrapped between words only, its
+	# end is clipped away (328 characters were, 2026-12-05).
+	var scroll: ScrollContainer = _menu._credits_panel.find_children("*", "ScrollContainer", true, false)[0]
+	if (scroll.get_child(0) as Label).autowrap_mode != TextServer.AUTOWRAP_WORD_SMART:
+		_fail("the credits do not break a word wider than the panel")
+
 	_menu._show(_menu._load_panel)
 	if not _menu._load_panel.get_parent().visible:
 		_fail("opening the load panel did not show its holder")
