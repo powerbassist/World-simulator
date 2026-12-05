@@ -83,7 +83,7 @@ static func build(parent: Control, page: Dictionary, press: Callable, face := FA
 		for i in choices.size():
 			row.add_child(_card(choices[i], i, headed, press))
 		if choices.any(func(c: Dictionary) -> bool: return c.has("effect")):
-			_level(row.find_children("choice_head", "Label", true, false))
+			_level(row.find_children("choice_head", "Label", true, false))  # i18n: ok a node and class name
 	return root
 
 
