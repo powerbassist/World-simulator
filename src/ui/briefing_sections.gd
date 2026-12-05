@@ -227,7 +227,7 @@ func _on_poll(tier: String) -> void:
 ## are bare floats and a negated ledger's are {"": value} keyed by the empty
 ## string (legislature.gd's ledger shape), and _scalar_of() reads either, so
 ## the reversal preview rides this same walk instead of a second one.
-static func effect_lines(effects: Dictionary, _nation, include_bloc := false, loader = null) -> Array[String]:
+static func effect_lines(effects: Dictionary, nation, include_bloc := false, loader = null) -> Array[String]:
 	var out: Array[String] = []
 	for key in effects.get("tax_rates_pct", {}):
 		var v := float(effects["tax_rates_pct"][key])
@@ -261,14 +261,14 @@ static func effect_lines(effects: Dictionary, _nation, include_bloc := false, lo
 				var up: bool = float(company.get("burden", 0.0)) > 0.0
 				out.append((Strings.t("Imposes a burden of %s on the %s sector.") if up else Strings.t("Lifts a burden of %s on the %s sector.")) % [
 					Num.f(v, 2), Labels.sector(String(company.get("sector", "")))])
-				_burden_growth_line(out, _nation, loader, {String(company.get("sector", "")): float(company.get("burden", 0.0))})
+				_burden_growth_line(out, nation, loader, {String(company.get("sector", "")): float(company.get("burden", 0.0))})
 		else:
 			for sector in company:
 				var ledger_v := float(company[sector])
 				if ledger_v != 0.0:
 					out.append((Strings.t("Imposes a burden of %s on the %s sector.") if ledger_v > 0.0 else Strings.t("Lifts a burden of %s on the %s sector.")) % [
 						Num.f(absf(ledger_v), 2), Labels.sector(String(sector))])
-					_burden_growth_line(out, _nation, loader, {String(sector): ledger_v})
+					_burden_growth_line(out, nation, loader, {String(sector): ledger_v})
 	for term in effects.get("society", {}):
 		var v: float = _scalar_of(effects["society"][term])
 		if v != 0.0:
