@@ -761,8 +761,7 @@ func _toggle_pause_by_hand() -> void:
 	# already carries its own sound, the event sting, and a hold that resumes
 	# itself is the world going on, not the player acting.
 	Sound.cue(self, "pause" if _clock.paused else "resume")
-	_paused_for_decision = false
-	_paused_for_programme = false
+	ClockHolds.taken_by_hand(self)
 	_update_top_bar()
 
 

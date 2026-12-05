@@ -159,6 +159,9 @@ func _check_play_does_not_forfeit_the_offer(state, ns, loader) -> void:
 	if not _main._clock.paused or not _main._paused_for_programme:
 		_fail("the guard check needs the term-start hold up")
 		return
+	_main._hud.clock_cluster.pause_pressed.emit()
+	if not _main._paused_for_programme:
+		_fail("a pause press dropped the guard of an offer the Folder had not shown")
 	_main._toggle_pause_by_hand()
 	if not _main._clock.paused:
 		_fail("the first Space at an unchosen term start ran the clock -- the offer is forfeited by one keypress")

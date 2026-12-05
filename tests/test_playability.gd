@@ -355,6 +355,12 @@ func _check_manual_toggle_takes_the_clock() -> void:
 		_fail("Space left the arrival flag up")
 	if _main._paused_for_programme:
 		_fail("Space left the programme hold up")
+	clock.paused = false
+	_main._paused_for_decision = true
+	_main._paused_for_programme = true
+	_main._hud.clock_cluster.pause_pressed.emit()
+	if not clock.paused or _main._paused_for_decision or _main._paused_for_programme:
+		_fail("the cluster's pause button did not stop the clock and drop both flags")
 	_main._windows.close("events")
 	if not _main._unseen_events.has(String(ev.id)):
 		_fail("a manual toggle erased the unseen mark (the card is still unseen)")

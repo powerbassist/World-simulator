@@ -170,8 +170,6 @@ func _check_the_interrupt() -> void:
 ## News lands on a running clock and stops it; the player, who meant to stop it, then presses
 ## the pause button. Real clicks; the clock is driven by hand through its own _process().
 func _check_pause_after_news() -> void:
-	var state = _main._state
-	var ns = state.player()
 	var clock = _main._clock
 	var pause: Button = _main._hud.clock_cluster._pause_button
 	var ev = Events.event_by_id(_main._loader, "for_arms_export_row")

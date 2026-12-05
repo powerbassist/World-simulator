@@ -59,7 +59,7 @@ static func open(main, entry_id := "") -> void:
 ## the first press of a term that has one. With nothing to choose the press runs the clock (T13: a hold
 ## whose offer emptied under it never strands the clock).
 static func held_press(main) -> bool:
-	if offer_seen(main) or offer(main).is_empty():
+	if not offer_waits(main):
 		return false
 	open(main)
 	return true
@@ -71,6 +71,11 @@ static func open_window(window_id: String, main) -> void:
 		open(main)
 	else:
 		main._windows.open(window_id)
+
+
+## An offer stands that the Folder has not shown this term.
+static func offer_waits(main) -> bool:
+	return not offer_seen(main) and not offer(main).is_empty()
 
 
 static func offer_seen(main) -> bool:
