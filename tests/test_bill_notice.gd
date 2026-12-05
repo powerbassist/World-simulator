@@ -76,6 +76,8 @@ func _process(_delta: float) -> bool:
 			_month()
 		18:
 			_check("a queued bill", true, ["Carried", "%s → %s" % [_seen[0], _seen[1]]])
+			_withdraw()
+		21:
 			_check_withdrawn()
 			for failure in _failures:
 				printerr("FAIL: " + failure)
@@ -167,7 +169,7 @@ func _table_projects() -> void:
 
 
 ## Withdrawn by the footer's own button, the bill names the projects that go with it.
-func _check_withdrawn() -> void:
+func _withdraw() -> void:
 	_table_projects()
 	_main._windows.open("finances")
 	var page = _main._windows.frame("finances")._content
@@ -175,11 +177,18 @@ func _check_withdrawn() -> void:
 	page._dirty = true
 	page._process(0.0)
 	page._foot.find_child("Withdraw", true, false).pressed.emit()
+
+
+## Its card stands whole in view, the last verdict back among the notes: folded into "News" it is silent.
+func _check_withdrawn() -> void:
 	var wanted := "Withdrawn with the bill: %s; %s." % _projects
-	var cards: Array = _main._hud.inbox.notes().filter(
-		func(n): return String(n["title"]) == Strings.t("Finance bill withdrawn"))
-	if cards.size() != 1 or not String(cards[0]["body"]).contains(wanted):
-		_failures.append("the withdrawal reads %s, without '%s'" % [cards, wanted])
+	var cards := _notices()
+	var text := ""
+	for card in cards:
+		for label in (card as Control).find_children("*", "RichTextLabel", true, false):
+			text += (label as RichTextLabel).get_parsed_text()
+	if cards.size() != 1 or not text.contains(wanted):
+		_failures.append("the withdrawal: %d finance cards in view reading '%s', without '%s'" % [cards.size(), text, wanted])
 
 
 ## Every kind of row is named for what did not happen, and a bill of rates alone says nothing.

@@ -203,6 +203,15 @@ static func fell(state, loader, bill: Dictionary, withdrawn := false) -> String:
 	return counted % ["; ".join(names.slice(0, FELL_NAMED)), rest]
 
 
+## The footer's card, [title, body]. A withdrawal that took projects with it stands like a verdict: folded into
+## "News" it would take them as silently as before.
+static func fiscal(main, note: Array, tabling: Dictionary) -> void:
+	var card: String = main._hud.inbox.callv("push", note)
+	if String(tabling.get("lost", "")) != "":
+		main._hud.inbox.settle_card(String(_standing.get(main.get_instance_id(), "")))
+		_stand(main, card)
+
+
 ## The close's Division step: the month's verdict, then the queue's heads tabled behind it.
 static func card_division(main, report: Dictionary) -> void:
 	_card_verdict(main, report)
