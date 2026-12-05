@@ -23,16 +23,18 @@ func setup(state, loader, stack) -> void:
 	_stack = stack
 
 
-## V5.3 B7: whether `card` is a bill's card, taken down for its Go (the only action
-## this writer puts on a card); BriefingDriver.register wires the inbox to it and
-## opens the Legislature, where law_panel.gd tags the Endorse button.
-func take_go(card: String) -> bool:
-	for bill_id in _assembly_cards.keys():
-		if String(_assembly_cards[bill_id]) == card:
-			_assembly_cards.erase(bill_id)
-			_stack.dismiss(card)
-			return true
-	return false
+## V5.3 B7: whether `card` is a bill's card, its Go pressed (the only action this
+## writer puts on a card); BriefingDriver.register wires the inbox to it and opens
+## the Legislature, where law_panel.gd tags the Endorse button. The card stays until
+## the stand is taken or the bill divides.
+func is_bill_card(card: String) -> bool:
+	return card in _assembly_cards.values()
+
+
+## Endorsed (Statute.awaiting_endorsement's test), or no longer before the assembly.
+func _stood(bill_id: String) -> bool:
+	var ns = _state.player()
+	return not ns.assembly_bills.has(bill_id) or float(ns.assembly_bills[bill_id].get("endorse_bonus", 0.0)) != 0.0
 
 
 ## V4.2 T6: the assembly's own events, as cards -- _announce_industry_events's
@@ -94,6 +96,8 @@ func announce(assembly_release: Dictionary = {}) -> void:
 		var card_id: String = _stack.push(
 			tr("A chief before the assembly") if backed else tr("Private member's bill"), body, go)
 		_assembly_cards[bill_id] = card_id
+		if not endorsed:
+			_stack.until(card_id, _stood.bind(bill_id))
 	# The release card, handed in from _on_month_step. The capture there is
 	# what lets a COLLISION month -- a PMB dividing the same tick an
 	# assembly-origin hold releases -- push both cards: the register read

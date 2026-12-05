@@ -13,8 +13,8 @@ extends RefCounted
 ## IT SPENDS NONE OF THE 4 + 6 A YEAR (docs/design/decision-surfaces.md): the cards wait
 ## in the inbox and never touch the clock -- region_arrival.gd's shape, and its rule that
 ## what was told lives here, not in the save. A card goes once its decision is settled
-## (the assembly asked, the division held), or at its Go; one the player dismissed is
-## not put up again for the same decision.
+## (the assembly asked, the vote cast or the division held), never at its Go; one the
+## player dismissed is not put up again for the same decision.
 
 const Orgs = preload("res://src/sim/orgs.gd")
 const CouncilK = preload("res://src/sim/council_constants.gd")
@@ -41,7 +41,36 @@ static func check(main) -> void:
 	var go := _on_go.bind(main)
 	if not inbox.card_action.is_connected(go):
 		inbox.card_action.connect(go)
-	# What waits now, keyed by the decision: {key: [subject, title, body]}.
+	var waiting := _waiting(main)
+	var now: Dictionary = waiting[0]
+	var swings: Array = waiting[1]
+	var had := String(memory["council"])
+	_council_card(memory, inbox, swings)
+	if String(memory["council"]) not in ["", had]:
+		inbox.until(String(memory["council"]), func() -> bool: return (_waiting(main)[1] as Array).is_empty())
+	# Settled since: the card goes. Still waiting: its months age in place.
+	var cards: Dictionary = memory["cards"]
+	for card in cards.keys():
+		var key := String(cards[card])
+		if inbox.lane_of(String(card)) == "" or not now.has(key):
+			inbox.dismiss(String(card))
+			cards.erase(card)
+		else:
+			inbox.set_body(String(card), String(now[key][2]))
+	for key in now:
+		if (memory["told"] as Dictionary).has(key):
+			continue
+		memory["told"][key] = true
+		var card: String = inbox.push(String(now[key][1]), String(now[key][2]),
+			[{"label": Strings.t("Open"), "acts_on": String(now[key][0])}])
+		cards[card] = key
+		inbox.until(card, func() -> bool: return not (_waiting(main)[0] as Dictionary).has(key))
+
+
+## What waits on the player now: [treaties {key: [subject, title, body]}, the divisions the player swings].
+static func _waiting(main) -> Array:
+	var state = main._state
+	var ns = state.player()
 	var now := {}
 	var swings: Array = []  # every division the player swings, by its opening
 	var month := int(state.year) * 12 + int(state.month)
@@ -62,23 +91,7 @@ static func check(main) -> void:
 		if bool(pending.get("player_swings", false)) and String(pending.get("player_vote", Orgs.VOTE_ABSTAIN)) == Orgs.VOTE_ABSTAIN:
 			swings.append("council|%s|%s|%d" % [org.id, String(pending.get("proposal_id", "")),
 				int(pending.get("opened_year", 0)) * 12 + int(pending.get("opened_month", 0))])
-	_council_card(memory, inbox, swings)
-	# Settled since: the card goes. Still waiting: its months age in place.
-	var cards: Dictionary = memory["cards"]
-	for card in cards.keys():
-		var key := String(cards[card])
-		if inbox.lane_of(String(card)) == "" or not now.has(key):
-			inbox.dismiss(String(card))
-			cards.erase(card)
-		else:
-			inbox.set_body(String(card), String(now[key][2]))
-	for key in now:
-		if (memory["told"] as Dictionary).has(key):
-			continue
-		memory["told"][key] = true
-		var card: String = inbox.push(String(now[key][1]), String(now[key][2]),
-			[{"label": Strings.t("Open"), "acts_on": String(now[key][0])}])
-		cards[card] = key
+	return [now, swings]
 
 
 ## The one card for every division the player swings: up while any waits, put up
@@ -103,13 +116,8 @@ static func _proposal_name(row: Dictionary) -> String:
 
 static func _on_go(card: String, _index: int, main) -> void:
 	var memory: Dictionary = _told.get(main.get_instance_id(), {})
-	var cards: Dictionary = memory.get("cards", {})
-	if not cards.has(card) and String(memory.get("council", "")) != card:
+	if not (memory.get("cards", {}) as Dictionary).has(card) and String(memory.get("council", "")) != card:
 		return
-	if String(memory.get("council", "")) == card:
-		memory["council"] = ""
 	main._windows.open("orgs")
 	# The tab lists the orgs that wait on the player first (orgs_panel.gd): its top.
 	main._windows.content("orgs").mark_dirty()
-	cards.erase(card)
-	main._hud.inbox.dismiss(card)
