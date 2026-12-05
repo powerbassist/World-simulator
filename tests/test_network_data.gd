@@ -1,0 +1,134 @@
+extends SceneTree
+
+## Headless test: godot --headless --script res://tests/test_network_data.gd
+## Non-zero exit on any failure.
+##
+## V5.4b, the import half: the files tools/network_import.py writes into data/network/
+## against the counts docs/network-data-gate.md measured (#472). Nothing reads them yet,
+## so the files are parsed here directly; a re-import that routes, filters or drops
+## differently turns this red.
+
+const DIR := "res://data/network/"
+
+var _failures := 0
+var _graph_edges := {}
+var _nation_of := {}
+
+
+func _init() -> void:
+	for edge in _json("res://data/geo/region_graph.json")["edges"]:
+		_graph_edges["%s %s" % [edge[0], edge[1]]] = true
+	for feature in _json("res://data/geo/regions.geojson")["features"]:
+		_nation_of[feature["properties"]["id"]] = feature["properties"]["nation"]
+
+	var roads := _lines("roads_egm.geojson", "LineString")
+	var roads_ne := _lines("roads_ne.geojson", "LineString")
+	var rail := _lines("rail_ne.geojson", "LineString")
+	_check(roads["edges"].size() == 554, "EGM roads route 554 edges, got %d" % roads["edges"].size())
+	var union := {}
+	for row in roads["edges"] + roads_ne["edges"]:
+		var key := "%s %s" % [row[0], row[1]]
+		_check(_graph_edges.has(key), "road edge %s is an edge of the region graph" % key)
+		_check(not union.has(key), "road edge %s is in one road file only" % key)
+		_check(float(row[2]) > 0.0, "road edge %s has a length" % key)
+		union[key] = true
+	_check(union.size() == 598, "the two road files carry 598 edges, got %d" % union.size())
+	_check(rail["edges"].size() == 504, "NE rail routes 504 edges, got %d" % rail["edges"].size())
+	_check(roads["points"] == 22085 and roads["features"].size() == 863,
+		"EGM road union is 863 lines, 22 085 points, got %d, %d" % [roads["features"].size(), roads["points"]])
+	_check(rail["points"] == 16871 and rail["features"].size() == 796,
+		"NE rail union is 796 lines, 16 871 points, got %d, %d" % [rail["features"].size(), rail["points"]])
+	_check(roads_ne["features"].size() > 0, "the NE road file draws something")
+
+	var rivers := _lines("rivers_ne.geojson", "MultiLineString")
+	_check(rivers["features"].size() == 166, "166 rivers, got %d" % rivers["features"].size())
+	var lakes := _lines("lakes_ne.geojson", "")
+	_check(lakes["features"].size() == 170, "170 lakes, got %d" % lakes["features"].size())
+	var water := _lines("waterways_egm.geojson", "LineString")
+	_check(int(water.get("source_features", 0)) == 12322,
+		"navigable water comes from 12 322 features, got %s" % water.get("source_features"))
+	_check(water["features"].size() > 0, "the navigable water file draws something")
+
+	_points("ports_ne.geojson", 307, 27)
+	_points("airports_ne.geojson", 141, 41)
+	_speeds()
+
+	if _failures == 0:
+		print("test_network_data: OK")
+	quit(1 if _failures > 0 else 0)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_failures += 1
+		printerr("FAIL: " + what)
+
+
+func _json(path: String) -> Dictionary:
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	_check(typeof(parsed) == TYPE_DICTIONARY, "%s parses as an object" % path)
+	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+
+
+## A layer file: its header names source and licence, and every point is a lon/lat. Returns
+## the file with "points", the total it draws.
+func _lines(name: String, kind: String) -> Dictionary:
+	var file := _json(DIR + name)
+	var head_ok := file.has("source") and file.has("licence") and file.has("sha256")
+	_check(head_ok, "%s names its source, licence and input" % name)
+	var points := 0
+	var bad := 0
+	for feature in file.get("features", []):
+		var geometry: Dictionary = feature["geometry"]
+		if kind != "":
+			_check(geometry["type"] == kind, "%s holds %s only" % [name, kind])
+		var stack: Array = [geometry["coordinates"]]
+		while not stack.is_empty():
+			var item: Array = stack.pop_back()
+			if typeof(item[0]) == TYPE_ARRAY:
+				stack.append_array(item)
+				continue
+			points += 1
+			# Wide enough for a river that leaves the roster box, narrow enough to catch lat/lon swapped.
+			if item.size() != 2 or absf(float(item[0])) > 180.0 or absf(float(item[1])) > 90.0:
+				bad += 1
+	_check(bad == 0, "%s has %d malformed points" % [name, bad])
+	file["points"] = points
+	if not file.has("features"):
+		file["features"] = []
+	if not file.has("edges"):
+		file["edges"] = []
+	return file
+
+
+func _points(name: String, count: int, nations: int) -> void:
+	var file := _lines(name, "Point")
+	var seen := {}
+	for feature in file["features"]:
+		var region: String = feature["properties"]["region"]
+		_check(_nation_of.has(region), "%s: %s is a region" % [name, region])
+		seen[_nation_of.get(region, "")] = true
+	_check(file["features"].size() == count and seen.size() == nations,
+		"%s: %d points in %d nations, got %d in %d" % [name, count, nations, file["features"].size(), seen.size()])
+
+
+## OpenStreetMap's attributes, ODbL, in their own file: edges inside the nations imported,
+## each with its shares. #472 routed 28, 20 and 31 edges inside DEU, FRA and POL.
+func _speeds() -> void:
+	var file := _json(DIR + "rail_speed_osm.json")
+	_check(file.get("licence", "") == "ODbL-1.0", "the OSM file says ODbL")
+	var inside := {}
+	for row in file.get("edges", []):
+		var key := "%s %s" % [row["a"], row["b"]]
+		_check(_graph_edges.has(key), "speed edge %s is an edge of the region graph" % key)
+		var total := 0.0
+		for share in row["speed"].values():
+			total += float(share)
+		_check(absf(total - 1.0) < 0.01, "%s: speed shares sum to 1, got %f" % [key, total])
+		_check(float(row["electrified"]) >= 0.0 and float(row["electrified"]) <= 1.0, "%s: electrified is a share" % key)
+		var nation: String = _nation_of.get(row["a"], "")
+		if nation == _nation_of.get(row["b"], "?"):
+			inside[nation] = int(inside.get(nation, 0)) + 1
+	for pair in [["DEU", 28], ["FRA", 20], ["POL", 31]]:
+		_check(int(inside.get(pair[0], 0)) == pair[1],
+			"%s: %d rail edges inside, got %d" % [pair[0], pair[1], int(inside.get(pair[0], 0))])
