@@ -408,6 +408,45 @@ Building it for all 41 nations needs the Europe extract. Per the parent ruling o
 2026-11-29, it goes with V5.4b's import if that import needs it, and its name and size go
 to the author before any fetch. This block fetched only the three countries.
 
+## The import (V5.4b)
+
+`tools/network_import.py` writes the ruled layers into `data/network/` (2026-12-05).
+Nothing draws or reads them yet. It routes with this page's own probe, so the counts are
+the ones above, and `tests/test_network_data.gd` pins them. Two builds in separate
+processes gave the same bytes. The routed geometry is simplified at 0.005°; a point file
+is not simplified. Each file's header names its source, licence and the SHA-256 of its
+input.
+
+| File | Source | Features | Points | Bytes | Carries |
+|---|---|---|---|---|---|
+| `roads_egm.geojson` | EGM `RoadL` + `FerryL` | 863 lines | 22 085 | 474 195 | 554 edges, each with its km by the line |
+| `roads_ne.geojson` | NE roads | 62 lines | 1 931 | 40 788 | 44 edges with an end in the five that EGM does not route |
+| `rail_ne.geojson` | NE railroads | 796 lines | 16 871 | 376 004 | 504 edges |
+| `rivers_ne.geojson` | NE rivers + lake centrelines | 166 rivers | 11 461 | 219 712 | name |
+| `lakes_ne.geojson` | NE lakes | 170 lakes | 9 280 | 181 593 | name |
+| `waterways_egm.geojson` | EGM `WatrcrsL`, `NVS=3` | 3 595 lines | 17 011 | 601 076 | from 12 322 source features |
+| `ports_ne.geojson` | NE ports | 307 | 307 | 39 468 | name, region |
+| `airports_ne.geojson` | NE airports | 141 | 141 | 21 106 | name, type, region |
+| `rail_speed_osm.json` | OSM (FRA, DEU, POL) | 86 edges | | 11 468 | km, speed-band shares, electrified share |
+
+**1.97 MB in all.** Road edges: 554 + 44 = **598 of 640**, as recommended above. An edge
+is in one road file only.
+
+- **The speed file** covers 86 of the 96 edges with both ends in France, Germany or Poland
+  (28, 20 and 31 inside each, the rest across their borders). The other 38 nations come in
+  a later change, from the Europe extract (the author's go, 2026-12-05); the pin (L5)
+  moves to that extract's date there.
+- **G2 must be run again when the layers are drawn.** The run above drew 50 497 points.
+  Roads and rail are 40 887, but rivers, lakes and navigable water add 37 752.
+- **Ferries are not tagged** apart from roads in `roads_egm` and `roads_ne`, or from rail
+  in `rail_ne`. The drawing step needs a tag if a ferry is to look different.
+- Left as this page left them: the Rhône and the Dnipro override (5.4c), the ports
+  Natural Earth lacks (BIH, MNE, SVN) and inland ports, the Monaco port filed in a French
+  region.
+- **The credits ship with the game now.** Exported builds did not carry `ATTRIBUTION.md`,
+  so the credits screen showed its two-line fallback; the export preset includes it and
+  the export audit fails without it.
+
 ## What this does not measure
 
 - **Travel times.** A path's km is not a time; 5.4c owns that, with the TGV Paris–Lyon
