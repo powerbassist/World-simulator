@@ -104,8 +104,9 @@ var position: Dictionary = {}
 
 var majority: String = ""
 
-## Months a law must wait after failing before it can be proposed again.
-## Passed laws with `once = true` can never be proposed again at all.
+## Months a law must wait before it can be proposed again, after it fails and, since
+## the V5.3 fix pass, after it passes too (Legislature.apply()). Passed laws with
+## `once = true` can never be proposed again at all.
 var cooldown_months: int = 0
 var once: bool = true
 

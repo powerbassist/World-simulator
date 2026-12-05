@@ -55,6 +55,7 @@ const Budget = preload("res://src/sim/budget.gd")
 const Opinion = preload("res://src/sim/opinion.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
 const Division = preload("res://src/sim/division.gd")
+const LawGate = preload("res://src/sim/law_gate.gd")
 const Diplomacy = preload("res://src/sim/diplomacy.gd")
 const Relations = preload("res://src/core/relations.gd")
 const Trade = preload("res://src/sim/trade.gd")
@@ -186,6 +187,7 @@ func _init() -> void:
 	_check_approval_causes_absent(loader)
 	_check_growth_terms_absent(loader)
 	_check_offset_by_source_absent(loader)
+	_check_passage_wait_round_trips(loader)
 	_run_character_roundtrip(loader)
 	_run_commodity_roundtrip(loader)
 	_run_unknown_version()
@@ -272,6 +274,31 @@ func _check_growth_terms_absent(loader) -> void:
 ## Call A PR 2: offset_by_source survives a save, and a save from before it (the key
 ## stripped from every nation) loads whole and reads {}, its whole offset then being
 ## "earlier" in Opinion.causes(): no bump, the verdict nation_fields.gd's row states.
+## #498 (pain 11): a passage writes the law's wait into law_cooldown_months, the field a
+## defeat already wrote, so no new field and no bump. The wait round-trips; a save from
+## before #498 holds a passed repeatable law with no entry, and that reads "open now",
+## which is what that build offered (at worst one more passage stacks): pinned, not bumped.
+func _check_passage_wait_round_trips(loader) -> void:
+	var state = GameState.new_game(loader, "FRA")
+	var ns = state.player()
+	var law = null
+	for candidate in loader.laws:
+		if candidate.id == "wage_insurance_scheme":
+			law = candidate
+	if law == null or law.once or law.cooldown_months <= 0:
+		_fail("passage wait: wage_insurance_scheme is no longer a repeatable law with a cooldown")
+		return
+	Legislature.apply(state, ns, law, loader)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(state.to_dict()))
+	var kept = GameState.from_dict(saved.duplicate(true))
+	if int(kept.player().law_cooldown_months.get(law.id, 0)) != law.cooldown_months or LawGate.shut(kept.player(), law) != LawGate.COOLDOWN:
+		_fail("passage wait: the wait did not survive the save: %s" % [kept.player().law_cooldown_months])
+	(saved["nations"][ns.id]["law_cooldown_months"] as Dictionary).erase(law.id)
+	var older = GameState.from_dict(saved)
+	if older == null or LawGate.shut(older.player(), law) != "" or not older.player().law_ledger.has(law.id):
+		_fail("passage wait: a pre-#498 save's passed law does not read open with its passage kept")
+
+
 func _check_offset_by_source_absent(loader) -> void:
 	var state = GameState.new_game(loader, "FRA")
 	state.player().add_bloc_offset("workers", -0.1, "events", -1.0, 1.0)
