@@ -608,21 +608,24 @@ func _check_decision_arrival_stops_the_clock() -> void:
 		_fail("a decision arrived and the clock kept running")
 		return
 
-	# Task 6: the card itself answers, and the clock resumes. Pressed through the
-	# real button, so the whole chain is exercised -- card_action, Events.answer,
+	# Task 6: the card opens the file, the file answers, and the clock resumes. Pressed through the
+	# real buttons, so the whole chain is exercised -- card_action, Events.answer,
 	# the unpause rule's single writer.
-	var stack = _main._hud.inbox
-	var action_buttons: Array = []
-	for card in stack.get_children():
-		for b in card.find_children("*", "Button", true, false):
-			if b.text != "X":
-				action_buttons.append(b)
+	var card := ""
+	for id in _main._event_cards:
+		if String(_main._event_cards[id]) == String(ev.id):
+			card = String(id)
+	_main._hud.inbox.card_activated.emit(card)
+	var view = preload("res://src/ui/files_driver.gd").view_of(_main)
+	view._rebuild()
+	var action_buttons: Array = view.find_children("*", "Button", true, false).filter(
+			func(b) -> bool: return not (b as Node).is_queued_for_deletion())
 	if action_buttons.size() < 2:
-		_fail("the decision card rendered %d choice buttons, expected at least 2" % action_buttons.size())
+		_fail("the decision file rendered %d choice buttons, expected at least 2" % action_buttons.size())
 		return
 	action_buttons[0].pressed.emit()
 	if Events.is_pending(ns):
-		_fail("answering from the card left the decision pending")
+		_fail("answering from the file left the decision pending")
 		return
 	if _main._holds.holds("decision") or not clock.paused:
 		_fail("the answered decision kept its hold, or ran the clock by itself")

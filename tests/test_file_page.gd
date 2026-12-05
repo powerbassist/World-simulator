@@ -16,7 +16,9 @@ extends SceneTree
 ##   - a file that is gone reads as such, never as a stale page;
 ##   - a request still waiting never reads "Answered." because its card was put up again (G5, blind play 11-28);
 ##   - a choice that moves money with no amount on it (G11): the figure is what answering books, on the card's
-##     tags and on the inbox button's hover, never folded into "+N"; a choice with no money shows none;
+##     tags and on the page button's hover, never folded into "+N"; a choice with no money shows none;
+##   - an event answered blind (the author's pick B, 2026-12-05): its inbox card carries no answer, names what
+##     silence does and only opens the file;
 ##   - the `short` label: optional, at most SHORT_MAX characters, absent reads as no short.
 
 const GameEvent = preload("res://src/core/event.gd")
@@ -234,11 +236,11 @@ func _check_an_event_file() -> void:
 	# A December deadline stays in its own year (QA on #470).
 	if FileRead._by(2027 * 12 + 12) != "31 December 2027":
 		_fail("a December 2027 deadline reads '%s'" % FileRead._by(2027 * 12 + 12))
+	_check_the_card_only_opens(ns, ev, card)
 	# The docked panel shows it, and the button's index IS the choice's index.
-	FilesDriver.activated(_main, card)
 	var view = FilesDriver.view_of(_main)
 	if view == null or view.file_id() != card or not _main._windows.is_open("file"):
-		_fail("a click on the event's card did not open its file")
+		_fail("the card's Open did not open the event's file")
 		return
 	view._rebuild()
 	var buttons: Array[Button] = []
@@ -252,6 +254,9 @@ func _check_an_event_file() -> void:
 		_fail("pressing the page's second button did not answer the event (the desk went %d -> %d)" % [before, ns.event_queue.size()])
 	if ns.event_queue.any(func(e): return String(e["event_id"]) == String(ev.id)):
 		_fail("the answered event is still on the desk")
+	var answered: Array = ns.event_history.filter(func(r): return String(r["event_id"]) == String(ev.id))
+	if answered.is_empty() or String(answered[0]["choice_id"]) != String(ev.choices[1]["id"]):
+		_fail("the page's second button booked %s, not its own choice '%s'" % [answered.slice(0, 1), ev.choices[1]["id"]])
 	# A click on a plain note keeps the Dispatches window.
 	var note: String = inbox.push("A note", "Just news")
 	FilesDriver.activated(_main, note)
@@ -260,12 +265,32 @@ func _check_an_event_file() -> void:
 	inbox.dismiss(note)
 
 
-## The inbox card's own answer buttons, by the event's choice labels.
-func _answers(ns, card: String) -> Array[Button]:
-	var labels: Array = InboxFiles.of(_main._hud.inbox, card)["actions"].map(func(a: Dictionary) -> String: return String(a["label"]))
-	var out: Array[Button] = []
-	out.assign(_main._hud.inbox.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return labels.has(b.text)))
-	return out
+## Every button a card shows except its own X.
+func _card_buttons(card: String) -> Array:
+	return (_main._hud.inbox._cards[card] as Control).find_children("*", "Button", true, false).filter(
+			func(b: Button) -> bool: return b.text != "X")
+
+
+## The author's pick B (2026-12-05): no answer from the inbox. The card names what silence does and opens the file.
+func _check_the_card_only_opens(ns, ev, card: String) -> void:
+	var buttons := _card_buttons(card)
+	if buttons.map(func(b: Button) -> String: return b.text) != ["Open"]:
+		_fail("the event's card shows %s, not one 'Open'" % [buttons.map(func(b: Button) -> String: return b.text)])
+		return
+	var default_choice: Dictionary = ev.choices.filter(func(c): return bool(c.get("is_default", false)))[0]
+	var silence := "If you say nothing: %s." % Strings.choice_label(ev.id, default_choice)
+	# The month's refresh rewrites the body; the line is not the body's to lose.
+	DeskCards.refresh_bodies(_main, ns)
+	if not (_main._hud.inbox._cards[card] as Control).find_children("*", "Label", true, false).any(
+			func(l: Label) -> bool: return l.text == silence):
+		_fail("the card does not say '%s'" % silence)
+	if not preload("res://src/ui/acts_on.gd").acts_on(buttons[0], String(ev.id)):
+		_fail("the briefing's Go cannot find the card's Open")
+	var desk: int = ns.event_queue.size()
+	_main._windows.close_all()
+	(buttons[0] as Button).pressed.emit()
+	if ns.event_queue.size() != desk or _main._hud.inbox.lane_of(card) == "" or not _main._event_cards.has(card):
+		_fail("Open answered the event or took its card away")
 
 
 ## The card's money tags: the ones with the euro sign.
@@ -295,9 +320,6 @@ func _check_the_crossing_says_its_cost() -> void:
 	for id in _main._event_cards:
 		if String(_main._event_cards[id]) == String(ev.id):
 			card = String(id)
-	var asked := _answers(ns, card)
-	if asked.size() != 3 or asked[0].get_tooltip() != want or asked[1].get_tooltip() != "":
-		_fail("the inbox card's hovers read %s" % [asked.map(func(b: Button) -> String: return b.get_tooltip())])
 	var page := FileRead.describe(_main, InboxFiles.of(_main._hud.inbox, card))
 	var staff: Dictionary = page["choices"][0]
 	var summit: Dictionary = page["choices"][1]
@@ -309,13 +331,12 @@ func _check_the_crossing_says_its_cost() -> void:
 		_fail("a choice with no money shows one: %s, hover '%s'" % [_money_tags(summit), summit["tip"]])
 	if float(ns.spending_pct_gdp["infrastructure"]) != held:
 		_fail("pricing a choice moved the player's own budget")
-	# Months later the sum has moved: the tags and both hovers are priced when read, never at the card's arrival.
+	# Months later the sum has moved: the tags and the hover are priced when read, never at the card's arrival.
 	ns.gdp_eur_bn *= 1.5
 	var later: Dictionary = FileRead.describe(_main, InboxFiles.of(_main._hud.inbox, card))["choices"][0]
-	var hovered := asked[0].get_tooltip() if not asked.is_empty() else ""
 	ns.gdp_eur_bn /= 1.5
-	if _money_tags(later) == [want] or [String(later["tip"])] != _money_tags(later) or [hovered] != _money_tags(later):
-		_fail("after the GDP moved, the tag reads %s, the page hover '%s', the card's '%s'" % [_money_tags(later), later["tip"], hovered])
+	if _money_tags(later) == [want] or [String(later["tip"])] != _money_tags(later):
+		_fail("after the GDP moved, the tag reads %s, the page hover '%s'" % [_money_tags(later), later["tip"]])
 	_main._hud.inbox.dismiss(card)
 	ns.event_queue.clear()
 

@@ -104,7 +104,7 @@ static func of(choice: Dictionary, money := {}) -> Array[Dictionary]:
 	return all
 
 
-## The money tags' words, one a line, for the inbox button's hover; "" for a choice with no money.
+## The money tags' words, one a line, for the page button's hover; "" for a choice with no money.
 static func hover(tags: Array) -> String:
 	return "\n".join(tags.filter(func(t: Dictionary) -> bool: return t.has("money")).map(func(t: Dictionary) -> String: return t["text"]))
 

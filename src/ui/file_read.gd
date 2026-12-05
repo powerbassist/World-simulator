@@ -135,7 +135,7 @@ static func _event(main, id: String, event_id: String, file: Dictionary) -> Dict
 		var tags := EffectTags.of(choice, EffectTags.booked(main._state, main._loader, choice))
 		var row := _choice(actions[i], Strings.choice_label(ev.id, choice), Strings.choice_short(ev.id, choice),
 			tags, bool(choice.get("is_default", false)), Strings.choice_summary(ev.id, choice))
-		row["tip"] = EffectTags.hover(tags)  # priced with the tags: the card's own string is from its arrival
+		row["tip"] = EffectTags.hover(tags)  # priced with the tags, when the page is built
 		choices.append(row)
 	return {"id": id, "kind": "event", "micro": Strings.t("Decision"), "title": title, "situation": Strings.row_summary("events", ev),
 		"by_text": _by(last), "by_month": last, "who": who, "choices": choices, "subject": subject_of(main, ev)}
