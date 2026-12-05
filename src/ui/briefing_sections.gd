@@ -32,6 +32,7 @@ const StatuteK = preload("res://src/sim/statute_constants.gd")
 const PollStrip = preload("res://src/ui/poll_strip.gd")
 const MeasurePolls = preload("res://src/sim/measure_polls.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const Companies = preload("res://src/sim/companies.gd")
 
 var _state = null
 var _loader = null
@@ -84,7 +85,7 @@ func _read():
 ## stop, so they are joined by a space and nothing is added (QA #50).
 func channels(box: Control) -> void:
 	var effects: Dictionary = _read().effects if _law != null else _draft.get("channels", {})
-	var lines := effect_lines(effects, _ns)
+	var lines := effect_lines(effects, _ns, false, _loader)
 	if not lines.is_empty():
 		PanelKit.line(box, " ".join(lines), PanelKit.Tone.PLAIN)
 	var repeal_text := _repeal_line()
@@ -145,7 +146,7 @@ func price(box: Control, compact := false) -> void:
 		var negated: Dictionary = _draft.get("negated", {})
 		if not negated.is_empty():
 			PanelKit.heading(section, tr("It reverses"))
-			for line in effect_lines(negated, _ns, true):
+			for line in effect_lines(negated, _ns, true, _loader):
 				PanelKit.line(section, line, PanelKit.Tone.DIM)
 
 
@@ -226,7 +227,7 @@ func _on_poll(tier: String) -> void:
 ## are bare floats and a negated ledger's are {"": value} keyed by the empty
 ## string (legislature.gd's ledger shape), and _scalar_of() reads either, so
 ## the reversal preview rides this same walk instead of a second one.
-static func effect_lines(effects: Dictionary, _nation, include_bloc := false) -> Array[String]:
+static func effect_lines(effects: Dictionary, nation, include_bloc := false, loader = null) -> Array[String]:
 	var out: Array[String] = []
 	for key in effects.get("tax_rates_pct", {}):
 		var v := float(effects["tax_rates_pct"][key])
@@ -260,12 +261,14 @@ static func effect_lines(effects: Dictionary, _nation, include_bloc := false) ->
 				var up: bool = float(company.get("burden", 0.0)) > 0.0
 				out.append((Strings.t("Imposes a burden of %s on the %s sector.") if up else Strings.t("Lifts a burden of %s on the %s sector.")) % [
 					Num.f(v, 2), Labels.sector(String(company.get("sector", "")))])
+				_burden_growth_line(out, nation, loader, {String(company.get("sector", "")): float(company.get("burden", 0.0))})
 		else:
 			for sector in company:
 				var ledger_v := float(company[sector])
 				if ledger_v != 0.0:
 					out.append((Strings.t("Imposes a burden of %s on the %s sector.") if ledger_v > 0.0 else Strings.t("Lifts a burden of %s on the %s sector.")) % [
 						Num.f(absf(ledger_v), 2), Labels.sector(String(sector))])
+					_burden_growth_line(out, nation, loader, {String(sector): ledger_v})
 	for term in effects.get("society", {}):
 		var v: float = _scalar_of(effects["society"][term])
 		if v != 0.0:
@@ -277,6 +280,18 @@ static func effect_lines(effects: Dictionary, _nation, include_bloc := false) ->
 				out.append(Strings.t("Moves the %s bloc's approval price by %s.") % [
 					Labels.bloc(String(bloc)), Num.fs(v, 2)])
 	return out
+
+
+## The growth a sector burden costs (or a lifted one gives back) this nation, a year, as
+## the sim will apply it: the growth term with the burden added less the term as it
+## stands (Companies.regulation_impulse_pct, the term's own expression). Nothing without
+## a loader or under rounding (a register already at its clamp moves nothing).
+static func _burden_growth_line(out: Array[String], nation, loader, added: Dictionary) -> void:
+	if loader == null or nation == null:
+		return
+	var cost: float = Companies.regulation_impulse_pct(nation, loader, added) - Companies.regulation_impulse_pct(nation, loader)
+	if absf(cost) >= 0.005:
+		out.append((Strings.t("That costs %s points of growth a year.") if cost < 0.0 else Strings.t("That adds %s points of growth a year.")) % Num.f(absf(cost), 2))
 
 
 ## Authored keys carry prose labels. The player-composed key and its

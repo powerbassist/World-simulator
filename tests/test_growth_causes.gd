@@ -17,7 +17,7 @@ const EconomyK = preload("res://src/sim/economy_constants.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 
 ## The ids a panel words, the contract with Interface.
-const TERMS := ["trend", "gap", "demand", "external", "coercion", "firm", "unrest", "cycle",
+const TERMS := ["trend", "gap", "demand", "external", "coercion", "firm", "regulation", "unrest", "cycle",
 	"inflation", "energy", "process", "clamp"]
 const MONTHS := 14
 const CLAMPED_MONTH := 8
