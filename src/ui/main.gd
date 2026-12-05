@@ -1010,7 +1010,7 @@ func _fiscal_committed(label: String, tabling: Dictionary, before: Dictionary) -
 		_windows.mark_all_dirty()
 	else:
 		_queue_effect(label, before)
-	_hud.inbox.callv("push", FinanceQueue.card(tabling))
+	ProposalNote.fiscal(self, FinanceQueue.card(tabling), tabling)
 	_update_top_bar()
 
 
