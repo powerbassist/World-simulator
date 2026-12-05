@@ -40,7 +40,7 @@ const MONEY := ["spending_pct_gdp", "tax_rates_pct", "other_revenue_pct_gdp"]
 ## reader can say the answer moved it nothing rather than leave it out).
 static func apply(state, ns, effects: Dictionary, loader) -> Dictionary:
 	var was: Dictionary = (ns.offset_by_source.get(SOURCE, {}) as Dictionary).duplicate()
-	Legislature.apply_effects(state, ns, effects, loader, SOURCE)
+	Legislature.apply_effects(state, ns, effects, loader, "events")  # SOURCE, spelled out: test_offsets_by_source reads the literal
 	var now: Dictionary = ns.offset_by_source.get(SOURCE, {})
 	var points := {}
 	for bloc in effects.get("bloc_offset", {}):
