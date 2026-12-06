@@ -162,6 +162,7 @@ func _check_a_hold_free_save_loads_paused() -> void:
 	state.month = 4
 	var main := Stub.new()
 	main._clock = clock
+	main._holds = preload("res://src/ui/clock_holds.gd").new(clock)
 	main._state = state
 	main.pending_save = {"state": state, "day": 14, "slot": "s"}  # no "speed": a boot
 	GameReload.set_clock(main)
@@ -296,6 +297,7 @@ func _gd_files(dir: String) -> Array[String]:
 ## A main and a state as set_clock() reads them.
 class Stub extends RefCounted:
 	var _clock
+	var _holds
 	var _state
 	var pending_save := {}
 	var year := 0

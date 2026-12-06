@@ -222,8 +222,8 @@ func _check_cards() -> void:
 func _slowed(id := "") -> void:
 	var game: Dictionary = AudienceDriver._games[_main.get_instance_id()]
 	game["slowed_for"] = {(id if id != "" else _request): true}
-	game["resume_speed"] = 3
-	_main._clock.set_speed(1)
+	_main._clock.set_speed(3)
+	_main._holds.slow()
 
 
 func _check_summons() -> void:

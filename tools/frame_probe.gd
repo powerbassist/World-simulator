@@ -588,7 +588,7 @@ func _process(delta: float) -> bool:
 				_clock_pause_log.append({
 					"t": Time.get_ticks_msec() - _clock_t0,
 					"paused": paused,
-					"deciding": _main._paused_for_decision,
+					"deciding": _main._holds.holds("decision"),
 				})
 			if (Time.get_ticks_msec() - _clock_t0) / 1000.0 >= CLOCK_WINDOW_SECONDS:
 				_finish_clock_window()
@@ -617,7 +617,7 @@ func _finish_clock_window() -> void:
 	print("days=%d over %.2fs wall (%.2fs counted) -> %.3f days/sec wall, %.3f counted   fps=%.1f   paused_at_end=%s deciding=%s" % [
 		_clock_days, secs, _clock_delta,
 		float(_clock_days) / secs, float(_clock_days) / maxf(_clock_delta, 0.0001), fps,
-		_main._clock.paused, _main._paused_for_decision])
+		_main._clock.paused, _main._holds.holds("decision")])
 	for entry in _clock_pause_log:
 		print("  pause change @%.2fs: paused=%s deciding=%s" % [
 			float(entry["t"]) / 1000.0, entry["paused"], entry["deciding"]])

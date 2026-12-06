@@ -5,14 +5,14 @@
   "src/core/law.gd": 411,
   "src/core/nation.gd": 544,
   "src/sim/commodities.gd": 338,
-  "src/sim/companies.gd": 408,
+  "src/sim/companies.gd": 407,
   "src/sim/diplomacy.gd": 317,
   "src/sim/government.gd": 321,
   "src/sim/legislature.gd": 558,
   "src/sim/orgs.gd": 736,
   "src/sim/statute.gd": 441,
   "src/ui/calendar_panel.gd": 404,
-  "src/ui/main.gd": 863,
+  "src/ui/main.gd": 853,
   "src/ui/map_view.gd": 876
  }
 }

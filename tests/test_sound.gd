@@ -490,7 +490,7 @@ func _reset_desk() -> void:
 	for leftover in _main._event_cards.keys().duplicate():
 		_main._hud.inbox.dismiss(leftover)
 	_main._event_cards.clear()
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("decision")
 	_main._clock.paused = false
 
 

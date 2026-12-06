@@ -1,0 +1,511 @@
+extends SceneTree
+
+## Headless test: godot --headless --script res://tests/test_clock_states.gd
+## Non-zero exit on any failure.
+##
+## The chart of docs/design/clock-states.md, cell by cell: from each state, each event through
+## its real door, on a clock set to speed 3, and the state it must leave. A new door is a new
+## row. One rule behind the table: what the GAME stopped, only the player starts; a modal the
+## PLAYER opened gives back what it found.
+##
+## A cell is the state after the event; "A>B" is a scene or a modal still up (A) and what is
+## left once it is closed (B); "-" cannot happen. Then the speed rows (a request's slow-down),
+## the hold's line, and a scan: only clock_holds.gd writes the clock's pause or speed.
+
+const Events = preload("res://src/sim/events.gd")
+const EventsK = preload("res://src/sim/events_constants.gd")
+const Trends = preload("res://src/ui/trends.gd")
+const Click = preload("res://tests/click.gd")
+const AudienceDriver = preload("res://src/ui/audience_driver.gd")
+const PhoneDriver = preload("res://src/ui/phone_driver.gd")
+const ProgrammeFile = preload("res://src/ui/programme_file.gd")
+const MessageSettings = preload("res://src/ui/message_settings.gd")
+const DevConsole = preload("res://src/ui/dev_console.gd")
+
+const STATES := ["RUN", "STOP", "DECISION", "INTERRUPT", "UNSEEN", "SEEN", "SCENE", "M_RUN", "M_STOP"]
+## An ordinary decision and an interrupt (data/events/).
+const ORDINARY := "for_arms_export_row"
+const INTERRUPT := "blackout_night"
+
+const TABLE := {
+	# the player's doors
+	"pause_button": ["STOP", "STOP", "STOP", "STOP", "PROGRAMME", "PROGRAMME", "STOP>STOP", "STOP>STOP", "STOP>STOP"],
+	"space": ["STOP", "RUN", "RUN", "RUN", "PROGRAMME", "RUN", "SCENE>STOP", "MODAL>RUN", "MODAL>STOP"],
+	"speed_key": ["RUN", "RUN", "RUN", "RUN", "PROGRAMME", "RUN", "SCENE>STOP", "-", "-"],
+	"speed_button": ["RUN", "RUN", "RUN", "RUN", "PROGRAMME", "RUN", "SCENE>STOP", "MODAL>RUN", "MODAL>STOP"],
+	"placing_space": ["STOP", "RUN", "RUN", "RUN", "PROGRAMME", "RUN", "-", "-", "-"],
+	"placing_speed_key": ["RUN", "RUN", "RUN", "RUN", "PROGRAMME", "RUN", "-", "-", "-"],
+	"replayed_space": ["STOP", "STOP", "DECISION", "INTERRUPT", "PROGRAMME", "PROGRAMME", "SCENE>STOP", "MODAL>RUN", "MODAL>STOP"],
+	"replayed_pause_button": ["STOP", "STOP", "STOP", "STOP", "PROGRAMME", "PROGRAMME", "STOP>STOP", "STOP>STOP", "STOP>STOP"],
+	"replayed_speed_key": ["RUN", "STOP", "DECISION", "INTERRUPT", "PROGRAMME", "PROGRAMME", "SCENE>STOP", "-", "-"],
+	# the game's events
+	"arrival": ["DECISION", "DECISION", "DECISION", "INTERRUPT", "DECISION", "DECISION", "SCENE>DECISION", "MODAL>DECISION", "MODAL>DECISION"],
+	"quiet_arrival": ["RUN", "STOP", "DECISION", "INTERRUPT", "PROGRAMME", "PROGRAMME", "SCENE>STOP", "MODAL>RUN", "MODAL>STOP"],
+	"lapse_guard": ["DECISION", "DECISION", "DECISION", "INTERRUPT", "DECISION", "DECISION", "SCENE>DECISION", "MODAL>DECISION", "MODAL>DECISION"],
+	"interrupt": ["INTERRUPT", "INTERRUPT", "INTERRUPT", "INTERRUPT", "INTERRUPT", "INTERRUPT", "SCENE>INTERRUPT", "MODAL>INTERRUPT", "MODAL>INTERRUPT"],
+	"offer": ["PROGRAMME", "PROGRAMME", "DECISION", "INTERRUPT", "PROGRAMME", "PROGRAMME", "SCENE>PROGRAMME", "MODAL>PROGRAMME", "MODAL>PROGRAMME"],
+	"summit": ["SCENE>STOP", "SCENE>STOP", "-", "-", "-", "-", "-", "-", "-"],
+	"save_load": ["MODAL>RUN", "MODAL>STOP", "MODAL>DECISION", "MODAL>INTERRUPT", "MODAL>PROGRAMME", "MODAL>PROGRAMME", "-", "-", "-"],
+	"settings": ["MODAL>RUN", "MODAL>STOP", "-", "-", "-", "-", "-", "-", "-"],
+	"pause_menu": ["MODAL>RUN", "MODAL>STOP", "-", "-", "-", "-", "-", "-", "-"],
+	"finance": ["MODAL>RUN", "MODAL>STOP", "-", "-", "-", "-", "-", "-", "-"],
+	"phone": ["MODAL>RUN", "MODAL>STOP", "-", "-", "-", "-", "-", "-", "-"],
+	# things settling
+	"answer_card": ["-", "-", "STOP", "STOP", "-", "-", "-", "-", "-"],
+	"answer_folder": ["-", "-", "STOP", "STOP", "-", "-", "-", "-", "-"],
+	"card_x": ["-", "-", "STOP", "INTERRUPT", "-", "-", "-", "-", "-"],
+	"left_desk": ["-", "-", "STOP", "STOP", "-", "-", "-", "-", "-"],
+	"programme_chosen": ["-", "-", "-", "-", "STOP", "STOP", "-", "-", "-"],
+	"offer_emptied": ["RUN", "STOP", "-", "-", "STOP", "STOP", "-", "-", "-"],
+	"dev_pause_on": ["STOP", "STOP", "DECISION", "INTERRUPT", "PROGRAMME", "PROGRAMME", "-", "-", "-"],
+	"dev_pause_off": ["RUN", "RUN", "RUN", "RUN", "-", "-", "-", "-", "-"],
+}
+const SPEED_EVENTS := ["speed_key", "speed_button", "placing_speed_key", "replayed_speed_key"]
+
+var _failures: Array[String] = []
+var _main
+var _frame := 0
+var _layer := ""  # the scene or modal the state or the event put up
+var _term := 0
+
+
+func _init() -> void:
+	_main = load("res://src/ui/main.tscn").instantiate()
+	root.add_child(_main)
+
+
+func _process(_delta: float) -> bool:
+	_frame += 1
+	if _frame < 3:
+		return false
+	# No day may pass on its own: every check reads the holds, not the frame time.
+	_main._clock.set_process(false)
+	_expect("a new game", "PROGRAMME")
+	_term = _main._state.player().programme_chosen_term
+	for event in TABLE:
+		for i in STATES.size():
+			var want := String(TABLE[event][i])
+			if want != "-":
+				_cell(STATES[i], event, want)
+	_check_the_replay()
+	_check_the_request_speed()
+	_check_the_hold_line()
+	_check_one_writer()
+	_check_the_offer_under_placement()
+	_finish()
+	return true
+
+
+func _cell(state: String, event: String, want: String) -> void:
+	var name := "%s + %s" % [state, event]
+	_enter(state)
+	call("_ev_" + event)
+	var parts := want.split(">")
+	_expect(name, parts[0])
+	if parts.size() > 1:
+		_close()
+		_expect(name + ", closed", parts[1])
+	if event in SPEED_EVENTS and _main._clock.speed != 2:
+		_fail("%s: speed %d, want 2" % [name, _main._clock.speed])
+	if event == "space" and state == "UNSEEN" and not _main._windows.is_open("events"):
+		_fail("%s: the offer was not opened on the Folder" % name)
+
+
+## Back to a stopped clock at speed 3 with nothing on screen, the desk or the offer.
+func _reset() -> void:
+	_close()
+	_main._windows.close_all()
+	var ns = _main._state.player()
+	ns.event_queue.clear()
+	ns.event_history.clear()
+	for card in _main._event_cards.keys():
+		_main._hud.inbox.dismiss(card)
+	_main._event_cards.clear()
+	_main._unseen_events.clear()
+	ns.programme_chosen_term = ns.terms_served  # no offer
+	_main._enforce_term_start_programme()
+	ns.programme.clear()
+	ProgrammeFile._seen.erase(_main.get_instance_id())
+	_main._messages = {}
+	_main._month_runner.replaying = false
+	_main._holds.stop()
+	# The old flags' two resets here, and the old method name in the hold-line check, let this
+	# file run red on the tree before the one-owner change too.
+	_main.set("_paused_for_decision", false)
+	_main.set("_paused_for_programme", false)
+	_main._clock.set_speed(3)
+
+
+func _enter(state: String) -> void:
+	_reset()
+	match state:
+		"RUN":
+			_space()
+		"DECISION":
+			_space()
+			_pause_band(1)
+			_arrive(ORDINARY)
+		"INTERRUPT":
+			_space()
+			_arrive(INTERRUPT)
+		"UNSEEN", "SEEN":
+			_offer()
+			if state == "SEEN":
+				ProgrammeFile.open(_main)
+				_main._windows.close_all()
+		"SCENE":
+			_space()
+			_ev_summit()
+		"M_RUN":
+			_space()
+			_ev_save_load()
+		"M_STOP":
+			_ev_save_load()
+
+
+func _close() -> void:
+	match _layer:
+		"summit":
+			_main._windows.close("summit")
+		"save_load":
+			_main._save_load_panel.close()
+		"settings":
+			_main._settings_panel.close()
+			_main._close_pause_menu()
+		"pause_menu":
+			_main._close_pause_menu()
+		"finance":
+			_main._windows.content("finances").close_sheet()
+		"phone":
+			PhoneDriver.dialog_of(_main).close()
+		"placing":
+			_main._cancel_placement()
+	_layer = ""
+
+
+func _read() -> String:
+	var holds: Dictionary = _main._holds._reasons
+	for reason in ["audience", "summit", "election"]:
+		if holds.has(reason):
+			return "SCENE"
+	for reason in ["system", "finance", "phone"]:
+		if holds.has(reason):
+			return "MODAL"
+	if holds.has("decision"):
+		return "INTERRUPT" if Events.interrupt_pending(_main._state.player()) else "DECISION"
+	if holds.has("programme"):
+		return "PROGRAMME"
+	return "STOP" if _main._clock.paused else "RUN"
+
+
+func _expect(what: String, want: String) -> void:
+	var got := _read()
+	if got != want or _main._clock.paused != (want != "RUN"):
+		_fail("%s: %s (paused %s), want %s" % [what, got, _main._clock.paused, want])
+
+
+# --- the doors ---------------------------------------------------------------
+
+func _key(keycode: Key) -> void:
+	for down in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = keycode
+		key.physical_keycode = keycode
+		key.pressed = down
+		root.push_input(key)
+
+
+func _space() -> void:
+	_key(KEY_SPACE)
+
+
+func _click(button: Button) -> void:
+	Click.half(root, button, true)
+	Click.half(root, button, false)
+
+
+func _arm() -> void:
+	_main._energy_panel.order_armed.emit(String(_main._loader.energy_actions[0].id))
+	_layer = "placing"
+
+
+func _announce(id: String):
+	var state = _main._state
+	var ev = Events.event_by_id(_main._loader, id)
+	if ev == null:
+		_fail("premise: no event " + id)
+		return null
+	Events.announce(state.player(), ev, int(state.year) * 12 + int(state.month), Events.region_names(state.player(), _main._loader))
+	return ev
+
+
+## The month end's own door for what arrived (desk_cards.gd).
+func _arrive(id: String) -> void:
+	var state = _main._state
+	var ns = state.player()
+	var before := {}
+	for entry in ns.event_queue:
+		before[String(entry.get("event_id", ""))] = entry
+	var snapshot := Trends.snapshot_now(state)
+	_announce(id)
+	_main._card_events(int(state.year), int(state.month), before, snapshot)
+	_main._enforce_interrupt()
+
+
+func _offer() -> void:
+	var ns = _main._state.player()
+	ns.programme_chosen_term = _term
+	_main._enforce_term_start_programme()
+
+
+## A second ordinary event, so an arrival on a desk that holds one is a new row.
+func _another() -> String:
+	return "bond_yield_wobble"
+
+
+## The player's pause band for every category: 1 stops for all news, OFF for none.
+func _pause_band(band: int) -> void:
+	var messages := {}
+	for category in EventsK.CATEGORIES:
+		messages[category] = {"notify": 1, "feed": 1, "popup": 1, "pause": band}
+	_main._messages = messages
+
+
+func _ev_pause_button() -> void:
+	_click(_main._hud.clock_cluster._pause_button)
+
+
+func _ev_space() -> void:
+	_space()
+
+
+func _ev_speed_key() -> void:
+	_key(KEY_2)
+
+
+func _ev_speed_button() -> void:
+	_click(_main._hud.clock_cluster._speed_buttons[2])
+
+
+func _ev_placing_space() -> void:
+	_arm()
+	_space()
+
+
+func _ev_placing_speed_key() -> void:
+	_arm()
+	_key(KEY_2)
+
+
+func _ev_replayed_space() -> void:
+	_main._month_runner.replaying = true
+	_space()
+	_main._month_runner.replaying = false
+
+
+func _ev_replayed_pause_button() -> void:
+	_main._month_runner.replaying = true
+	_ev_pause_button()
+	_main._month_runner.replaying = false
+
+
+func _ev_replayed_speed_key() -> void:
+	_main._month_runner.replaying = true
+	_key(KEY_2)
+	_main._month_runner.replaying = false
+
+
+func _ev_arrival() -> void:
+	_pause_band(1)
+	_arrive(_another())
+
+
+func _ev_quiet_arrival() -> void:
+	_pause_band(MessageSettings.OFF)
+	_arrive(_another())
+
+
+func _ev_lapse_guard() -> void:
+	_pause_band(MessageSettings.OFF)
+	_arrive(_another())
+	var ns = _main._state.player()
+	for entry in ns.event_queue:
+		if String(entry["event_id"]) == _another():
+			entry["months_left"] = 1
+	_main._guard_lapses(ns)
+
+
+func _ev_interrupt() -> void:
+	_announce(INTERRUPT)
+	_main._enforce_interrupt()
+
+
+func _ev_offer() -> void:
+	_offer()
+
+
+func _ev_summit() -> void:
+	_main._open_summit("DEU", Trends.snapshot_now(_main._state))
+	_layer = "summit"
+
+
+func _ev_save_load() -> void:
+	_main._hud.title_bar.save_load_requested.emit()
+	_layer = "save_load"
+
+
+func _ev_settings() -> void:
+	_main._open_pause_menu()
+	_main._pause_menu.settings_requested.emit()
+	_layer = "settings"
+
+
+func _ev_pause_menu() -> void:
+	_main._open_pause_menu()
+	_layer = "pause_menu"
+
+
+func _ev_finance() -> void:
+	_main._windows.content("finances").sheet().show()
+	_layer = "finance"
+
+
+func _ev_phone() -> void:
+	var people: Array = _main._loader.people.get(String(_main._state.player().id), [])
+	PhoneDriver.open_call(_main, String(people[0].id), [])
+	_layer = "phone"
+
+
+func _ev_answer_card() -> void:
+	var card := String(_main._event_cards.keys()[0])
+	_main._hud.inbox.card_action.emit(card, 0)
+
+
+func _ev_answer_folder() -> void:
+	var entry: Dictionary = _main._state.player().event_queue[0]
+	var ev = Events.event_by_id(_main._loader, String(entry["event_id"]))
+	var before := Trends.snapshot_now(_main._state)
+	Events.answer(_main._state, _main._loader, String(ev.id), String(ev.choices[0]["id"]))
+	_main._events_panel.acted.emit(before, "test")
+
+
+func _ev_card_x() -> void:
+	var card := String(_main._event_cards.keys()[0])
+	_main._hud.inbox.dismiss(card)
+	_main._hud.inbox.card_dismissed.emit(card)
+
+
+func _ev_left_desk() -> void:
+	var state = _main._state
+	var ns = state.player()
+	var before := {}
+	for entry in ns.event_queue:
+		before[String(entry.get("event_id", ""))] = entry
+	ns.event_queue.clear()
+	_main._card_events(int(state.year), int(state.month), before, Trends.snapshot_now(state))
+
+
+func _ev_programme_chosen() -> void:
+	var offer: Array = ProgrammeFile.offer(_main)
+	_main._on_programme_chosen(String(offer[0]["id"]))
+
+
+func _ev_offer_emptied() -> void:
+	var ns = _main._state.player()
+	ns.programme_chosen_term = ns.terms_served
+	_main._enforce_term_start_programme()
+
+
+func _ev_dev_pause_on() -> void:
+	DevConsole.MainHost.new(_main, null).set_paused("on")
+
+
+func _ev_dev_pause_off() -> void:
+	DevConsole.MainHost.new(_main, null).set_paused("off")
+
+
+# --- beyond the table --------------------------------------------------------
+
+## The blind replay of 2026-12-05 at speed 3: news stops the clock, the player presses pause,
+## answers, and nothing may run it. The same without the press: answering leaves it stopped.
+func _check_the_replay() -> void:
+	for pressed in [true, false]:
+		_enter("DECISION")
+		var date := [_main._clock.year, _main._clock.month, _main._clock.day]
+		if pressed:
+			_ev_pause_button()
+		_ev_answer_card()
+		_main._clock._process(40.0)  # 280 days at speed 3, were it running
+		if [_main._clock.year, _main._clock.month, _main._clock.day] != date:
+			_fail("the replay (pause pressed %s): months passed after the answer" % pressed)
+			_main._clock.year = date[0]
+			_main._clock.month = date[1]
+			_main._clock.day = date[2]
+
+
+## A request's arrival slows to 1 and owes the old speed until it is seen; a speed picked by
+## hand forgets it, 1 included.
+func _check_the_request_speed() -> void:
+	for c in [[0, 3], [1, 1], [2, 2]]:
+		_reset()
+		AudienceDriver._slow_for(_main, [{"id": "probe"}])
+		if _main._clock.speed != 1:
+			_fail("a request's arrival did not slow the clock to 1 (%d)" % _main._clock.speed)
+		if c[0] > 0:
+			_key(KEY_1 + int(c[0]) - 1)
+			_space()
+		AudienceDriver._seen(_main, "probe")
+		if _main._clock.speed != c[1]:
+			_fail("request seen after picking %d: speed %d, want %d" % [c[0], _main._clock.speed, c[1]])
+
+
+## The "needs an answer" line is the game's: gone once the player has taken the clock.
+func _check_the_hold_line() -> void:
+	_enter("DECISION")
+	if _main._hud.clock_cluster.hold_reason().is_empty():
+		_fail("a decision's hold says nothing")
+	_ev_pause_button()
+	if not _main._hud.clock_cluster.hold_reason().is_empty():
+		_fail("the player's pause kept the line: " + _main._hud.clock_cluster.hold_reason())
+	_main._resume_if_decision_settled() if _main.has_method("_resume_if_decision_settled") else _main._settle_decision()
+	if not _main._hud.clock_cluster.hold_reason().is_empty():
+		_fail("the line came back on a clock the player paused: " + _main._hud.clock_cluster.hold_reason())
+
+
+## The press that opens the offer drops an armed placement first, or the Folder would open over
+## a live reticle.
+func _check_the_offer_under_placement() -> void:
+	_enter("UNSEEN")
+	_arm()
+	_space()
+	if not _main._windows.is_open("events"):
+		_fail("placing: Space did not open the offer")
+	if _main._map_view.is_placing():
+		_fail("placing: the offer opened over an armed reticle")
+	_layer = ""
+
+
+## One owner: no other file of the interface writes the clock's pause or speed.
+func _check_one_writer() -> void:
+	var writes := RegEx.create_from_string("clock\\.(paused\\s*=[^=]|speed\\s*=[^=]|set_speed\\(|toggle_pause\\()")
+	for file in DirAccess.get_files_at("res://src/ui"):
+		if not file.ends_with(".gd") or file == "clock_holds.gd":
+			continue
+		for line in FileAccess.get_file_as_string("res://src/ui/" + file).split("\n"):
+			if not line.strip_edges().begins_with("#") and writes.search(line) != null:
+				_fail("%s writes the clock: %s" % [file, line.strip_edges()])
+
+
+func _fail(message: String) -> void:
+	_failures.append(message)
+
+
+func _finish() -> void:
+	if _failures.is_empty():
+		print("test_clock_states: all checks passed")
+		quit(0)
+		return
+	for f in _failures:
+		printerr("FAIL: %s" % f)
+	printerr("%d failures" % _failures.size())
+	quit(1)

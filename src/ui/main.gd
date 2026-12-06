@@ -121,7 +121,7 @@ var pending_state = null
 var pending_save := {}
 
 @onready var _clock: Node = $Clock
-@onready var _holds := ClockHolds.new(_clock)  # the one writer of its pause
+@onready var _holds := ClockHolds.new(_clock)  # the one writer of its pause and speed
 
 var _state
 var _loader: DataLoader
@@ -129,7 +129,6 @@ var _hud
 var _windows
 var _stack
 var _top_bar
-var _paused_for_decision := false
 ## V4.4: the desk is a queue, so the decision-card machinery tracks a SET. Card id
 ## -> the event id its buttons answer (the pressed card answers ITS row, not the
 ## desk's head), and the unseen set is what the arrival pause holds the clock for:
@@ -145,9 +144,7 @@ var _unseen_events := {}      # event id -> whether it holds the clock (below)
 ## file at boot and again whenever the settings screen closes. Cached because
 ## Pending.window_ids runs on the per-day path, where a file read is not free.
 var _messages := {}
-## V4.1. The term-start programme's card and its pause -- the arrival-pause
-## machinery pointed at the programme. See _enforce_term_start_programme().
-var _paused_for_programme := false
+## V4.1. The term-start programme's card. See _enforce_term_start_programme().
 var _programme_card_id := ""
 ## The opening "Your term" card. Its countdown ages with the clock, so the id
 ## is kept and the body is rewritten in place each month -- a stale snapshot
@@ -541,12 +538,11 @@ func _ready() -> void:
 		_queue_effect(label, before)
 		_update_top_bar()
 		# V4.4: the panel answers by id (Events.answer), so a panel answer must
-		# clear the arrival pause exactly like a card answer: ids that left the
-		# desk are answered (or expired), ids still on it keep the clock held,
-		# and the set is never re-grown here -- an entry that never had an
-		# arrival card (a loaded save) holds the clock through the interrupt
-		# path, not this one. Before V4.4 this path never resumed the clock at
-		# all and the player unpaused by hand.
+		# settle the arrival's hold exactly like a card answer: ids that left the
+		# desk are answered (or expired), ids still on it keep the hold, and the
+		# set is never re-grown here -- an entry that never had an arrival card (a
+		# loaded save) holds the clock through the interrupt path, not this one.
+		# The clock stays stopped either way (clock_holds.gd).
 		var ns_after = _state.player()
 		if ns_after != null:
 			var still_on := {}
@@ -556,7 +552,7 @@ func _ready() -> void:
 				if not still_on.has(unseen_id):
 					_unseen_events.erase(unseen_id)
 					DeskCards.dismiss(self, unseen_id)
-		_resume_if_decision_settled()
+		_settle_decision()
 		_windows.mark_all_dirty()
 	)
 
@@ -731,13 +727,9 @@ func _build_sidebar() -> void:
 
 ## The player's own pause/play: Space, and since V5.1-d1a a speed picked on a paused
 ## clock. The cluster's pause button only stops (ClockHolds.press_pause); everything
-## else holds and releases through _holds (clock_holds.gd).
-## A manual toggle means the player has taken ownership of the clock, so the
-## arrival and programme flags drop with every hold, so no later answer, X or
-## CHOOSE gives the clock back over the player's own press. The card and the
-## offer stay -- the player can still choose. Not touched:
-## _unseen_events (the cards stay unseen) and an interrupt on the desk, which
-## holds the clock on its own account.
+## else holds and releases through _holds, the clock's one owner (clock_holds.gd).
+## The player's press drops every hold. The decision card and the offer stay, as
+## does _unseen_events (the cards stay unseen): the player can still choose.
 func _toggle_pause_by_hand() -> void:
 	# QA pre-gate. A press deferred while a month closed is replayed after its end
 	# (month_runner.gd), which may have held the clock for a decision; a toggle
@@ -750,19 +742,16 @@ func _toggle_pause_by_hand() -> void:
 	# A scene owns the clock (QA on #54: the clock ran behind "RE-ELECTED"): the
 	# election result holds until its Continue, by every door -- Space and a
 	# speed (V5.1-d1a, G4) -- not only by the key.
-	if _stack != null and not _stack.accepts_hotkeys(): return
+	if _stack != null and not _stack.accepts_clock(): return
 	# V5.1-0c. The offer lives only until the clock first runs in a term, so the
 	# press that would forfeit it opens its file on the Folder instead -- once: when
 	# the Folder has shown the offer, the next press is the player declining, and runs.
-	if _paused_for_programme and _clock.paused and ProgrammeFile.held_press(self): return
+	if _holds.holds("programme") and _clock.paused and ProgrammeFile.held_press(self): return
 	_holds.by_hand()
-	_clock.toggle_pause()
 	# V4.9c. By hand only: a pause the game takes (an arrival, the lapse guard)
 	# already carries its own sound, the event sting, and a hold that resumes
 	# itself is the world going on, not the player acting.
 	Sound.cue(self, "pause" if _clock.paused else "resume")
-	_paused_for_decision = false
-	_paused_for_programme = false
 	_update_top_bar()
 
 
@@ -772,7 +761,7 @@ func _toggle_pause_by_hand() -> void:
 ## the programme offer, a scene that owns the clock (the election result), and a
 ## press replayed after a month close (#63: a deferred press never resumes).
 func _set_speed_by_hand(speed: int) -> void:
-	_clock.set_speed(speed)
+	_holds.pick_speed(speed)
 	if _clock.paused: _toggle_pause_by_hand()
 	_update_top_bar()
 
@@ -856,9 +845,9 @@ func _wire_hud() -> void:
 
 	# V2.9 + V4.4: a decision card's buttons answer the event THAT CARD names --
 	# the same Events.answer chain Dispatches uses, with U4's before-snapshot
-	# contract -- and the clock the arrival paused resumes only when nothing the
-	# player has not seen is still on the desk. Only decision cards carry
-	# buttons, so any card_action is a decision answer by construction.
+	# contract -- and the arrival's hold goes only when nothing the player has not
+	# seen is still on the desk; the clock stays stopped. Only decision cards
+	# carry buttons, so any card_action is a decision answer by construction.
 	_hud.inbox.card_action.connect(func(id: String, index: int):
 		var ns = _state.player()
 		var event_id := String(_event_cards.get(id, ""))
@@ -873,7 +862,7 @@ func _wire_hud() -> void:
 		_event_cards.erase(id)
 		_unseen_events.erase(event_id)
 		_hud.inbox.dismiss(id)
-		_resume_if_decision_settled()
+		_settle_decision()
 		# Nothing left to answer -- no decision card, no request (#403 T9: a programme card or an Open row asks
 		# nothing): the tab is the player's again. Requests never hold the clock, so "unless a decision holds" hid them.
 		if not _event_cards.keys().any(func(c): return _hud.inbox.lane_of(c) != "") and _hud.inbox.lane_count(_hud.inbox.REQUESTS) == 0: _hud.inbox.slide_out()
@@ -882,25 +871,25 @@ func _wire_hud() -> void:
 	)
 
 	# The unseen set's second door. An X on a decision card used to strand the
-	# event's id in _unseen_events: only an ANSWER erased it, so the arrival
-	# pause could outlive every answer and hold the clock over an empty set. The
+	# event's id in _unseen_events: only an ANSWER erased it, so the arrival's
+	# hold could outlive every answer and sit over an empty set. The
 	# inbox's notes cap is NOT a door: it takes only the oldest NOTE (V5.1-c3.1;
 	# a row with answers, or pushed with `protect`, is a decision and is never
 	# evicted), so a crowd of plain cards cannot
-	# "dismiss" a decision and restart the clock over it -- it reaches this
+	# "dismiss" a decision and drop its hold -- it reaches this
 	# handler only for a plain card, whose id maps to no event. U5a's stack of
 	# nothing but protected cards fell back to evicting the oldest; the inbox
 	# has no such fallback, decisions are not capped. The
 	# invariant, stated once across all its doors: AN ID LEAVES _unseen_events
 	# WHEN IT LEAVES THE DESK OR ITS CARD IS DISMISSED. An id already taken off
 	# the maps (the answer path above dismisses its own card after erasing)
-	# falls through as "": both erases are no-ops and the resume is idempotent,
+	# falls through as "": both erases are no-ops and the settle is idempotent,
 	# so this re-entry is harmless by construction.
 	_hud.inbox.card_dismissed.connect(func(id: String):
 		var event_id := String(_event_cards.get(id, ""))
 		_event_cards.erase(id)
 		_unseen_events.erase(event_id)
-		_resume_if_decision_settled()
+		_settle_decision()
 	)
 
 	# U5c. The legend proposes a layer, the map view holds it, and the legend is
@@ -1303,26 +1292,14 @@ func _unseen_holds() -> bool:
 	return _unseen_events.values().has(true)
 
 
-## The one resume rule for the arrival pause, shared by all four doors (panel
-## answer, card answer, card dismissal, the post-arrival re-check). Clearing the
-## unseen set ends THIS pause, not every pause: an interrupt-flagged event still
-## on the desk (its card's X must not release a clock the flag holds "until
-## answered") and an unchosen term-start programme each own the clock
-## independently, so the clock stays down. The two differ in who releases it:
-## the programme's own choice does (_on_programme_chosen), so the arrival flag
-## drops; an interrupt has no release of its own but the answer, so the flag
-## STAYS up and the answer's call to this function is what lets the clock go --
-## dropping it on an X would strand the clock after the later Dispatches answer.
-## ORDER MATTERS (pass 16): the interrupt test comes BEFORE the programme's. With
-## both pending, the programme branch used to drop the flag first; the programme's
-## choice then left the interrupt held with no flag, and answering the interrupt
-## found nothing to release. Interrupt pending keeps the flag whatever else holds.
-func _resume_if_decision_settled() -> void:
+## The one settle rule for the decision's hold, shared by all four doors (panel
+## answer, card answer, card dismissal, the post-arrival re-check): with no unseen
+## id holding and no interrupt on the desk, the hold goes. The clock stays stopped:
+## the game stopped it, only the player starts it. An interrupt keeps the hold
+## through its card's X, until it is answered.
+func _settle_decision() -> void:
 	var ns = _state.player() if _state != null else null
-	# Settled: no unseen hold and no interrupt. The decision's hold goes; any other
-	# (the programme's) keeps the clock stopped.
-	if _paused_for_decision and not _unseen_holds() and not (ns != null and Events.interrupt_pending(ns)):
-		_paused_for_decision = false
+	if not _unseen_holds() and not (ns != null and Events.interrupt_pending(ns)):
 		_holds.release("decision")
 	# Every answer re-reads why the clock holds, settled or not: an answer on a
 	# clock the player paused left the answered event's line up until another
@@ -1334,7 +1311,7 @@ func _resume_if_decision_settled() -> void:
 ## desk. Consulted when a scene goes (_on_stack_top_changed), to put the decision
 ## back in front of the player.
 func _decision_holds_clock() -> bool:
-	if _paused_for_decision and _unseen_holds():
+	if _holds.holds("decision") and _unseen_holds():
 		return true
 	var ns = _state.player() if _state != null else null
 	return ns != null and Events.interrupt_pending(ns)
@@ -1472,10 +1449,8 @@ func _enforce_interrupt() -> void:
 		return
 	if not Events.interrupt_pending(ns):
 		return
-	# The interrupt pause IS a decision pause: raising the flag here (the load
-	# path and a month's re-pause both reach this) is what lets the answer's
-	# _resume_if_decision_settled() release it; without it a re-raised interrupt
-	# stayed paused after being answered.
+	# The interrupt pause IS a decision pause (the load path and a month's
+	# re-pause both reach this), so the answer's _settle_decision() releases it.
 	_hold_for_decision()
 
 
@@ -1485,8 +1460,7 @@ func _enforce_interrupt() -> void:
 ## decision that holds the clock", not only an interrupt: QA on #54). Not behind
 ## a scene or a system screen; _on_stack_top_changed() slides it when that goes.
 func _hold_for_decision() -> void:
-	_paused_for_decision = true
-	_holds.hold("decision", Events.interrupt_pending(_state.player()))
+	_holds.hold("decision", true)
 	if _stack != null and _stack.top() < ScreenStack.SCENE:
 		_hud.inbox.slide_in()
 	# V5.1-d1b3: every hold says why, where the clock is, and raises its card.
@@ -1576,11 +1550,8 @@ func _enforce_term_start_programme() -> void:
 	# behind, and a clock stopped with nothing on the desk is a stuck game.
 	if Programme.available(_state, ns, _loader).is_empty():
 		# The offer is gone without a choice (the player ran the clock past the
-		# term start): the hold and its card are stale. Left up, every later
-		# arrival answer would take _resume_if_decision_settled()'s programme
-		# branch, drop the arrival flag and never resume -- a stranded clock. The
-		# flag, the card and the hold (if the player has not already pressed past it) go.
-		_paused_for_programme = false
+		# term start): the hold (if the player has not already pressed past it) and
+		# its card are stale, and go.
 		_holds.release("programme")
 		_drop_programme_card()
 		return
@@ -1593,7 +1564,6 @@ func _enforce_term_start_programme() -> void:
 		# pushes at a term start would otherwise evict it as the oldest.
 		true,
 	)
-	_paused_for_programme = true
 	_holds.hold("programme", true)
 	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
 
@@ -1619,8 +1589,7 @@ func _on_programme_chosen(entry_id: String) -> void:
 	_queue_effect(tr("Programme set: %s") % name_text, before)
 	_hud.inbox.push(name_text, tr("This term's programme. Deliver it and the credit lands on the record; miss its deadline and the miss pays the same shape back."))
 	_drop_programme_card()
-	if _paused_for_programme:
-		_paused_for_programme = false
+	if _holds.holds("programme"):
 		_holds.release("programme")
 		_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
 	_update_top_bar()

@@ -154,7 +154,7 @@ func _arrive(i: int) -> Control:
 		"mark":
 			return _main._hud.title_bar._requests
 		"hand":
-			_main._clock.set_speed(2)
+			_main._holds.pick_speed(2)
 		"load":
 			AudienceDriver.after_load(_main)
 		"code":

@@ -157,6 +157,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-refused
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-queued   (the finance bill queued behind a held slot, nothing drafted)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --fund --queue --open region   (the slot held: Start the fund greyed, its reason under it)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --warned --queue --open register   (the slot held: Build here greyed, its reason under it, the card still in the inbox)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --fund --fund-running --queue --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --pause-menu --pause-ask   (Quit pressed on an unsaved game)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --people-chip government --open people
@@ -917,7 +918,11 @@ func _stage_the_warning() -> void:
 		return
 	preload("res://src/ui/briefing_driver.gd").month_end(_main, {"units": notes})
 	var note: Dictionary = notes[-1]
-	_main._windows.content("register").open_from_warning(String(note["type"]), String(note["region"]), int(state.month))
+	# The card's own Open, the player's road: the card stays in the inbox beside the register.
+	var opens: Dictionary = _main.get_meta(preload("res://src/ui/register_warning.gd").CARDS, {})
+	for card in opens:
+		if String(opens[card].get("region", "")) == String(note["region"]) and String(opens[card].get("type", "")) == String(note["type"]):
+			_main._hud.inbox.card_action.emit(card, 0)
 	if not _programmes:
 		return
 	var UK = preload("res://src/sim/units_constants.gd")
@@ -2792,6 +2797,10 @@ func _stage_a_fund() -> void:
 		funds.start(state, ns, loader, named[i].id, low, 2)
 	var panel = _main._windows.content("region")
 	panel._game.open_region = String(named[1 if _fund_running else 0].id)
+	# A held slot: the worst region, at the list's head, so the greyed Go and its reason are in the frame.
+	if _queue != "" and not _fund_running:
+		panel._game.open_region = String(panel.worst_first(state, ns, loader.regions.get(ns.id, []),
+			Regions.accessibility_for(ns, loader.regions.get(ns.id, []), state.region_graph))[0].id)
 	panel.mark_dirty()
 
 

@@ -9,6 +9,7 @@ tests=(
   tests/test_clock.gd
   tests/test_economy.gd
   tests/test_growth_causes.gd
+  tests/test_firm_term_label.gd
   tests/test_growth_block.gd
   tests/test_budget.gd
   tests/test_effects_strip.gd
@@ -355,6 +356,7 @@ tests=(
   tests/test_territory.gd
   tests/test_clock_doors.gd
   tests/test_clock_holds.gd
+  tests/test_clock_states.gd
   tests/test_consequence_card.gd
   tests/test_dead_ends.gd
   tests/test_polls_closed.gd

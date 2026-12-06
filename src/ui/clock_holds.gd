@@ -1,23 +1,24 @@
 extends RefCounted
 
-## Who may run the clock. The player runs it; whatever interrupts it -- an arrival, a
-## scene, a system screen -- takes a hold here and gives it back. A modal the player
-## opened (save and load, the bill document, the phone) gives back what they had: a
-## paused clock stays paused, a running one runs. A scene the game opened (an audience,
-## a state visit, an election result, the term's programme, an interrupt) holds with
-## `stay` and leaves it paused: the player has just read it, and a clock that ran again
-## read as time restarting by itself.
+## The one owner of the clock's pause and speed: every door sends it an event, and no other file
+## of the interface writes either. The chart is docs/design/clock-states.md,
+## tests/test_clock_states.gd drives every cell of it, and a new door is a new row there.
 ##
-## The one place main.gd and its drivers write Clock.paused, but for the pause a load
-## sets in game_reload.gd. Setting it back to running at each site is what let it start
-## by itself (the 5.3 closing gate, pain 3).
+## One rule: what the GAME stopped, only the player starts. A scene or a decision it raised (an
+## audience, a state visit, an election result, the term's programme, a desk decision) holds
+## with `stay`. A modal the PLAYER opened (save and load, settings, the finance bill, the phone)
+## gives back what it found: a paused clock stays paused, a running one runs.
+##
+## The month closing across frames is not here: that is Clock.held, month_runner.gd's.
 
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const Sound = preload("res://src/ui/sound.gd")
+const HoldReason = preload("res://src/ui/hold_reason.gd")
 
 var _clock: Node
 var _reasons := {}
-var _before := false
+var _before := false  # what the last hold to go gives back
+var _owed := 0  # the speed a request's arrival took, given back once it is seen
 
 
 func _init(clock: Node) -> void:
@@ -40,24 +41,36 @@ func release(reason: String) -> void:
 		_clock.paused = _before
 
 
+func holds(reason: String) -> bool:
+	return _reasons.has(reason)
+
+
 ## The pause button, which only ever stops: news had just stopped the clock, the player's
 ## press meant for the running one toggled it back, and the next did the same (blind play
-## 2026-12-05, two months lost). Every hold goes with it, so no answer gives the clock back.
-## Space is the toggle and a speed is the way back (main.gd).
+## 2026-12-05, two months lost). Every hold goes with it but the term's programme, whose offer
+## the next play still has to show (main.gd's guard).
 static func press_pause(main) -> void:
+	var owner = main._holds
 	if not main._clock.paused:
 		Sound.cue(main, "pause")
-	main._holds.stop()
-	main._paused_for_decision = false  # or a closed system screen takes the hold again
+	var decision: bool = owner.holds("decision")
+	var offer: bool = owner.holds("programme")
+	owner.stop()
+	if offer:
+		owner.hold("programme", true)
+	if decision:  # the line was the game's; the pause is now the player's
+		main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main))
 	main._update_top_bar()
 
 
-## The player's own press overrides every hold; the caller then toggles.
+## The player's own play or pause (Space, a speed on a paused clock): it overrides every hold.
 func by_hand() -> void:
+	var paused: bool = _clock.paused
 	_reasons.clear()
+	_clock.paused = not paused
 
 
-## Stopped, with nothing to give it back: a new game, or the pause button.
+## Stopped, with nothing to give it back: a new game, a load, the pause button.
 func stop() -> void:
 	_reasons.clear()
 	_clock.paused = true
@@ -67,6 +80,25 @@ func stop() -> void:
 func force(paused: bool) -> void:
 	_before = paused
 	_clock.paused = paused
+
+
+## A speed picked by hand (or handed over by a load): nothing is owed after it.
+func pick_speed(speed: int) -> void:
+	_owed = 0
+	_clock.set_speed(speed)
+
+
+## A request's arrival slows the clock; a second one keeps the first speed to give back.
+func slow() -> void:
+	if _clock.speed > 1:
+		_owed = _clock.speed
+	_clock.set_speed(1)
+
+
+func give_back_speed() -> void:
+	if _owed > 1:
+		_clock.set_speed(_owed)
+	_owed = 0
 
 
 ## Every system screen holds while it is the top of the stack (save and load, settings,

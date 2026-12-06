@@ -115,7 +115,7 @@ func _process(_delta: float) -> bool:
 
 ## What every month end must leave: no pause, the ranking kept and named.
 func _check_month_end() -> void:
-	if _main._clock.paused and not _main._decision_holds_clock() and not _main._paused_for_programme:
+	if _main._clock.paused and not _main._decision_holds_clock() and not _main._holds.holds("programme"):
 		_fail("month %d: the month end paused the clock for the chief" % _main._clock.month)
 	if HoldReason.show(_main) != "":
 		_fail("month %d: the clock line says '%s'" % [_main._clock.month, HoldReason.show(_main)])
@@ -176,7 +176,7 @@ func _seen_case() -> void:
 	if _main._clock.speed != 1:
 		_fail("premise: the arrival did not slow the clock to 1")
 	if int(c[1]) > 0:
-		_main._clock.set_speed(int(c[1]))
+		_main._holds.pick_speed(int(c[1]))
 	var game: Dictionary = BriefingDriver._games[_main.get_instance_id()]
 	var cand := Priorities._cand("request", rid, now + 1, 1.0, 1.0, now)
 	if String(c[0]) == "folded":
