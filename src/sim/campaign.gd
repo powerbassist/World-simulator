@@ -309,7 +309,10 @@ static func travel_days_to(ns, loader, region_id: String) -> int:
 
 
 static func _days_to_city(loader, nation_id: String, capital, city) -> int:
-	if capital == null or city == null:
+	if capital == null:
+		Travel.capital_lonlat(loader, nation_id)  # a nation with no city errors there
+		return int(DK.TRAVEL_DAYS_MAX)
+	if city == null:  # a region with no city: no site to travel to, content's own answer
 		return int(DK.TRAVEL_DAYS_MAX)
 	return Travel.days_for_hours(Travel.city_hours(loader, nation_id, capital, nation_id, city))
 

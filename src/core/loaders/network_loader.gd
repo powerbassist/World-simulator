@@ -14,6 +14,8 @@ extends RefCounted
 ## silently. The geometry in the geojson files is the map's (src/ui/map_network.gd).
 
 const NetworkTime = preload("res://src/sim/network_time.gd")
+const Net = preload("res://src/sim/network.gd")
+const NK = preload("res://src/sim/network_constants.gd")
 
 const HEADERS := ["roads_egm.geojson", "roads_ne.geojson", "rail_ne.geojson"]
 const SPEED_ROWS := "rail_speed_osm.json"
@@ -39,6 +41,15 @@ static func load_network(loader, network_dir: String) -> void:
 	var priced := NetworkTime.price(loader.region_graph["edges"], region_nation, km[0], km[1], km[2], rows)
 	loader.region_graph["hours"] = priced["hours"]
 	loader.region_graph["express"] = priced["express"]
+	Net.forget()  # the graph was just written; no cache may keep its unpriced self
+	check_gaps(loader, int(priced["gaps"]))
+
+
+## More edges at the gap rule than the data has ever left there is a header keyed in
+## the other order or an edge gone missing, not geography: refused loudly.
+static func check_gaps(loader, gaps: int) -> void:
+	if gaps > NK.GAP_EDGES_MAX:
+		loader.errors.append("network: %d edges priced by the gap rule, over %d -- a km header lost its edges" % [gaps, NK.GAP_EDGES_MAX])
 
 
 ## "a-b" -> km from a geojson's top-level `edges` header ([a, b, km]), or {} on an error.

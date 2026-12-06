@@ -42,14 +42,29 @@ static func days_for_hours(hours: float) -> int:
 
 ## Best hours from one city to another: the access leg from each city to its region's
 ## principal city (the graph's node, `cities[0]`) at road pace over the median detour,
-## and the network's shortest hours between the two regions. INF where either city
-## has no region or no route joins them.
+## and the network's shortest hours between the two regions. INF where no route joins
+## them -- the one INF that is content, priced at TRAVEL_DAYS_MAX without a word. A
+## graph that is empty or unpriced, or a city in no region, is a load fault rather
+## than geography: it errors loudly before reading as INF, or every partner would sit
+## TRAVEL_DAYS_MAX days away in silence (#537 pass 2).
 static func city_hours(loader, from_nation: String, from_city, to_nation: String, to_city) -> float:
-	var from_region = Region.region_of_city(loader.regions.get(from_nation, []), String(from_city.id))
-	var to_region = Region.region_of_city(loader.regions.get(to_nation, []), String(to_city.id))
+	var graph: Dictionary = loader.region_graph
+	if (graph.get("edges", []) as Array).is_empty() or not graph.has("hours"):
+		push_error("travel: the region graph is not loaded or not priced; every trip reads %d days" % DK.TRAVEL_DAYS_MAX)
+		return INF
+	var from_region = _region_or_error(loader, from_nation, from_city)
+	var to_region = _region_or_error(loader, to_nation, to_city)
 	if from_region == null or to_region == null:
 		return INF
-	return _leg(from_region, from_city) 		+ Net.hours_between(loader.region_graph, String(from_region.id), String(to_region.id)) 		+ _leg(to_region, to_city)
+	var network := Net.hours_between(graph, String(from_region.id), String(to_region.id))
+	return _leg(from_region, from_city) + network + _leg(to_region, to_city)
+
+
+static func _region_or_error(loader, nation_id: String, city):
+	var region = Region.region_of_city(loader.regions.get(nation_id, []), String(city.id))
+	if region == null:
+		push_error("travel: city '%s' of nation '%s' lies in no region" % [city.id, nation_id])
+	return region
 
 
 static func _leg(region, city) -> float:

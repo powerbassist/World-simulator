@@ -88,8 +88,13 @@ static func adjacency(graph: Dictionary) -> Dictionary:
 		out[region_id] = []
 	var edges: Array = graph.get("edges", [])
 	var hours: Array = graph.get("hours", [])
+	# All edges priced or none: a short `hours` would mix hours x V_REF with raw km in
+	# one graph (#537 pass 2). A hand-built graph carries no hours and costs its km.
+	var priced := hours.size() == edges.size()
+	if not priced and not hours.is_empty():
+		push_error("network: %d edge hours for %d edges; every edge costs its km" % [hours.size(), edges.size()])
 	for i in edges.size():
-		var cost: float = float(hours[i]) * K.V_REF if i < hours.size() else float(edges[i][2])
+		var cost: float = float(hours[i]) * K.V_REF if priced else float(edges[i][2])
 		_link(out, String(edges[i][0]), String(edges[i][1]), cost)
 	for row in graph.get("express", []):
 		_link(out, String(row[0]), String(row[1]), float(row[2]) * K.V_REF)
@@ -239,7 +244,7 @@ static func hours_between(graph: Dictionary, from_id: String, to_id: String) -> 
 	return INF if d == null else float(d) / K.V_REF
 
 
-## The 112 shortest-path rows, built once per distinct graph and reused. See the
+## The 277 shortest-path rows (one per region), built once per distinct graph and reused. See the
 ## cache comment above the constants for why this is a cache and not a computation
 ## the caller schedules.
 static func _distance_rows(graph: Dictionary) -> Dictionary:
@@ -279,6 +284,23 @@ static func _same_graph(a: Dictionary, b: Dictionary) -> bool:
 	return true
 
 
+## Drops every cache. They key graphs by identity on the promise that content is
+## never mutated; the one writer that breaks it, NetworkLoader pricing hours and
+## express into the loaded graph, calls this after it writes (#537 pass 2).
+static func forget() -> void:
+	_matrix_graph = {}
+	_matrix_rows = {}
+	_equal_a = {}
+	_equal_b = {}
+	_memo = []
+	_adj_graph = {}
+	_adj = {}
+	_foreign_graph = {}
+	_foreign_rows = {}
+	_warm_graph = {}
+	_warm_rows = {}
+
+
 ## region id -> sum over EVERY OTHER region k of endowment_k * exp(-d/decay),
 ## with the per-pair reachability rule of the caller applied. Nation-independent:
 ## the asking nation's own live shares enter as the (w - e) correction in
@@ -309,9 +331,9 @@ static func _foreign_part(graph: Dictionary) -> Dictionary:
 	return out
 
 
-## Warms the per-graph caches. The 213x213 distance table costs ~2 s to build
-## ONCE per process (measured at 29 nations; ~4.4 s at 41 -- V4.9a's
-## tools/boot_stages_probe.gd), and built lazily that cost landed on the player's first
+## Warms the per-graph caches. The 277x277 distance table costs ~3 s to build
+## ONCE per process (2.7-3.2 s measured alone at V5.4c, priced graph and one-scan
+## frontier; it was 213x213 and ~4.4 s at V4.9a, tools/boot_stages_probe.gd), and built lazily that cost landed on the player's first
 ## month boundary as a visible freeze -- the only slow call in 240 simmed
 ## months (measured, tools/_spike_probe.gd's verdict). Paid at boot instead,
 ## right after the state exists, where the loading moment already is.
@@ -326,7 +348,7 @@ static func warm(graph: Dictionary) -> void:
 ## _distance_rows() makes, row by row, so the finished table is the same table
 ## (tests/test_network.gd pins it) -- until `budget_usec` is spent, and returns
 ## the fraction of rows built. 1.0 means both caches are warm and warm() is a
-## no-op. A row is the unit because a row is ~20 ms: finer would mean a
+## no-op. A row is the unit because a row is ~10 ms (V5.4c): finer would mean a
 ## resumable Dijkstra for no visible gain.
 static var _warm_graph: Dictionary = {}
 static var _warm_rows: Dictionary = {}

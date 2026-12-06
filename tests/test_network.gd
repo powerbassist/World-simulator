@@ -6,6 +6,9 @@ const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const Network = preload("res://src/sim/network.gd")
 const Regions = preload("res://src/sim/regions.gd")
+const NetworkTime = preload("res://src/sim/network_time.gd")
+const NetworkLoader = preload("res://src/core/loaders/network_loader.gd")
+const NK = preload("res://src/sim/network_constants.gd")
 
 var _failures: Array[String] = []
 
@@ -25,6 +28,7 @@ func _init() -> void:
 	_check_warm(loader)
 	_check_split_matches_reference(loader)
 	_check_probe_pins(loader)
+	_check_pass2_guards()
 	_report()
 
 
@@ -324,3 +328,43 @@ func _report() -> void:
 	if _failures.is_empty():
 		print("test_network: all checks passed")
 	quit(1 if not _failures.is_empty() else 0)
+
+
+## #537 pass 2's guards, on hand-built inputs. (a) forget(): the caches key by identity,
+## so a graph written after it was read keeps its old adjacency until forget() runs --
+## NetworkLoader's call. (b) A short `hours` array costs every edge its km, loudly. (c)
+## price() counts the edges the gap rule priced and the loader refuses past the cap.
+## (d) A row endpoint with no nation feeds no "" profile.
+func _check_pass2_guards() -> void:
+	var g := {"endowment": {"A": 1.0, "B": 1.0, "C": 1.0},
+		"edges": [["A", "B", 100.0, "land"], ["B", "C", 50.0, "land"]], "hours": [1.0, 1.0]}
+	if not is_equal_approx(Network.hours_between(g, "A", "B"), 1.0):
+		_fail("a priced edge of 1 h reads %.4f h" % Network.hours_between(g, "A", "B"))
+	(g["hours"] as Array)[0] = 2.0
+	Network.forget()
+	if not is_equal_approx(Network.hours_between(g, "A", "B"), 2.0):
+		_fail("forget() kept a stale table: %.4f h, not 2" % Network.hours_between(g, "A", "B"))
+	var short := {"endowment": g["endowment"], "edges": g["edges"], "hours": [1.0]}
+	## expects-error: network: 1 edge hours for 2 edges; every edge costs its km
+	var km_cost := Network.hours_between(short, "A", "B") * NK.V_REF
+	if not is_equal_approx(km_cost, 100.0):
+		_fail("a misaligned hours array priced A-B at %.2f, not its 100 km" % km_cost)
+	var gc := 100.0
+	var priced := NetworkTime.price([["A", "B", gc, "land"]], {"A": "X", "B": "X"}, {}, {}, {}, [])
+	if int(priced["gaps"]) != 1 or not is_equal_approx(float(priced["hours"][0]), gc * NK.DETOUR / NK.ROAD_KMH):
+		_fail("an edge no data prices: gaps %s, hours %s" % [priced["gaps"], priced["hours"]])
+	var probe := FaultLoader.new()
+	NetworkLoader.check_gaps(probe, NK.GAP_EDGES_MAX)
+	if not probe.errors.is_empty():
+		_fail("the gap cap refused %d edges, the cap itself" % NK.GAP_EDGES_MAX)
+	NetworkLoader.check_gaps(probe, NK.GAP_EDGES_MAX + 1)
+	if probe.errors.size() != 1:
+		_fail("%d gap edges loaded with no error" % (NK.GAP_EDGES_MAX + 1))
+	var rows := [{"a": "A", "b": "Z", "km": 10.0, "speed": {"160-200": 1.0}}]
+	var profiles := NetworkTime._nation_profiles(rows, {"A": "X"})
+	if profiles.has(""):
+		_fail("a region in no nation built the '' profile: %s" % [profiles.keys()])
+
+
+class FaultLoader extends RefCounted:
+	var errors: Array[String] = []

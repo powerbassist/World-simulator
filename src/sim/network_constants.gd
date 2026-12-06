@@ -114,3 +114,9 @@ const FERRY_FIXED_H := 2.0
 const DETOUR := 1.19
 ## A bridge or tunnel with no road km in the data: rail km at road pace plus this.
 const FIXED_LINK_H := 0.5
+
+## The most edges the gap rule may price before the load errors (#537 pass 2). A header
+## edge keyed in the other order, or missing, prices silently at the gap rule; 8 of the
+## 638 edges fall to it at the V5.4c import, so twice that is a data fault, not a road
+## the data lacks.
+const GAP_EDGES_MAX := 16

@@ -16,7 +16,8 @@ extends RefCounted
 const K = preload("res://src/sim/network_constants.gd")
 
 
-## {"hours": [h per edge, aligned with `edges`], "express": [[a, b, h], ...]}.
+## {"hours": [h per edge, aligned with `edges`], "express": [[a, b, h], ...], "gaps": the
+## count of edges no data priced, which fell to the gap rule (the loader checks it)}.
 ##
 ## `edges` is region_graph's [[a, b, great-circle km, kind]]; `region_nation` region id ->
 ## nation id; `road_egm`, `road_ne`, `rail_ne` "a-b" -> routed km; `rows` the
@@ -28,9 +29,14 @@ static func price(edges: Array, region_nation: Dictionary, road_egm: Dictionary,
 		osm[_key(String(row["a"]), String(row["b"]))] = row
 	var profiles := _nation_profiles(rows, region_nation)
 	var hours: Array = []
+	var gaps := 0
 	for edge in edges:
-		hours.append(edge_hours(String(edge[0]), String(edge[1]), float(edge[2]), String(edge[3]),
-			region_nation, profiles, road_egm, road_ne, rail_ne, osm))
+		var h := measured_hours(String(edge[0]), String(edge[1]), float(edge[2]), String(edge[3]),
+			region_nation, profiles, road_egm, road_ne, rail_ne, osm)
+		if h == INF:
+			gaps += 1
+			h = gap_hours(float(edge[2]))
+		hours.append(h)
 	var express: Array = []
 	for row in rows:
 		if not bool(row.get("express", false)):
@@ -38,11 +44,18 @@ static func price(edges: Array, region_nation: Dictionary, road_egm: Dictionary,
 		var a := String(row["a"])
 		var b := String(row["b"])
 		express.append([a, b, rail_hours(a, b, region_nation, profiles, rail_ne, osm)])
-	return {"hours": hours, "express": express}
+	return {"hours": hours, "express": express, "gaps": gaps}
 
 
-## The best of road and rail on one edge, with the sea, fixed-link and gap rules.
-static func edge_hours(a: String, b: String, km_gc: float, kind: String, region_nation: Dictionary,
+## The road exists in the world when the data does not carry it: priced at road pace
+## over the median detour, never dropped (a gap must not cut Greece off).
+static func gap_hours(km_gc: float) -> float:
+	return km_gc * K.DETOUR / K.ROAD_KMH
+
+
+## The best of road and rail on one edge, with the sea and fixed-link rules: INF where no
+## data prices the edge, which price() then sends to gap_hours().
+static func measured_hours(a: String, b: String, km_gc: float, kind: String, region_nation: Dictionary,
 		profiles: Dictionary, road_egm: Dictionary, road_ne: Dictionary, rail_ne: Dictionary,
 		osm: Dictionary) -> float:
 	var key := _key(a, b)
@@ -62,12 +75,7 @@ static func edge_hours(a: String, b: String, km_gc: float, kind: String, region_
 		elif rail_ne.has(key):
 			km = float(rail_ne[key])
 		road = km / K.ROAD_KMH + K.FIXED_LINK_H
-	var best := minf(road, rail_hours(a, b, region_nation, profiles, rail_ne, osm))
-	if best == INF:
-		# The road exists in the world when the data does not carry it: priced at road
-		# pace over the median detour, never dropped (a gap must not cut Greece off).
-		return km_gc * K.DETOUR / K.ROAD_KMH
-	return best
+	return minf(road, rail_hours(a, b, region_nation, profiles, rail_ne, osm))
 
 
 ## Rail hours on an edge or express row, INF where no rail is known. The OSM row's km
@@ -114,6 +122,8 @@ static func _nation_profiles(rows: Array, region_nation: Dictionary) -> Dictiona
 			continue
 		for region_id in [String(row["a"]), String(row["b"])]:
 			var nation := String(region_nation.get(region_id, ""))
+			if nation == "":
+				continue  # a region in no nation has no profile to feed (#537 pass 2)
 			if not acc.has(nation):
 				acc[nation] = {}
 			var d: Dictionary = acc[nation]
@@ -140,7 +150,9 @@ static func _nation_profiles(rows: Array, region_nation: Dictionary) -> Dictiona
 static func _profile_for(a: String, b: String, region_nation: Dictionary, profiles: Dictionary) -> Variant:
 	var found: Array = []
 	for region_id in [a, b]:
-		var p = profiles.get(String(region_nation.get(region_id, "")))
+		if not region_nation.has(region_id):
+			continue
+		var p = profiles.get(String(region_nation[region_id]))
 		if p != null:
 			found.append(p)
 	if found.is_empty():
