@@ -124,6 +124,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 6 --center 5.5 51.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 2.35 48.86
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 12 --center 2.35 48.86 --glass-off
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 6 --center 5.5 51.5 --net-off
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 10 --center 3.5 54
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 14 --center 3.5 54
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 10 --center 15.5 43.5
@@ -586,6 +587,7 @@ var _hover_domain := false
 ## line. Takes the id so the frame can be aimed at a refuser.
 var _nation := ""
 var _lang := ""  ## --lang CODE: the interface language of the staged game (default English)
+var _net_off := false  ## --net-off: the legend's road and river switches off (V5.4b)
 var _text := 100  ## --text PCT: the text size (V5.1-c2.4), 90 / 100; anything else is refused
 var _play := ""  ## --play ID: the played nation of the staged game (default France)
 var _defence := false
@@ -1496,6 +1498,8 @@ func _init() -> void:
 			_text = int(args[i + 1])
 		elif args[i] == "--play" and i + 1 < args.size():
 			_play = args[i + 1].to_upper()
+		elif args[i] == "--net-off":
+			_net_off = true
 		elif args[i] == "--glass-off":
 			UiTheme.set_glass(false)  # before the first theme is built, as the setting does at boot
 
@@ -2005,6 +2009,9 @@ func _apply_view() -> void:
 			_main._map_view.layer(), _main._state, _main._map_view.viewer_id(),
 			_main._loader.nation_name(_main._map_view.viewer_id())
 		)
+	if _net_off:
+		for row_id in ["road", "river"]:
+			(_main._hud.map_legend.get("_network_buttons")[row_id] as Button).button_pressed = false
 	# EVERY setup flag above writes sim state behind panels that have already
 	# refreshed, and a panel refreshes once per dirty flag. Hiding a window frame
 	# does NOT clear the child panel's own `visible`, so every panel consumes its

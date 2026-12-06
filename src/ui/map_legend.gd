@@ -230,25 +230,36 @@ func _network_row(id: String, text: String, kind: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 
+	# The kit's option control, not a layer pill: seven pills in the layer list's own
+	# pressed look read as seven chosen layers (gate), and cost 30 px a row. The box
+	# first, then the sample, then the words: a solid box beside the sample read as a
+	# colour swatch.
+	var button := CheckBox.new()
+	button.theme_type_variation = UiTheme.OPTION_CHECK_ID
+	button.button_pressed = true
+	row.add_child(button)
+	_network_buttons[id] = button
+
 	var sample := Control.new()
 	sample.custom_minimum_size = SAMPLE_SIZE
 	sample.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sample.draw.connect(func(): _draw_sample(sample, kind))
 	row.add_child(sample)
 
-	# The kit's option control, not a layer pill: seven pills in the layer list's own
-	# pressed look read as seven chosen layers (gate), and cost 30 px a row.
-	var button := CheckBox.new()
-	button.theme_type_variation = UiTheme.OPTION_CHECK_ID
-	button.button_pressed = true
-	button.text = text
-	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var label := Label.new()
+	label.text = text
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.mouse_filter = Control.MOUSE_FILTER_STOP
+	label.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			button.button_pressed = not button.button_pressed
+	)
+	row.add_child(label)
 	button.toggled.connect(func(on: bool):
 		sample.modulate.a = 1.0 if on else 0.35
+		label.theme_type_variation = "" if on else UiTheme.CAPTION  # off: the dim tone
 		network_toggled.emit(id, on)
 	)
-	row.add_child(button)
-	_network_buttons[id] = button
 	return row
 
 

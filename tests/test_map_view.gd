@@ -772,6 +772,10 @@ func _check_roads_staged() -> bool:
 				_fail("MAX_ZOOM is not reachable: zoom %s, want 32" % map.zoom())
 			if not net.layer_node("waterway").visible:
 				_fail("waterways are not drawn at zoom 32")
+			# The flatten shader is the GROUND layer's alone: on the photograph's layer it
+			# would paper over a shallow sea (pass 2).
+			if map._raster_node.material != null or map._ground_node.material != map.get("_ground_material"):
+				_fail("the ground material is not on the GroundLayer alone")
 			var flat: float = (map.get("_ground_material") as ShaderMaterial).get_shader_parameter("flat_amount")
 			if not is_equal_approx(flat, 1.0):
 				_fail("the ground is not flat at zoom 32 (flat_amount %s)" % flat)

@@ -61,6 +61,14 @@ func _check_layers_draw_from_the_files() -> void:
 
 ## THE LEGEND'S SWITCH HIDES A LAYER, and the zoom gates are the schedule's.
 func _check_switches() -> void:
+	# THE ROW SWITCHES SURVIVE A REBUILD: map_view.setup() runs build() on a nation change
+	# and a load, and a layer the player switched off stays off (the legend keeps its box).
+	var kept := MapNet.new()
+	kept.set_row("road", false)
+	kept.build()
+	if kept.row_on("road"):
+		_fail("build() switched a row the player had turned off back on")
+
 	var host := Control.new()
 	var net := MapNet.new()
 	net.attach(host)
@@ -117,6 +125,17 @@ func _check_widths_and_ground() -> void:
 ## A lake's island stays dry: the bridged ring triangulates to the outer area less the
 ## hole's, on a synthetic square and on every holed lake of the file.
 func _check_lake_holes() -> void:
+	# THE AIRPORT IS A PLANE, not a cross (a cross read as a medical plus and as the
+	# capital's circle-X): five segments, three of them (fuselage, wings) off both axes once the nose is turned.
+	var plane: Array = MapNetMesh.glyph("airport")
+	var off_axis := 0
+	for seg: Array in plane:
+		var d: Vector2 = seg[1] - seg[0]
+		if absf(d.x) > 0.05 and absf(d.y) > 0.05:
+			off_axis += 1
+	if plane.size() != 5 or off_axis < 3:
+		_fail("the airport glyph is not the turned plane (%d segments, %d off both axes)" % [plane.size(), off_axis])
+
 	var square := func(x: float, y: float, s: float) -> Array:
 		return [[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]
 	var ring := MapNet.bridged([square.call(0.0, 0.0, 10.0), square.call(4.0, 4.0, 2.0)])
