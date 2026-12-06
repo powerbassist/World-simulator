@@ -182,6 +182,15 @@ func _check_mesh() -> void:
 	var whole := MapNetMesh.build([hop])
 	if (whole.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() != 18 or (cut.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() != 12:
 		_fail("the ferry hop is still drawn: whole line 18 indices, cut line 12 expected")
+	# The hop is measured east-west x cos(latitude): 0.7 degrees of longitude at 54 N is a
+	# 0.41-degree road (kept), at the equator a 0.7 one (cut). Without the scaling 8 land
+	# road segments of the data (Belarus, Poland, the Apennines) would be cut as ferries.
+	var high := PackedVector2Array([Vector2(20, 54), Vector2(20.7, 54)])
+	var low := PackedVector2Array([Vector2(20, 0), Vector2(20.7, 0)])
+	if MapNetMesh.build([high], 0, MapNet.FERRY_HOP) == null:
+		_fail("a 0.7-degree-of-longitude road at 54 N was cut as a ferry (cos latitude not applied)")
+	if MapNetMesh.build([low], 0, MapNet.FERRY_HOP) != null:
+		_fail("a 0.7-degree road at the equator was kept (it is over the ferry hop)")
 	for spec in MapNet.LAYERS:
 		if spec["id"] == "road" and float(spec.get("hop", 0.0)) != MapNet.FERRY_HOP:
 			_fail("the road layer does not cut ferry legs")
