@@ -1061,9 +1061,9 @@ def build_geo(region_geo):
     for feature in region_geo["features"]:
         polygons.setdefault(feature["properties"]["nation"], []).extend(feature["geometry"]["coordinates"])
 
-    missing = [n for n in NATIONS if n not in polygons]
+    missing = [n for n in NATIONS if n not in polygons or not labels.get(n)]
     if missing:
-        sys.exit(f"missing regions for: {missing}")
+        sys.exit(f"missing regions or label anchor for: {missing}")
 
     features = []
     for nid in sorted(NATIONS):
