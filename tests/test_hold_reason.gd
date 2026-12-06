@@ -136,10 +136,9 @@ func _check_a_summit_says_why() -> void:
 	if not _main._windows.is_open("summit"):
 		_fail("premise: the summit did not open")
 		return
-	var name := String(_main._loader.nations["DEU"].nation_name)
 	var reason: String = _main._hud.clock_cluster.hold_reason()
-	if not reason.contains(name):
-		_fail("a state visit holds the clock and says '%s', not the visit to %s" % [reason, name])
+	if reason != "Close the state visit, then Space":
+		_fail("a state visit holds the clock and says '%s'" % reason)
 	_main._windows.close("summit")
 
 

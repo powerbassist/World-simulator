@@ -54,7 +54,7 @@ static func open(main, game: Dictionary, row: Dictionary) -> bool:
 	main._windows.open(WINDOW)
 	main._holds.hold("audience", true)
 	game["scene"].open(view)
-	main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main))
+	main._hud.clock_cluster.refresh(main._clock, HoldReason.line(main))
 	return true
 
 
@@ -246,7 +246,7 @@ static func leave(main, game: Dictionary) -> bool:
 	game["scene"].close_scene()
 	main._windows.close(WINDOW)
 	main._holds.release("audience")
-	main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main))
+	main._hud.clock_cluster.refresh(main._clock, HoldReason.line(main))
 	main._windows.mark_all_dirty()
 	return true
 
