@@ -38,6 +38,10 @@ func _init() -> void:
 	_check_lru()
 	_check_missing_index()
 	_check_fade_guard()
+	_check_cap_at_4k()
+	_check_broken_packs()
+	_check_failed_open_is_not_cached()
+	_check_tiles_only_where_the_base_is_opaque()
 	_finish()
 
 
@@ -294,6 +298,81 @@ func _check_fade_guard() -> void:
 		_failures.append("without tiles the ground does not fade to paper from 8 to 16")
 	if MapGround.flat_for(64.0, true) != 1.0:
 		_failures.append("the guard past the 240 level does not reach paper")
+
+
+## Pass 2, take 2: at 3840x2160 a view needs more tiles than CACHE_MAX (48), the ring included, and
+## the ring is not drawn, so its stamps go stale. The cap is sized from the view, so the settling
+## pass decodes every tile ONCE: none is evicted and decoded again, and it ends.
+func _check_cap_at_4k() -> void:
+	var pyr = GroundPyramid.load_index()
+	for zoom in [10.1, 16.0]:
+		var ppd: float = BASE_SCALE * float(zoom)
+		var view := Rect2(8.0 - 3840.0 / ppd / 2.0, 46.5 - 2160.0 / ppd / 2.0, 3840.0 / ppd, 2160.0 / ppd)
+		var want: int = GroundPyramid.level_for(ppd, pyr.ppds(), MapGround.BAND_UPSCALE_END)
+		var needed: int = pyr._needed(view, want)
+		var steps := 0
+		pyr.next_frame()
+		while pyr.decode_next(want, view) and steps < 500:
+			pyr.next_frame()
+			steps += 1
+		if steps >= 500:
+			_failures.append("zoom %s at 4K: the decode pass never settled (a tile is decoded again every frame)" % zoom)
+		if pyr.cap() < needed:
+			_failures.append("zoom %s at 4K: the cap %d is under the %d tiles the view needs" % [zoom, pyr.cap(), needed])
+		if pyr.decodes != pyr.cached_count():
+			_failures.append("zoom %s at 4K: %d decodes for %d cached tiles, a tile was decoded twice" % [zoom, pyr.decodes, pyr.cached_count()])
+		if zoom == 10.1 and needed <= GroundPyramid.CACHE_MAX:
+			_failures.append("a 4K view at zoom 10.1 needs %d tiles, not over the fixed 48 this test is about" % needed)
+
+
+## Pass 2, take 3: an index whose pack is missing, too short or whose fields are gone is no
+## pyramid, so the ground keeps its paper fade rather than a smear at zoom 32.
+func _check_broken_packs() -> void:
+	var good := JSON.parse_string(FileAccess.get_file_as_string(GroundPyramid.INDEX_PATH)) as Dictionary
+	var cases := {
+		"a missing pack": func(d: Dictionary): d["levels"][1]["file"] = "no_such_pack.gpack",
+		"a pack shorter than its last tile": func(d: Dictionary): d["levels"][0]["file"] = "ground_pyramid.json",
+		"a level without tiles": func(d: Dictionary): d["levels"][0].erase("tiles"),
+		"an index without its extent": func(d: Dictionary): d.erase("lon_min"),
+	}
+	for name in cases:
+		var d: Dictionary = good.duplicate(true)
+		(cases[name] as Callable).call(d)
+		var path := "user://ground_pyramid_case.json"
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(JSON.stringify(d))
+		f.close()
+		if GroundPyramid.load_index(path) != null:
+			_failures.append("%s: the index still loaded, the paper fade would be dropped over a broken ground" % name)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	if GroundPyramid.load_index() == null:
+		_failures.append("the shipped index no longer loads")
+
+
+## A pack that fails to open is not cached as a null handle: once it can be opened the level works.
+func _check_failed_open_is_not_cached() -> void:
+	var pyr = GroundPyramid.load_index()
+	pyr._files.clear()
+	pyr._pack_dir = "res://assets/map/no_such_folder/"
+	pyr.decode_tile(0, 0, 0)
+	if pyr._files.has(0):
+		_failures.append("a failed open of a pack was kept in the file table, the level can never reopen")
+	pyr._pack_dir = GroundPyramid.PACK_DIR
+	pyr._failed.clear()
+	pyr.decode_tile(0, 0, 0)
+	if pyr.cached_count() != 1:
+		_failures.append("the pack opened late and its tile still did not decode")
+
+
+## Pass 2, nit 4: the finer tiles are drawn over the base ground, so they must only exist where
+## the base is already opaque, or the two stack as 1-(1-a)^2. The photo band ends below the first
+## zoom a level is picked.
+func _check_tiles_only_where_the_base_is_opaque() -> void:
+	var z := 1.0
+	while z <= 32.0:
+		if GroundPyramid.level_for(BASE_SCALE * z, [128.0, 240.0], MapGround.BAND_UPSCALE_END) >= 0 and MapGround.band_alpha(z, BASE_SCALE) < 1.0:
+			_failures.append("zoom %s draws tiles while the base ground is translucent (alpha %s)" % [z, MapGround.band_alpha(z, BASE_SCALE)])
+		z += 0.1
 
 
 func _finish() -> void:

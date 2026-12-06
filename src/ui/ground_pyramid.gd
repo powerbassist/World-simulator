@@ -19,13 +19,19 @@ extends RefCounted
 ##  - The finer level is picked by the project's own softness rule (map_ground.gd
 ##    BAND_UPSCALE_END): the coarsest level that is not stretched past 2x.
 ##  - Tiles are cached by their offset in the pack, so the flat-sea tiles the generator
-##    stored once decode once; the cache is an LRU of CACHE_MAX, and a tile drawn this very
-##    frame is never evicted (a view needing more than CACHE_MAX grows it rather than
-##    decode and drop the same tile every frame).
+##    stored once decode once; the cache is an LRU whose cap is sized from the view (every tile
+##    of every drawn level plus the prefetch ring, plus CACHE_SLACK, never under CACHE_MAX): a
+##    ring tile is not drawn, so its stamp goes stale, and a fixed 48 dropped ring tiles at 4K
+##    and decoded them again every frame. A tile drawn this very frame is never evicted either.
+##  - All or nothing: load_index() refuses an index whose pack is missing, unreadable or too short,
+##    so the ground keeps its paper fade (map_ground.gd) rather than a 60 px/deg smear at zoom 32.
 
 const INDEX_PATH := "res://assets/map/ground_pyramid.json"
 const PACK_DIR := "res://assets/map/"
+## The least the cache holds; draw() raises it to what the view needs (cap()).
 const CACHE_MAX := 48
+## Tiles over what the view needs, so a pan's first step never evicts a tile it is about to draw.
+const CACHE_SLACK := 8
 ## Level 0's density, ground_generate.py's 60 px/deg; the pyramid's own levels follow it.
 const BASE_PPD := 60.0
 
@@ -40,22 +46,56 @@ var decodes := 0
 var _files := {}   ## level -> FileAccess, opened once
 var _cache := {}   ## key -> {"tex": ImageTexture, "used": frame}
 var _frame := 0
+var _cap := CACHE_MAX
+var _pack_dir := PACK_DIR
 var _failed := {}  ## key -> true: a tile that would not read or decode, never retried
 
 
 ## The pyramid read from its index, or null if the index is absent or malformed.
-static func load_index(path := INDEX_PATH) -> RefCounted:
+static func load_index(path := INDEX_PATH, pack_dir := PACK_DIR) -> RefCounted:
 	var text := FileAccess.get_file_as_string(path)
 	var parsed = JSON.parse_string(text) if text != "" else null
 	if not parsed is Dictionary or not (parsed as Dictionary).get("levels") is Array:
 		return null
+	for key in ["lon_min", "lat_min", "lon_max", "lat_max"]:
+		if not (parsed as Dictionary).has(key):
+			return null
 	var p := new()
+	p._pack_dir = pack_dir
 	p.tile_px = int(parsed.get("tile_px", 512))
 	var lon_min := float(parsed["lon_min"])
 	var lat_min := float(parsed["lat_min"])
 	p.bounds = Rect2(lon_min, lat_min, float(parsed["lon_max"]) - lon_min, float(parsed["lat_max"]) - lat_min)
 	p.levels = parsed["levels"]
-	return p if not p.levels.is_empty() else null
+	if p.levels.is_empty():
+		return null
+	for level in p.levels.size():
+		if not p._level_ok(level):
+			return null
+	return p
+
+
+## The level's fields are there and its pack opens and reaches its last tile.
+func _level_ok(level: int) -> bool:
+	var lv = levels[level]
+	if not lv is Dictionary:
+		return false
+	for key in ["px_per_deg", "width", "height", "cols", "rows", "file"]:
+		if not (lv as Dictionary).has(key):
+			return false
+	var tiles = lv.get("tiles")
+	if not tiles is Array or (tiles as Array).size() != int(lv["cols"]) * int(lv["rows"]):
+		return false
+	var end := 0
+	for t in tiles:
+		if not t is Array or (t as Array).size() < 2:
+			return false
+		end = maxi(end, int(t[0]) + int(t[1]))
+	var f := FileAccess.open(_pack_dir + String(lv["file"]), FileAccess.READ)
+	if f == null or f.get_length() < end:
+		return false
+	_files[level] = f
+	return true
 
 
 ## The level a screen density wants: -1 for the base ground, else an index into `ppds`
@@ -151,6 +191,7 @@ func _draw_level(canvas: CanvasItem, level: int, view: Rect2, alpha: float, to_s
 
 ## The nearest missing tile of the wanted level, visible ones before the ring. One decode.
 func decode_next(level: int, view: Rect2) -> bool:
+	_cap = maxi(CACHE_MAX, _needed(view, level) + CACHE_SLACK)
 	var lv: Dictionary = levels[level]
 	var ppd := float(lv["px_per_deg"])
 	var cols := int(lv["cols"])
@@ -174,6 +215,20 @@ func decode_next(level: int, view: Rect2) -> bool:
 	return missing.size() > 1
 
 
+## Every tile the view touches at any drawn level (0 to `want`), prefetch ring included.
+func _needed(view: Rect2, want: int) -> int:
+	var n := 0
+	for level in range(0, want + 1):
+		var lv: Dictionary = levels[level]
+		n += tiles_in(view, bounds, float(lv["px_per_deg"]), tile_px, int(lv["cols"]), int(lv["rows"]), 1).size()
+	return n
+
+
+## The cache's current cap, for the probe and the tests.
+func cap() -> int:
+	return _cap
+
+
 func _centre_of(lv: Dictionary, t: Vector2i) -> Vector2:
 	return tile_rect(bounds, float(lv["px_per_deg"]), tile_px, int(lv["width"]), int(lv["height"]), t.x, t.y).get_center()
 
@@ -194,11 +249,13 @@ func decode_tile(level: int, tx: int, ty: int) -> void:
 
 func _read_tile(level: int, file: String, offset: int, length: int) -> ImageTexture:
 	if not _files.has(level):
-		_files[level] = FileAccess.open(PACK_DIR + file, FileAccess.READ)
+		# Never a null handle in the dictionary: a failed open is tried again, not cached.
+		var opened := FileAccess.open(_pack_dir + file, FileAccess.READ)
+		if opened == null:
+			push_warning("ground pack %s could not be opened; the base ground stays" % file)
+			return null
+		_files[level] = opened
 	var f: FileAccess = _files[level]
-	if f == null:
-		push_warning("ground pack %s could not be opened; the base ground stays" % file)
-		return null
 	f.seek(offset)
 	var bytes := f.get_buffer(length)
 	var image := Image.new()
@@ -211,7 +268,7 @@ func _read_tile(level: int, file: String, offset: int, length: int) -> ImageText
 
 ## Over CACHE_MAX, drops the least recently drawn tile, never one drawn this frame.
 func _evict() -> void:
-	while _cache.size() > CACHE_MAX:
+	while _cache.size() > _cap:
 		var oldest := -1
 		var oldest_used := _frame
 		for k: int in _cache:

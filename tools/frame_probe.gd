@@ -251,16 +251,17 @@ func _build_configs() -> void:
 	# V5.4b, THE DEEP GROUND (src/ui/ground_pyramid.gd, ground_cover.gd) -- the tile pyramid and the
 	# land-cover wash off against on in ONE run, still at 2, 8, 14 and 32 and the drag at 8, 14 and 32
 	# (a drag crosses tile edges at every step, so its max ms is the decode spike). "tiles_off" is the
-	# ground as #523 left it (one 60 px/deg quad, faded to paper from 8), "cover_off" the wash alone.
+	# ground as #523 left it (one 60 px/deg quad, faded to paper from 8), "shipped" tiles with the wash OFF (the
+	# default a player gets; every other row measures it too), "cover on" the wash forced on.
 	# Run alone: PROBE_ONLY=V5.4b\ ground.
 	for zoom_row in [2.0, 8.0, 14.0, 32.0]:
 		for pan in [false, true]:
 			if pan and zoom_row < 8.0:
 				continue
-			for variant in ["tiles off", "cover off", "on"]:
+			for variant in ["tiles off", "shipped", "cover on"]:
 				var g_row := {"label": "V5.4b ground %s z%s, %s" % ["PAN" if pan else "still", int(zoom_row), variant], "zoom": zoom_row,
 					"map": true, "size": SIZE_BIG, "vsync": false,
-					"tiles_off": variant == "tiles off", "cover_off": variant != "on", "settle": 150}
+					"tiles_off": variant == "tiles off", "cover_on": variant == "cover on", "settle": 150}
 				if pan:
 					g_row.merge({"flows": false, "run": true, "pan": true})
 				_configs.append(g_row)
@@ -451,7 +452,9 @@ func _apply_config(cfg: Dictionary) -> void:
 		_ground_tex = _main._map_view._ground
 	_main._map_view._ground = null if bool(cfg.get("ground_off", false)) else _ground_tex
 	MapGround.tiles_on = not bool(cfg.get("tiles_off", false))
-	GroundCover.on = not bool(cfg.get("cover_off", false))
+	GroundCover.on = bool(cfg.get("cover_on", false))
+	if GroundCover.on:
+		GroundCover.finish_now()  # the 600 ms decode must not land inside a measured sample
 	_main._map_view._labels_enabled = not bool(cfg.get("labels_off", false))
 	# A row that streams (tiles decode one a frame, the class map on a worker) is settled first, so
 	# its still sample prices the steady frame; a drag's own decodes stay inside its sample.

@@ -121,10 +121,7 @@ static func draw(canvas: CanvasItem, ground: Texture2D, mat: ShaderMaterial, bou
 		return
 	var tl: Vector2 = to_screen.call(bounds.position.x, bounds.end.y)
 	var br: Vector2 = to_screen.call(bounds.end.x, bounds.position.y)
-	if GroundCover.on:
-		GroundCover.start()
-	var more := GroundCover.pending()
-	GroundCover.apply(mat, tl, br)
+	var more := wash(mat, tl, br)
 	canvas.draw_texture_rect(ground, Rect2(tl, br - tl), false, Color(1.0, 1.0, 1.0, alpha))
 	if _pyramid != null and tiles_on:
 		# One degree of longitude on screen is the density the level is picked for, read off
@@ -134,6 +131,16 @@ static func draw(canvas: CanvasItem, ground: Texture2D, mat: ShaderMaterial, bou
 		more = _pyramid.draw(canvas, view, want, alpha, to_screen) or more
 	if more:
 		canvas.queue_redraw()
+
+
+## The wash's frame: starts the class map's decode only while the wash is wanted, collects it
+## when it lands, sets the shader. True while the decode is still running.
+static func wash(mat: ShaderMaterial, tl: Vector2, br: Vector2) -> bool:
+	if GroundCover.on:
+		GroundCover.start()
+	var more := GroundCover.pending()
+	GroundCover.apply(mat, tl, br)
+	return more
 
 
 ## 0 up to zoom 8, 1 from 16, a smoothstep between: how far the shading has gone WITHOUT the

@@ -21,12 +21,16 @@ var _failures: Array[String] = []
 
 
 func _init() -> void:
+	# First: the class map's decode is a static that, once started, stays started.
+	_check_no_decode_while_off()
 	_check_wash_bounds()
 	_check_palette()
 	_check_shader_names()
 	_check_grid()
 	_check_off_is_todays_ground()
 	_check_off_by_default()
+	_check_cpu_mirror_of_the_shader()
+	_check_screenshot_waits_for_the_decode()
 	_finish()
 
 
@@ -136,6 +140,83 @@ func _check_off_is_todays_ground() -> void:
 func _check_off_by_default() -> void:
 	if GroundCover.on:
 		_failures.append("the land-cover wash is on by default; it stays off until its legend switch and credit land")
+
+
+## QA's m5: nothing starts the 600 ms class-map decode while the wash is off (the shipped default),
+## and it starts the frame the wash is asked for. Goes through MapGround.wash(), the draw's own step.
+func _check_no_decode_while_off() -> void:
+	var mat := MapGround.material()
+	var was := GroundCover.on
+	GroundCover.on = false
+	MapGround.wash(mat, Vector2.ZERO, Vector2(10, 10))
+	if GroundCover.started():
+		_failures.append("the wash is off and the draw still started the class map's decode")
+	GroundCover.on = true
+	MapGround.wash(mat, Vector2.ZERO, Vector2(10, 10))
+	if not GroundCover.started():
+		_failures.append("the wash is on and the draw did not start the class map's decode")
+	GroundCover.on = was
+
+
+## The shader's lookup, mirrored in GDScript (GroundCover.wash_at): at the centre of a texel the
+## wash is exactly that texel's class colour, on known places so a flipped latitude, a dropped
+## half texel or a palette slip fails here. The classes at these places were read off the baked map.
+func _check_cpu_mirror_of_the_shader() -> void:
+	var tex := GroundCover.finish_now()
+	if tex == null:
+		return
+	var img := tex.get_image()
+	var side: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(GroundCover.SIDECAR_PATH))
+	var lon_min := float(side["lon_min"])
+	var lat_max := float(side["lat_max"])
+	var ppd := float(side["px_per_deg"])
+	var k := 10.0  # screen pixels per degree, an arbitrary scale
+	var span := Vector2(img.get_width(), img.get_height()) / ppd * k
+	var pal := GroundCover.palette()
+	for place: Array in [["Beauce", 2.0, 48.3, 2], ["Paris", 2.35, 48.86, 3], ["Lapland", 27.0, 67.5, 1],
+			["Mont Blanc", 6.86, 45.83, 5], ["the Mediterranean", 5.0, 40.0, 0]]:
+		var x := int((float(place[1]) - lon_min) * ppd)
+		var y := int((lat_max - float(place[2])) * ppd)
+		var cls := int(round(img.get_pixel(x, y).r * 255.0))
+		if cls != int(place[3]):
+			_failures.append("the class map reads %d at %s, expected %d: the grid's orientation moved" % [cls, place[0], place[3]])
+			continue
+		var centre := Vector2((float(x) + 0.5) / ppd * k, (float(y) + 0.5) / ppd * k)
+		var got := GroundCover.wash_at(img, centre, Vector2.ZERO, span)
+		var want := Vector3(pal[cls].x, pal[cls].y, pal[cls].z)
+		if got.distance_to(want) > 0.001:
+			_failures.append("the wash at %s is %s, the class %d colour is %s" % [place[0], got, cls, want])
+	# A texel whose right-hand neighbour is another class: a lookup that drops the half texel blends them.
+	for y in range(2000, 2400):
+		var found := false
+		for x in range(3000, 3600):
+			var a := int(round(img.get_pixel(x, y).r * 255.0))
+			var b := int(round(img.get_pixel(x + 1, y).r * 255.0))
+			var below := int(round(img.get_pixel(x, y + 1).r * 255.0))
+			if a != b and a == below:
+				var got := GroundCover.wash_at(img, Vector2(float(x) + 0.5, float(y) + 0.5) / ppd * k, Vector2.ZERO, span)
+				var want := Vector3(pal[a].x, pal[a].y, pal[a].z)
+				if got.distance_to(want) > 0.001:
+					_failures.append("at a class edge the wash is not the texel's own colour (the half texel is dropped?)")
+				found = true
+				break
+		if found:
+			break
+
+
+## QA's m8: screenshot.gd's --cover-on forces the wash and WAITS for the class map. Without the
+## wait the capture is taken before the 600 ms decode lands and shows today's ground (found by
+## Diane's gate on 35166d8a: 0 differing pixels against the wash off). A text guard, since the
+## tool needs a window.
+func _check_screenshot_waits_for_the_decode() -> void:
+	var text := FileAccess.get_file_as_string("res://tools/screenshot.gd")
+	if text.find("\"--cover-on\"") < 0:
+		_failures.append("tools/screenshot.gd does not parse --cover-on")
+	var on_at := text.find("if _cover_on:")
+	var wait_at := text.find("GroundCover.finish_now()", on_at)
+	var set_at := text.find("GroundCover.on = true", on_at)
+	if on_at < 0 or set_at < 0 or wait_at < set_at or wait_at - on_at > 400:
+		_failures.append("the --cover-on branch must set GroundCover.on and then call GroundCover.finish_now()")
 
 
 func _finish() -> void:

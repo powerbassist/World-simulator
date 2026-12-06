@@ -68,6 +68,11 @@ static func credit() -> String:
 	return String(_side.get("credit", ""))
 
 
+## True once a decode has been asked for (tests: nothing starts one while the wash is off).
+static func started() -> bool:
+	return _attempted
+
+
 ## Starts the decode, once. Called by the ground's draw when the wash is wanted.
 static func start() -> void:
 	if _attempted:
@@ -120,6 +125,26 @@ static func apply(mat: ShaderMaterial, grid_tl: Vector2, grid_br: Vector2) -> vo
 	mat.set_shader_parameter("cover_span", grid_br - grid_tl)
 	mat.set_shader_parameter("cover_texels", Vector2(_tex.get_width(), _tex.get_height()))
 	mat.set_shader_parameter("tint_mul", palette())
+
+
+## The shader's wash at one screen point, in GDScript, over a class map image: the same texel
+## centre (- 0.5), clamp and bilinear blend in colour as map_ground.gdshader, so a flipped
+## latitude, a dropped half texel or a palette slip fails a headless test (the suite has no
+## renderer to read the shader's pixels).
+static func wash_at(img: Image, vpos: Vector2, origin: Vector2, span: Vector2) -> Vector3:
+	var texels := Vector2(img.get_width(), img.get_height())
+	var t := (vpos - origin) / span * texels - Vector2(0.5, 0.5)
+	var i := Vector2i(floori(t.x), floori(t.y))
+	var f := Vector2(t.x - floorf(t.x), t.y - floorf(t.y))
+	var pal := palette()
+	var hi := Vector2i(img.get_width() - 1, img.get_height() - 1)
+	var mul := func(p: Vector2i) -> Vector3:
+		var q := Vector2i(clampi(p.x, 0, hi.x), clampi(p.y, 0, hi.y))
+		var c := clampi(int(round(img.get_pixel(q.x, q.y).r * 255.0)), 0, 5)
+		return Vector3(pal[c].x, pal[c].y, pal[c].z)
+	var top: Vector3 = (mul.call(i) as Vector3).lerp(mul.call(i + Vector2i(1, 0)), f.x)
+	var bottom: Vector3 = (mul.call(i + Vector2i(0, 1)) as Vector3).lerp(mul.call(i + Vector2i(1, 1)), f.x)
+	return top.lerp(bottom, f.y)
 
 
 static func _read_sidecar() -> void:
