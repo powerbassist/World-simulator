@@ -118,13 +118,14 @@ static func distances_from(graph: Dictionary, from_id: String) -> Dictionary:
 	while true:
 		var best: String = ""
 		var best_d: float = INF
-		var ids: Array = dist.keys()
-		ids.sort()
-		for region_id in ids:
+		# The smallest (cost, id), in one scan: the same pick the sorted strict-< scan
+		# made (V5.4c dropped its per-iteration sort of the frontier, spec 4.2).
+		for region_id in dist.keys():
 			if settled.has(region_id):
 				continue
-			if float(dist[region_id]) < best_d:
-				best_d = float(dist[region_id])
+			var d: float = float(dist[region_id])
+			if d < best_d or (d == best_d and String(region_id) < best):
+				best_d = d
 				best = String(region_id)
 		if best == "":
 			break

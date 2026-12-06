@@ -891,6 +891,15 @@ it could without moving a number; these it recorded instead.
   re-measure the count (817 today). **Trigger:** the sim starts reading the express rows (V5.4c's
   build) or a pair in `pairs` looks too fast.
 
+## Carried from the V5.4c build (2026-12-06)
+
+- **The day probe's D2 reads 83 % unplaceable, not the 35 % calendar-model recorded.**
+  `tools/day_probe.gd` D2 prints 354 of 426 wants unplaceable on origin/main and the same 354 with
+  the network's travel rule A in force: the diary's scarcity is occupancy, not travel, and the
+  probe's wants have grown since the page was written. Pre-existing drift, not 5.4c's, and not
+  investigated. Rule A's gate (under 25 % re-opens the call) holds. **Trigger:** a diary re-tune,
+  or a play-gate line that the diary is always full.
+
 ---
 
 Related: [[index]] · [[legislature-model]] · [[companies-model]] · [[tax-model]]
