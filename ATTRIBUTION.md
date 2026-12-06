@@ -47,6 +47,8 @@ equivalent to CC BY 4.0, attribution required.
 Generated into `data/regions/*.json` and `data/geo/regions.geojson` at V2.2a, and
 credited here in the same commit as the fetch rather than at ship time.
 
+Region geometry (`data/geo/regions.geojson`, the adjacency in `data/geo/region_graph.json`) is no longer GISCO's: since the licence ruling of 2026-12-06 it is made from **EuroGlobalMap 2026**'s NUTS3 layer (credit and licence under "Transport and water network"), dissolved to the level each nation uses and renamed to the NUTS 2021 codes the Eurostat figures are in, with **Natural Earth** (public domain) admin-1 for Montenegro, Serbia and Turkey, which EuroGlobalMap does not cover. Region names are Eurostat's own labels. The geometry is simplified for the game and is not an official product of EuroGeographics or the national mapping agencies.
+
 V4.11: the energy-dependency table (`nrg_ind_id`) supplies Kosovo's and Iceland's import
 dependency, under the same policy.
 
@@ -133,7 +135,7 @@ The shares and start quantities in `data/domains/*.json`, read on 2026-11-01; ea
 
 `data/network/`, made by `tools/network_import.py` from three sources, one source per file. Every layer is simplified for the game and is not an official product of EuroGeographics, the national mapping agencies or OpenStreetMap.
 
-**EuroGlobalMap 2026** (`roads_egm.geojson`, `waterways_egm.geojson`). This dataset includes Intellectual Property from European National Mapping and Cadastral Authorities and is licensed on behalf of these by EuroGeographics. Original dataset is available for free at https://www.mapsforeurope.org. Terms of the licence available at https://www.mapsforeurope.org/licence. All attribution statements can be found at https://ome-download-data.s3.eu-west-1.amazonaws.com/euro-global-map/documents/EGM+Attribution+statements.pdf. (c) EuroGeographics 2026. Great Britain: contains Ordnance Survey data (c) Crown copyright and database right 2026, Open Government Licence v3.0. The licence text is committed at `LICENSES/LicenseRef-EuroGeographics-OpenData.txt`.
+**EuroGlobalMap 2026** (`roads_egm.geojson`, `waterways_egm.geojson`, and the region geometry `data/geo/regions.geojson`). This dataset includes Intellectual Property from European National Mapping and Cadastral Authorities and is licensed on behalf of these by EuroGeographics. Original dataset is available for free at https://www.mapsforeurope.org. Terms of the licence available at https://www.mapsforeurope.org/licence. All attribution statements can be found at https://ome-download-data.s3.eu-west-1.amazonaws.com/euro-global-map/documents/EGM+Attribution+statements.pdf. (c) EuroGeographics 2026. Great Britain: contains Ordnance Survey data (c) Crown copyright and database right 2026, Open Government Licence v3.0. The licence text is committed at `LICENSES/LicenseRef-EuroGeographics-OpenData.txt`.
 
 **Natural Earth v5.1.2**, 1:10m, public domain (`roads_ne.geojson` for Albania, Belarus, Bosnia and Herzegovina, Montenegro and Turkey, `rail_ne.geojson`, `rivers_ne.geojson`, `lakes_ne.geojson`, `ports_ne.geojson`, `airports_ne.geojson`).
 

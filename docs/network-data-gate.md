@@ -101,6 +101,8 @@ The EuroGlobalMap zip carries **no licence file**, only `DOCUMENTS/` (user guide
 specification, changes) and `METADATA/`. The licence page above is the one its user
 guide points to. Its full text as read is in `licences/egm_open_data_licence.txt`.
 
+> **After the L8 geometry swap (2026-12-06):** the region graph has 638 edges (AT34-DE1 and CH05-DE2 are gone: they met across Lake Constance only), so the files carry 552 + 44 = 596 road edges, 502 rail edges and 454 speed rows. The counts below are the record of the 640-edge graph; 5.4c's import rebuilds the files.
+
 ## Geometric routing over the 640 edges
 
 **The rule was fixed before the first run** (`tools/network_gate_probe.py` docstring). An
@@ -426,7 +428,8 @@ input.
 | `rail_ne.geojson` | NE railroads | 796 lines | 16 871 | 376 004 | 504 edges |
 | `rivers_ne.geojson` | NE rivers + lake centrelines | 166 rivers | 11 461 | 219 712 | name |
 | `lakes_ne.geojson` | NE lakes | 170 lakes | 9 280 | 181 593 | name |
-| `waterways_egm.geojson` | EGM `WatrcrsL`, `NVS=3` | 3 595 lines | 17 011 | 601 229 | from 12 322 source features |
+| `waterways_egm.geojson` | EGM `WatrcrsL`, `NVS=3`, plus the Rhône (V5.4c) | 3 616 lines | 17 177 | 607 545 | from 12 416 source features |
+| `waterways_ne.geojson` | NE rivers, the Dnipro (V5.4c) | 2 lines | 366 | 7 148 | km per region |
 | `ports_ne.geojson` | NE ports | 307 | 307 | 39 468 | name, region |
 | `airports_ne.geojson` | NE airports | 141 | 141 | 21 106 | name, type, region |
 | `rail_speed_osm.json` | OSM (Europe extract) | 456 edges | | 55 036 | km, speed-band shares, electrified share |
@@ -450,9 +453,36 @@ is in one road file only.
   Roads and rail are 40 887, but rivers, lakes and navigable water add 37 752.
 - **Ferries are not tagged** apart from roads in `roads_egm` and `roads_ne`, or from rail
   in `rail_ne`. The drawing step needs a tag if a ferry is to look different.
-- Left as this page left them: the Rhône and the Dnipro override (5.4c), the ports
-  Natural Earth lacks (BIH, MNE, SVN) and inland ports, the Monaco port filed in a French
-  region.
+- Left as this page left them: the ports Natural Earth lacks (BIH, MNE, SVN) and inland
+  ports, the Monaco port filed in a French region.
+- **The V5.4c import (2026-12-06)** rebuilt every file on the EGM region geometry (the
+  files had been routed on the GISCO one) and added what the spec's 1.3 and 3 ask:
+  - Rail rows by time, and 817 express rows, in `rail_speed_osm.json` (below).
+  - `region_graph.json` has a third edge kind, `fixed`, for the Øresund bridge, the Great Belt
+    link and the Channel Tunnel: 621 land, 14 sea, 3 fixed.
+  - `rivers_ne.geojson` and `waterways_egm.geojson` carry `km_by_region`: the km of
+    drawn river (210 regions) and of navigable water (139) in each region, by segment
+    midpoint, so the game reads a table, not the linework.
+  - **The Rhône override**: its French features (`NAMN1` "Le Rhône", `ICC` FR) read as navigable
+    although EGM codes 94 of them 5, which adds 94 source features. **The Dnipro** comes from
+    Natural Earth instead: EGM names none of Ukraine's large watercourses (its features are
+    `UNK`, `NVS` unset), so `waterways_ne.geojson` (its own file, L2) carries NE's two Dnipro
+    lines, the ones `rivers_ne.geojson` draws, with their own `km_by_region`.
+  - The rebuild moved a few edges with the geometry: the EGM roads stay at 552 (596 with
+    NE's 44), NE rail goes 502 to 504 (BG32–RO22 and RS12–RS21 swapped for CZ07–SK03, NL22–NL33
+    and TR3–TR5, and DE4–PL43 kept), the speed file's corridor rows 454 to 451, ports 307 to 325
+    and airports 141 to 142 (the regions' outlines moved the coast).
+  - **Two real routes the 0.8 corridor cutoff dropped, kept by name.** UA12–UA65 reads 0.74 to
+    0.78 on NE rail and both road layers, DE4–PL43 0.73 to 0.79 on NE rail and OSM, with detours
+    of 1.1 to 1.3: the cutoff flips on the region outlines. `CORRIDOR_KEEP` in the gate probe
+    admits the two (corridor at least 0.7, detour bound intact). A global 0.73 would admit 55 more
+    layer rows (18 NE rail, 15 NE roads, 5 EGM roads, 17 OSM), so the pair is named instead.
+    UA12–UA65's speed row stays out: its OSM path reads 0.53, and main's row was all unknown speed.
+  - **The speed file now holds 528 edge rows and 817 express rows.** An edge's row is the
+    time-routed one where it prices faster than what the edge had (its OSM row, else Natural
+    Earth's km at the nations' profile): 37 of the 45 edges only Natural Earth priced would
+    have come out slower re-routed, and keep their Natural Earth price. An express row has
+    `"express": true` and joins two principal cities two or three edges apart.
 - **The credits ship with the game now.** Exported builds did not carry `ATTRIBUTION.md`,
   so the credits screen showed its two-line fallback; the export preset includes it and
   the export audit fails without it.

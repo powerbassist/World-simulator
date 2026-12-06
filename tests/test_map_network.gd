@@ -27,15 +27,19 @@ func _init() -> void:
 	if spines.size() != edges.size():
 		_fail("spines %d != edges %d -- a region lost its principal city" % [spines.size(), edges.size()])
 
-	if edges.size() != 640:
-		_fail("the graph has %d edges, expected 640 (623 land + 17 sea)" % edges.size())
+	if edges.size() != 638:
+		_fail("the graph has %d edges, expected 638 (621 land, 14 sea, 3 fixed)" % edges.size())
 
 	var sea := 0
+	var fixed := 0
 	for s in spines:
-		if String(s["kind"]) == "sea":
-			sea += 1
-	if sea != 17:
-		_fail("%d sea spines, expected 17 authored crossings" % sea)
+		match String(s["kind"]):
+			"sea":
+				sea += 1
+			"fixed":
+				fixed += 1
+	if sea != 14 or fixed != 3:
+		_fail("%d sea and %d fixed spines, expected 14 ferries and 3 bridges or tunnels" % [sea, fixed])
 
 	_check_anchor(loader, spines)
 	_check_box(spines)
