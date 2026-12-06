@@ -94,8 +94,8 @@ func _clear_desk() -> void:
 	_main._hud.inbox.clear()
 	_main._event_cards.clear()
 	_main._unseen_events.clear()
-	_main._paused_for_decision = false
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("decision")
+	_main._holds._reasons.erase("programme")
 	# The term-start offer is a file of the Folder's own (rework 2 S3): a clear desk has it chosen.
 	ns.programme_chosen_term = int(ns.terms_served)
 
@@ -650,7 +650,7 @@ func _check_one_count_on_day_one() -> void:
 ## answered it, and is never swapped for another file.
 func _start_the_lapse() -> void:
 	_clear_desk()
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("programme")
 	_lapse_card = _event(0, true, 1)
 	_event(1, true, 3)
 	_lapse_event = String(_main._loader.events[0].id)

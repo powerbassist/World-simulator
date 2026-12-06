@@ -246,6 +246,7 @@
    "tests/test_territory.gd",
    "tests/test_clock_doors.gd",
    "tests/test_clock_holds.gd",
+   "tests/test_clock_states.gd",
    "tests/test_person_links.gd",
    "tests/test_summit_flow.gd",
    "tests/test_outliner.gd",
@@ -273,6 +274,7 @@
   [
    "tests/test_economy.gd",
    "tests/test_growth_causes.gd",
+   "tests/test_firm_term_label.gd",
    "tests/test_growth_block.gd",
    "tests/test_budget.gd",
    "tests/test_opinion.gd",

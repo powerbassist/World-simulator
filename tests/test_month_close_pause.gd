@@ -88,8 +88,8 @@ func _stage_and_close() -> bool:
 			entry["months_left"] = 2
 	_main._unseen_events.clear()
 	_main._unseen_events[_event_id] = false
-	_main._paused_for_decision = false
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("decision")
+	_main._holds._reasons.erase("programme")
 	# One close press only asks; cut the real Quit all the same, so a regression cannot end the run as a pass.
 	for link in _main._pause_menu.quit_requested.get_connections():
 		_main._pause_menu.quit_requested.disconnect(link["callable"])
@@ -166,7 +166,7 @@ func _check_after_the_month() -> void:
 			_fail("%s while the month closed ran the clock from day %d to %d" % [press, _day_closed_on, _main._clock.day])
 	if not _main._clock.paused:
 		_fail("%s while the month closed left the clock RUNNING after it" % press)
-	if _case != CLOSE_ON_MEETING and not _main._paused_for_decision:
+	if _case != CLOSE_ON_MEETING and not _main._holds.holds("decision"):
 		_fail("%s while the month closed released the decision's hold" % press)
 
 

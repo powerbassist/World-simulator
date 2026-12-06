@@ -313,7 +313,7 @@ func _check_go_keeps_the_clock() -> void:
 	ns.event_queue.clear()
 	ns.audience_requests.clear()
 	_main._unseen_events.clear()
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("programme")
 	_put_on_the_page([Priorities._standing("budget", "balance"), Priorities._standing("unrest", "unrest")], [])
 	_main._clock.paused = false
 	BriefingDriver.go(_main, 0)

@@ -429,6 +429,15 @@ its own field, clamp and cached price to keep in step. A subsidy and a regulatio
 on one sector therefore **net off**, which is the honest answer — the player paid
 for one and the assembly passed the other.
 
+**V5.3: one quantity, two rows.** The sum stays one addend, but the Economy screen's
+"What drives growth" read it whole as "Your aid to firms", so a law's burden showed as aid
+the player never gave (the 2026-12-05 replay). `growth_terms` now reports aid by its own
+product of the subsidy bill and the rest as `regulation` ("Your rules on firms");
+`Companies.regulation_impulse_pct()` is that half as a query. The same replay found the
+size off its declared band: `REGULATION_GROWTH_BETA` was set at ~24 % named coverage and
+never re-swept after V4.7a's 0.85-0.97, so one 0.30 services rule cost France 1.06 points
+a year. It is 0.04 now (the sweep is in the constant's comment).
+
 Both reads go through the **live** share, so a subsidy that grew a firm raises what
 regulating its sector costs. That interaction is the whole reason both verbs run
 against one register instead of two.

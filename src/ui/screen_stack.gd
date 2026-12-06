@@ -201,6 +201,11 @@ func accepts_hotkeys() -> bool:
 	return top() <= INBOX
 
 
+## Space and the speeds: also with a placement armed, which is not a scene.
+func accepts_clock() -> bool:
+	return top() <= PLACEMENT
+
+
 ## Escape: puts away the newest thing at the top rank, if it allows that. False
 ## when there is nothing to put away or the top refuses, and nothing below the
 ## top is reached either way -- main.gd then opens the pause menu.

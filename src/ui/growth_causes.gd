@@ -29,6 +29,7 @@ const TERMS := {
 	"trend": ["base", "finances", "Long-run trend", ""],  # i18n: msgid
 	"demand": ["yours", "finances", "Your budget", "Your budget, wearing off"],  # i18n: msgid
 	"firm": ["yours", "companies", "Your aid to firms", "Your aid to firms, wearing off"],  # i18n: msgid
+	"regulation": ["yours", "companies", "Your rules on firms", "Your rules on firms, easing"],  # i18n: msgid
 	"process": ["yours", "companies", "Nationalisations under way", "Nationalisations under way, easing"],  # i18n: msgid
 	"energy": ["yours", "energy", "Energy", "Energy, easing"],  # i18n: msgid
 	"cycle": ["out", "", "Business cycle", "Business cycle, easing"],  # i18n: msgid

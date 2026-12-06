@@ -204,7 +204,7 @@ func _check_interrupt_event_holds_the_clock(console) -> void:
 	var ns = _a._state.player()
 	ns.event_queue.clear()
 	_a._unseen_events.clear()
-	_a._paused_for_decision = false
+	_a._holds._reasons.erase("decision")
 	_a._clock.paused = false
 	_a._windows.close("events")
 	var id := ""
@@ -221,7 +221,7 @@ func _check_interrupt_event_holds_the_clock(console) -> void:
 		_fail("a staged interrupt event did not pause the clock with the inbox up")
 	ns.event_queue.clear()
 	_a._unseen_events.clear()
-	_a._paused_for_decision = false
+	_a._holds._reasons.erase("decision")
 	_a._clock.paused = false
 
 
