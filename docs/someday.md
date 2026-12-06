@@ -881,6 +881,16 @@ it could without moving a number; these it recorded instead.
   by the author's call (2026-10-21): five near-empty states would add load to every
   system for little play. See [[v5.0-replay]]. **Trigger:** a roster expansion.
 
+## Carried from the V5.4c import (2026-12-06)
+
+- **Express rows are chosen on chains that ignore the keep-faster rule.**
+  `network_time_probe.express_rows` prices each edge's chain with its time-routed row, but the
+  import keeps Natural Earth's price on 37 of the 45 edges only NE priced (re-routing them came
+  out slower). Where an express row crosses such an edge its 15 % gain was measured against a
+  chain slower than the shipped one. Fix: apply `merge_rows`' rule to the chain, re-run, and
+  re-measure the count (817 today). **Trigger:** the sim starts reading the express rows (V5.4c's
+  build) or a pair in `pairs` looks too fast.
+
 ---
 
 Related: [[index]] · [[legislature-model]] · [[companies-model]] · [[tax-model]]

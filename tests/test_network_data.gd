@@ -64,6 +64,12 @@ func _init() -> void:
 	_check(water.get("overridden", []) == ["Le Rh\u00f4ne"], "the Rhone is the one override, got %s" % [water.get("overridden")])
 	_km_table("waterways_egm.geojson", water, 139, 37125)
 
+	# The Dnipro, from Natural Earth: EGM names none of Ukraine's watercourses (V5.4c 3.3).
+	var dnipro := _lines("waterways_ne.geojson", "MultiLineString")
+	_size("waterways_ne.geojson", dnipro, 2, 366)
+	_check(dnipro.get("navigable", []) == ["Dnipro"], "the Dnipro is the one NE water read as navigable")
+	_km_table("waterways_ne.geojson", dnipro, 12, 1432)
+
 	_points("ports_ne.geojson", 325, 27)
 	_points("airports_ne.geojson", 142, 41)
 	_speeds()

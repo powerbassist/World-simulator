@@ -35,12 +35,15 @@ from types import SimpleNamespace
 import network_gate_probe as net
 from osm_rail_extract import ELECTRIFIED, band, speed
 
+ROOT = Path(__file__).resolve().parent.parent
 JOIN_KM = 2.0  # #472's headline joins
 FIVE = ("ALB", "BIH", "BLR", "MNE", "TUR")  # the nations EGM's road layer lacks
 # EGM codes a navigable watercourse NVS 3. The Rhone is coded 5 on part of its French run although
 # it carries barges to Lyon, so its French features read as 3 (V5.4c 3.3). Ukraine's Dnipro is not
-# here: EGM names none of its features, so no name selects it (docs/network-data-gate.md).
+# here: EGM names none of its features, so no name selects it (docs/network-data-gate.md); it comes
+# from Natural Earth's own file instead (NAVIGABLE_NE, waterways_ne.geojson, L2: one source a file).
 NAVIGABLE_OVERRIDES = ("Le Rh\u00f4ne",)  # NAMN1, with ICC FR
+NAVIGABLE_NE = ("Dnipro",)  # NE river names read as navigable where EGM codes none
 NAVIGABLE = "NVS=3 OR (ICC = 'FR' AND NAMN1 IN (%s))" % ", ".join("'%s'" % n for n in NAVIGABLE_OVERRIDES)
 EVERY_NATION = "ALL"  # an --osm spec's nation when its extract covers the whole roster
 DECIMALS = 4
@@ -253,6 +256,13 @@ def build(args):
           {"source_features": count, "overridden": list(NAVIGABLE_OVERRIDES),
            "km_by_region": km_by_region(loc, waterways)})
 
+    # The Dnipro: Natural Earth's lines, the same ones rivers_ne.geojson draws, filed as navigable.
+    source = ne("rivers_lake_centerlines")
+    dnipro = [feature("MultiLineString", [line(p) for p in net.lines_of(g)], name=p.get("name") or "")
+              for p, g, _ in in_roster(loc, source) if p.get("name") in NAVIGABLE_NE]
+    write(args.out, "waterways_ne.geojson", {**NATURAL_EARTH, "sha256": sha256(source)}, dnipro,
+          {"navigable": list(NAVIGABLE_NE), "km_by_region": km_by_region(loc, dnipro)})
+
     for name, keys in (("ports", ("name",)), ("airports", ("name", "type"))):
         source = ne(name)
         points = [feature("Point", rounded([g["coordinates"]])[0], region=region, **{k: p.get(k) or "" for k in keys})
@@ -261,9 +271,9 @@ def build(args):
 
     if args.osm:
         build_speeds(args, loc, city, edges, corridors)
-        for spec in args.osm:
-            if spec.split(",", 2)[0] == EVERY_NATION:
-                time_route(args.out, spec.split(",", 2)[2])
+        everywhere = [spec.split(",", 2)[2] for spec in args.osm if spec.split(",", 2)[0] == EVERY_NATION]
+        if everywhere:  # one extract covers the roster; a second would be refused after the first rewrote the file
+            time_route(args.out, everywhere[0])
 
 
 def covered_by(nation, loc):
@@ -319,6 +329,9 @@ def time_route(out_dir, osm_path):
     The rule and the selection are tools/network_time_probe.py's (express_rows, merge_rows): the
     spec's numbers were measured by it, so this writes what it measured."""
     import network_time_probe as probe  # numpy and scipy: only this step needs them
+    if not os.path.samefile(out_dir, ROOT / "data" / "network"):
+        # World reads the region graph, the registers and the corridor rows from this checkout's data/.
+        sys.exit("this step reads %s: --out must be it" % (ROOT / "data" / "network"))
     path = os.path.join(out_dir, "rail_speed_osm.json")
     with open(path, encoding="utf-8") as f:
         head = json.load(f)
@@ -326,7 +339,7 @@ def time_route(out_dir, osm_path):
         # The runtime prices unknown speed by the nations' profile of the rows read, so a second pass
         # over merged rows would start from a different profile and give other rows.
         sys.exit("%s is already time-routed: this step runs once on the corridor rows `build` writes" % path)
-    w = probe.World(Path(os.path.abspath(os.path.join(out_dir, "..", ".."))))
+    w = probe.World(ROOT)
     found, express, _ = probe.express_rows(w, Path(osm_path), probe.EXPRESS_HOPS, {})
     w.merge_rows({"one_hop": {"%s-%s" % k: v for k, v in found.items() if v["hops"] == 1}, "express": express})
     del head["edges"]

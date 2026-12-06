@@ -428,7 +428,8 @@ input.
 | `rail_ne.geojson` | NE railroads | 796 lines | 16 871 | 376 004 | 504 edges |
 | `rivers_ne.geojson` | NE rivers + lake centrelines | 166 rivers | 11 461 | 219 712 | name |
 | `lakes_ne.geojson` | NE lakes | 170 lakes | 9 280 | 181 593 | name |
-| `waterways_egm.geojson` | EGM `WatrcrsL`, `NVS=3` | 3 595 lines | 17 011 | 601 229 | from 12 322 source features |
+| `waterways_egm.geojson` | EGM `WatrcrsL`, `NVS=3`, plus the Rhône (V5.4c) | 3 616 lines | 17 177 | 607 545 | from 12 416 source features |
+| `waterways_ne.geojson` | NE rivers, the Dnipro (V5.4c) | 2 lines | 366 | 7 148 | km per region |
 | `ports_ne.geojson` | NE ports | 307 | 307 | 39 468 | name, region |
 | `airports_ne.geojson` | NE airports | 141 | 141 | 21 106 | name, type, region |
 | `rail_speed_osm.json` | OSM (Europe extract) | 456 edges | | 55 036 | km, speed-band shares, electrified share |
@@ -463,10 +464,10 @@ is in one road file only.
     drawn river (210 regions) and of navigable water (139) in each region, by segment
     midpoint, so the game reads a table, not the linework.
   - **The Rhône override**: its French features (`NAMN1` "Le Rhône", `ICC` FR) read as navigable
-    although EGM codes 94 of them 5, which adds 94 source features. **The Dnipro is not done:**
-    EGM names none of Ukraine's large watercourses (the Dnipro's features are `UNK`, `NVS`
-    unset), so no name selects it. It needs a geometry or a second source, and is left to the
-    parent.
+    although EGM codes 94 of them 5, which adds 94 source features. **The Dnipro** comes from
+    Natural Earth instead: EGM names none of Ukraine's large watercourses (its features are
+    `UNK`, `NVS` unset), so `waterways_ne.geojson` (its own file, L2) carries NE's two Dnipro
+    lines, the ones `rivers_ne.geojson` draws, with their own `km_by_region`.
   - The rebuild moved a few edges with the geometry: EGM roads 552 to 551 and the speed file's
     corridor rows 454 to 450 (UA12–UA65 has no road, rail or row any more), NE rail swaps
     BG32–RO22 and RS12–RS21 for CZ07–SK03, NL22–NL33 and TR3–TR5, ports 307 to 325 and airports
