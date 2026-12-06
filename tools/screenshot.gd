@@ -129,6 +129,12 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 10 --center 15.5 43.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 14 --center 13.7 45.4
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 14 --center 5.5 52.4
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 1.5 --center 2.5 46.5
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 1.7 --center 2.5 46.5
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 1.9 --center 2.5 46.5
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2.1 --center 2.5 46.5
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2.3 --center 2.5 46.5
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2.5 --center 2.5 46.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open budget --forecast-computing
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --month-closing
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --console

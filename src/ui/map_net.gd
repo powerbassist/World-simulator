@@ -82,11 +82,11 @@ const TIE_PHOTO := Color(0.20, 0.17, 0.13, 1.0)
 const TIE_PAPER := Color(0.93, 0.88, 0.74, 1.0)
 ## Water, the one hue: pale on the dark sea and photograph, slate on the paper. Lakes
 ## take it washed at half.
-const WATER_PHOTO := Color(0.52, 0.82, 0.90, 0.95)
-const WATER_PAPER := Color(0.09, 0.34, 0.44, 0.95)
+const WATER_PHOTO := Color(0.647, 0.847, 0.886, 0.95)  # look A's #A5D8E2: less saturated, off the accent's blue
+const WATER_PAPER := Color(0.078, 0.247, 0.314, 0.95)  # look A's #143F50, 4.8:1 on the paper
 const LAKE_SHARE := 0.5
-const INK_FROM := 0.25
-const INK_TO := 0.55
+const INK_FROM := 0.74
+const INK_TO := 0.80
 ## The badges are drawn over either ground and carry their own rim.
 const PORT_BADGE := Color(0.10, 0.34, 0.44, 0.96)
 const AIRPORT_BADGE := Color(0.17, 0.13, 0.09, 0.96)
@@ -217,10 +217,13 @@ static func width_at(id: String, zoom: float) -> float:
 	return 0.0
 
 
-## The ink SWITCHES between the grounds over the middle of the band, it does not blend:
-## a cream-to-brown mix passes through the ground's own mid-tone and the line vanishes
-## (measured in the first frames, zoom 2). Cream until the paper is a quarter in, dark
-## once it is over half.
+## The ink SWITCHES between the grounds, it does not blend: any mix of cream and brown
+## sits at the ground's own luminance and the line vanishes (the first frames at zoom 2,
+## and Diane's gate at 1.8: 1.1:1). So the hand-over is a narrow step where the two inks
+## give the same contrast on the land. MEASURED on the frames (median land pixel of
+## inland France, WCAG): band 0.53 cream 4.7 / brown 2.5; 0.76 cream 3.7 / brown 3.3;
+## 0.93 cream 3.0 / brown 3.9. They cross at about 0.78 (zoom 2.1), 3.4:1 either side.
+## (Diane's gate estimated 0.23 from a lighter photograph; the frames decide.)
 static func ink_share(ground_alpha: float) -> float:
 	return smoothstep(INK_FROM, INK_TO, ground_alpha)
 
@@ -269,14 +272,8 @@ static func badge(canvas: CanvasItem, at: Vector2, radius: float, kind: String) 
 	canvas.draw_circle(at, radius + 0.8, BADGE_RIM)
 	canvas.draw_circle(at, radius, PORT_BADGE if kind == "port" else AIRPORT_BADGE)
 	var w := maxf(1.0, radius * 0.22)
-	if kind == "port":
-		canvas.draw_line(at + Vector2(0, -0.55 * radius), at + Vector2(0, 0.5 * radius), BADGE_RIM, w)
-		canvas.draw_line(at + Vector2(-0.35 * radius, -0.25 * radius), at + Vector2(0.35 * radius, -0.25 * radius), BADGE_RIM, w)
-		canvas.draw_arc(at + Vector2(0, 0.05 * radius), 0.45 * radius, 0.0, PI, 8, BADGE_RIM, w)
-	else:
-		canvas.draw_line(at + Vector2(0, -0.6 * radius), at + Vector2(0, 0.6 * radius), BADGE_RIM, w * 1.3)
-		canvas.draw_line(at + Vector2(-0.6 * radius, 0.1 * radius), at + Vector2(0.6 * radius, 0.1 * radius), BADGE_RIM, w)
-		canvas.draw_line(at + Vector2(-0.25 * radius, 0.5 * radius), at + Vector2(0.25 * radius, 0.5 * radius), BADGE_RIM, w)
+	for seg: Array in MapNetMesh.glyph(kind):  # the mesh's own segments, y up
+		canvas.draw_line(at + Vector2(seg[0].x, -seg[0].y) * radius, at + Vector2(seg[1].x, -seg[1].y) * radius, BADGE_RIM, w)
 
 
 func _layer(id: String) -> Dictionary:

@@ -106,8 +106,7 @@ static func build_badges(points: PackedVector2Array, kind: String, rim: Color, b
 	for p in points:
 		_disc(verts, colors, uvs, indices, p, 1.16, rim)
 		_disc(verts, colors, uvs, indices, p, 1.0, body)
-		var glyph := _anchor() if kind == "port" else _plane()
-		for seg: Array in glyph:
+		for seg: Array in glyph(kind):
 			_bar(verts, colors, uvs, indices, p, seg[0], seg[1], rim)
 	if indices.is_empty():
 		return null
@@ -168,10 +167,26 @@ static func _anchor() -> Array:
 	return out
 
 
-## y up: the fuselage, the wings and the tail.
+## A badge's glyph as segments in badge radii, y up: the port's anchor, else the plane.
+static func glyph(kind: String) -> Array:
+	return _anchor() if kind == "port" else _plane()
+
+
+## y up: a plane, nose up and right at 45 degrees, wings swept back and a small tail
+## (a straight cross read as a medical plus, or the capital's circle-X turned).
 static func _plane() -> Array:
-	return [
-		[Vector2(0, 0.6), Vector2(0, -0.6)],
-		[Vector2(-0.6, -0.1), Vector2(0.6, -0.1)],
-		[Vector2(-0.25, -0.5), Vector2(0.25, -0.5)],
-	]
+	var out: Array = []
+	for seg: Array in [
+		[Vector2(0, 0.62), Vector2(0, -0.5)],
+		[Vector2(0, 0.12), Vector2(-0.58, -0.28)],
+		[Vector2(0, 0.12), Vector2(0.58, -0.28)],
+		[Vector2(0, -0.38), Vector2(-0.24, -0.6)],
+		[Vector2(0, -0.38), Vector2(0.24, -0.6)],
+	]:
+		out.append([_turn(seg[0]), _turn(seg[1])])
+	return out
+
+
+## Clockwise by 45 degrees (y up): the nose from up to up-right.
+static func _turn(v: Vector2) -> Vector2:
+	return Vector2(v.x + v.y, v.y - v.x) * 0.70710678

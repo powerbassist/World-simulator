@@ -102,6 +102,10 @@ func _check_widths_and_ground() -> void:
 		_fail("road width is not 1.2 at the opening zoom and 1.9 at 8")
 	if MapNet.width_at("railway", 32.0) != MapNet.width_at("railway", 8.0):
 		_fail("widths change past zoom 8; they stay as at 8")
+	# The ink is a SWITCH (a blend crosses the ground's own tone and the line vanishes):
+	# whole cream below the hand-over, whole dark above, nothing between but a step.
+	if MapNet.ink_share(MapNet.INK_FROM - 0.01) != 0.0 or MapNet.ink_share(MapNet.INK_TO + 0.01) != 1.0 or MapNet.INK_TO - MapNet.INK_FROM > 0.1:
+		_fail("the ink hand-over is not a narrow switch")
 	# MAX_ZOOM 32 is test_map_view's (it zooms there); the ground fades from 8 to plain
 	# paper at 16, in one place.
 	if MapGround.flat_alpha(8.0) != 0.0 or MapGround.flat_alpha(16.0) != 1.0 or not is_equal_approx(MapGround.flat_alpha(12.0), 0.5):

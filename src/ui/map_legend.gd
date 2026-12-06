@@ -37,7 +37,7 @@ const SAMPLE_SIZE := Vector2(22, 12)
 const MIN_WIDTH := 196
 
 var _buttons := {}          ## layer id -> Button
-var _network_buttons := {}  ## network row id -> Button
+var _network_buttons := {}  ## network row id -> CheckBox
 var _stops: VBoxContainer
 var _network: VBoxContainer
 var _caption: Label
@@ -97,8 +97,6 @@ func _ready() -> void:
 	_network.add_child(net_heading)
 	for row in MapNet.ROWS:
 		_network.add_child(_network_row(String(row["id"]), tr(String(row["label"])), String(row["kind"])))  # i18n: row-ok MapNet.ROWS is a const table of msgids, not a data row
-	var credit := _row_label(tr("© EuroGeographics, Natural Earth"))
-	_network.add_child(credit)
 
 	_caption = Label.new()
 	_caption.theme_type_variation = UiTheme.CAPTION
@@ -111,6 +109,11 @@ func _ready() -> void:
 	# what keeps it off the land, and a hover must not move it there.
 	_readout.autowrap_mode = TextServer.AUTOWRAP_WORD
 	column.add_child(_readout)
+	# The credit last, apart from the roster sentence above (gate: one paragraph in one tone).
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 6)
+	column.add_child(gap)
+	column.add_child(_row_label(tr("© EuroGeographics, Natural Earth")))
 
 	# The re-show keeps whatever state the last caller handed in; without it the
 	# trade stops would revert to the empty literal table on every hover.
@@ -233,12 +236,12 @@ func _network_row(id: String, text: String, kind: String) -> Control:
 	sample.draw.connect(func(): _draw_sample(sample, kind))
 	row.add_child(sample)
 
-	var button := Button.new()
-	button.theme_type_variation = UiTheme.SUBROW_BUTTON
-	button.toggle_mode = true
+	# The kit's option control, not a layer pill: seven pills in the layer list's own
+	# pressed look read as seven chosen layers (gate), and cost 30 px a row.
+	var button := CheckBox.new()
+	button.theme_type_variation = UiTheme.OPTION_CHECK_ID
 	button.button_pressed = true
 	button.text = text
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.toggled.connect(func(on: bool):
 		sample.modulate.a = 1.0 if on else 0.35
