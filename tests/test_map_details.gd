@@ -12,6 +12,7 @@ extends SceneTree
 const GroundCover = preload("res://src/ui/ground_cover.gd")
 const MapCredits = preload("res://src/ui/map_credits.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
+const MapLayersRelations := "relations"
 
 var _failures: Array[String] = []
 var _main
@@ -76,9 +77,12 @@ func _run() -> void:
 		_fail("Escape does not put the sheet away")
 	# The button again closes; a press on that button is not 'outside'.
 	legend._details.pressed.emit()
-	_press(plate.get_center() if false else legend._details.get_global_rect().get_center())
+	_press(legend._details.get_global_rect().get_center())
 	if not sheet.visible:
 		_fail("a press on the plate's own button closed the sheet before its toggle could")
+	_press(legend._buttons[MapLayersRelations].get_global_rect().get_center())
+	if not sheet.visible:
+		_fail("a press on a layer row closed the sheet")
 	_press(Vector2(900, 300))
 	if sheet.visible:
 		_fail("a click on the map does not close the sheet")

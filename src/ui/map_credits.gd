@@ -78,6 +78,10 @@ func _notification(what: int) -> void:
 		_fit()
 
 
+func has_text() -> bool:
+	return _text != ""
+
+
 ## The strip for these switches; one line when it fits the free width, else it wraps there (two lines at 0.75 scale is fine).
 func show_for(on: Dictionary) -> void:
 	_text = text_for(on)

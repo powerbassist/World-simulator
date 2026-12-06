@@ -115,7 +115,7 @@ func _ready() -> void:
 	_mount.call_deferred()
 	visibility_changed.connect(func():
 		if credits.is_inside_tree():
-			credits.visible = visible
+			credits.visible = visible and credits.has_text()
 		if not visible:
 			sheet.close()
 	)
@@ -263,7 +263,7 @@ func _mount() -> void:
 	if column is BoxContainer:
 		column.add_theme_constant_override("separation", CREDIT_GAP)
 	column.add_child(credits)
-	credits.visible = visible
+	credits.visible = visible and credits.has_text()
 	var stack = get_tree().get_first_node_in_group(ScreenStack.GROUP)
 	if stack != null:
 		stack.watch(ScreenStack.INBOX, sheet, sheet.close)
@@ -295,6 +295,7 @@ func _refresh() -> void:
 	for id in sheet.buttons:
 		on[id] = (sheet.buttons[id] as CheckBox).button_pressed
 	credits.show_for(on)
+	credits.visible = visible and credits.has_text()  # no words, no backing
 
 
 ## The value under the cursor, spelled out. This is what makes a ramp readable
