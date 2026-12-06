@@ -102,7 +102,7 @@ static func adjacency(graph: Dictionary) -> Dictionary:
 ## would be a data structure carrying no information (Region.region_of_city()'s own
 ## argument about an index).
 static func distances_from(graph: Dictionary, from_id: String) -> Dictionary:
-	var adj: Dictionary = adjacency(graph)
+	var adj: Dictionary = _adjacency_cached(graph)
 	if not adj.has(from_id):
 		return {}
 	var dist: Dictionary = {from_id: 0.0}
@@ -234,6 +234,20 @@ static func _distance_rows(graph: Dictionary) -> Dictionary:
 	_matrix_graph = graph
 	_matrix_rows = rows
 	return rows
+
+
+## adjacency() built once per distinct graph -- V5.4c. distances_from() rebuilt and
+## sorted the whole adjacency on every call, 277 times per warm; the adjacency is as
+## much a property of the content as the distance table it feeds (spec 4.2's ruling).
+static var _adj_graph: Dictionary = {}
+static var _adj: Dictionary = {}
+
+static func _adjacency_cached(graph: Dictionary) -> Dictionary:
+	if not _adj.is_empty() and _same_graph(graph, _adj_graph):
+		return _adj
+	_adj = adjacency(graph)
+	_adj_graph = graph
+	return _adj
 
 
 ## The caches' graph test: `==` (by value, see the cache comment above the
