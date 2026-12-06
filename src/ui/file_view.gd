@@ -68,10 +68,11 @@ static func build(parent: Control, page: Dictionary, press: Callable, face := FA
 	if String(page.get("subject", "")) != "":
 		PanelKit.line(head, String(page["subject"]), PanelKit.Tone.PLAIN)
 	if String(page["situation"]) != "":
-		PanelKit.line(head, String(page["situation"]), PanelKit.Tone.DIM)
+		PanelKit.line(head, String(page["situation"]), PanelKit.Tone.DIM).custom_maximum_size.x = float(page.get("prose", -1.0))
 	if not who.is_empty() and String(who["quote"]) != "":
 		var quote := PanelKit.plain_line(head, Strings.t("“%s”") % String(who["quote"]), PanelKit.Tone.PLAIN)
 		quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		quote.custom_maximum_size.x = float(page.get("prose", -1.0))
 	var choices: Array = page["choices"]
 	if not choices.is_empty():
 		# One row of equal cards, so every button sits on the same bottom edge (the audience's rule:

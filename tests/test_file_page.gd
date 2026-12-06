@@ -45,6 +45,7 @@ const EventPoints = preload("res://src/sim/event_points.gd")
 const ChartDiverge = preload("res://src/ui/chart_diverge.gd")
 const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 const GrowthCauses = preload("res://src/ui/growth_causes.gd")
 const EventDecided = preload("res://src/ui/event_decided.gd")
 
@@ -454,6 +455,7 @@ func _check_the_chart_and_the_decided_file() -> void:
 		"More than half", "It does not wear off.", "Money, sectors", "Nothing: this answer moves opinion only.", "Not chosen",
 		Strings.choice_label(ev.id, ev.choices[0]) + ":", Strings.choice_label(ev.id, ev.choices[2]) + ":"], "the answered file")
 	_check_says(view, ["Still on your desk"], "the answered file")
+	_check_the_prose_is_capped(view)
 	# The figures the Decided file shows are the ones the answer booked (the history row's "booked").
 	var kept: Dictionary = (_main._state.player().event_history[0] as Dictionary).get("booked", {})
 	if String(_main._state.player().event_history[0].get("event_id", "")) != CROSSING or kept != asked["choices"][chosen]["blocs"]:
@@ -577,6 +579,24 @@ func _check_a_carded_file_in_the_folder() -> void:
 	folder._process(0.0)
 	if folder.selected() != "file:" + other:
 		_fail("answering another file shows the last event's answer: %s" % folder.selected())
+
+
+## The Decided page fills the window once the inbox has left: its sentences stop at a reading width, the charts stay wide.
+func _check_the_prose_is_capped(view: Node) -> void:
+	var capped := 0
+	for label in view.find_children("*", "Label", true, false):
+		var text := (label as Label).text
+		if text.begins_with("Booked on") or text.begins_with("The partner has put patrols") or text.begins_with("More than half"):
+			var node: Control = label
+			var width := -1.0
+			while node != view and width <= 0.0:
+				width = node.custom_maximum_size.x
+				node = node.get_parent()
+			if width <= 0.0 or width > 700.0 * UiTheme.text_scale():
+				_fail("the sentence '%s...' runs at %s px, uncapped" % [text.left(30), width])
+			capped += 1
+	if capped < 3:
+		_fail("premise: only %d of the three sentences were found" % capped)
 
 
 ## EventPoints.of is 5 to 18 ms and the page is read on every redraw (QA #514 R2): one answer a month and event.

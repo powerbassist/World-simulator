@@ -19,6 +19,9 @@ const GrowthCauses = preload("res://src/ui/growth_causes.gd")
 
 ## The groups the first row names, the ones the answer moves most.
 const NAMED := 3
+## The reading width of a sentence on this page (about 80 characters at body size): once the inbox has left the page
+## is as wide as the window, and a line of 1 150 px is not read. The charts stay wide.
+const PROSE := 600.0
 
 
 ## The snapshot for `page` (an event's, as it stood) answered with `index`, {} for any other page.
@@ -34,6 +37,7 @@ static func build(parent: Control, taken: Dictionary, door: Callable, close: Cal
 	var chosen: Dictionary = choices[int(taken["index"])]
 	page["micro"] = Strings.t("Decided · %s") % DateText.date_long(int(taken["day"]), int(taken["month"]), int(taken["year"]))
 	page["by_text"] = ""
+	page["prose"] = PROSE * UiTheme.text_scale()
 	page["choices"] = []
 	var root := FileView.build(parent, page, Callable())
 	var row := HBoxContainer.new()
@@ -68,7 +72,7 @@ static func build(parent: Control, taken: Dictionary, door: Callable, close: Cal
 	for i in choices.size():
 		if i != int(taken["index"]):
 			var words := (choices[i]["tags"] as Array).map(func(t: Dictionary) -> String: return String(t["text"]))
-			_text(next, Strings.t("%s: %s") % [String(choices[i]["words"]), ", ".join(words)], UiTheme.CAPTION)
+			_text(next, Strings.t("%s: %s") % [String(choices[i]["words"]), ", ".join(words)], UiTheme.CAPTION).custom_maximum_size.x = PROSE * UiTheme.text_scale()
 	var done := PanelKit.sized(Button.new())
 	done.text = Strings.t("Close")
 	done.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -141,6 +145,7 @@ static func _dated(parent: Control, date: String, sentences: Array, door := Call
 	when.custom_minimum_size.x = 120.0 * UiTheme.text_scale()
 	var said := VBoxContainer.new()
 	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	said.custom_maximum_size.x = PROSE * UiTheme.text_scale()
 	row.add_child(said)
 	for sentence in sentences:
 		_text(said, String(sentence), &"").size_flags_horizontal = Control.SIZE_EXPAND_FILL
