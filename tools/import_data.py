@@ -1037,39 +1037,43 @@ def label_point(props):
     return {"label_lon": round(float(lon), 4), "label_lat": round(float(lat), 4)}
 
 
-def build_geo():
+def build_geo(region_geo):
+    """One feature per roster nation: its outline is the DISSOLVE of its own regions in
+    `region_geo` (the drawn, shared-simplified geometry written to regions.geojson), so the
+    national line and the region edges are the same vertices -- the map draws the home mark
+    and every border from this file and the regions from that one, and when the two came from
+    different sources (NE 1:50m against EuroGlobalMap) the line ran beside the edge it
+    outlines. Natural Earth supplies only each nation's label anchor, which stays as it was.
+    """
     path = SOURCES / "ne_50m_admin_0_countries.geojson"
     with open(path, encoding="utf-8") as f:
         ne = json.load(f)
 
-    features_by_id = {}
+    labels = {}
     for feature in ne["features"]:
-        # Never ISO_A3 — it is "-99" for France in this dataset.
+        # Never ISO_A3 -- it is "-99" for France in this dataset.
         adm0 = feature["properties"].get("ADM0_A3")
         adm0 = GEO_ALIASES.get(adm0, adm0)
-        if adm0 not in NATIONS:
-            continue
+        if adm0 in NATIONS:
+            labels[adm0] = label_point(feature["properties"])
 
-        geom = feature["geometry"]
-        polys = geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]]
-        kept = [[clean_ring(ring) for ring in poly]
-                for poly in polys if not bbox_outside(poly[0])]
-        if not kept:
-            sys.exit(f"{adm0}: bounding-box filter dropped every polygon")
+    polygons = {}
+    for feature in region_geo["features"]:
+        polygons.setdefault(feature["properties"]["nation"], []).extend(feature["geometry"]["coordinates"])
 
-        props = {"id": adm0}
-        props.update(label_point(feature["properties"]))
-        features_by_id[adm0] = {
+    missing = [n for n in NATIONS if n not in polygons]
+    if missing:
+        sys.exit(f"missing regions for: {missing}")
+
+    features = []
+    for nid in sorted(NATIONS):
+        props = {"id": nid}
+        props.update(labels.get(nid, {}))
+        features.append({
             "type": "Feature",
             "properties": props,
-            "geometry": {"type": "MultiPolygon", "coordinates": kept},
-        }
-
-    missing = [n for n in NATIONS if n not in features_by_id]
-    if missing:
-        sys.exit(f"missing geometry for: {missing}")
-
-    features = [features_by_id[nid] for nid in sorted(features_by_id)]
+            "geometry": {"type": "MultiPolygon", "coordinates": dissolve(polygons[nid])},
+        })
     return {"type": "FeatureCollection", "features": features}
 
 
@@ -2888,9 +2892,17 @@ def main():
     parser.add_argument("--year", type=int, default=YEAR)
     parser.add_argument("--check-sources", action="store_true",
                         help="check the registers' _source against the geometry sources, then stop")
+    parser.add_argument("--geo-only", action="store_true",
+                        help="rewrite europe.geojson from the committed regions.geojson and stop "
+                             "(no register, no gpkg)")
     args = parser.parse_args()
     if args.check_sources:
         check_register_sources()
+        return
+    if args.geo_only:
+        with open(REGION_GEO_OUT, encoding="utf-8") as f:
+            write_geojson(GEO_OUT, build_geo(json.load(f)), indent=2)
+        print(f"Wrote {GEO_OUT.relative_to(ROOT)}")
         return
 
     imported = build_imported_block(args.year)
@@ -2898,7 +2910,6 @@ def main():
         write_nation_file(nid, imported[nid])
 
     GEO_OUT.parent.mkdir(parents=True, exist_ok=True)
-    write_geojson(GEO_OUT, build_geo(), indent=2)
     world = build_world()
     # Compact rather than indent=2: the world file is one long list of coordinate
     # pairs nobody reads by hand, and pretty-printing it roughly triples a file
@@ -2912,6 +2923,7 @@ def main():
         write_region_file(nid, region_files[nid])
     region_geo = build_region_geo(region_index)
     write_geojson(REGION_GEO_OUT, region_geo, indent=None)
+    write_geojson(GEO_OUT, build_geo(region_geo), indent=2)
 
     # V2.7. The transport graph, built from the same register and the same GISCO
     # geometry the roster was -- one source, so the graph's ids cannot drift from

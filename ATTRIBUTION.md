@@ -10,7 +10,7 @@ Per-nation figures the World Bank publishes for no year at all (Serbian, Montene
 
 ## Natural Earth
 
-Border geometry sourced from Natural Earth (https://www.naturalearthdata.com/), public domain -- admin-0 for the nations and outlines, and since V4.11a2 admin-1 (1:10m) for the regions of Ukraine, Belarus, Bosnia and Herzegovina, Moldova and Kosovo.
+Border geometry sourced from Natural Earth (https://www.naturalearthdata.com/), public domain -- admin-0 for the world outlines beyond the roster and the roster's label anchors (the roster's own outlines are the dissolve of its regions, see below), and since V4.11a2 admin-1 (1:10m) for the regions of Ukraine, Belarus, Bosnia and Herzegovina, Moldova and Kosovo.
 
 ## NASA Blue Marble
 

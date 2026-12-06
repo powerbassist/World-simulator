@@ -137,6 +137,15 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 1.5 --center 2.5 46.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 1.7 --center 2.5 46.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 1.9 --center 2.5 46.5
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2 --center 2.5 46.5   (the national line against the regions: France whole)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 0.5 42.8   (France border: the Pyrenees)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 7.6 48.6   (France border: the Rhine)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 7.0 45.9   (France border: the Alps)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 1.0 50.5   (France border: the Channel coast)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 1.7 42.5   (France border: the Pyrenees, closest)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 7.6 48.0   (France border: the Rhine, closest)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 7.0 45.9   (France border: the Alps, closest)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 1.8 51.0   (France border: the Channel coast, closest)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2.1 --center 2.5 46.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2.3 --center 2.5 46.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2.5 --center 2.5 46.5
