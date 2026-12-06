@@ -46,10 +46,10 @@ const TABLE := {
 	"offer": ["PROGRAMME", "PROGRAMME", "DECISION", "INTERRUPT", "PROGRAMME", "PROGRAMME", "SCENE>PROGRAMME", "MODAL>PROGRAMME", "MODAL>PROGRAMME"],
 	"summit": ["SCENE>STOP", "SCENE>STOP", "-", "-", "-", "-", "-", "-", "-"],
 	"save_load": ["MODAL>RUN", "MODAL>STOP", "MODAL>DECISION", "MODAL>INTERRUPT", "MODAL>PROGRAMME", "MODAL>PROGRAMME", "-", "-", "-"],
-	"settings": ["MODAL>RUN", "MODAL>STOP", "-", "-", "-", "-", "-", "-", "-"],
-	"pause_menu": ["MODAL>RUN", "MODAL>STOP", "-", "-", "-", "-", "-", "-", "-"],
-	"finance": ["MODAL>RUN", "MODAL>STOP", "-", "-", "-", "-", "-", "-", "-"],
-	"phone": ["MODAL>RUN", "MODAL>STOP", "-", "-", "-", "-", "-", "-", "-"],
+	"settings": ["MODAL>RUN", "MODAL>STOP", "MODAL>DECISION", "MODAL>INTERRUPT", "MODAL>PROGRAMME", "MODAL>PROGRAMME", "-", "-", "-"],
+	"pause_menu": ["MODAL>RUN", "MODAL>STOP", "MODAL>DECISION", "MODAL>INTERRUPT", "MODAL>PROGRAMME", "MODAL>PROGRAMME", "-", "-", "-"],
+	"finance": ["MODAL>RUN", "MODAL>STOP", "MODAL>DECISION", "MODAL>INTERRUPT", "MODAL>PROGRAMME", "MODAL>PROGRAMME", "-", "-", "-"],
+	"phone": ["MODAL>RUN", "MODAL>STOP", "MODAL>DECISION", "MODAL>INTERRUPT", "MODAL>PROGRAMME", "MODAL>PROGRAMME", "-", "-", "-"],
 	# things settling
 	"answer_card": ["-", "-", "STOP", "STOP", "-", "-", "-", "-", "-"],
 	"answer_folder": ["-", "-", "STOP", "STOP", "-", "-", "-", "-", "-"],
@@ -90,6 +90,8 @@ func _process(_delta: float) -> bool:
 	_check_the_replay()
 	_check_the_request_speed()
 	_check_the_hold_line()
+	_check_a_played_past_interrupt()
+	_check_one_of_several_decisions()
 	_check_one_writer()
 	_check_the_offer_under_placement()
 	_finish()
@@ -129,10 +131,6 @@ func _reset() -> void:
 	_main._messages = {}
 	_main._month_runner.replaying = false
 	_main._holds.stop()
-	# The old flags' two resets here, and the old method name in the hold-line check, let this
-	# file run red on the tree before the one-owner change too.
-	_main.set("_paused_for_decision", false)
-	_main.set("_paused_for_programme", false)
 	_main._clock.set_speed(3)
 
 
@@ -467,9 +465,35 @@ func _check_the_hold_line() -> void:
 	_ev_pause_button()
 	if not _main._hud.clock_cluster.hold_reason().is_empty():
 		_fail("the player's pause kept the line: " + _main._hud.clock_cluster.hold_reason())
-	_main._resume_if_decision_settled() if _main.has_method("_resume_if_decision_settled") else _main._settle_decision()
+	_main._settle_decision()
 	if not _main._hud.clock_cluster.hold_reason().is_empty():
 		_fail("the line came back on a clock the player paused: " + _main._hud.clock_cluster.hold_reason())
+
+
+## An interrupt the player has run past: the finance bill and the phone (scene rank) stop the
+## clock again on closing; a system screen does only if the player had stopped it.
+func _check_a_played_past_interrupt() -> void:
+	for c in [["finance", true, "INTERRUPT"], ["phone", true, "INTERRUPT"], ["save_load", true, "RUN"],
+			["settings", true, "RUN"], ["pause_menu", true, "RUN"], ["save_load", false, "INTERRUPT"]]:
+		var what := "%s over a played-past interrupt (running %s)" % [c[0], c[1]]
+		_enter("INTERRUPT")
+		_space()
+		if not c[1]:
+			_space()
+		_expect(what + ", before", "RUN" if c[1] else "STOP")
+		call("_ev_" + String(c[0]))
+		_expect(what, "MODAL")
+		_close()
+		_expect(what + ", closed", c[2])
+
+
+func _check_one_of_several_decisions() -> void:
+	_enter("DECISION")
+	_arrive(_another())
+	_ev_answer_card()
+	_expect("one of two decisions answered", "DECISION")
+	_ev_answer_card()
+	_expect("both decisions answered", "STOP")
 
 
 ## The press that opens the offer drops an armed placement first, or the Folder would open over
