@@ -20,22 +20,16 @@ extends PanelContainer
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const MapLayers = preload("res://src/ui/map_layers.gd")
-const MapNetwork = preload("res://src/ui/map_network.gd")
+const MapNet = preload("res://src/ui/map_net.gd")
 const Roster = preload("res://src/core/roster.gd")
 
 signal layer_selected(layer_id: String)
+## V5.4b. A network row's switch: proposes, never commands, like layer_selected.
+signal network_toggled(row_id: String, on: bool)
 
 const SWATCH_SIZE := Vector2(22, 12)
-const KEY_SIZE := Vector2(22, 8)
 
-## Opaque key-sample colours, for _key_row() alone. MapNetwork.LAND/SEA are
-## tuned at alpha 0.30/0.42 for 1px strokes ON the map over terrain; the same
-## colours at that alpha on the dark legend plate at 22x8 are invisible, so the
-## key samples draw the same hue opaque and 2px wide. MapNetwork itself stays
-## untouched -- the map's look is tuned and holds.
-const KEY_LAND := Color(0.788, 0.635, 0.153, 0.95)
-const KEY_SEA := Color(0.788, 0.635, 0.153, 0.95)
-const KEY_WIDTH := 2.0
+const SAMPLE_SIZE := Vector2(22, 12)
 
 ## Wide enough that the hover readout's longest form -- "NLD  11.1% of FRA's
 ## demand" -- does not resize the plate as the cursor crosses the map. A legend
@@ -43,8 +37,9 @@ const KEY_WIDTH := 2.0
 const MIN_WIDTH := 196
 
 var _buttons := {}          ## layer id -> Button
+var _network_buttons := {}  ## network row id -> CheckBox
 var _stops: VBoxContainer
-var _key: VBoxContainer
+var _network: VBoxContainer
 var _caption: Label
 var _readout: Label
 var _layer := MapLayers.POLITICAL
@@ -90,14 +85,18 @@ func _ready() -> void:
 	_stops.add_theme_constant_override("separation", 2)
 	column.add_child(_stops)
 
-	# V3.4. Always present, on every layer, because the roads are: they are
-	# geography rather than a view of it. Two rows and no toggle -- a switcher
-	# for a thing that is always on is a control that only ever says yes.
-	_key = VBoxContainer.new()
-	_key.add_theme_constant_override("separation", 2)
-	column.add_child(_key)
-	_key.add_child(_key_row(false, "road"))
-	_key.add_child(_key_row(true, "ferry"))
+	# V5.4b. The network, on every layer because it is geography rather than a view of
+	# it, with one switch per row (all on): a map that cannot be stripped of its roads
+	# is a map some players cannot read. The credit line is the licences' (L3).
+	_network = VBoxContainer.new()
+	_network.add_theme_constant_override("separation", 2)
+	column.add_child(_network)
+	var net_heading := Label.new()
+	net_heading.theme_type_variation = UiTheme.MICRO
+	net_heading.text = tr("NETWORK")
+	_network.add_child(net_heading)
+	for row in MapNet.ROWS:
+		_network.add_child(_network_row(String(row["id"]), tr(String(row["label"])), String(row["kind"])))  # i18n: row-ok MapNet.ROWS is a const table of msgids, not a data row
 
 	_caption = Label.new()
 	_caption.theme_type_variation = UiTheme.CAPTION
@@ -110,6 +109,12 @@ func _ready() -> void:
 	# what keeps it off the land, and a hover must not move it there.
 	_readout.autowrap_mode = TextServer.AUTOWRAP_WORD
 	column.add_child(_readout)
+	# The credit last, apart from the roster sentence above (gate: one paragraph in one tone).
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 6)
+	column.add_child(gap)
+	# Two lines on purpose (the plate is 196 px: one line wrapped at "Natural" and left "Earth" alone).
+	column.add_child(_row_label(tr("© EuroGeographics,\nNatural Earth")))
 
 	# The re-show keeps whatever state the last caller handed in; without it the
 	# trade stops would revert to the empty literal table on every hover.
@@ -220,33 +225,66 @@ func _row_label(text: String) -> Label:
 	return label
 
 
-## One key row. The sample carries the hue (not the raw alpha) of the layer it
-## names: the map's own LAND/SEA alphas are tuned for 1px strokes over terrain
-## and vanish on the dark plate at this size, so the key reads opaque and 2px.
-func _key_row(dashed: bool, text: String) -> Control:
+## One network row: the sample of the line it draws, and its switch. The sample is
+## the map's own colour (MapNet) at the legend's size, dimmed when the row is off.
+func _network_row(id: String, text: String, kind: String) -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 
+	# The kit's option control, not a layer pill: seven pills in the layer list's own
+	# pressed look read as seven chosen layers (gate), and cost 30 px a row. The box
+	# first, then the sample, then the words: a solid box beside the sample read as a
+	# colour swatch.
+	var button := CheckBox.new()
+	button.theme_type_variation = UiTheme.OPTION_CHECK_ID
+	button.button_pressed = true
+	row.add_child(button)
+	_network_buttons[id] = button
+
 	var sample := Control.new()
-	sample.custom_minimum_size = KEY_SIZE
-	sample.draw.connect(func():
-		var y := KEY_SIZE.y / 2.0
-		if dashed:
-			var x := 0.0
-			while x < KEY_SIZE.x:
-				var to_x: float = minf(x + MapNetwork.DASH_PX, KEY_SIZE.x)
-				sample.draw_line(Vector2(x, y), Vector2(to_x, y), KEY_SEA, KEY_WIDTH)
-				x += MapNetwork.DASH_PX + MapNetwork.GAP_PX
-		else:
-			sample.draw_line(Vector2(0, y), Vector2(KEY_SIZE.x, y), KEY_LAND, KEY_WIDTH)
-	)
+	sample.custom_minimum_size = SAMPLE_SIZE
+	sample.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sample.draw.connect(func(): _draw_sample(sample, kind))
 	row.add_child(sample)
 
 	var label := Label.new()
-	label.theme_type_variation = UiTheme.MICRO
 	label.text = text
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.mouse_filter = Control.MOUSE_FILTER_STOP
+	label.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			button.button_pressed = not button.button_pressed
+	)
 	row.add_child(label)
+	button.toggled.connect(func(on: bool):
+		sample.modulate.a = 1.0 if on else 0.35
+		label.theme_type_variation = "" if on else UiTheme.CAPTION  # off: the dim tone
+		network_toggled.emit(id, on)
+	)
 	return row
+
+
+func _draw_sample(sample: Control, kind: String) -> void:
+	var mid := SAMPLE_SIZE / 2.0
+	var land := MapNet.land_color(0.0)
+	var water := MapNet.water_color(0.0)
+	match kind:
+		"land":
+			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE_SIZE.x, mid.y), land, 2.0)
+		"rail":
+			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE_SIZE.x, mid.y), land, 3.0)
+			var x := 1.0
+			while x < SAMPLE_SIZE.x:
+				sample.draw_line(Vector2(x, mid.y - 1.5), Vector2(x, mid.y + 1.5), MapNet.TIE_PHOTO, 1.5)
+				x += 6.0
+		"water":
+			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE_SIZE.x, mid.y), water, 2.0)
+		"river":
+			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE_SIZE.x, mid.y), water, 1.6)
+		"lake":
+			sample.draw_rect(Rect2(Vector2(2, 2), SAMPLE_SIZE - Vector2(4, 4)), Color(water, water.a * MapNet.LAKE_SHARE))
+		_:
+			MapNet.badge(sample, mid, 5.0, kind)
 
 
 ## The value under the cursor, spelled out. This is what makes a ramp readable
