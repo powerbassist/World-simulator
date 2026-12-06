@@ -16,7 +16,8 @@ extends RefCounted
 ## headless, 2026-12-06), a hitch the boot would feel; the call that runs there is the
 ## engine's own Image method through a native Callable, so no GDScript runs on the worker
 ## (src/core/parallel.gd rule 5 is about GDScript's operator cache). The wash simply
-## arrives when the decode does; until then the ground is today's.
+## arrives when the decode does; until then the ground is today's. Nothing starts the decode
+## while the wash is off.
 
 const PATH := "res://assets/map/worldcover_classes.gpack"
 const SIDECAR_PATH := "res://assets/map/worldcover_classes.json"
@@ -34,9 +35,11 @@ const CLASSES := [
 	{"label": "Snow and ice", "mul": Vector3(0.918, 1.016, 1.138), "swatch": Color8(123, 128, 124)},  # i18n: msgid
 ]
 
-## The legend's switch, on by default. Held here, read by the draw every frame, so the map
-## view needs no field of its own (it sits at its size ceiling).
-static var on := true
+## Whether the wash shows. OFF by default: no player sees it yet, because its legend switch and
+## the credit its licence asks for (CC BY) land with the legend's redesign (the author, 2026-12-06).
+## Held here, read by the draw every frame, so the map view needs no field of its own (it sits at
+## its size ceiling); the screenshot tool's --cover-on and the probes set it.
+static var on := false
 
 static var _tex: ImageTexture = null
 static var _side: Dictionary = {}

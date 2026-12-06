@@ -129,7 +129,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 2.35 48.86
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 12 --center 2.35 48.86 --glass-off
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 6 --center 5.5 51.5 --net-off
-##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 8 46.5 --cover-off
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 8 46.5 --cover-on
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 10 --center 3.5 54
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 14 --center 3.5 54
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 10 --center 15.5 43.5
@@ -297,6 +297,7 @@ extends SceneTree
 const Relations = preload("res://src/core/relations.gd")
 const Opinion = preload("res://src/sim/opinion.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const GroundCover = preload("res://src/ui/ground_cover.gd")
 const InterfaceSize = preload("res://src/ui/interface_size.gd")
 const SettingsPanel = preload("res://src/ui/settings_panel.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
@@ -595,7 +596,7 @@ var _hover_domain := false
 var _nation := ""
 var _lang := ""  ## --lang CODE: the interface language of the staged game (default English)
 var _net_off := false  ## --net-off: the legend's road and river switches off (V5.4b)
-var _cover_off := false  ## --cover-off: the land-cover wash off, the ground as it was before it (V5.4b)
+var _cover_on := false  ## --cover-on: the land-cover wash forced on (it is off by default until the legend's switch lands, V5.4b)
 var _text := 100  ## --text PCT: the text size (V5.1-c2.4), 90 / 100; anything else is refused
 var _play := ""  ## --play ID: the played nation of the staged game (default France)
 var _defence := false
@@ -1510,8 +1511,8 @@ func _init() -> void:
 			_play = args[i + 1].to_upper()
 		elif args[i] == "--net-off":
 			_net_off = true
-		elif args[i] == "--cover-off":
-			_cover_off = true
+		elif args[i] == "--cover-on":
+			_cover_on = true
 		elif args[i] == "--glass-off":
 			UiTheme.set_glass(false)  # before the first theme is built, as the setting does at boot
 
@@ -2023,8 +2024,8 @@ func _apply_view() -> void:
 			_main._map_view.layer(), _main._state, _main._map_view.viewer_id(),
 			_main._loader.nation_name(_main._map_view.viewer_id())
 		)
-	if _cover_off:
-		(_main._hud.map_legend.get("_cover_check") as CheckBox).button_pressed = false
+	if _cover_on:
+		GroundCover.on = true
 	if _net_off:
 		for row_id in ["road", "river"]:
 			(_main._hud.map_legend.get("_network_buttons")[row_id] as Button).button_pressed = false

@@ -7,20 +7,17 @@ extends SceneTree
 ## the wash stays a wash (Diane's bounds, in OKLab, on the ground's own tones), the class map
 ## sits on the ground's grid, the CPU and the shader agree on every uniform's name, the wash
 ## OFF leaves the ground exactly as it was (a multiplier of 1 and an amount of 0, reset every
-## frame so a stale 1 never survives), and the legend's switch, on by default, shows the
-## credit its licence asks for only while the wash is on. The pixels are screenshot.gd's.
+## frame so a stale 1 never survives), and the wash is OFF by default, so no player sees it
+## before its legend switch and credit exist. The pixels are screenshot.gd's (--cover-on).
 
 const GroundCover = preload("res://src/ui/ground_cover.gd")
 const MapGround = preload("res://src/ui/map_ground.gd")
-const MapLegend = preload("res://src/ui/map_legend.gd")
 const GroundPyramid = preload("res://src/ui/ground_pyramid.gd")
 
 ## A mid hillshaded ground and the bare paper tone: the two ends the wash multiplies.
 const MID_GROUND := Color(0.525, 0.494, 0.427)
 
 var _failures: Array[String] = []
-var _frame := 0
-var _legend: Control = null
 
 
 func _init() -> void:
@@ -29,19 +26,8 @@ func _init() -> void:
 	_check_shader_names()
 	_check_grid()
 	_check_off_is_todays_ground()
-	# A Control outside the tree is half-dead (its _ready has not run): the legend is
-	# checked a frame after it enters, as test_map_net does.
-	_legend = MapLegend.new()
-	root.add_child(_legend)
-
-
-func _process(_delta: float) -> bool:
-	_frame += 1
-	if _frame < 3:
-		return false
-	_check_legend()
+	_check_off_by_default()
 	_finish()
-	return true
 
 
 func _lin(c: float) -> float:
@@ -146,29 +132,10 @@ func _check_off_is_todays_ground() -> void:
 	GroundCover.on = was
 
 
-func _check_legend() -> void:
-	var legend := _legend
-	var was := GroundCover.on
-	if not GroundCover.on:
-		_failures.append("the wash is not on by default")
-	var check: CheckBox = legend.get("_cover_check")
-	var credit: Label = legend.get("_cover_label")
-	if check == null or credit == null:
-		_failures.append("the legend has no land-cover switch")
-		legend.free()
-		return
-	if not check.button_pressed or credit.tooltip_text.find(GroundCover.credit()) < 0:
-		_failures.append("with the wash on the legend shows the switch on and the licence's credit line in its tooltip")
-	var heard: Array = []
-	legend.network_toggled.connect(func(id: String, on: bool): heard.append([id, on]))
-	check.button_pressed = false
-	if GroundCover.on or credit.tooltip_text.find("WorldCover") >= 0 or heard != [["land_cover", false]]:
-		_failures.append("switching the wash off must clear GroundCover.on, drop the credit from the tooltip and ask the map to draw (heard %s)" % [heard])
-	check.button_pressed = true
-	if not GroundCover.on or credit.tooltip_text.find(GroundCover.credit()) < 0:
-		_failures.append("switching the wash back on must show the credit again")
-	GroundCover.on = was
-	legend.free()
+## Off by default: the credit its licence asks for waits with the switch (the author, 2026-12-06).
+func _check_off_by_default() -> void:
+	if GroundCover.on:
+		_failures.append("the land-cover wash is on by default; it stays off until its legend switch and credit land")
 
 
 func _finish() -> void:
