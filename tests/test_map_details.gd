@@ -128,9 +128,27 @@ func _run() -> void:
 	legend.show()
 	if sheet.river_sample_px(0.0) < 1.0 or sheet.river_sample_px(22.2) < 1.0:
 		_fail("the River sample is under 1 px: at interface size 1.0 it covers no pixel row and reads as an absent line")
+	_row_words_keep_their_size(sheet)
 	_samples_follow_camera(sheet)
 	_strip_width(legend)
 	_strip_freed()
+
+
+## A switch changes a row's tone, never its words' size (13 px on and off).
+func _row_words_keep_their_size(sheet) -> void:
+	for id: String in sheet.buttons:
+		var box: CheckBox = sheet.buttons[id]
+		var label: Label = box.get_parent().get_child(box.get_index() - 1)
+		var sizes := []
+		var tones := []
+		for on: bool in [true, false, true]:
+			box.button_pressed = on
+			sizes.append(label.get_theme_font_size("font_size"))
+			tones.append(label.get_theme_color("font_color"))
+		if sizes[0] != sizes[1] or sizes[0] != sizes[2] or tones[0] == tones[1]:
+			_fail("the %s row's words are %s px over on, off, on, tones %s" % [id, sizes, tones])
+		if id == "cover":
+			box.button_pressed = false
 
 
 ## The samples read the camera MapNet.project() last saw, so project() must write it.

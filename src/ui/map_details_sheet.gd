@@ -83,6 +83,7 @@ func _row(row: Dictionary) -> Control:
 	_samples.append(sample)
 	var label := Label.new()
 	label.text = tr(String(row["label"]))  # i18n: row-ok MapNet.ROWS is a const table of msgids, not a data row
+	label.theme_type_variation = UiTheme.CHIP_TEXT  # 13 px: a switch off changes the tone only (CAPTION, same size)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.mouse_filter = Control.MOUSE_FILTER_STOP
 	line.add_child(label)
@@ -98,7 +99,7 @@ func _row(row: Dictionary) -> Control:
 	)
 	box.toggled.connect(func(on: bool):
 		sample.modulate.a = 1.0 if on else 0.35
-		label.theme_type_variation = "" if on else UiTheme.CAPTION  # off: the dim tone
+		label.theme_type_variation = UiTheme.CHIP_TEXT if on else UiTheme.CAPTION  # off: the dim tone
 		switched.emit(id, on)
 	)
 	return line
