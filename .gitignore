@@ -80,24 +80,8 @@ Thumbs.db
 
 # Per-machine agent state, like .mcp.json above -- plans and scratch belonging to
 # whichever assistant is driving, not to this game.
-.zcode/
-# .codex/config.toml registers the Godot MCP bridge by an absolute path on this
-# machine -- the same per-machine fact as .mcp.json, tracked by mistake until 2026-10-14.
-.codex/
-.zcodeignore
 .mimosa/
 docs/superpowers/
-# .v2c/plugin_root holds one absolute path into .zcode/ above, so it is the
-# same per-machine fact one directory over.
-.v2c/
-
-# Agent vision scratch (godot-agent-vision skill) — captures never stage
-.gdskills/
-
-# A second copy of the .claude/skills a Codex-style agent reads (.agents/skills/), written on
-# this machine by the agent runtime, older than the committed skills and not kept in step
-# with them. Per-machine like .codex/ above; the committed skills are the .claude/ ones.
-.agents/
 
 # The session notes, handoffs and card files each child keeps in its own checkout
 # (.superpowers/sdd/). The main checkout hides them with an untracked .gitignore of `*`
