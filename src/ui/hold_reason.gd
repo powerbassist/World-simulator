@@ -22,7 +22,7 @@ const PhoneDriver = preload("res://src/ui/phone_driver.gd")
 ## player opened, which gives back). `head` is the first line and `cause` the way out; `link` is
 ## what the cause opens when clicked -- {"card": id} or {"programme": true} -- empty for a scene the
 ## player is already in. A cause with a name in it also carries `fmt` and `name`, so the cluster
-## can trim the name to its column. Raises the card it names.
+## can trim the name to its column. A pure read: `announce` raises the card it names.
 static func line(main) -> Dictionary:
 	var ns = main._state.player() if main._state != null else null
 	if ns == null or not main._clock.paused:
@@ -58,7 +58,6 @@ static func line(main) -> Dictionary:
 		var card := ""
 		for card_id in main._event_cards:
 			if String(main._event_cards[card_id]) == held:
-				main._hud.inbox.raise_card(card_id)
 				card = String(card_id)
 		var ev = Events.event_by_id(main._loader, held)
 		if ev != null:
@@ -69,10 +68,27 @@ static func line(main) -> Dictionary:
 			said["name"] = Strings.row_name("events", ev)
 			return said
 	if main._holds.holds("programme"):
-		main._hud.inbox.raise_card(main._programme_card_id)
 		return _said("game", Strings.t("Choose the term’s programme, then Space"), {"programme": true})
 	# A hold with no cause the player can answer (a decision gone from the desk) is still the game's.
 	return _said("game" if main._holds.has_any() else "you")
+
+
+## Where a hold starts: the card it is about to the top of the inbox (pulsed, whether or not the inbox moved),
+## then the line. Every other read is `line`, which moves nothing.
+static func announce(main) -> Dictionary:
+	var said := line(main)
+	var link: Dictionary = said["link"]
+	if link.has("card"):
+		main._hud.inbox.raise_card(String(link["card"]))
+	elif link.has("programme"):
+		main._hud.inbox.raise_card(main._programme_card_id)
+	return said
+
+
+## The cluster re-reads the line itself on every plain refresh, and its link goes to `follow`.
+static func wire(main) -> void:
+	main._hud.clock_cluster.source = func() -> Dictionary: return line(main)
+	main._hud.clock_cluster.cause_pressed.connect(follow.bind(main))
 
 
 ## The cause alone, "" unless the game holds the clock: what the tests and the lines under

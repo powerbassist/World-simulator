@@ -776,7 +776,7 @@ func _exit_tree() -> void:
 func _wire_hud() -> void:
 	_hud.clock_cluster.pause_pressed.connect(ClockHolds.press_pause.bind(self))
 	_hud.clock_cluster.speed_selected.connect(_set_speed_by_hand)
-	_hud.clock_cluster.cause_pressed.connect(preload("res://src/ui/hold_reason.gd").follow.bind(self))
+	preload("res://src/ui/hold_reason.gd").wire(self)
 	_hud.title_bar.save_load_requested.connect(func():
 		_save_from_menu = false
 		_save_load_panel.show()
@@ -1303,7 +1303,7 @@ func _settle_decision() -> void:
 	# Every answer re-reads why the clock holds, settled or not: an answer on a
 	# clock the player paused left the answered event's line up until another
 	# hold replaced it (QA's pre-gate B RECORD 4). A running clock clears it.
-	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").line(self))
+	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").announce(self))
 
 
 ## Whether an event still owns the clock: an unseen arrival, or an interrupt on the
@@ -1463,7 +1463,7 @@ func _hold_for_decision() -> void:
 	if _stack != null and _stack.top() < ScreenStack.SCENE:
 		_hud.inbox.slide_in()
 	# V5.1-d1b3: every hold says why, where the clock is, and raises its card.
-	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").line(self))
+	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").announce(self))
 
 
 ## The other half of the deferral above: a scene or a system screen went with an
@@ -1564,7 +1564,7 @@ func _enforce_term_start_programme() -> void:
 		true,
 	)
 	_holds.hold("programme", true)
-	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").line(self))
+	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").announce(self))
 
 
 ## The panel emits; main performs. Programme.choose() refuses rather than

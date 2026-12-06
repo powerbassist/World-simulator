@@ -47,6 +47,8 @@ var _link: LinkButton
 var _who := ""
 var _line_link := {}
 var _full := ""  # the cause whole, before any trim
+## What a plain refresh reads for who holds the clock (hold_reason.gd's `wire`).
+var source: Callable
 var _fmt := ""  # the cause's sentence with %s for a name the column may trim, and that name
 var _name := ""
 var _column: Control
@@ -182,11 +184,13 @@ func hold_reason() -> String:
 	return _full if _who == "game" else ""
 
 
-## `reason`: who holds the clock and why (hold_reason.gd's `line`); left as it was when not given.
+## `reason`: who holds the clock and why (hold_reason.gd's `line`); re-read from the source when not given.
 ## A running clock has none; a paused one nobody gave a reason for is the player's.
 func refresh(clock: Node, reason = null) -> void:
 	if clock == null:
 		return
+	if reason == null and source.is_valid():
+		reason = source.call()
 	if reason != null:
 		_set_lines(reason)
 	if not clock.paused:

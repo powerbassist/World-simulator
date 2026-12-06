@@ -92,6 +92,7 @@ func _process(_delta: float) -> bool:
 	_check_the_request_speed()
 	_check_the_hold_line()
 	_check_the_clock_mark()
+	_check_the_clock_mark_holds()
 	_check_a_played_past_interrupt()
 	_check_one_of_several_decisions()
 	_check_one_writer()
@@ -532,6 +533,47 @@ func _check_the_clock_mark() -> void:
 	cluster._link.pressed.emit()
 	if not _main._windows.is_open("events") or not ProgrammeFile.offer_seen(_main):
 		_fail("a click on the programme's line did not open the offer")
+
+
+## The rest of the clock's mark, each read by a PLAIN refresh (what the top bar does after any command): the
+## phone, the settings, the finance bill and an election result say their lines; releasing a stay hold
+## (the result, a state visit) leaves the player's line, not the stale one; a stack change moves no card.
+func _check_the_clock_mark_holds() -> void:
+	var cluster = _main._hud.clock_cluster
+	for c in [["phone", "_ev_phone", "Paused by the game", "End the call, then Space"],
+			["settings", "_ev_settings", "Paused while Settings is open", ""],
+			["finance", "_ev_finance", "Paused while the finance bill is open", ""]]:
+		_enter("STOP")
+		call(c[1])
+		cluster.refresh(_main._clock)
+		if cluster.head_text() != c[2] or cluster.cause_text() != c[3]:
+			_fail("%s: the plain refresh reads '%s' / '%s', want '%s' / '%s'" % [c[0], cluster.head_text(), cluster.cause_text(), c[2], c[3]])
+		_close()
+		_main._windows.close_all()
+	_enter("STOP")
+	_main._holds.hold("election", true)
+	cluster.refresh(_main._clock)
+	if cluster.head_text() != "Paused by the game" or cluster.cause_text() != "Close the result, then Space":
+		_fail("an election result reads '%s' / '%s' after a plain refresh" % [cluster.head_text(), cluster.cause_text()])
+	_main._holds.release("election")
+	cluster.refresh(_main._clock)
+	if cluster.head_text() != "Paused by you":
+		_fail("the result went and the clock still reads '%s' / '%s'" % [cluster.head_text(), cluster.cause_text()])
+	_enter("STOP")
+	_ev_summit()
+	_close()
+	cluster.refresh(_main._clock)
+	if cluster.head_text() != "Paused by you":
+		_fail("the state visit closed and the clock still reads '%s' / '%s'" % [cluster.head_text(), cluster.cause_text()])
+	# A stack change is not a hold starting: it leaves the lane as the player arranged it.
+	_enter("DECISION")
+	var inbox = _main._hud.inbox
+	var newer: String = inbox.push("A newer decision", "body", [], null, true)
+	_main._windows.open("finances")
+	_main._windows.close_all()
+	var top: Node = inbox._rows[inbox.lane_of(newer)].get_child(0)
+	if top != inbox._cards[newer]:
+		_fail("a tab opened and closed moved the held decision's card above the player's arrangement")
 
 
 ## An interrupt the player has run past: the finance bill and the phone (scene rank) stop the
