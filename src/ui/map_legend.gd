@@ -258,7 +258,7 @@ func _details_button() -> Control:
 ## test: Escape is then the caller's).
 func _mount() -> void:
 	var column := get_parent()
-	if column == null:
+	if column == null or not is_inside_tree():  # a test frees its scene before the deferred call comes
 		return
 	if column is BoxContainer:
 		column.add_theme_constant_override("separation", CREDIT_GAP)
