@@ -452,6 +452,8 @@ tests=(
   tests/test_map_markers.gd
   tests/test_map_cities.gd
   tests/test_map_ground.gd
+  tests/test_ground_pyramid.gd
+  tests/test_ground_cover.gd
   tests/test_map_net.gd
   tests/test_map_glyphs.gd
   tests/test_map_labels.gd
