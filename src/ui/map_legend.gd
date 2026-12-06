@@ -22,12 +22,15 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const MapLayers = preload("res://src/ui/map_layers.gd")
 const MapNet = preload("res://src/ui/map_net.gd")
 const Roster = preload("res://src/core/roster.gd")
+const GroundCover = preload("res://src/ui/ground_cover.gd")
 
 signal layer_selected(layer_id: String)
 ## V5.4b. A network row's switch: proposes, never commands, like layer_selected.
 signal network_toggled(row_id: String, on: bool)
 
 const SWATCH_SIZE := Vector2(22, 12)
+## The land-cover row's strip of the five classes' colours, in place of a line sample.
+const COVER_STRIP := Vector2(44, 12)
 
 const SAMPLE_SIZE := Vector2(22, 12)
 
@@ -40,6 +43,8 @@ var _buttons := {}          ## layer id -> Button
 var _network_buttons := {}  ## network row id -> CheckBox
 var _stops: VBoxContainer
 var _network: VBoxContainer
+var _cover_check: CheckBox
+var _cover_label: Label
 var _caption: Label
 var _readout: Label
 var _layer := MapLayers.POLITICAL
@@ -50,7 +55,7 @@ func _ready() -> void:
 	custom_minimum_size.x = MIN_WIDTH
 
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
+	column.add_theme_constant_override("separation", 4)
 	add_child(column)
 
 	var heading := Label.new()
@@ -89,7 +94,7 @@ func _ready() -> void:
 	# it, with one switch per row (all on): a map that cannot be stripped of its roads
 	# is a map some players cannot read. The credit line is the licences' (L3).
 	_network = VBoxContainer.new()
-	_network.add_theme_constant_override("separation", 2)
+	_network.add_theme_constant_override("separation", 1)
 	column.add_child(_network)
 	var net_heading := Label.new()
 	net_heading.theme_type_variation = UiTheme.MICRO
@@ -97,6 +102,7 @@ func _ready() -> void:
 	_network.add_child(net_heading)
 	for row in MapNet.ROWS:
 		_network.add_child(_network_row(String(row["id"]), tr(String(row["label"])), String(row["kind"])))  # i18n: row-ok MapNet.ROWS is a const table of msgids, not a data row
+	_network.add_child(_land_cover_row())
 
 	_caption = Label.new()
 	_caption.theme_type_variation = UiTheme.CAPTION
@@ -111,10 +117,10 @@ func _ready() -> void:
 	column.add_child(_readout)
 	# The credit last, apart from the roster sentence above (gate: one paragraph in one tone).
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 6)
+	gap.custom_minimum_size = Vector2(0, 2)
 	column.add_child(gap)
-	# Two lines on purpose (the plate is 196 px: one line wrapped at "Natural" and left "Earth" alone).
-	column.add_child(_row_label(tr("© EuroGeographics,\nNatural Earth")))
+	column.add_child(_row_label(tr("© EuroGeographics,
+Natural Earth")))
 
 	# The re-show keeps whatever state the last caller handed in; without it the
 	# trade stops would revert to the empty literal table on every hover.
@@ -261,6 +267,62 @@ func _network_row(id: String, text: String, kind: String) -> Control:
 		label.theme_type_variation = "" if on else UiTheme.CAPTION  # off: the dim tone
 		network_toggled.emit(id, on)
 	)
+	return row
+
+
+## V5.4b. The land-cover wash's row, in the network's list and built like its rows: the switch
+## (on by default), then a strip of the five classes' own colours in place of a line sample,
+## then the words. The class names are the row's tooltip, and the licence's credit line joins
+## them while the wash is on. One row because the plate is bottom-anchored
+## and has no height to spare: the opening camera needs its top clear of Iceland on every layer
+## (tests/test_legend_clear.gd), and a section of classes and credit pushed it over.
+## The state is GroundCover.on, a view setting the ground reads every frame; the switch signal
+## the network rows use is what makes the map draw again (the map view is at its size ceiling).
+func _land_cover_row() -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_cover_check = CheckBox.new()
+	_cover_check.theme_type_variation = UiTheme.OPTION_CHECK_ID
+	_cover_check.button_pressed = GroundCover.on
+	row.add_child(_cover_check)
+	var names := PackedStringArray()
+	for cls: Dictionary in GroundCover.CLASSES:
+		names.append(tr(String(cls["label"])))  # i18n: row-ok GroundCover.CLASSES is a const table of msgids, not a data row
+	var sample := Control.new()
+	sample.custom_minimum_size = COVER_STRIP
+	sample.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var tip := func(on: bool) -> String:
+		# The class names, and the licence's credit line while the wash is on.
+		return "\n".join(names) + ("\n\n" + GroundCover.credit() if on else "")  # i18n: ok the licence's own credit line, from the class map's sidecar
+	sample.tooltip_text = tip.call(GroundCover.on)
+	sample.mouse_filter = Control.MOUSE_FILTER_PASS
+	sample.draw.connect(func():
+		var w := (COVER_STRIP.x - float(GroundCover.CLASSES.size() - 1)) / float(GroundCover.CLASSES.size())
+		for i in GroundCover.CLASSES.size():
+			sample.draw_rect(Rect2(Vector2(float(i) * (w + 1.0), 0.0), Vector2(w, COVER_STRIP.y)), GroundCover.CLASSES[i]["swatch"])
+	)
+	row.add_child(sample)
+	var label := Label.new()
+	label.text = tr("Land cover")
+	label.tooltip_text = sample.tooltip_text
+	_cover_label = label
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.mouse_filter = Control.MOUSE_FILTER_STOP
+	label.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_cover_check.button_pressed = not _cover_check.button_pressed
+	)
+	row.add_child(label)
+	_cover_check.toggled.connect(func(on: bool):
+		GroundCover.on = on
+		sample.modulate.a = 1.0 if on else 0.35
+		label.theme_type_variation = "" if on else UiTheme.CAPTION
+		sample.tooltip_text = tip.call(on)
+		label.tooltip_text = sample.tooltip_text
+		network_toggled.emit("land_cover", on)
+	)
+	sample.modulate.a = 1.0 if GroundCover.on else 0.35
+	label.theme_type_variation = "" if GroundCover.on else UiTheme.CAPTION
 	return row
 
 

@@ -130,7 +130,7 @@ const BASE_SCALE := 12.0  # screen pixels per degree, before zoom
 
 ## V5.4b: 32, four times the 8 the map stopped at. The road file is honest to about
 ## 290 m a pixel, which is 32 (Diane's "How deep can the map zoom?"); the hillshade
-## ground is not, and fades to plain paper from 8 (MapGround.FLAT_FROM).
+## ground is not at that depth, so it carries finer tiles (ground_pyramid.gd) to 32.
 const MAX_ZOOM := 32.0
 const DRAG_THRESHOLD := 6.0
 
@@ -1128,9 +1128,9 @@ func _draw_raster(canvas: CanvasItem) -> void:
 			canvas.draw_texture_rect(_texture, Rect2(top_left, bottom_right - top_left), false)
 
 
-## The hillshade over the photograph, flattened to paper past MapGround.FLAT_FROM.
+## The hillshade over the photograph (the finer tiles and the land-cover wash ride on it).
 func _draw_ground(canvas: CanvasItem) -> void:
-	MapGround.draw(canvas, _ground, _ground_material, _ground_bounds, _zoom, ground_alpha(), _lonlat_to_screen)
+	MapGround.draw(canvas, _ground, _ground_material, _ground_bounds, _zoom, ground_alpha(), _lonlat_to_screen, visible_lonlat_rect())
 
 
 ## The content behind the layers, built once per setup(): the fill mesh, the two

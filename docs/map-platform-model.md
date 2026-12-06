@@ -716,3 +716,24 @@ their borders, a faint weave in the fill. Lines, widths and the home and hover s
 Two details moved and are not visible: the roster's strokes now all draw above every roster
 fill (before, a later nation's 0.2-alpha fill tinted an earlier nation's stroke where the two
 overlapped), and a ring's closing point is now joined.
+
+## 12. V5.4b — the deep ground and the land-cover wash
+
+`MapGround` (§9) stays the whole 60 px/deg ground drawn under everything. Two finer levels, 128 and
+240 px/deg (ETOPO 2022 15 s), ship as 512 px WebP tiles in `assets/map/ground_L*.gpack` with
+`ground_pyramid.json` (`src/ui/ground_pyramid.gd`). The tier doc's "no streamed tile source" is read as no
+network and no terrain mesh (parent, 2026-12-06): shipped tiles are read from disk by zoom.
+
+- **The level** is the coarsest one not stretched past 2x (`BAND_UPSCALE_END`): the base ground to zoom 10,
+  128 to zoom 21.3, 240 beyond (1.6x at 32). The fade to paper (#523's stop-gap) stays only as the fallback
+  of a missing pyramid and as a guard from zoom 40.
+- **One decode a frame**, the visible tile nearest the view's centre first, then a ring one tile wider: a
+  512 tile decodes in 3 to 8 ms. A tile still on its way shows the coarser level, never a hole. LRU of 48
+  tiles, never dropping one drawn this frame.
+- **The wash** (`src/ui/ground_cover.gd`, "V1 Quiet wash"): ESA WorldCover classes on the 128 px/deg grid,
+  multiplied into the ground by the same shader (a second texture, so each file keeps one licence), bilinear
+  in colour over the four nearest texels. Off, it is exactly today's ground (pixel-identical frames at zoom
+  1.9 and 4). The 600 ms PNG decode runs on a worker through the engine's own `Image` method.
+- **Cost** (`frame_probe.gd`, PROBE_ONLY="V5.4b ground", 1440p, vsync off, one run): a still frame at zoom 32
+  3.25 ms against 2.61 with tiles and wash off; at 14, 3.04 against 2.69; draw calls +5 still, +10 in a
+  drag; the worst frame of a drag at 32 is 19 ms against 13 (one decode); texture memory 269 to 320 MB.
