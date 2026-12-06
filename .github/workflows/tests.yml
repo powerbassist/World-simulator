@@ -200,6 +200,8 @@ jobs:
           python tools/ground_generate.py --check
       - name: Region geometry selftest (dissolve, shared-border simplify, NUTS 2021 codes; no data)
         run: python tools/geo_shapes.py --selftest
+      - name: Register geometry sources (each data/regions _source names its real source; no data)
+        run: python tools/import_data.py --check-sources
       - name: Voice pipeline selftest (no network)
         run: python tools/voice_pipeline.py --selftest
       - name: WorldCover baker selftest (synthetic tiles, no data, no network)
