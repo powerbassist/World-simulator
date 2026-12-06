@@ -240,10 +240,20 @@ func _check_bad_rows_are_skipped() -> void:
 	var GameReload := load("res://src/ui/game_reload.gd")
 	GameReload._restore_inbox(_main, {"notes": "not a list"})
 	GameReload._restore_inbox(_main, {"notes": [{"title": "Good row", "body": "It reads."}, "not a row",
-		{"title": 7, "body": "a number for a title"}, {"title": "No body"}]})
+		{"title": 7, "body": "a number for a title"}, {"title": "No body"},
+		# A field of the wrong type (QA's R1 on #517): the row lands with that field's default.
+		{"title": "Bad count", "body": "count", "count": []}, {"title": "Bad open", "body": "open", "open": [1]},
+		{"title": "Bad whole", "body": "whole", "whole": [1]}, {"title": "Bad read", "body": "read", "read": "yes"},
+		{"title": "Bad term", "body": "term", "term": {}}, {"title": "Bad place", "body": "place", "place": 5},
+		{"title": "Bad tag", "body": "tag", "tag": {}}, {"title": "Bad variation", "body": "variation", "tag": "Good", "tag_variation": [1]}]})
 	var titles := _describe(_main).map(func(row): return String(row[1]))
 	if not titles.has("GOOD ROW") or titles.has("NO BODY") or titles.has("7"):
 		_fail("a bad inbox block row was not skipped, or a good one was lost with it: %s" % str(titles))
+	for title in ["BAD COUNT", "BAD OPEN", "BAD WHOLE", "BAD READ", "BAD TERM", "BAD PLACE", "BAD TAG", "BAD VARIATION"]:
+		if not titles.has(title):
+			_fail("a row with a field of the wrong type did not land: %s missing from %s" % [title, str(titles)])
+	if not _main._hud.inbox.cap_notes:
+		_fail("a hand-edited inbox block left the notes lane uncapped")
 
 
 func _check_no_term_card(when: String) -> void:

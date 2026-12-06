@@ -111,7 +111,8 @@ static func inbox_of(main) -> Dictionary:
 ## back the twin it groups with, and the saved count and read mark are then set over the grouping's.
 ## The ids are new: the countdown and the standing verdict are re-linked to their owners, which keep
 ## them moving from here. The cap waits until every row is in place (inbox.gd's cap_notes). The block
-## is the file's, so a row that does not read (a hand edit, a cut file) is skipped, never the load.
+## is the file's, so a row that does not read (a hand edit, a cut file) is skipped, and a field of the
+## wrong type reads as its default: a cast on it would stop this function half way, cap off.
 static func _restore_inbox(main, block: Dictionary) -> void:
 	var inbox = main._hud.inbox
 	var rows = block.get("notes", [])
@@ -124,17 +125,18 @@ static func _restore_inbox(main, block: Dictionary) -> void:
 			continue
 		var id: String = inbox.push(String(row["title"]), String(row["body"]))
 		var note: Dictionary = inbox._notes[id]
-		note["count"] = int(row.get("count", 1))
-		note["open"] = bool(row.get("open", false))
-		if bool(row.get("whole", false)):
+		var count = row.get("count", 1)
+		note["count"] = maxi(1, int(count)) if count is int or count is float else 1
+		note["open"] = _flag(row, "open")
+		if _flag(row, "whole"):
 			note["whole"] = true
-		if String(row.get("tag", "")) != "" and not inbox.has_tag(id):
+		if _text(row, "tag") != "" and not inbox.has_tag(id):
 			var tag := Label.new()
 			tag.name = "ResultTone"  # i18n: ok a node name, found by tests
-			tag.text = String(row["tag"])  # i18n: row-ok the tag's word as shown at the save
-			tag.theme_type_variation = String(row.get("tag_variation", ""))
+			tag.text = _text(row, "tag")  # i18n: row-ok the tag's word as shown at the save
+			tag.theme_type_variation = _text(row, "tag_variation")
 			inbox.add_under_title(id, tag)
-		match String(row.get("place", "notes")):
+		match _text(row, "place"):
 			"head":
 				inbox.head_card(id)
 				ProposalNote._standing[main.get_instance_id()] = id
@@ -142,11 +144,11 @@ static func _restore_inbox(main, block: Dictionary) -> void:
 				inbox.keep_card(id)
 		var card: Node = inbox._cards[id]
 		card.get_parent().move_child(card, 0)
-		if bool(row.get("read", false)):
+		if _flag(row, "read"):
 			inbox._read[id] = true
 		else:
 			inbox._read.erase(id)
-		if bool(row.get("term", false)):
+		if _flag(row, "term"):
 			main._term_card_id = id
 		inbox._show_note(id)
 	inbox._show_news()
@@ -154,6 +156,18 @@ static func _restore_inbox(main, block: Dictionary) -> void:
 	inbox.cap_notes = true
 	inbox.trim_notes()
 	main._refresh_term_card()
+
+
+## A saved row's flag: true only when the file holds the bool true.
+static func _flag(row: Dictionary, key: String) -> bool:
+	var value = row.get(key, false)
+	return value is bool and value
+
+
+## A saved row's text, "" when the file holds anything but a String.
+static func _text(row: Dictionary, key: String) -> String:
+	var value = row.get(key, "")
+	return value if value is String else ""
 
 
 ## A main built from a save takes its date from it, opens paused at the speed it was handed, and
