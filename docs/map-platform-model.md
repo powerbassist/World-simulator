@@ -734,6 +734,10 @@ network and no terrain mesh (parent, 2026-12-06): shipped tiles are read from di
   multiplied into the ground by the same shader (a second texture, so each file keeps one licence), bilinear
   in colour over the four nearest texels. Off, it is exactly today's ground (pixel-identical frames at zoom
   1.9 and 4). The 600 ms PNG decode runs on a worker through the engine's own `Image` method.
+  Its legend switch is one row in the network's list (the class colours as a strip, the class names and the
+  licence's credit line as its tooltip): the plate is bottom-anchored and has about 20 px to spare before it
+  covers Iceland at the opening camera (`tests/test_legend_clear.gd`), so a section of classes and a credit line
+  did not fit. The switch is `GroundCover.on`; it asks the map to draw through `network_toggled("land_cover")`.
 - **Cost** (`frame_probe.gd`, PROBE_ONLY="V5.4b ground", 1440p, vsync off, one run): a still frame at zoom 32
   3.25 ms against 2.61 with tiles and wash off; at 14, 3.04 against 2.69; draw calls +5 still, +10 in a
   drag; the worst frame of a drag at 32 is 19 ms against 13 (one decode); texture memory 269 to 320 MB.
