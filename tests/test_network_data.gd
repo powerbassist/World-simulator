@@ -37,7 +37,7 @@ func _init() -> void:
 	# The Oresund bridge, the Great Belt link and the Channel Tunnel carry trains and cars at land
 	# pace; the other 14 crossings are ferries (tools/import_data.py SEA_LINKS says which).
 	_check(_fixed_edges == 3 and _sea_edges == 14, "3 fixed links and 14 ferries, got %d and %d" % [_fixed_edges, _sea_edges])
-	_check(roads["edges"].size() == 551, "EGM roads route 551 edges, got %d" % roads["edges"].size())
+	_check(roads["edges"].size() == 552, "EGM roads route 552 edges, got %d" % roads["edges"].size())
 	var union := {}
 	for row in roads["edges"] + roads_ne["edges"]:
 		var key := "%s %s" % [row[0], row[1]]
@@ -45,13 +45,13 @@ func _init() -> void:
 		_check(not union.has(key), "road edge %s is in one road file only" % key)
 		_check(float(row[2]) > 0.0, "road edge %s has a length" % key)
 		union[key] = true
-	_check(union.size() == 595, "the two road files carry 595 edges, got %d" % union.size())
-	_check(rail["edges"].size() == 502, "NE rail routes 502 edges, got %d" % rail["edges"].size())
+	_check(union.size() == 596, "the two road files carry 596 edges, got %d" % union.size())
+	_check(rail["edges"].size() == 504, "NE rail routes 504 edges, got %d" % rail["edges"].size())
 	_route_less(union, rail)
 	# The file table of docs/network-data-gate.md: a layer cut short is as wrong as a lost edge.
-	_size("roads_egm.geojson", roads, 852, 21979)
+	_size("roads_egm.geojson", roads, 855, 22025)
 	_size("roads_ne.geojson", roads_ne, 62, 1931)
-	_size("rail_ne.geojson", rail, 789, 16929)
+	_size("rail_ne.geojson", rail, 794, 16949)
 	var rivers := _lines("rivers_ne.geojson", "MultiLineString")
 	_size("rivers_ne.geojson", rivers, 165, 11332)
 	_km_table("rivers_ne.geojson", rivers, 210, 46896)
@@ -85,7 +85,7 @@ func _init() -> void:
 const ROUTE_LESS := [
 	"AL01 MK00", "AL02 MK00", "AL03 MK00", "AT21 AT33", "AT34 DE2", "BA01 HR03", "BA02 HR03",
 	"BG34 TR2", "BG41 EL51", "BG42 TR2", "BYMA BYMI", "DEF DK03", "EL51 TR2", "ES61 PT18",
-	"HR03 ME00", "ITI1 ITI3", "NO09 NO0A", "TR1 TR2", "TR1 TR4", "TR2 TR4", "UA12 UA65", "UKF UKJ",
+	"HR03 ME00", "ITI1 ITI3", "NO09 NO0A", "TR1 TR2", "TR1 TR4", "TR2 TR4", "UKF UKJ",
 ]
 
 
@@ -178,7 +178,7 @@ func _points(name: String, count: int, nations: int) -> void:
 
 ## OpenStreetMap's attributes, ODbL, in their own file: edges inside the nations imported,
 ## each with its shares. From the Europe extract of 2026-12-04, so every nation of the regions
-## is named. 528 of the 638 edges have a row (450 the corridor routing found, the rest and the
+## is named. 529 of the 638 edges have a row (451 the corridor routing found, the rest and the
 ## faster of the two where both exist from the time routing), and 817 express rows join cities
 ## two or three edges apart (V5.4c 1.3). #472 routed 28, 20 and 31 edges inside DEU, FRA and POL;
 ## the time routing adds rows, so they read 29, 23 and 35.
@@ -196,8 +196,13 @@ func _speeds() -> void:
 	var express := 0
 	var edge_rows := 0
 	var inside := {}
+	var seen_pairs := {}
 	for row in file.get("edges", []):
 		var key := "%s %s" % [row["a"], row["b"]]
+		# One row per pair, stored a < b (the graph's own order): a duplicated or reversed row keeps the count.
+		_check(String(row["a"]) < String(row["b"]), "speed row %s is stored a < b" % key)
+		_check(not seen_pairs.has(key), "speed row %s appears once" % key)
+		seen_pairs[key] = true
 		# An express row joins two principal cities that are not neighbours: it is no graph edge, and
 		# an edge's own row is never flagged.
 		if row.get("express", false):
@@ -215,7 +220,10 @@ func _speeds() -> void:
 		var nation: String = _nation_of.get(row["a"], "")
 		if not row.get("express", false) and nation == _nation_of.get(row["b"], "?"):
 			inside[nation] = int(inside.get(nation, 0)) + 1
-	_check(edge_rows == 528, "OSM gives 528 edges a speed, got %d" % edge_rows)
+	# Berlin-Frankfurt (Oder)-Poznan sits at 0.79 corridor, under the 0.8 cutoff; the gate probe's
+	# CORRIDOR_KEEP names it (and UA12-UA65, which _route_less pins as routed), so it keeps its row.
+	_check(seen_pairs.has("DE4 PL43"), "DE4-PL43 keeps its speed row (the corridor keep-list)")
+	_check(edge_rows == 529, "OSM gives 529 edges a speed, got %d" % edge_rows)
 	_check(express == 817 and int(file.get("express_rows", 0)) == 817, "817 express rows, got %d (header %s)" % [express, file.get("express_rows")])
 	_check(int(file.get("edges_inside", 0)) == 638, "the speed file tried 638 edges, got %s" % file.get("edges_inside"))
 	for pair in [["DEU", 29], ["FRA", 23], ["POL", 35]]:

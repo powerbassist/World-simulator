@@ -468,10 +468,16 @@ is in one road file only.
     Natural Earth instead: EGM names none of Ukraine's large watercourses (its features are
     `UNK`, `NVS` unset), so `waterways_ne.geojson` (its own file, L2) carries NE's two Dnipro
     lines, the ones `rivers_ne.geojson` draws, with their own `km_by_region`.
-  - The rebuild moved a few edges with the geometry: EGM roads 552 to 551 and the speed file's
-    corridor rows 454 to 450 (UA12–UA65 has no road, rail or row any more), NE rail swaps
-    BG32–RO22 and RS12–RS21 for CZ07–SK03, NL22–NL33 and TR3–TR5, ports 307 to 325 and airports
-    141 to 142 (the regions' outlines moved the coast). UA12–UA65 joins the route-less list.
+  - The rebuild moved a few edges with the geometry: the EGM roads stay at 552 (596 with
+    NE's 44), NE rail goes 502 to 504 (BG32–RO22 and RS12–RS21 swapped for CZ07–SK03, NL22–NL33
+    and TR3–TR5, and DE4–PL43 kept), the speed file's corridor rows 454 to 451, ports 307 to 325
+    and airports 141 to 142 (the regions' outlines moved the coast).
+  - **Two real routes the 0.8 corridor cutoff dropped, kept by name.** UA12–UA65 reads 0.74 to
+    0.78 on NE rail and both road layers, DE4–PL43 0.73 to 0.79 on NE rail and OSM, with detours
+    of 1.1 to 1.3: the cutoff flips on the region outlines. `CORRIDOR_KEEP` in the gate probe
+    admits the two (corridor at least 0.7, detour bound intact). A global 0.73 would admit 55 more
+    layer rows (18 NE rail, 15 NE roads, 5 EGM roads, 17 OSM), so the pair is named instead.
+    UA12–UA65's speed row stays out: its OSM path reads 0.53, and main's row was all unknown speed.
   - **The speed file now holds 528 edge rows and 817 express rows.** An edge's row is the
     time-routed one where it prices faster than what the edge had (its OSM row, else Natural
     Earth's km at the nations' profile): 37 of the 45 edges only Natural Earth priced would

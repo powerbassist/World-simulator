@@ -54,6 +54,12 @@ MAP_GEOMETRY = ("data/geo/europe.geojson", "data/geo/regions.geojson", "data/geo
 SNAP_KM = 10.0
 DETOUR_MAX = 2.0
 CORRIDOR_MIN = 0.8
+# Two real routes the 0.8 cutoff drops on the region outlines alone: Berlin-Frankfurt (Oder)-Poznan
+# (the E30 rail, the A12/A2 road; DE4-PL43, 0.73-0.79 on rail and OSM) and the Dnipro-Donbas lines
+# (UA12-UA65, 0.74-0.78, detour 1.1-1.2). A lower global cutoff (0.73) would admit 55 more layer
+# rows, so the pair is named instead; it still needs CORRIDOR_KEEP_MIN and the detour bound.
+CORRIDOR_KEEP = frozenset({("DE4", "PL43"), ("UA12", "UA65")})
+CORRIDOR_KEEP_MIN = 0.7
 # Every vertex this close to a city is the city's own street: the search may start from any.
 CITY_KM = 3.0
 # The search gives up past the widest detour the sensitivity table prints.
@@ -492,7 +498,10 @@ def route_all(graph, loc, city, edges, corridors, snap_km):
 
 
 def routed(r, detour=DETOUR_MAX, corr=CORRIDOR_MIN):
-    return r["why"] == "ok" and r["detour"] <= detour and r["corridor"] >= corr
+    if r["why"] != "ok" or r["detour"] > detour:
+        return False
+    kept = (r.get("a"), r.get("b")) in CORRIDOR_KEEP and r["corridor"] >= CORRIDOR_KEEP_MIN
+    return r["corridor"] >= corr or kept
 
 
 def used_segments(rows):
@@ -729,6 +738,10 @@ def selftest():
     assert tally(port, loc.find, loc.nation)[0] == {}
     wire = {"type": "LineString", "coordinates": [[off, 45.05], [off, 45.06]]}
     assert tally(wire, loc.find, loc.nation, coast)[0] == {}
+    # The named pairs pass below the cutoff down to CORRIDOR_KEEP_MIN, and any other pair does not.
+    row = {"why": "ok", "detour": 1.2, "a": "DE4", "b": "PL43", "corridor": 0.73}
+    assert routed(row) and not routed(dict(row, corridor=0.69)) and not routed(dict(row, detour=2.1))
+    assert not routed(dict(row, a="DE5"))
     print("selftest ok")
 
 
