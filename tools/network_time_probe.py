@@ -4,8 +4,10 @@
 Spec: docs/design/v5.4c-network-spec.md. Reads only committed data (data/geo,
 data/regions, data/nations, data/network) except the relief section, which reads the
 ETOPO NetCDF subsets the ground generator fetched (sources/etopo/, gitignored; pass
---etopo DIR from a worktree). Stdlib only, except `relief` (numpy + scipy, as
-tools/ground_generate.py).
+--etopo DIR from a worktree), and `express`, which reads the filtered OSM running lines
+(--osm). Stdlib only, except `relief` and `express` (numpy + scipy, as
+tools/ground_generate.py). `--rows OUT.json` (express's output) prices rail by those rows
+in place of the shipped ones, for pairs, edges, decay, diary and graph.
 
   python tools/network_time_probe.py pairs            the reference pairs, before / after
   python tools/network_time_probe.py edges            per-edge coverage, by mode and rule
@@ -15,6 +17,9 @@ tools/ground_generate.py).
   python tools/network_time_probe.py relief --etopo DIR   the three worked lines + grid sizes
   python tools/network_time_probe.py rivers           river and navigable km per region
   python tools/network_time_probe.py diary            the president's travel days, today and by network
+  python tools/network_time_probe.py express --osm F [OUT.json]   finding 1's fix: time-routed rows
+                                                      and express rows over the OSM running lines
+  python tools/network_time_probe.py index            the accessibility index per region, today and by the rule
   python tools/network_time_probe.py selftest
 
 Every rule below is the spec's, and the constants are the spec's proposed values; a flag
@@ -44,17 +49,17 @@ FIXED_LINKS = {("DK01", "SE22"), ("DK02", "DK03"), ("FR1", "UKI")}  # bridge or 
 DETOUR_FALLBACK = 1.19   # EGM roads' median detour (network-data-gate.md)
 TRAVEL_H_PER_DAY = 8.0   # one travel day of the president's diary
 
-PAIRS = [  # (label, from region, to region, fastest timetabled rail in hours; see the spec's sources)
-    ("Paris-Lyon", "FR1", "FRK", 2.0),
-    ("Paris-Marseille", "FR1", "FRL", 3.05),
-    ("Berlin-Munich", "DE3", "DE2", 3.92),
-    ("Warsaw-Krakow", "PL91", "PL21", 2.42),
-    ("London-Glasgow", "UKI", "UKM", 4.52),
-    ("Madrid-Barcelona", "ES30", "ES51", 2.5),
-    ("Paris-Brussels", "FR1", "BE1", 1.37),
-    ("Paris-London", "FR1", "UKI", 2.27),
-    ("Vienna-Munich", "AT13", "DE2", 4.0),
-    ("Berlin-Warsaw", "DE3", "PL91", 6.5),
+PAIRS = [  # (label, from region, to region, fastest timetabled train in hours; the spec cites each page)
+    ("Paris-Lyon", "FR1", "FRK", 1 + 53 / 60),
+    ("Paris-Marseille", "FR1", "FRL", 3 + 4 / 60),
+    ("Berlin-Munich", "DE3", "DE2", 3 + 48 / 60),
+    ("Warsaw-Krakow", "PL91", "PL21", 2 + 25 / 60),
+    ("London-Glasgow", "UKI", "UKM", 4.5),
+    ("Madrid-Barcelona", "ES30", "ES51", 3 + 2 / 60),
+    ("Paris-Brussels", "FR1", "BE1", 1 + 22 / 60),
+    ("Paris-London", "FR1", "UKI", 2.25),
+    ("Vienna-Munich", "AT13", "DE2", 4 + 3 / 60),
+    ("Berlin-Warsaw", "DE3", "PL91", 5 + 10 / 60),
 ]
 DIARY_FROM = "FRA"  # calendar-model 12's travel table is from Paris
 DIARY_TO = ["BEL", "CHE", "DEU", "ESP", "ITA", "AUT", "GBR", "NLD", "LUX", "POL", "GRC", "SWE"]
@@ -82,11 +87,13 @@ class World:
         self.region_nation: dict[str, str] = {}
         self.city0: dict[str, tuple] = {}
         self.region_cities: dict[str, list] = {}
+        self.gdp_share: dict[str, float] = {}
         for f in sorted((root / "data/regions").glob("*.json")):
             for r in _read(f)["regions"]:
                 self.region_nation[r["id"]] = f.stem
                 self.city0[r["id"]] = tuple(r["cities"][0]["lonlat"])
                 self.region_cities[r["id"]] = r["cities"]
+                self.gdp_share[r["id"]] = float(r.get("gdp_share", 0.0))
         # src/core/capital.gd's rule: the city named as the capital, else the largest.
         self.capital: dict[str, tuple] = {}
         for f in sorted((root / "data/nations").glob("*.json")):
@@ -111,6 +118,7 @@ class World:
         self.road_ne = header("roads_ne.geojson")
         self.rail_ne = header("rail_ne.geojson")
         self.rail_osm = {(r["a"], r["b"]): r for r in _read(root / "data/network/rail_speed_osm.json")["edges"]}
+        self.express: list[tuple] = []
         self.edges = [(a, b, float(km), kind) for a, b, km, kind in self.graph["edges"]]
         self.endowment = self.graph["endowment"]
         self._nation_profile = self._nation_speed_profiles()
@@ -193,9 +201,25 @@ class World:
             return km_gc * DETOUR_FALLBACK / kw.get("road_kmh", ROAD_KMH), "gap_fallback"
         return min(cands, key=lambda c: c[0])
 
+    def use_rows(self, path: str) -> None:
+        """`express OUT`'s file in place of the shipped rail rows, priced by the runtime's own
+        rule (rail_hours: unknown km at the nations' profile), not by the routing's 115 km/h:
+        the time-routed 1-hop rows replace their edge's row, the express rows join as rail edges."""
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        for k, v in d["one_hop"].items():
+            self.rail_osm[tuple(k.split("-"))] = {"km": v["km"], "speed": v["speed"]}
+        for e in d["express"]:
+            self.rail_osm[(e["a"], e["b"])] = {"km": e["km"], "speed": e["speed"]}
+        self.express = [(e["a"], e["b"]) for e in d["express"]]
+
     def adjacency(self, mode, **kw):
         adj: dict[str, list] = {r: [] for r in self.endowment}
         rules: dict[tuple, str] = {}
+        if mode != "road":
+            for a, b in self.express:
+                h = self.rail_hours(a, b, kw.get("band_kmh", RAIL_BAND_KMH), kw.get("stop_h", RAIL_STOP_H))[0]
+                adj[a].append((b, h))
+                adj[b].append((a, h))
         for a, b, km, kind in self.edges:
             h, rule = self.edge_hours(a, b, km, kind, mode, **kw)
             rules[(a, b)] = rule
@@ -362,20 +386,62 @@ def _rule_decay_hours(w: World, new) -> float:
 SHIPPED_DECAY_KM = 2924.9
 
 
+def _index(w: World, dist, decay: float, nation: str) -> dict:
+    """network.gd's accessibility() at the start of a game: the nation's own regions weigh their
+    authored gdp_share, every other region its endowment (the foreign part's mass), normalised
+    so the gdp-weighted mean over the nation's regions is 1.0."""
+    own = {r: s for r, s in w.gdp_share.items() if w.region_nation[r] == nation}
+    raw = {}
+    for i in own:
+        raw[i] = sum((own[j] if own.get(j, 0.0) > 0.0 else w.endowment.get(j, 0.0)) * math.exp(-d / decay)
+                     for j, d in dist[i].items() if j != i)
+    mean = sum(own[i] * raw[i] for i in own) / sum(own.values())
+    return {i: raw[i] / mean for i in own}
+
+
+def cmd_index(w: World, args) -> int:
+    """The accessibility index per region, today (km / endowment, DECAY_KM) against the spec's
+    rule (best hours, DECAY by the rule): the number the network moves, which the election
+    table does not show. Per playable nation, and the roster's largest moves."""
+    new, _ = w.adjacency("best", **_kw(args))
+    d_old, d_new = _all_pairs(_old_adjacency(w)), _all_pairs(new)
+    decay_h = _rule_decay_hours(w, new)
+    moves = []
+    for nation in sorted(set(w.region_nation.values())):
+        a, b = _index(w, d_old, SHIPPED_DECAY_KM, nation), _index(w, d_new, decay_h, nation)
+        moves += [(b[r] - a[r], r, nation, a[r], b[r]) for r in a]
+    for nation in ("FRA", "DEU", "GBR", "POL"):
+        rows = sorted(m for m in moves if m[2] == nation)
+        print("%s  %d regions, index change min %+.3f max %+.3f" % (nation, len(rows), rows[0][0], rows[-1][0]))
+        for m in rows[:3] + rows[-3:]:
+            print("   %-5s %.3f -> %.3f (%+.3f)" % (m[1], m[3], m[4], m[0]))
+    moves.sort()
+    print("roster: |change| median %.3f, p90 %.3f; > 0.10 in %d of %d regions" % (
+        sorted(abs(m[0]) for m in moves)[len(moves) // 2], sorted(abs(m[0]) for m in moves)[int(len(moves) * 0.9)],
+        sum(1 for m in moves if abs(m[0]) > 0.10), len(moves)))
+    for m in moves[:4] + moves[-4:]:
+        print("   %-5s %s %.3f -> %.3f (%+.3f)" % (m[1], m[2], m[3], m[4], m[0]))
+    return 0
+
+
 def cmd_graph(w: World, args) -> int:
-    """region_graph.json with each edge's km replaced by hours x (DECAY_KM / decay hours) and the
-    endowment flat 1.0, so the SHIPPED network.gd, DECAY_KM untouched, computes exactly the index
-    the spec's rule gives (exp(-d / decay) sees the same ratio). The balance run's only input;
-    never committed. Industry's relocation read sees km-equivalent at this scale, not V_REF."""
+    """region_graph.json with each edge's km replaced by hours x (DECAY_KM / decay hours) x the
+    edge's served endowment, so the SHIPPED network.gd (which divides km by that endowment, and
+    keeps it as the foreign regions' mass) computes exactly the index the spec's rule gives:
+    the cost is hours, the mass is untouched, DECAY_KM untouched (exp(-d / decay) sees the same
+    ratio). Express rows join as land edges. The balance run's only input; never committed.
+    Industry's relocation read sees the cost at this scale over the endowment, not V_REF."""
     if not args.out:
         sys.exit("graph needs OUT.json")
     new, _ = w.adjacency("best", **_kw(args))
     scale = SHIPPED_DECAY_KM / _rule_decay_hours(w, new)
     hours = {(a, b): h for a, lst in new.items() for b, h in lst}
-    edges = [[a, b, round(hours[(a, b)] * scale, 1), kind] for a, b, _, kind in w.edges]
+    served = lambda a, b: max(0.5 * (w.endowment.get(a, 1.0) + w.endowment.get(b, 1.0)), 0.05)
+    edges = [[a, b, round(hours[(a, b)] * scale * served(a, b), 3), kind] for a, b, _, kind in w.edges]
+    edges += [[a, b, round(hours[(a, b)] * scale * served(a, b), 3), "land"] for a, b in w.express]
     out = {"_source": "tools/network_time_probe.py graph (V5.4c measurement, never committed)",
-           "_note": "km = best-mode hours x %.3f; endowment flat 1.0" % scale,
-           "edges": edges, "endowment": {r: 1.0 for r in sorted(w.endowment)}}
+           "_note": "km = best-mode hours x %.3f x served endowment; endowment as shipped" % scale,
+           "edges": edges, "endowment": w.graph["endowment"]}
     Path(args.out).write_text(json.dumps(out, indent=1), encoding="utf-8", newline="\n")
     print("wrote %s, %d edges, scale %.3f km-equivalent per hour (V_REF %.2f)" % (
         args.out, len(edges), scale, _v_ref(w, new)))
@@ -564,6 +630,223 @@ def cmd_rivers(w: World, args) -> int:
     return 0
 
 
+# --- express rows (finding 1's fix, measured) ------------------------------------------
+
+EXPRESS_HOPS = 3        # candidate pairs: principal cities two or three region hops apart
+EXPRESS_GAIN = 0.15     # kept where the direct time beats the chain by more than this share
+EXPRESS_SLACK = 0.05    # pruned where the other rows already give its time within this share
+SNAP_KM = 5.0           # a city joins the OSM rail graph at its nearest junction within this
+JOIN_KM = 2.0           # a dangling line end joins another stretch within this (the gate's 2 km)
+JOIN_KMH = 30.0         # through a station throat
+
+
+def _osm_graph(path: Path):
+    """The filtered OSM running lines (tools/osm_rail_extract.py's output), streamed one feature
+    per line and contracted to junctions: a node is kept where two ways meet or a way ends, and
+    each stretch between kept nodes is one edge carrying its km by speed band."""
+    import numpy as np
+    sys.path.insert(0, str(ROOT / "tools"))
+    from osm_rail_extract import band, speed
+
+    def key(p):
+        return (int(round(p[0] * 1e5)) + 18_000_000) * 100_000_000 + int(round(p[1] * 1e5)) + 9_000_000
+
+    ways = []
+    t0 = time.time()
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip().rstrip(",")
+            if not line.startswith('{"type":"Feature"'):
+                continue
+            feat = json.loads(line)
+            props = feat["properties"]
+            if "service" in props:
+                continue  # sidings, yards: not a running line (the importer's own rule)
+            g = feat["geometry"]
+            parts = g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]
+            b = band(speed(props.get("maxspeed")))
+            for pts in parts:
+                if len(pts) > 1:
+                    ways.append((np.array([key(p) for p in pts], dtype=np.int64),
+                                 np.array(pts, dtype=np.float64), b))
+            if len(ways) % 200_000 == 0:
+                print("[express] %d ways read, %.0f s" % (len(ways), time.time() - t0), flush=True)
+    allk = np.concatenate([w_[0] for w_ in ways])
+    uniq, counts = np.unique(allk, return_counts=True)
+    ends = np.concatenate([w_[0][[0, -1]] for w_ in ways])
+    kept = set(uniq[counts >= 2].tolist()) | set(ends.tolist())
+    index = {k: i for i, k in enumerate(sorted(kept))}
+    print("[express] %d vertices, %d kept nodes, %.0f s" % (len(allk), len(index), time.time() - t0), flush=True)
+    rows, cols, hours, km_band = [], [], [], []
+    for keys, pts, b in ways:
+        seg = np.radians(pts)
+        dlat, dlon = np.diff(seg[:, 1]), np.diff(seg[:, 0])
+        h = np.sin(dlat / 2) ** 2 + np.cos(seg[:-1, 1]) * np.cos(seg[1:, 1]) * np.sin(dlon / 2) ** 2
+        d = 2 * 6371.0 * np.arcsin(np.sqrt(h))
+        start, acc = 0, 0.0
+        for i in range(1, len(keys)):
+            acc += d[i - 1]
+            k = int(keys[i])
+            if k in index:
+                u, v = index[int(keys[start])], index[k]
+                if u != v:
+                    rows.append(u)
+                    cols.append(v)
+                    hours.append(acc / RAIL_BAND_KMH.get(b, RAIL_BAND_KMH["100-160"]))
+                    km_band.append((acc, b))
+                start, acc = i, 0.0
+    coords = np.zeros((len(index), 2))
+    for k, i in index.items():
+        coords[i] = (k // 100_000_000 - 18_000_000) / 1e5, (k % 100_000_000 - 9_000_000) / 1e5
+    print("[express] %d edges contracted, %.0f s" % (len(rows), time.time() - t0), flush=True)
+    # The extract keeps running lines only, so the station tracks that tie a high-speed line to
+    # the classic network at a terminus are gone (sidings, yards). The V5.4a gate's own remedy:
+    # join each dangling end to the nearest node of another stretch within JOIN_KM, priced at
+    # station-throat pace. Without it Madrid's AVE never meets Madrid.
+    from scipy.spatial import cKDTree
+    deg = np.bincount(np.array(rows + cols), minlength=len(index))
+    scale = np.array([math.cos(math.radians(50.0)), 1.0])
+    tree = cKDTree(coords * scale)
+    joins = 0
+    for u in np.nonzero(deg == 1)[0]:
+        for j in tree.query_ball_point(coords[u] * scale, JOIN_KM / 111.32):
+            if j != u:
+                d = haversine_km(coords[u], coords[j])
+                rows.append(int(u))
+                cols.append(int(j))
+                hours.append(d / JOIN_KMH)
+                km_band.append((d, "0-100"))
+                joins += 1
+    print("[express] %d join edges within %.1f km, %.0f s" % (joins, JOIN_KM, time.time() - t0), flush=True)
+    return rows, cols, hours, km_band, coords
+
+
+def cmd_express(w: World, args) -> int:
+    """Finding 1's fix measured: every edge's row and every 2-3 hop pair, routed by TIME over the
+    OSM running lines (unknown maxspeed at the 100-160 band's speed here; the shipped rows keep
+    'none' and the runtime fills it). Prints the pairs table after, the express row count and
+    the file size; --out writes the rows."""
+    import numpy as np
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra as cs_dijkstra
+    from scipy.spatial import cKDTree
+    rows, cols, hours, km_band, coords = _osm_graph(Path(args.osm))
+    n = len(coords)
+    # Parallel stretches between two junctions: the fastest wins (csgraph would sum duplicates).
+    best = {}
+    for i, (u, v, h) in enumerate(zip(rows, cols, hours)):
+        a, b = (u, v) if u < v else (v, u)
+        if (a, b) not in best or h < hours[best[(a, b)]]:
+            best[(a, b)] = i
+    idx = list(best.values())
+    ru = np.array([rows[i] for i in idx])
+    cv = np.array([cols[i] for i in idx])
+    hv = np.array([hours[i] for i in idx])
+    m = coo_matrix((hv, (ru, cv)), shape=(n, n)).tocsr()
+    stretch = {(rows[i], cols[i]): km_band[i] for i in idx}
+    stretch.update({(cols[i], rows[i]): km_band[i] for i in idx})
+    # Snap each principal city to its nearest kept node (planar, latitude-scaled).
+    scale = np.array([math.cos(math.radians(50.0)), 1.0])
+    tree = cKDTree(coords * scale)
+    cities = sorted(w.city0)
+    snap = {}
+    for r in cities:
+        dd, j = tree.query(np.array(w.city0[r]) * scale)
+        if dd * 111.32 <= SNAP_KM:
+            snap[r] = (int(j), dd * 111.32)
+    print("[express] %d of %d principal cities snapped within %.0f km; not: %s" % (
+        len(snap), len(cities), SNAP_KM, " ".join(r for r in cities if r not in snap)), flush=True)
+    hop_adj = {r: [(v, 1.0) for v, _ in lst] for r, lst in _old_adjacency(w).items()}
+    want = {}
+    for r in cities:
+        hops = dijkstra(hop_adj, r)[0]
+        for t, h in hops.items():
+            if r < t and 1 <= h <= args.hops and r in snap and t in snap:
+                want[(r, t)] = int(h)
+    print("[express] %d pairs at 1-%d hops with both cities snapped" % (len(want), args.hops), flush=True)
+    srcs = sorted({a for a, _ in want})
+    found = {}
+    t0 = time.time()
+    for i in range(0, len(srcs), 16):
+        batch = srcs[i:i + 16]
+        dist, pred = cs_dijkstra(m, directed=False, indices=[snap[r][0] for r in batch],
+                                 return_predecessors=True, limit=12.0)
+        for bi, a in enumerate(batch):
+            for (pa, pb), h in want.items():
+                if pa != a:
+                    continue
+                tgt = snap[pb][0]
+                if not np.isfinite(dist[bi, tgt]):
+                    continue
+                shares, total, node = {}, 0.0, tgt
+                while node != snap[a][0] and node >= 0:
+                    prv = int(pred[bi, node])
+                    if prv < 0:
+                        break
+                    kmv, bnd = stretch[(prv, node)]
+                    shares[bnd] = shares.get(bnd, 0.0) + kmv
+                    total += kmv
+                    node = prv
+                access = (snap[a][1] + snap[pb][1]) * DETOUR_FALLBACK / 30.0  # to the line, town pace
+                found[(pa, pb)] = {"hops": h, "hours": float(dist[bi, tgt]) + access, "km": total,
+                                   "speed": {k: round(v / total, 3) for k, v in sorted(shares.items())} if total else {}}
+        print("[express] %d of %d sources routed, %.0f s" % (min(i + 16, len(srcs)), len(srcs), time.time() - t0),
+              flush=True)
+    # The chain each candidate must beat: today's edges, with the 1-hop rows replaced by their
+    # time-routed version (so an express row is kept only for what topology costs, not path choice).
+    adj = {r: [] for r in w.endowment}
+    kw = _kw(args)
+    for a, b, km, kind in w.edges:
+        f = found.get((a, b))
+        h = (f["hours"] + RAIL_STOP_H) if f else w.edge_hours(a, b, km, kind, "rail", **kw)[0]
+        if h is not None:
+            adj[a].append((b, h))
+            adj[b].append((a, h))
+    express = []
+    for (a, b), f in sorted(found.items()):
+        if f["hops"] < 2:
+            continue
+        chain = dijkstra(adj, a)[0].get(b, math.inf)
+        if f["hours"] + RAIL_STOP_H < (1.0 - EXPRESS_GAIN) * chain:
+            express.append({"a": a, "b": b, "km": round(f["km"], 1), "speed": f["speed"], "express": True,
+                            "_hours": round(f["hours"] + RAIL_STOP_H, 2), "_chain": round(chain, 2),
+                            "_hops": f["hops"]})
+    # Prune: a row the others already imply (within EXPRESS_SLACK) carries nothing. Longest
+    # first, so a three-hop row that is two two-hop rows end to end goes, and they stay.
+    kept_n = len(express)
+    for e in express:
+        adj[e["a"]].append((e["b"], e["_hours"]))
+        adj[e["b"]].append((e["a"], e["_hours"]))
+    for e in sorted(express, key=lambda e: (-e["_hops"], -e["km"], e["a"], e["b"])):
+        adj[e["a"]].remove((e["b"], e["_hours"]))
+        adj[e["b"]].remove((e["a"], e["_hours"]))
+        if dijkstra(adj, e["a"])[0].get(e["b"], math.inf) <= (1.0 + EXPRESS_SLACK) * e["_hours"]:
+            e["_pruned"] = True
+        else:
+            adj[e["a"]].append((e["b"], e["_hours"]))
+            adj[e["b"]].append((e["a"], e["_hours"]))
+    express = [e for e in express if not e.get("_pruned")]
+    print("pruned %d express rows the others imply within %d %%" % (kept_n - len(express), EXPRESS_SLACK * 100))
+    one_hop = sum(1 for f in found.values() if f["hops"] == 1)
+    faster = sum(1 for (a, b), f in found.items() if f["hops"] == 1 and (a, b) in w.rail_osm
+                 and f["hours"] + RAIL_STOP_H < 0.9 * w.rail_hours(a, b)[0])
+    print("\n1-hop rows time-routed: %d; of those with a shipped row, %d are >10 %% faster by time" % (one_hop, faster))
+    by_hops = {h: sum(1 for e in express if e["_hops"] == h) for h in (2, 3, 4)}
+    text = json.dumps([{k: v for k, v in e.items() if not k.startswith("_")} for e in express])
+    print("express rows kept: %d (2 hops %d, 3 hops %d) of %d candidates; %.1f KB as rows" % (
+        len(express), by_hops[2], by_hops[3], sum(1 for f in found.values() if f["hops"] >= 2), len(text) / 1e3))
+    # The pairs table with both fixes (adj holds the time-routed rows and the kept express rows).
+    print("\npair               real   before  after  after/real")
+    for label, a, b, real in PAIRS:
+        before = dijkstra(w.adjacency("rail", **kw)[0], a)[0].get(b)
+        after = dijkstra(adj, a)[0].get(b)
+        print("%-17s  %-5s  %-6s  %-5s  %5.2f" % (label, _hm(real), _hm(before), _hm(after), after / real))
+    if args.out:
+        Path(args.out).write_text(json.dumps({"express": express, "one_hop": {
+            "%s-%s" % k: v for k, v in found.items() if v["hops"] == 1}}, indent=1), encoding="utf-8", newline="\n")
+    return 0
+
+
 def cmd_selftest(w: World, args) -> int:
     """The arithmetic the spec's numbers rest on, on made-up inputs."""
     adj = {"a": [("b", 1.0), ("c", 5.0)], "b": [("a", 1.0), ("c", 1.0)], "c": [("a", 5.0), ("b", 1.0)]}
@@ -600,15 +883,20 @@ def main(argv=None) -> int:
     p.add_argument("--stop-h", type=float, default=RAIL_STOP_H)
     p.add_argument("--endowment", action="store_true", help="road speed times the motorway endowment")
     p.add_argument("--h-per-day", type=float, default=TRAVEL_H_PER_DAY, help="hours of one travel day")
+    p.add_argument("--hops", type=int, default=EXPRESS_HOPS, help="express candidates up to this many hops")
+    p.add_argument("--rows", help="express OUT.json: price rail by the time-routed and express rows")
+    p.add_argument("--osm", help="tools/osm_rail_extract.py's Europe output (rail_europe.geojson)")
     p.add_argument("--etopo", default=str(ROOT / "sources/etopo"), help="the ground generator's NetCDF cache")
     args = p.parse_args(argv)
     t0 = time.time()
     print("[probe] loading data ...", flush=True)
     w = World()
+    if args.rows:
+        w.use_rows(args.rows)
     print("[probe] loaded in %.1f s" % (time.time() - t0), flush=True)
     cmds = {"pairs": cmd_pairs, "edges": cmd_edges, "decay": cmd_decay, "graph": cmd_graph,
             "relief": cmd_relief, "rivers": cmd_rivers, "diary": cmd_diary,
-            "selftest": cmd_selftest}
+            "selftest": cmd_selftest, "express": cmd_express, "index": cmd_index}
     if args.cmd not in cmds:
         p.error("unknown command " + args.cmd)
     return cmds[args.cmd](w, args)
