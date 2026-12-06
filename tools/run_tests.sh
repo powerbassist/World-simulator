@@ -384,6 +384,8 @@ tests=(
   tests/test_network.gd
   # V5.4b: the imported network layers against the data gate's measured counts.
   tests/test_network_data.gd
+  # V5.4b legend C: every ATTRIBUTION.md Credit: line has a row in data/credits.json and every drawn layer a source.
+  tests/test_credits.gd
   tests/test_migration.gd
   # V2.6c: the third flow on the population registers -- direction, exact
   # conservation over the COMBINED flow, Luxembourg's one-region bound, and the
@@ -450,6 +452,8 @@ tests=(
   tests/test_map_markers.gd
   tests/test_map_cities.gd
   tests/test_map_ground.gd
+  tests/test_ground_pyramid.gd
+  tests/test_ground_cover.gd
   tests/test_map_net.gd
   tests/test_map_glyphs.gd
   tests/test_map_labels.gd
