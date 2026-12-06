@@ -12,6 +12,8 @@ extends SceneTree
 const MapNet = preload("res://src/ui/map_net.gd")
 
 const MARK := "Credit: "
+## The ids a row may name: MapNet's mesh and badge layers, and the three it does not own.
+const EXTRA_LAYERS := ["ground", "border", "landcover"]
 
 var _failures := 0
 
@@ -22,6 +24,12 @@ func _init() -> void:
 	var rows: Array = parsed.get("sources", []) if typeof(parsed) == TYPE_DICTIONARY else []
 	_check(not rows.is_empty(), "credits.json has sources")
 
+	var drawn: Array = []
+	for layer in MapNet.LAYERS:
+		drawn.append(String(layer["id"]))
+	for badge in MapNet.BADGES:
+		drawn.append(String(badge["id"]))
+	var known: Array = drawn + EXTRA_LAYERS
 	var lines: Array = _credit_lines()
 	var by_credit := {}
 	var ids := {}
@@ -38,28 +46,23 @@ func _init() -> void:
 		_check(row.get("layers") is Array, "%s lists its layers" % id)
 		for layer in row.get("layers", []):
 			covered[String(layer)] = true
+			_check(known.has(String(layer)), "%s: %s is a layer id" % [id, layer])
 	for line in lines:
 		_check(by_credit.has(line), "the Credit: line \"%s\" has a row in credits.json" % String(line).left(40))
 	_check(lines.size() == rows.size(), "%d Credit: lines for %d rows" % [lines.size(), rows.size()])
 
-	var drawn: Array = []
-	for layer in MapNet.LAYERS:
-		drawn.append(String(layer["id"]))
-	for badge in MapNet.BADGES:
-		drawn.append(String(badge["id"]))
 	for layer in drawn:
 		_check(covered.has(layer), "the drawn layer %s has a credited source" % layer)
 
 	quit(1 if _failures > 0 else 0)
 
 
-## The text after "Credit: " on every line of ATTRIBUTION.md that carries it, in file order.
+## The text after "Credit: " on every line of ATTRIBUTION.md that starts with it, in file order.
 func _credit_lines() -> Array:
 	var out: Array = []
 	for line in FileAccess.get_file_as_string("res://ATTRIBUTION.md").split("\n"):
-		var at: int = line.find(MARK)
-		if at >= 0:
-			out.append(line.substr(at + MARK.length()).strip_edges())
+		if line.begins_with(MARK):
+			out.append(line.substr(MARK.length()).strip_edges())
 	return out
 
 

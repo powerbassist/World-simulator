@@ -18,9 +18,9 @@ Credit: Natural Earth
 
 Satellite map imagery from NASA's Earth Observatory — Blue Marble: Next Generation, topography and bathymetry, December 2004 (https://visibleearth.nasa.gov/collection/1484/blue-marble). Public domain.
 
-Credit: NASA Blue Marble
-
 Committed at `assets/map/blue_marble_5400x2700.jpg`. NASA imagery requires no attribution; credited anyway, so the source of the one large binary in the repo is recoverable without archaeology.
+
+Credit: NASA Blue Marble
 
 ## ESA WorldCover (V5.4b)
 
@@ -119,7 +119,9 @@ The shares and start quantities in `data/domains/*.json`, read on 2026-11-01; ea
 
 ## Union co-financing (V5.3 c')
 
-`data/units/cofinancing.json` and `tools/cohesion_categories.json` cite Regulation (EU) 2021/1060 (Articles 63, 105, 112), Commission Implementing Decisions (EU) 2021/1130 and 2021/1131 and 2014/99/EU, read on EUR-Lex through the Publications Office of the European Union, and Eurostat `demo_r_d2jan` for population weights. Union legal texts are reused under Commission Decision 2011/833/EU; Eurostat data under its re-use policy (equivalent to CC BY 4.0). Credit: (c) European Union, https://eur-lex.europa.eu and https://ec.europa.eu/eurostat.
+`data/units/cofinancing.json` and `tools/cohesion_categories.json` cite Regulation (EU) 2021/1060 (Articles 63, 105, 112), Commission Implementing Decisions (EU) 2021/1130 and 2021/1131 and 2014/99/EU, read on EUR-Lex through the Publications Office of the European Union, and Eurostat `demo_r_d2jan` for population weights. Union legal texts are reused under Commission Decision 2011/833/EU; Eurostat data under its re-use policy (equivalent to CC BY 4.0).
+
+Credit: (c) European Union, https://eur-lex.europa.eu and https://ec.europa.eu/eurostat.
 
 ## Construction register, France (V5.3 c')
 
