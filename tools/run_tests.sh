@@ -386,6 +386,8 @@ tests=(
   tests/test_network_data.gd
   # A nation's outline is the dissolve of its regions: the national line and the region edges are one set of vertices.
   tests/test_national_outline.gd
+  # No world outline lies on a roster nation by more than a sliver (Northern Cyprus did).
+  tests/test_world_overlap.gd
   # V5.4b legend C: every ATTRIBUTION.md Credit: line has a row in data/credits.json and every drawn layer a source.
   tests/test_credits.gd
   tests/test_migration.gd

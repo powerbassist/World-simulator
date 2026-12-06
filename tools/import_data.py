@@ -117,6 +117,10 @@ WORLD_PRECISION = 2
 # 2.5 px across; the raster underneath still shows it, and a border polyline that
 # small is a smudge rather than a coastline.
 MIN_WORLD_RING_DEG2 = 1.0
+# Outlines a roster nation already covers: its regions (EuroGlobalMap) take the whole island of
+# Cyprus, so Northern Cyprus drawn again is a second line and tint across it
+# (tests/test_world_overlap.gd).
+WORLD_COVERED = {"CYN"}
 
 INDICATORS = {
     "gdp": "NY.GDP.MKTP.CD",
@@ -1094,7 +1098,7 @@ def build_world():
     for feature in ne["features"]:
         props = feature["properties"]
         adm0 = props.get("ADM0_A3")
-        if GEO_ALIASES.get(adm0, adm0) in NATIONS:
+        if GEO_ALIASES.get(adm0, adm0) in NATIONS or adm0 in WORLD_COVERED:
             continue
 
         # ADM0_A3 is "-99" for a handful of disputed entries in this file, and
