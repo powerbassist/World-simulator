@@ -452,9 +452,30 @@ is in one road file only.
   Roads and rail are 40 887, but rivers, lakes and navigable water add 37 752.
 - **Ferries are not tagged** apart from roads in `roads_egm` and `roads_ne`, or from rail
   in `rail_ne`. The drawing step needs a tag if a ferry is to look different.
-- Left as this page left them: the Rhône and the Dnipro override (5.4c), the ports
-  Natural Earth lacks (BIH, MNE, SVN) and inland ports, the Monaco port filed in a French
-  region.
+- Left as this page left them: the ports Natural Earth lacks (BIH, MNE, SVN) and inland
+  ports, the Monaco port filed in a French region.
+- **The V5.4c import (2026-12-06)** rebuilt every file on the EGM region geometry (the
+  files had been routed on the GISCO one) and added what the spec's 1.3 and 3 ask:
+  - Rail rows by time, and 817 express rows, in `rail_speed_osm.json` (below).
+  - `region_graph.json` has a third edge kind, `fixed`, for the Øresund bridge, the Great Belt
+    link and the Channel Tunnel: 621 land, 14 sea, 3 fixed.
+  - `rivers_ne.geojson` and `waterways_egm.geojson` carry `km_by_region`: the km of
+    drawn river (210 regions) and of navigable water (139) in each region, by segment
+    midpoint, so the game reads a table, not the linework.
+  - **The Rhône override**: its French features (`NAMN1` "Le Rhône", `ICC` FR) read as navigable
+    although EGM codes 94 of them 5, which adds 94 source features. **The Dnipro is not done:**
+    EGM names none of Ukraine's large watercourses (the Dnipro's features are `UNK`, `NVS`
+    unset), so no name selects it. It needs a geometry or a second source, and is left to the
+    parent.
+  - The rebuild moved a few edges with the geometry: EGM roads 552 to 551 and the speed file's
+    corridor rows 454 to 450 (UA12–UA65 has no road, rail or row any more), NE rail swaps
+    BG32–RO22 and RS12–RS21 for CZ07–SK03, NL22–NL33 and TR3–TR5, ports 307 to 325 and airports
+    141 to 142 (the regions' outlines moved the coast). UA12–UA65 joins the route-less list.
+  - **The speed file now holds 528 edge rows and 817 express rows.** An edge's row is the
+    time-routed one where it prices faster than what the edge had (its OSM row, else Natural
+    Earth's km at the nations' profile): 37 of the 45 edges only Natural Earth priced would
+    have come out slower re-routed, and keep their Natural Earth price. An express row has
+    `"express": true` and joins two principal cities two or three edges apart.
 - **The credits ship with the game now.** Exported builds did not carry `ATTRIBUTION.md`,
   so the credits screen showed its two-line fallback; the export preset includes it and
   the export audit fails without it.
