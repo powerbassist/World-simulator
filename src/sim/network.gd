@@ -106,9 +106,9 @@ static func _link(out: Dictionary, a: String, b: String, cost: float) -> void:
 
 
 ## Shortest km-equivalent cost from one region to every region it can reach.
-## Dijkstra with a linear scan for the frontier: 112 nodes and 251 edges, so a heap
-## would be a data structure carrying no information (Region.region_of_city()'s own
-## argument about an index).
+## Dijkstra with a linear scan for the frontier: 277 nodes, 638 edges and 817
+## express rows warm in about 3 s (V5.4c, measured), so a heap would be a data
+## structure carrying no measured gain (Region.region_of_city()'s own argument).
 static func distances_from(graph: Dictionary, from_id: String) -> Dictionary:
 	var adj: Dictionary = _adjacency_cached(graph)
 	if not adj.has(from_id):

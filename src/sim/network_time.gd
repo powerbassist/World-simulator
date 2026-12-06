@@ -86,6 +86,8 @@ static func rail_hours(a: String, b: String, region_nation: Dictionary, profiles
 			if String(band) != "none":
 				known[band] = float(speed[band])
 		var prof: Dictionary = profile if profile != null else known
+		if prof.is_empty():
+			return INF  # all-unknown km with no profile: no speed known, never a free edge
 		return _band_hours(known, unknown, prof) * float(row["km"]) + K.RAIL_STOP_H
 	if rail_ne.has(key):
 		if profile == null:

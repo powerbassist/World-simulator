@@ -22,7 +22,8 @@ static func days(loader, from_id: String, to_id: String) -> int:
 	var from_city = Capital.city(loader, from_id)
 	var to_city = Capital.city(loader, to_id)
 	if from_city == null or to_city == null:
-		capital_lonlat(loader, from_id if from_city == null else to_id)  # its error
+		capital_lonlat(loader, from_id)  # each missing capital reports its own error
+		capital_lonlat(loader, to_id)
 		return DK.TRAVEL_DAYS_MAX
 	return days_for_hours(city_hours(loader, from_id, from_city, to_id, to_city))
 
