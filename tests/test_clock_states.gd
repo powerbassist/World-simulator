@@ -22,6 +22,7 @@ const ProgrammeFile = preload("res://src/ui/programme_file.gd")
 const MessageSettings = preload("res://src/ui/message_settings.gd")
 const DevConsole = preload("res://src/ui/dev_console.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 const STATES := ["RUN", "STOP", "DECISION", "INTERRUPT", "UNSEEN", "SEEN", "SCENE", "M_RUN", "M_STOP"]
 ## An ordinary decision and an interrupt (data/events/).
@@ -565,6 +566,28 @@ func _check_the_clock_mark_holds() -> void:
 	cluster.refresh(_main._clock)
 	if cluster.head_text() != "Paused by you":
 		_fail("the state visit closed and the clock still reads '%s' / '%s'" % [cluster.head_text(), cluster.cause_text()])
+	# An open audience outranks a pending decision: the player is in the scene, the card waits behind it.
+	_enter("DECISION")
+	AudienceDriver.scene_of(_main).visiting = "Probe"
+	_main._windows.open("audience")
+	_main._holds.hold("audience", true)
+	cluster.refresh(_main._clock)
+	if cluster.cause_text() != "Close the audience, then Space" or cluster.cause_is_link():
+		_fail("an audience over a pending decision reads '%s' (link %s)" % [cluster.cause_text(), cluster.cause_is_link()])
+	_main._windows.close("audience")
+	AudienceDriver.scene_of(_main).visiting = ""
+	_main._holds.release("audience")
+	# The head's tone: the player's pause is grey, the game's hold amber, a running clock has none.
+	_enter("STOP")
+	_ev_pause_button()
+	if cluster._head.theme_type_variation != UiTheme.CAPTION_CHROME:
+		_fail("the player's pause head is '%s', not the caption grey" % cluster._head.theme_type_variation)
+	_enter("DECISION")
+	if cluster._head.theme_type_variation != UiTheme.WARN_TEXT:
+		_fail("the game's hold head is '%s', not WARN" % cluster._head.theme_type_variation)
+	_enter("RUN")
+	if cluster._head.visible or not cluster.head_text().is_empty():
+		_fail("a running clock still shows the head '%s'" % cluster.head_text())
 	# A stack change is not a hold starting: it leaves the lane as the player arranged it.
 	_enter("DECISION")
 	var inbox = _main._hud.inbox
