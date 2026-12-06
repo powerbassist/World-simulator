@@ -95,7 +95,7 @@ func _check_cull_by_count() -> void:
 	var flows = _main.get("_map_flows")
 	if flows == null:
 		return
-	var total: int = _main._map_view.spine_count()
+	var total: int = (flows.get("_spines") as Array).size()
 	if flows.spines_considered() <= 0:
 		_fail("the flow overlay considered no spines at max zoom over Paris -- it is not drawing")
 	elif flows.spines_considered() >= total:

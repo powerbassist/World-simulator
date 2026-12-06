@@ -217,6 +217,7 @@ const CHIP_BAD := "ChipBad"               ## a chip in the bad-news tone
 const CHIP_TEXT := "ChipText"             ## a chip's words: caption size, the text tone
 const COUNT_PILL := "CountPill"           ## a count that waits on you: a solid amber pill, a dark figure
 const OPTION_CHECK := "OptionCheck"       ## an option on a verb, not a verb (V5.2 close R4: the audience's Lie)
+const OPTION_CHECK_ID := "OptionCheckId"  ## the same box ticked in the accent: a view switch (the map's network), not attention
 
 ## The accent in force: the played nation's, set by apply() and read by everything
 ## that draws "you are here" -- the theme below, the map's own marks. Static
@@ -637,8 +638,8 @@ static func _buttons(theme: Theme) -> void:
 	theme.set_stylebox("focus", CHIEF_MARK, _ring())
 
 	# V5.2 close R4: an option ON a verb, not a verb (option_check_style.gd says why).
-	OptionCheckStyle.apply(theme, OPTION_CHECK, [_button_box(Color(0, 0, 0, 0)), _button_box(CONTROL),
-		_ring()], _px(SIZE_SMALL), TEXT_DIM, TEXT, WARN)
+	for pair: Array in [[OPTION_CHECK, WARN], [OPTION_CHECK_ID, accent()]]:  # the tick: attention, or a view switch
+		OptionCheckStyle.apply(theme, pair[0], [_button_box(Color(0, 0, 0, 0)), _button_box(CONTROL), _ring()], _px(SIZE_SMALL), TEXT_DIM, TEXT, pair[1])
 	ControlStyle.apply(theme, {"primary": PRIMARY, "small": SMALL, "segment": SEGMENT, "chip": CHIP,
 		"chip_good": CHIP_GOOD, "chip_warn": CHIP_WARN, "chip_bad": CHIP_BAD, "ghost": GHOST, "picked": PICKED, "picked_row": PICKED_ROW, "picked_name": PICKED_NAME, "lever": LEVER}, _button_box,
 		{"control": CONTROL, "hover": CONTROL_HOVER, "pressed": CONTROL_PRESSED, "line": LINE_STRONG,

@@ -898,9 +898,9 @@ func _wire_hud() -> void:
 		_map_view.set_layer(id)
 		_hud.map_legend.show_layer(_map_view.layer(), _state, _map_view.viewer_id(), _loader.nation_name(_map_view.viewer_id()))
 	)
-	_map_view.nation_hovered.connect(func(id: String):
-		_hud.map_legend.show_hover(id, _state, _map_view.viewer_id())
-	)
+	_map_view.nation_hovered.connect(func(id: String): _hud.map_legend.show_hover(id, _state, _map_view.viewer_id()))
+	# V5.4b. A network row's switch, held on the map view.
+	_hud.map_legend.network_toggled.connect(_map_view.set_network_row)
 
 
 ## The panel alone -- `ScreenStack.add()`'s dimmed branch owns the holder and the

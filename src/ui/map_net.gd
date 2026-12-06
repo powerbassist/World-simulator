@@ -1,0 +1,373 @@
+extends RefCounted
+
+## V5.4b. The real network on the map: the roads, railways, waterways, rivers, lakes,
+## ports and airports of data/network/, in look A, "Atlas" (Diane's page, the
+## author's pick 2026-12-06). It REPLACES the V3.4 straight spines, which were
+## derived city-to-city lines (map_network.gd keeps only the spine LIST, which the
+## convoys of map_flows.gd still ride).
+##
+## ONE LAND INK, ONE WATER HUE. Land transport is cream over the photograph and dark
+## brown over the paper ground (the same blend by ground_alpha() the borders use,
+## map_view.BORDER_KINDS); water is the only hue, a slate-teal. Rank is weight and
+## ties, never colour. No identity colour (the flag accent) and no status tone ever
+## touches geography: the accent stays on what the player made.
+##
+## ORDER, bottom to top: lakes, rivers, waterways, roads, railways, then the port and
+## airport badges -- all mesh layers behind map_view's own draw, after the roster's
+## lines -- then every city, plant and project mark in that draw.
+##
+## THE MESHES ARE BUILT ONCE (V4.10c): colour and width are palette texels rewritten
+## when the zoom or the ground band moves; a pan moves one transform per layer.
+##
+## Not drawn, on purpose: ferries are inside the road lines with no tag, so a road
+## segment over FERRY_HOP degrees (a sea leg) is cut out until the importer tags them,
+## waterways have no rank (all are drawn), and
+## high-speed rail waits for the importer's line-to-edge list, which does not exist
+## yet. The credit row for OpenStreetMap waits with it.
+
+const MapDrawLayer = preload("res://src/ui/map_draw_layer.gd")
+const MapNetMesh = preload("res://src/ui/map_net_mesh.gd")
+const MapFillMesh = preload("res://src/ui/map_fill_mesh.gd")
+const NET_SHADER = preload("res://src/ui/map_net.gdshader")
+const FILL_SHADER = preload("res://src/ui/map_fill.gdshader")
+const BADGE_SHADER = preload("res://src/ui/map_badge.gdshader")
+
+const DIR := "res://data/network/"
+
+## The legend's switches, in legend order, and the layers' draw order is LAYERS below.
+## kind: how the row is drawn (the legend samples it the same way).
+const ROWS := [
+	{"id": "road", "label": "Road", "kind": "land"},  # i18n: msgid
+	{"id": "railway", "label": "Railway", "kind": "rail"},  # i18n: msgid
+	{"id": "waterway", "label": "Waterway", "kind": "water"},  # i18n: msgid
+	{"id": "river", "label": "River", "kind": "river"},  # i18n: msgid
+	{"id": "lake", "label": "Lake", "kind": "lake"},  # i18n: msgid
+	{"id": "port", "label": "Port", "kind": "port"},  # i18n: msgid
+	{"id": "airport", "label": "Airport", "kind": "airport"},  # i18n: msgid
+]
+
+## Draw order of the mesh layers, bottom first. Each: its row id, the files it reads
+## and the width in screen pixels at the opening zoom and at zoom 8 (and beyond: the
+## widths stay as they are at 8, the card's call, until the frames say otherwise).
+## A road segment longer than this many degrees is a ferry leg (the files tag no ferry; a
+## road's vertices are under half a degree apart bar one NE road at 0.51): not drawn in
+## road ink across open water. Measured over roads_egm: legs of 0.55 to 3.98 degrees.
+const FERRY_HOP := 0.53
+const LAYERS := [
+	{"id": "lake", "files": ["lakes_ne.geojson"]},
+	{"id": "river", "files": ["rivers_ne.geojson"], "w": [0.9, 1.3]},
+	{"id": "waterway", "files": ["waterways_egm.geojson"], "w": [1.6, 2.3]},
+	{"id": "road", "files": ["roads_egm.geojson", "roads_ne.geojson"], "w": [1.2, 1.9], "hop": FERRY_HOP},
+	{"id": "railway", "files": ["rail_ne.geojson"], "w": [1.7, 3.0]},
+]
+
+## The badge layers, over the mesh layers: their file of points and the disc's colour.
+const BADGES := [
+	{"id": "port", "file": "ports_ne.geojson"},
+	{"id": "airport", "file": "airports_ne.geojson"},
+]
+
+## Nothing is drawn below this: at the whole-planet view a network is a tangle, and
+## it is the same floor the names use (map_view.LABEL_MIN_ZOOM). Waterways come on at
+## zoom 4 (the Low Countries are a tangle before that), the badges and the ties at
+## the nation zoom, 3.
+const MIN_ZOOM := 1.4
+const WATERWAY_ZOOM := 4.0
+const GLYPH_ZOOM := 3.0
+const TIE_ZOOM := 3.0
+## The zoom the widths start to grow from (the opening fit) and where they stop.
+const WIDTH_FROM := 1.85
+const WIDTH_TO := 8.0
+
+## Land: cream over the photograph, dark brown over the paper. Its ties are the other
+## of the two, so they read on either body.
+const LAND_PHOTO := Color(0.93, 0.90, 0.78, 0.92)
+const LAND_PAPER := Color(0.20, 0.14, 0.09, 0.92)
+const TIE_PHOTO := Color(0.20, 0.17, 0.13, 1.0)
+const TIE_PAPER := Color(0.93, 0.88, 0.74, 1.0)
+## Water, the one hue: pale on the dark sea and photograph, slate on the paper. Lakes
+## take it washed at half.
+const WATER_PHOTO := Color(0.647, 0.847, 0.886, 0.95)  # look A's #A5D8E2: less saturated, off the accent's blue
+const WATER_PAPER := Color(0.078, 0.247, 0.314, 0.95)  # look A's #143F50, 4.8:1 on the paper
+const LAKE_SHARE := 0.5
+const INK_FROM := 0.74
+const INK_TO := 0.80
+## The badges are drawn over either ground and carry their own rim.
+const PORT_BADGE := Color(0.10, 0.34, 0.44, 0.96)
+const AIRPORT_BADGE := Color(0.17, 0.13, 0.09, 0.96)
+const BADGE_RIM := Color(0.93, 0.90, 0.78, 0.95)
+const BADGE_RADIUS := [5.0, 6.5]
+
+var _host: Control
+var _layers := {}        ## row id -> {node, material, image, texture, mesh}
+var _on := {}            ## row id -> bool, the legend's switches (all on)
+var _badge_points := {}  ## badge row id -> PackedVector2Array lon/lat
+var _key := []
+var _lake_params_set := false
+
+
+func _init() -> void:
+	for row in ROWS:
+		_on[String(row["id"])] = true
+
+
+## The mesh layers, as children of the map control in draw order. Called once, from
+## map_view._ensure_layers(), so they sit behind its own draw and above the roster.
+func attach(host: Control) -> void:
+	_host = host
+	for spec in LAYERS + BADGES:
+		var layer := _layer(String(spec["id"]))
+		var node: Node2D = MapDrawLayer.new()
+		node.name = "Net_" + String(spec["id"])
+		node.show_behind_parent = true
+		node.painter = func(canvas: CanvasItem) -> void:
+			if layer["mesh"] != null:
+				canvas.draw_mesh(layer["mesh"], null)
+		node.material = layer["material"]
+		layer["node"] = node
+		host.add_child(node)
+
+
+## Reads the files and builds every mesh and glyph list. Missing or unreadable files
+## leave their layer empty (a fresh clone without data/network/ draws a bare map), and
+## a count of what was drawn is kept for the test.
+func build() -> void:
+	for spec in LAYERS:
+		var id := String(spec["id"])
+		var layer := _layer(id)
+		var rings: Array = []
+		for file in spec["files"]:
+			rings.append_array(_read(String(file)))
+		layer["count"] = rings.size()
+		layer["mesh"] = _lake_mesh(rings) if id == "lake" else MapNetMesh.build(rings, 0, float(spec.get("hop", 0.0)))
+		var side := 3 if id != "lake" else 1
+		layer["image"] = Image.create(1, side, false, Image.FORMAT_RGBAF)
+		layer["texture"] = ImageTexture.create_from_image(layer["image"])
+		layer["material"].set_shader_parameter("palette", layer["texture"])
+		if layer["node"] != null:
+			layer["node"].queue_redraw()
+	for spec in BADGES:
+		var id := String(spec["id"])
+		_badge_points[id] = _read_points(String(spec["file"]))
+		_layer(id)["mesh"] = MapNetMesh.build_badges(_badge_points[id], id, BADGE_RIM, PORT_BADGE if id == "port" else AIRPORT_BADGE)
+		if _layer(id)["node"] != null:
+			_layer(id)["node"].queue_redraw()
+	_key = []
+
+
+func set_row(id: String, on: bool) -> void:
+	if _on.has(id):
+		_on[id] = on
+
+
+func row_on(id: String) -> bool:
+	return bool(_on.get(id, false))
+
+
+## How many lines (rings, for the lakes) a layer drew from the files.
+func count(id: String) -> int:
+	return int(_layer(id).get("count", 0))
+
+
+func glyph_count(id: String) -> int:
+	return (_badge_points.get(id, PackedVector2Array()) as PackedVector2Array).size()
+
+
+func layer_node(id: String) -> Node2D:
+	return _layer(id).get("node")
+
+
+## The built mesh of a layer, null when its file gave nothing.
+func mesh_of(id: String) -> ArrayMesh:
+	return _layer(id).get("mesh")
+
+
+## Once per re-record: the layers take the camera's transform and their visibility,
+## and the palettes are rewritten only when the zoom step or the ground band moved.
+func project(transform: Transform2D, px_per_deg: float, zoom: float, ground_alpha: float, shown := true) -> void:
+	var drawn := shown and zoom >= MIN_ZOOM
+	for spec in LAYERS:
+		var id := String(spec["id"])
+		var layer := _layer(id)
+		if layer["node"] == null:
+			continue
+		var node: Node2D = layer["node"]
+		node.transform = transform
+		node.visible = drawn and row_on(id) and (id != "waterway" or zoom >= WATERWAY_ZOOM)
+		layer["material"].set_shader_parameter("px_per_deg", px_per_deg)
+	var radius := lerpf(BADGE_RADIUS[0], BADGE_RADIUS[1], clampf((zoom - GLYPH_ZOOM) / (WIDTH_TO - GLYPH_ZOOM), 0.0, 1.0))
+	for spec in BADGES:
+		var id := String(spec["id"])
+		var layer := _layer(id)
+		if layer["node"] == null:
+			continue
+		var node: Node2D = layer["node"]
+		node.transform = transform
+		node.visible = drawn and row_on(id) and zoom >= GLYPH_ZOOM
+		layer["material"].set_shader_parameter("px_per_deg", px_per_deg)
+		layer["material"].set_shader_parameter("radius_px", radius)
+	var key := [roundi(zoom * 20.0), roundi(ground_alpha * 40.0), zoom >= TIE_ZOOM]
+	if key != _key:
+		_key = key
+		_sync_palettes(zoom, ground_alpha)
+
+
+## The width of a layer's line at this zoom: its opening width growing to its width at
+## zoom 8, and staying there.
+static func width_at(id: String, zoom: float) -> float:
+	for spec in LAYERS:
+		if spec["id"] == id and spec.has("w"):
+			var w: Array = spec["w"]
+			return lerpf(float(w[0]), float(w[1]), clampf((zoom - WIDTH_FROM) / (WIDTH_TO - WIDTH_FROM), 0.0, 1.0))
+	return 0.0
+
+
+## The ink SWITCHES between the grounds, it does not blend: any mix of cream and brown
+## sits at the ground's own luminance and the line vanishes (the first frames at zoom 2,
+## and Diane's gate at 1.8: 1.1:1). So the hand-over is a narrow step where the two inks
+## give the same contrast on the land. MEASURED on the frames (median land pixel of
+## inland France, WCAG): band 0.53 cream 4.7 / brown 2.5; 0.76 cream 3.7 / brown 3.3;
+## 0.93 cream 3.0 / brown 3.9. They cross at about 0.78 (zoom 2.1), 3.4:1 either side.
+## (Diane's gate estimated 0.23 from a lighter photograph; the frames decide.)
+static func ink_share(ground_alpha: float) -> float:
+	return smoothstep(INK_FROM, INK_TO, ground_alpha)
+
+
+static func land_color(ground_alpha: float) -> Color:
+	return LAND_PHOTO.lerp(LAND_PAPER, ink_share(ground_alpha))
+
+
+static func water_color(ground_alpha: float) -> Color:
+	return WATER_PHOTO.lerp(WATER_PAPER, ink_share(ground_alpha))
+
+
+func _sync_palettes(zoom: float, ground_alpha: float) -> void:
+	var land := land_color(ground_alpha)
+	var water := water_color(ground_alpha)
+	var tie := TIE_PHOTO.lerp(TIE_PAPER, ink_share(ground_alpha))
+	for spec in LAYERS:
+		var id := String(spec["id"])
+		var layer := _layer(id)
+		var image: Image = layer.get("image")
+		if image == null:
+			continue
+		if id == "lake":
+			image.set_pixel(0, 0, Color(water, water.a * LAKE_SHARE))
+		else:
+			var is_rail := id == "railway"
+			image.set_pixel(0, 0, land if (id == "road" or is_rail) else water)
+			image.set_pixel(0, 1, Color(width_at(id, zoom), 0, 0, 1))
+			image.set_pixel(0, 2, Color(tie, 1.0 if is_rail and zoom >= TIE_ZOOM else 0.0))
+		(layer["texture"] as ImageTexture).update(image)
+	if not _lake_params_set:
+		_lake_params_set = true
+		# The fill shader plain: no edge band, no weave -- a wash.
+		var fill: ShaderMaterial = _layer("lake")["material"]
+		for key: String in ["band_px", "pattern_strength"]:
+			fill.set_shader_parameter(key, 0.0)
+		fill.set_shader_parameter("cap_range_deg", MapFillMesh.CAP_RANGE_DEG)
+		fill.set_shader_parameter("band_shade", 1.0)
+		fill.set_shader_parameter("band_gain", 1.0)
+		fill.set_shader_parameter("pattern_px", 7.0)
+
+
+## One badge drawn by canvas calls, for the legend's key only: the map's own are the
+## badge meshes (map_net_mesh.gd build_badges), the same disc, rim and glyph.
+static func badge(canvas: CanvasItem, at: Vector2, radius: float, kind: String) -> void:
+	canvas.draw_circle(at, radius + 0.8, BADGE_RIM)
+	canvas.draw_circle(at, radius, PORT_BADGE if kind == "port" else AIRPORT_BADGE)
+	var w := maxf(1.0, radius * 0.22)
+	for seg: Array in MapNetMesh.glyph(kind):  # the mesh's own segments, y up
+		canvas.draw_line(at + Vector2(seg[0].x, -seg[0].y) * radius, at + Vector2(seg[1].x, -seg[1].y) * radius, BADGE_RIM, w)
+
+
+func _layer(id: String) -> Dictionary:
+	if not _layers.has(id):
+		var material := ShaderMaterial.new()
+		material.shader = FILL_SHADER if id == "lake" else BADGE_SHADER if id in ["port", "airport"] else NET_SHADER
+		_layers[id] = {"node": null, "material": material, "image": null, "texture": null, "mesh": null, "count": 0}
+	return _layers[id]
+
+
+## Every line (a polygon's outer ring, for the lakes) of a GeoJSON file, lon/lat.
+static func _read(file: String) -> Array:
+	var out: Array = []
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(DIR + file))
+	if not parsed is Dictionary:
+		return out
+	for feature in parsed.get("features", []):
+		var geometry: Dictionary = feature["geometry"]
+		var coords = geometry["coordinates"]
+		match String(geometry["type"]):
+			"LineString":
+				out.append(_points(coords))
+			"MultiLineString":
+				for part in coords:
+					out.append(_points(part))
+			"Polygon":
+				out.append(bridged(coords))
+	return out
+
+
+static func _read_points(file: String) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(DIR + file))
+	if parsed is Dictionary:
+		for feature in parsed.get("features", []):
+			var c = feature["geometry"]["coordinates"]
+			out.append(Vector2(float(c[0]), float(c[1])))
+	return out
+
+
+static func _points(coords: Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for c in coords:
+		out.append(Vector2(float(c[0]), float(c[1])))
+	return out
+
+
+## A polygon with its holes as ONE ring: each hole, wound against the outer ring, is
+## joined to it by a zero-width bridge between their two nearest vertices, so the
+## fill mesh (which triangulates one ring at a time) leaves the island dry. A hole it
+## cannot bridge cleanly is dropped, which only washes that island with water.
+static func bridged(coords: Array) -> PackedVector2Array:
+	var ring := _dedupe(_points(coords[0]))
+	for k in range(1, coords.size()):
+		var hole := _dedupe(_points(coords[k]))
+		if hole.size() < 3:
+			continue
+		if Geometry2D.is_polygon_clockwise(hole) == Geometry2D.is_polygon_clockwise(ring):
+			hole.reverse()
+		var best := INF
+		var i := 0
+		var j := 0
+		for a in ring.size():
+			for b in hole.size():
+				var d := ring[a].distance_squared_to(hole[b])
+				if d < best:
+					best = d
+					i = a
+					j = b
+		var joined := PackedVector2Array()
+		joined.append_array(ring.slice(0, i + 1))
+		joined.append_array(hole.slice(j))
+		joined.append_array(hole.slice(0, j + 1))
+		joined.append_array(ring.slice(i))
+		if not Geometry2D.triangulate_polygon(joined).is_empty():
+			ring = joined
+	return ring
+
+
+static func _dedupe(line: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in line:
+		if out.is_empty() or not out[out.size() - 1].is_equal_approx(p):
+			out.append(p)
+	if out.size() > 1 and out[0].is_equal_approx(out[out.size() - 1]):
+		out.remove_at(out.size() - 1)
+	return out
+
+
+## The lakes as one fill mesh (map_fill_mesh.gd, one palette entry), holes bridged in.
+static func _lake_mesh(rings: Array) -> ArrayMesh:
+	return MapFillMesh.build([{"rings": rings, "regions": []}])["mesh"]

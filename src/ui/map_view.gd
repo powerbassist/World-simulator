@@ -60,7 +60,7 @@ const MapMarkers = preload("res://src/ui/map_markers.gd")
 const MapOutlines = preload("res://src/ui/map_outlines.gd")
 const MapCities = preload("res://src/ui/map_cities.gd")
 const MapPlants = preload("res://src/ui/map_plants.gd")
-const MapNetwork = preload("res://src/ui/map_network.gd")
+const MapNet = preload("res://src/ui/map_net.gd")
 const MapFillMesh = preload("res://src/ui/map_fill_mesh.gd")
 const MapDrawLayer = preload("res://src/ui/map_draw_layer.gd")
 const MapLineMesh = preload("res://src/ui/map_line_mesh.gd")
@@ -128,7 +128,10 @@ func is_placing() -> bool:
 
 const BASE_SCALE := 12.0  # screen pixels per degree, before zoom
 
-const MAX_ZOOM := 8.0
+## V5.4b: 32, four times the 8 the map stopped at. The road file is honest to about
+## 290 m a pixel, which is 32 (Diane's "How deep can the map zoom?"); the hillshade
+## ground is not, and fades to plain paper from 8 (MapGround.FLAT_FROM).
+const MAX_ZOOM := 32.0
 const DRAG_THRESHOLD := 6.0
 
 ## The furthest zoom out is no longer a constant. U2 picked 1.0 and U5a lowered it
@@ -192,6 +195,9 @@ var _pass_off: Dictionary = {}
 ## the old single pass drew them in. The three meshes are built once in setup()
 ## and never re-recorded: colour and width live in palettes the shaders read.
 var _raster_node: Node2D
+## The hillshade ground, its own layer so the flatten shader never reads the photograph
+## (a shallow sea is as bright as land there): only this node wears _ground_material.
+var _ground_node: Node2D
 var _world_node: Node2D
 var _fill_node: Node2D
 var _lines_node: Node2D
@@ -285,15 +291,11 @@ var _hovered_outline := ""
 var _hovered_plant: Array = []
 var _hover_screen := Vector2.ZERO
 
-## Built once in setup() from content that never mutates -- the graph, and each
-## region's cities[0]. Not rebuilt on the monthly hook the way _cities is: a
-## city's population is live state and a road's endpoints are not.
-var _spines: Array = []
-
-## How many spines the last _draw() SUBMITTED after the cull -- not how many
-## landed visible pixels, which is the distinction map_network.gd's own doc
-## draws. Read by tests/test_map_view.gd, which asserts the cull by number.
-var _spines_drawn: int = 0
+## V5.4b. The real network (src/ui/map_net.gd): five mesh layers behind this draw and
+## the port and airport badges in it. Built once in setup().
+var _net = MapNet.new()
+## The raster layer's material: past zoom 8 it flattens the hillshade to plain paper.
+var _ground_material: ShaderMaterial
 
 var _dragging := false
 var _drag_moved := 0.0
@@ -476,6 +478,7 @@ func _ensure_layers() -> void:
 	if _raster_node != null:
 		return
 	_raster_node = _add_layer("RasterLayer", _draw_raster)
+	_ground_node = _add_layer("GroundLayer", _draw_ground)
 	_world_node = _add_layer("WorldLines", _draw_world_borders)
 	_fill_node = _add_layer("RosterFills", _draw_roster_fills)
 	_lines_node = _add_layer("RosterLines", _draw_roster_lines)
@@ -488,6 +491,9 @@ func _ensure_layers() -> void:
 	_roster_line_material = ShaderMaterial.new()
 	_roster_line_material.shader = LINE_SHADER
 	_lines_node.material = _roster_line_material
+	_ground_material = MapGround.material()
+	_ground_node.material = _ground_material
+	_net.attach(self)
 
 
 ## Behind this control's own draw, in the order they are added (see _raster_node).
@@ -577,11 +583,6 @@ func setup(loader, state) -> void:
 	# Built here for _refresh_markers()'s reason: a hit test can happen before the
 	# first frame is drawn, and an empty list would answer it with "nothing here".
 	refresh_cities()
-
-	# Built here rather than in _draw() for the reason the city list is: content
-	# that never mutates is built once, and a first frame that finds an empty
-	# list draws a map with no roads on it.
-	_spines = MapNetwork.spines(loader)
 
 	# Built here as well as in _draw() for the reason _fit_zoom() is hooked in
 	# _notification(): a hit test can happen before the first frame is drawn, and
@@ -881,15 +882,14 @@ func zoom() -> float:
 	return _zoom
 
 
-func spines_drawn() -> int:
-	return _spines_drawn
+## The network's seam: the legend's switches and the tests read and write it here.
+func net() -> RefCounted:
+	return _net
 
 
-## The whole list's size, so a cull test can state its bound as a FRACTION of
-## the roster rather than as a figure that silently becomes a test of the
-## window size the day anyone changes it.
-func spine_count() -> int:
-	return _spines.size()
+func set_network_row(id: String, on: bool) -> void:
+	_net.set_row(id, on)
+	queue_redraw()
 
 
 ## Sets the zoom directly, for tests and probes. zoom_by() is the player's route
@@ -1074,8 +1074,6 @@ func _draw() -> void:
 	# tools/frame_probe.gd turns them off one at a time to ATTRIBUTE the map's
 	# cost by pass (map-platform-model §11). Nothing in the game sets _pass_off.
 	_project_layers()
-	if _on("spines"):
-		_draw_spines()
 	# Labels above city crosses: a brass cross over near-white text buried the
 	# name (B6), and text is what the cross points at. _refresh_markers() is a
 	# state read, not a draw, so the pins still draw last and stay on top.
@@ -1128,10 +1126,11 @@ func _draw_raster(canvas: CanvasItem) -> void:
 			var top_left := _lonlat_to_screen(MapRaster.LON_MIN, MapRaster.LAT_MAX)
 			var bottom_right := _lonlat_to_screen(MapRaster.LON_MAX, MapRaster.LAT_MIN)
 			canvas.draw_texture_rect(_texture, Rect2(top_left, bottom_right - top_left), false)
-	if a > 0.0:
-		var g_tl := _lonlat_to_screen(_ground_bounds.position.x, _ground_bounds.end.y)
-		var g_br := _lonlat_to_screen(_ground_bounds.end.x, _ground_bounds.position.y)
-		canvas.draw_texture_rect(_ground, Rect2(g_tl, g_br - g_tl), false, Color(1.0, 1.0, 1.0, a))
+
+
+## The hillshade over the photograph, flattened to paper past MapGround.FLAT_FROM.
+func _draw_ground(canvas: CanvasItem) -> void:
+	MapGround.draw(canvas, _ground, _ground_material, _ground_bounds, _zoom, ground_alpha(), _lonlat_to_screen)
 
 
 ## The content behind the layers, built once per setup(): the fill mesh, the two
@@ -1183,6 +1182,7 @@ func _build_layers(loader, ids: Array) -> void:
 	_roster_line_texture = ImageTexture.create_from_image(_roster_line_image)
 	_roster_line_material.set_shader_parameter("palette", _roster_line_texture)
 
+	_net.build()
 	_line_key = []
 	_fill_node.queue_redraw()
 	_world_node.queue_redraw()
@@ -1208,11 +1208,14 @@ func _project_layers() -> void:
 	_world_node.transform = t
 	_fill_node.transform = t
 	_lines_node.transform = t
+	_net.project(t, _kx, _zoom, ground_alpha(), _on("net"))
 	_raster_node.visible = _on("raster")
+	_ground_node.visible = _on("raster")
 	_world_node.visible = _on("world")
 	_fill_node.visible = _on("roster") and _on("roster_fill")
 	_lines_node.visible = _on("roster") and _on("roster_line")
 	_raster_node.queue_redraw()
+	_ground_node.queue_redraw()
 	if _loader == null:
 		return
 	_sync_fill_palette()
@@ -1397,33 +1400,6 @@ func _sync_line_palettes() -> void:
 	_roster_line_image.set_pixel(regional, 0, kind_colors["regional"])
 	_roster_line_image.set_pixel(regional, 1, Color(float(BORDER_KINDS["regional"]["width"]), 0, 0, 1))
 	_roster_line_texture.update(_roster_line_image)
-
-
-## The spine pass -- V3.4, between the roster fills and the labels. Over the land
-## it crosses and under every name and mark, which is where a road belongs on a
-## political map: it is the thing the marks sit ON.
-##
-## GATED ON CITY_MIN_ZOOM, the same number _draw_cities() uses rather than a
-## second one. A spine ends on two principal cities, so a spine drawn while
-## neither glyph is drawn is a line from nowhere to nowhere. Nothing was swept
-## for this -- the reason is structural, not a volume measurement, which is the
-## difference from the sweep that set CITY_MIN_POP.
-##
-## Culled in DEGREES against the view before anything is projected, which is
-## docs/map-platform-model.md §7's "cull first, transform second" in its own
-## words. The list is static content, so reading live lon/lat bounds carries no
-## staleness class: the spines are content, read once.
-func _draw_spines() -> void:
-	_spines_drawn = 0
-	if _zoom < CITY_MIN_ZOOM:
-		return
-	var pad := CULL_PAD_PX / (BASE_SCALE * _zoom)
-	var view := visible_lonlat_rect().grow(pad)
-	_spines_drawn = MapNetwork.draw_spines(
-		self, _spines, view,
-		func(lon: float, lat: float) -> Vector2: return _lonlat_to_screen(lon, lat),
-		size, ground_alpha()
-	)
 
 
 ## Every permanent name on the map, nation and (since V4.10b) city, drawn from
