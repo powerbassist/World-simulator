@@ -265,9 +265,7 @@ func _ready() -> void:
 	# says *where* a project is, and the panel already says everything else about
 	# it. Registered further down, so this connects to a window that exists by the
 	# time a click can happen.
-	_map_view.project_clicked.connect(func(_project_id: String):
-		_windows.open("projects")
-	)
+	_map_view.project_clicked.connect(func(_project_id: String): _windows.open("projects"))
 	# V2.2b, the register's own route. The cross names the city; the panel says
 	# everything else about it. open_city() sets the city BEFORE it opens the tab,
 	# _on_nation_clicked's order, so the content settles before the window sizes
@@ -778,6 +776,7 @@ func _exit_tree() -> void:
 func _wire_hud() -> void:
 	_hud.clock_cluster.pause_pressed.connect(ClockHolds.press_pause.bind(self))
 	_hud.clock_cluster.speed_selected.connect(_set_speed_by_hand)
+	preload("res://src/ui/hold_reason.gd").wire(self)
 	_hud.title_bar.save_load_requested.connect(func():
 		_save_from_menu = false
 		_save_load_panel.show()
@@ -1304,7 +1303,7 @@ func _settle_decision() -> void:
 	# Every answer re-reads why the clock holds, settled or not: an answer on a
 	# clock the player paused left the answered event's line up until another
 	# hold replaced it (QA's pre-gate B RECORD 4). A running clock clears it.
-	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
+	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").announce(self))
 
 
 ## Whether an event still owns the clock: an unseen arrival, or an interrupt on the
@@ -1385,7 +1384,7 @@ func _open_summit(target_id: String, arrival_before: Dictionary) -> void:
 	# clock holds while it is open; the summit window's close lets it go.
 	_holds.hold("summit", true)
 	_summit_panel.show_summit(summit)
-	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
+	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").line(self))
 
 
 ## The panel's verdict. The effects ride Legislature.apply_effects() -- the
@@ -1464,7 +1463,7 @@ func _hold_for_decision() -> void:
 	if _stack != null and _stack.top() < ScreenStack.SCENE:
 		_hud.inbox.slide_in()
 	# V5.1-d1b3: every hold says why, where the clock is, and raises its card.
-	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
+	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").announce(self))
 
 
 ## The other half of the deferral above: a scene or a system screen went with an
@@ -1473,7 +1472,7 @@ func _hold_for_decision() -> void:
 func _on_stack_top_changed(from: int, to: int) -> void:
 	_hud.map_legend.show_placing(to == ScreenStack.PLACEMENT)
 	_holds.on_screen(from, to)
-	_hud.clock_cluster.refresh(_clock)
+	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").line(self))
 	# Out of a system screen a player who ran past an interrupt keeps that choice.
 	if from >= ScreenStack.SCENE and to < ScreenStack.SCENE and _decision_holds_clock() \
 			and (from == ScreenStack.SCENE or _clock.paused):
@@ -1565,7 +1564,7 @@ func _enforce_term_start_programme() -> void:
 		true,
 	)
 	_holds.hold("programme", true)
-	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
+	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").announce(self))
 
 
 ## The panel emits; main performs. Programme.choose() refuses rather than
@@ -1591,7 +1590,7 @@ func _on_programme_chosen(entry_id: String) -> void:
 	_drop_programme_card()
 	if _holds.holds("programme"):
 		_holds.release("programme")
-		_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").show(self))
+		_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").line(self))
 	_update_top_bar()
 	_windows.mark_all_dirty()
 

@@ -54,8 +54,8 @@ func _process(_delta: float) -> bool:
 		_check_the_clock_never_widens("text 100")
 		# #439 pass 2 T3/T4 with a hold reason under the date.
 		var clock = _main._hud.clock_cluster
-		clock._reason.text = "The month is closing, and every hold says why"  # i18n: ok test fixture
-		clock._reason.show()
+		clock._set_lines({"who": "game", "head": "Paused by the game", "link": {"card": "probe"},  # i18n: ok test fixture
+			"cause": "The month is closing, and every hold says why"})
 		_main._hud.ribbon.mark_dirty()
 	elif _frame == 5:
 		_check_the_lane_sits_on_the_plate("a hold reason shown")
