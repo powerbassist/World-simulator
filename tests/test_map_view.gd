@@ -780,8 +780,10 @@ func _check_roads_staged() -> bool:
 			if map._raster_node.material != null or map._ground_node.material != map.get("_ground_material"):
 				_fail("the ground material is not on the GroundLayer alone")
 			var flat: float = (map.get("_ground_material") as ShaderMaterial).get_shader_parameter("flat_amount")
-			if not is_equal_approx(flat, 1.0):
-				_fail("the ground is not flat at zoom 32 (flat_amount %s)" % flat)
+			# V5.4b: the tile pyramid carries the relief to zoom 40, so at 32 the ground is
+			# NOT papered over; without the pyramid it would be (MapGround.flat_for).
+			if not is_equal_approx(flat, 0.0):
+				_fail("the ground is papered over at zoom 32 although the tiles cover it (flat_amount %s)" % flat)
 			map.set_zoom_for_test(1.0)
 			_stage = 4
 		4:

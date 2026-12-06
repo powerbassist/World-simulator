@@ -12,15 +12,21 @@ Per-nation figures the World Bank publishes for no year at all (Serbian, Montene
 
 Border geometry sourced from Natural Earth (https://www.naturalearthdata.com/), public domain -- admin-0 for the world outlines beyond the roster and the roster's label anchors (the roster's own outlines are the dissolve of its regions, see below), and since V4.11a2 admin-1 (1:10m) for the regions of Ukraine, Belarus, Bosnia and Herzegovina, Moldova and Kosovo.
 
+Credit: Natural Earth
+
 ## NASA Blue Marble
 
 Satellite map imagery from NASA's Earth Observatory — Blue Marble: Next Generation, topography and bathymetry, December 2004 (https://visibleearth.nasa.gov/collection/1484/blue-marble). Public domain.
 
 Committed at `assets/map/blue_marble_5400x2700.jpg`. NASA imagery requires no attribution; credited anyway, so the source of the one large binary in the repo is recoverable without archaeology.
 
+Credit: NASA Blue Marble
+
 ## ESA WorldCover (V5.4b)
 
 Land-cover classes from the ESA WorldCover 10 m 2021 v200 map (https://esa-worldcover.org), licensed CC BY 4.0 (the text is committed at `LICENSES/CC-BY-4.0.txt`): © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Changes made: `tools/worldcover_generate.py` reads the 148 m overview of the map's tiles, folds its eleven classes into five (trees, open land, built-up, bare, snow and ice) and resamples them to the ground's grid at 128 px/deg; the result is committed at `assets/map/worldcover_classes.gpack`. Simplified for the game and not an official product of ESA or the ESA WorldCover consortium.
+
+Credit: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium
 
 ## Material Symbols
 
@@ -113,7 +119,9 @@ The shares and start quantities in `data/domains/*.json`, read on 2026-11-01; ea
 
 ## Union co-financing (V5.3 c')
 
-`data/units/cofinancing.json` and `tools/cohesion_categories.json` cite Regulation (EU) 2021/1060 (Articles 63, 105, 112), Commission Implementing Decisions (EU) 2021/1130 and 2021/1131 and 2014/99/EU, read on EUR-Lex through the Publications Office of the European Union, and Eurostat `demo_r_d2jan` for population weights. Union legal texts are reused under Commission Decision 2011/833/EU; Eurostat data under its re-use policy (equivalent to CC BY 4.0). Credit: (c) European Union, https://eur-lex.europa.eu and https://ec.europa.eu/eurostat.
+`data/units/cofinancing.json` and `tools/cohesion_categories.json` cite Regulation (EU) 2021/1060 (Articles 63, 105, 112), Commission Implementing Decisions (EU) 2021/1130 and 2021/1131 and 2014/99/EU, read on EUR-Lex through the Publications Office of the European Union, and Eurostat `demo_r_d2jan` for population weights. Union legal texts are reused under Commission Decision 2011/833/EU; Eurostat data under its re-use policy (equivalent to CC BY 4.0).
+
+Credit: (c) European Union, https://eur-lex.europa.eu and https://ec.europa.eu/eurostat.
 
 ## Construction register, France (V5.3 c')
 
@@ -137,6 +145,10 @@ The shares and start quantities in `data/domains/*.json`, read on 2026-11-01; ea
 
 **EuroGlobalMap 2026** (`roads_egm.geojson`, `waterways_egm.geojson`, and the region geometry `data/geo/regions.geojson`). This dataset includes Intellectual Property from European National Mapping and Cadastral Authorities and is licensed on behalf of these by EuroGeographics. Original dataset is available for free at https://www.mapsforeurope.org. Terms of the licence available at https://www.mapsforeurope.org/licence. All attribution statements can be found at https://ome-download-data.s3.eu-west-1.amazonaws.com/euro-global-map/documents/EGM+Attribution+statements.pdf. (c) EuroGeographics 2026. Great Britain: contains Ordnance Survey data (c) Crown copyright and database right 2026, Open Government Licence v3.0. The licence text is committed at `LICENSES/LicenseRef-EuroGeographics-OpenData.txt`.
 
+Credit: © EuroGeographics
+
 **Natural Earth v5.1.2**, 1:10m, public domain (`roads_ne.geojson` for Albania, Belarus, Bosnia and Herzegovina, Montenegro and Turkey, `rail_ne.geojson`, `rivers_ne.geojson`, `lakes_ne.geojson`, `ports_ne.geojson`, `airports_ne.geojson`).
 
 **OpenStreetMap** (`rail_speed_osm.json`: rail line speed and electrification per pair of regions across Europe, from Geofabrik's Europe extract of 2026-12-04). (c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright. This file is made available under the Open Database License (ODbL), https://opendatacommons.org/licenses/odbl/1-0/; the licence text is committed at `LICENSES/ODbL-1.0.txt` and the method is `tools/network_import.py`.
+
+Credit: © OpenStreetMap contributors
