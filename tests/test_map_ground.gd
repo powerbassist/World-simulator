@@ -31,6 +31,7 @@ func _init() -> void:
 	_check_asset_decodes()
 	_check_bounds_cover_roster()
 	_check_no_load()
+	_check_shader_half_texel()
 	_finish()
 
 
@@ -102,6 +103,14 @@ func _check_bounds_cover_roster() -> void:
 				if not b.has_point(pt):
 					_failures.append("roster nation %s has a point %s outside the ground %s" % [id, pt, b])
 					return
+
+
+## QA's survivor m7 on the land-cover wash: the class map is sampled at texel centres, so the shader itself
+## shifts by half a texel. GroundCover.wash_at mirrors it on the CPU, a separate copy a test of that copy cannot
+## hold to the shader: pin the shader's own line.
+func _check_shader_half_texel() -> void:
+	if not MapGround.SHADER.code.contains("* cover_texels - 0.5"):
+		_failures.append("the ground shader no longer samples the class map at texel centres (`* cover_texels - 0.5`)")
 
 
 func _check_no_load() -> void:
