@@ -26,22 +26,12 @@ addons/*
 # prices it rather than arrived at because the editor put it there.
 !addons/dialogue_manager/
 
-# Sample content AssetLib downloads unpack into the project root rather than
-# under addons/. Same reasoning as the rule above — large, re-downloadable, and
-# not this game: road_demos/ is road generation, demo/ is a combat sample with
-# agents and fireballs. Kept on disk so the demos still open in the editor.
-road_demos/
-demo/
-@icons picker.html
-
 # The Godot MCP bridge registration. Per-machine by construction -- it names an
 # absolute path to a globally-installed npm package, and the addon it talks to is
 # itself gitignored above. Regenerate it from Project -> Tools -> MCP Toolkit ->
 # Write .mcp.json, or copy the form in docs/tooling.md. tools/check_mcp.sh says
 # so out loud when it is missing.
 .mcp.json
-
-export.cfg
 
 # export_presets.cfg IS committed (the Windows release preset: no secrets, no machine
 # paths); tools/export_windows.py builds from it. A preset that ever needs a key, a
@@ -104,6 +94,17 @@ docs/superpowers/
 # Agent vision scratch (godot-agent-vision skill) — captures never stage
 .gdskills/
 
+# A second copy of the .claude/skills a Codex-style agent reads (.agents/skills/), written on
+# this machine by the agent runtime, older than the committed skills and not kept in step
+# with them. Per-machine like .codex/ above; the committed skills are the .claude/ ones.
+.agents/
+
+# The session notes, handoffs and card files each child keeps in its own checkout
+# (.superpowers/sdd/). The main checkout hides them with an untracked .gitignore of `*`
+# inside sdd/, which a worktree and a fresh clone never get, so every child's `git status`
+# showed `?? .superpowers/`. Nothing under it is tracked.
+.superpowers/
+
 # Claude Code's per-machine state under .claude/: the session checkouts and the
 # local permission overrides. Both were ignored only by one clone's
 # .git/info/exclude and the author's global ignore, which a fresh clone gets
@@ -125,21 +126,13 @@ tools/_apply_corrections.py
 tools/_merge_traits.py
 tools/fetch_photos.py
 tools/portraits_photo_sources.json
+# A copy of one of the private files above made before an edit (.bak-before-...): the same
+# private record under another name, so the same rule.
+*.bak*
 
-# The review fleet's working dir (file snapshots, diffs, comment fetches the
-# ultra's lenses leave mid-pass). Gitignored so a running pass never drowns
-# git status -- and EMPTIED at every block closeout, same rule as the
-# .superpowers/sdd scratch: working space, not storage. The * catches the
-# per-PR suffix a pass appends (.review-tmp48/ and friends).
-.review-tmp*
-.review_tmp*
-.review-tmp*.gd
-.review_tmp*.gd
-# The audit fleet's root-level fetch scratch (PR comment dumps), plus the
-# Windows `nul` redirect artifact its subshells keep minting.
-pr4*.md
-pr4*.json
-pr4*.txt
+# The Windows `nul` redirect artifact: a Git Bash `> nul` (cmd's null device, not bash's
+# /dev/null) writes a real file of that name, which Windows then cannot delete the usual way.
+# Any agent's shell can mint one, so it stays ignored.
 nul
 # Written for the length of one tools/screenshot_all.py run (display/window/size/no_focus=true);
 # a stale one leaves the game without keyboard focus, so it is never committed.
