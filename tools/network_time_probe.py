@@ -88,26 +88,29 @@ class World:
         self.city0: dict[str, tuple] = {}
         self.region_cities: dict[str, list] = {}
         self.gdp_share: dict[str, float] = {}
+        self.pop_share: dict[str, float] = {}
         for f in sorted((root / "data/regions").glob("*.json")):
             for r in _read(f)["regions"]:
                 self.region_nation[r["id"]] = f.stem
                 self.city0[r["id"]] = tuple(r["cities"][0]["lonlat"])
                 self.region_cities[r["id"]] = r["cities"]
                 self.gdp_share[r["id"]] = float(r.get("gdp_share", 0.0))
-        # src/core/capital.gd's rule: the city named as the capital, else the largest.
+                self.pop_share[r["id"]] = float(r.get("share", 0.0))
+        # src/core/capital.gd's rule: the first city named as the capital, else the largest
+        # by region share x city share, in the loader's region order.
         self.capital: dict[str, tuple] = {}
         for f in sorted((root / "data/nations").glob("*.json")):
-            n = _read(f)
-            want = _fold(str(n.get("capital", "")))
-            best, best_s = None, -1.0
+            want = _fold(str(_read(f).get("capital", "")))
+            best, best_s, named = None, -1.0, False
             for rid, nat in self.region_nation.items():
-                if nat != f.stem:
+                if nat != f.stem or named:
                     continue
                 for c in self.region_cities[rid]:
                     if want and _fold(c["name"]) == want:
-                        best, best_s = (rid, tuple(c["lonlat"])), 9e9
-                    elif best_s < 9e9 and c["share"] > best_s:
-                        best, best_s = (rid, tuple(c["lonlat"])), c["share"]
+                        best, named = (rid, tuple(c["lonlat"])), True
+                        break
+                    if self.pop_share[rid] * c["share"] > best_s:
+                        best, best_s = (rid, tuple(c["lonlat"])), self.pop_share[rid] * c["share"]
             if best:
                 self.capital[f.stem] = best
 
@@ -204,10 +207,19 @@ class World:
     def use_rows(self, path: str) -> None:
         """`express OUT`'s file in place of the shipped rail rows, priced by the runtime's own
         rule (rail_hours: unknown km at the nations' profile), not by the routing's 115 km/h:
-        the time-routed 1-hop rows replace their edge's row, the express rows join as rail edges."""
+        a time-routed 1-hop row replaces its edge's row where it is faster, the express rows
+        join as rail edges."""
         d = json.loads(Path(path).read_text(encoding="utf-8"))
         for k, v in d["one_hop"].items():
-            self.rail_osm[tuple(k.split("-"))] = {"km": v["km"], "speed": v["speed"]}
+            # The import's rule: the re-routed row replaces the shipped one only where it
+            # prices faster (13 of 455 would be over 10 % slower: station joins, unknown km).
+            key, shipped = tuple(k.split("-")), self.rail_osm.get(tuple(k.split("-")))
+            self.rail_osm[key] = {"km": v["km"], "speed": v["speed"]}
+            if shipped is not None:
+                new_h = self.rail_hours(*key)[0]
+                self.rail_osm[key] = shipped
+                if new_h < self.rail_hours(*key)[0]:
+                    self.rail_osm[key] = {"km": v["km"], "speed": v["speed"]}
         for e in d["express"]:
             self.rail_osm[(e["a"], e["b"])] = {"km": e["km"], "speed": e["speed"]}
         self.express = [(e["a"], e["b"]) for e in d["express"]]
@@ -257,7 +269,8 @@ def path_to(prev, src, dst):
 def _hm(h):
     if h is None or h == math.inf:
         return "  -  "
-    return "%d:%02d" % (int(h), round((h - int(h)) * 60) % 60)
+    m = round(h * 60)  # minutes first, so 3.996 h reads 4:00, never 3:00
+    return "%d:%02d" % (m // 60, m % 60)
 
 
 def cmd_pairs(w: World, args) -> int:
@@ -327,15 +340,15 @@ def cmd_decay(w: World, args) -> int:
     """DECAY re-derived by network-model 6's rule: the mean cost at the 10-hop row of the
     continental component, in the new unit, beside the old km figure from the same code."""
     kw = _kw(args)
-    hop_adj = {r: [(v, 1.0) for v, _ in lst] for r, lst in _old_adjacency(w).items()}
+    hops = _continental_hops(w)
     old = _old_adjacency(w)
     new, _ = w.adjacency("best", **kw)
     t0 = time.time()
-    hops, d_old, d_new = _all_pairs(hop_adj), _all_pairs(old), _all_pairs(new)
+    d_old, d_new = _all_pairs(old), _all_pairs(new)
     print("[probe] three all-pairs tables in %.1f s" % (time.time() - t0), flush=True)
     ecc = [max(row.values()) for row in hops.values()]
-    print("mean eccentricity %.2f hops, diameter %d (V2.7 at 112 regions: 9.65, 13)" % (
-        sum(ecc) / len(ecc), max(ecc)))
+    print("continental component: %d of %d regions; mean eccentricity %.2f hops, diameter %d"
+          " (V2.7 at 112 regions: 9.65, 13)" % (len(hops), len(w.endowment), sum(ecc) / len(ecc), max(ecc)))
     row = round(sum(ecc) / len(ecc))
     for h in (9, 10, 11, row - 1, row, row + 1):
         pairs = [(s, t) for s in hops for t, n in hops[s].items() if n == h]
@@ -371,11 +384,23 @@ def _old_adjacency(w: World):
     return adj
 
 
+def _continental_hops(w: World) -> dict:
+    """Hop counts inside network-model 6's continental component: the largest component of the
+    land edges, the three fixed links counted as land (they carry trains), ferries left out, so
+    an island's sea edge does not stretch the mean eccentricity the rule reads."""
+    adj = {r: [] for r in w.endowment}
+    for a, b, _, kind in w.edges:
+        if kind != "sea" or (a, b) in FIXED_LINKS:
+            adj[a].append((b, 1.0))
+            adj[b].append((a, 1.0))
+    comp = max((set(dijkstra(adj, r)[0]) for r in adj), key=len)
+    return {r: {t: n for t, n in dijkstra(adj, r)[0].items()} for r in comp}
+
+
 def _rule_decay_hours(w: World, new) -> float:
     """network-model 6's rule in hours: the mean shortest time at the hop row nearest the
-    graph's mean eccentricity."""
-    hop_adj = {r: [(v, 1.0) for v, _ in lst] for r, lst in _old_adjacency(w).items()}
-    hops = _all_pairs(hop_adj)
+    continental component's mean eccentricity."""
+    hops = _continental_hops(w)
     ecc = [max(row.values()) for row in hops.values()]
     row = round(sum(ecc) / len(ecc))
     d = _all_pairs(new)
@@ -636,7 +661,7 @@ EXPRESS_HOPS = 3        # candidate pairs: principal cities two or three region 
 EXPRESS_GAIN = 0.15     # kept where the direct time beats the chain by more than this share
 EXPRESS_SLACK = 0.05    # pruned where the other rows already give its time within this share
 SNAP_KM = 5.0           # a city joins the OSM rail graph at its nearest junction within this
-JOIN_KM = 2.0           # a dangling line end joins another stretch within this (the gate's 2 km)
+JOIN_KM = 2.0           # a dangling line end joins its nearest other node within this (the gate's 2 km)
 JOIN_KMH = 30.0         # through a station throat
 
 
@@ -709,7 +734,10 @@ def _osm_graph(path: Path):
     tree = cKDTree(coords * scale)
     joins = 0
     for u in np.nonzero(deg == 1)[0]:
-        for j in tree.query_ball_point(coords[u] * scale, JOIN_KM / 111.32):
+        # One join per dangling end, to its nearest other node: joining every node in reach
+        # (725 435 joins against 13 590) tied ends to parallel track mid-line, a shortcut each.
+        near = tree.query_ball_point(coords[u] * scale, JOIN_KM / 111.32)
+        for j in sorted((j for j in near if j != u), key=lambda j: haversine_km(coords[u], coords[j]))[:1]:
             if j != u:
                 d = haversine_km(coords[u], coords[j])
                 rows.append(int(u))
@@ -842,7 +870,8 @@ def cmd_express(w: World, args) -> int:
     for label, a, b, real in PAIRS:
         before = dijkstra(w.adjacency("rail", **kw)[0], a)[0].get(b)
         after = dijkstra(adj, a)[0].get(b)
-        print("%-17s  %-5s  %-6s  %-5s  %5.2f" % (label, _hm(real), _hm(before), _hm(after), after / real))
+        print("%-17s  %-5s  %-6s  %-5s  %5.2f" % (label, _hm(real), _hm(before), _hm(after),
+                                                    after / real if after else float("nan")))
     if args.out:
         Path(args.out).write_text(json.dumps({"express": express, "one_hop": {
             "%s-%s" % k: v for k, v in found.items() if v["hops"] == 1}}, indent=1), encoding="utf-8", newline="\n")
@@ -866,7 +895,7 @@ def cmd_selftest(w: World, args) -> int:
     segs = [((0.10, -1), (0.10, 1)), ((0.109, -1), (0.109, 1)), ((0.60, -1), (0.60, 1)), ((2, -1), (2, 1))]
     assert _crossings(a, b, segs) == (3, 2), _crossings(a, b, segs)
     assert _classify(float("nan")) == "water" and _classify(1.9) == "plain" and _classify(12.0) == "mountain"
-    assert _hm(2.5) == "2:30"
+    assert _hm(2.5) == "2:30" and _hm(3.996) == "4:00"
     print("selftest OK")
     return 0
 
