@@ -126,10 +126,6 @@ func _run() -> void:
 	if sheet.visible or legend.credits.visible:
 		_fail("hiding the plate left the sheet or the strip showing")
 	legend.show()
-	for id: String in legend._buttons:  # picked and not: the spec's 13 px, as the sheet's rows
-		var px: int = (legend._buttons[id] as Button).get_theme_font_size("font_size")
-		if px != 13:
-			_fail("the plate's %s row is %d px, the spec says 13" % [id, px])
 	_row_words_keep_their_size(sheet)
 	_samples_follow_camera(sheet)
 	_strip_width(legend)

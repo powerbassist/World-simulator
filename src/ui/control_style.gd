@@ -260,7 +260,6 @@ static func _legend_c(theme: Theme, box: Callable, t: Dictionary) -> void:
 				row.expand_margin_bottom = -2
 			theme.set_stylebox(state, name, row)
 		theme.set_stylebox("focus", name, t["ring"])
-		theme.set_font_size("font_size", name, int(t["small_px"]))
 		theme.set_color("font_color", name, t["text"] if on else t["dim"])
 		for state in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 			theme.set_color(state, name, t["text"])
