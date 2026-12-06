@@ -18,8 +18,10 @@ extends SceneTree
 const ResultTone = preload("res://src/ui/result_tone.gd")
 const ProposalNote = preload("res://src/ui/proposal_note.gd")
 const EffectsLedger = preload("res://src/ui/effects_ledger.gd")
+const DevConsole = preload("res://src/ui/dev_console.gd")
 
 const SLOT := "__test_load_inbox__"
+const CONSOLE_SLOT := "__test_load_inbox_console__"
 const LONG := "The first sentence of a long dispatch sets the scene. The second sentence carries the detail the player opened the note for. The third goes on past any fold, so More has something to show."
 
 var _failures: Array[String] = []
@@ -31,6 +33,9 @@ var _last := ""
 var _next := ""
 var _term_body := ""
 var _interrupt := ""
+## A third quiet entry the quiet-month call brought (never_holds), in its last month: it never holds.
+var _called := ""
+var _console_saved: Array = []
 var _waiting := ""
 ## A step to call once the frame count reaches _then_frame (a fresh main's first frames after a load).
 var _then := ""
@@ -87,13 +92,17 @@ func _stage_and_save() -> void:
 		if bool(ev.interrupt) or ev.choices.is_empty():
 			continue
 		Events.announce(ns, ev, now, Events.region_names(ns, _main._loader))
-		var entry: Dictionary = ns.event_queue[-1]
+		var entry: Dictionary = ns.event_queue.filter(func(e): return String(e["event_id"]) == String(ev.id))[0]  # the queue sorts by severity
 		if _last == "":
 			_last = String(entry["event_id"])
 			entry["months_left"] = 1
-		else:
+		elif _next == "":
 			_next = String(entry["event_id"])
 			entry["months_left"] = 2
+		else:
+			_called = String(entry["event_id"])
+			entry["months_left"] = 1
+			entry["never_holds"] = true
 			break
 	# An interrupt beside them: it holds through its own path (main._enforce_interrupt), so a load
 	# leaves it out of the unseen set, as no played arrival's quiet entry stands for it (pass 2 T7).
@@ -167,6 +176,10 @@ func _check_the_guard_sees_the_desk() -> void:
 		_fail("the load does not hold the clock for the decision in its last month")
 	if unseen.has(_interrupt):
 		_fail("the loaded interrupt entered the unseen set: %s" % str(unseen))
+	# What the quiet-month call brought waits and lapses to a note: no unseen mark, so nothing holds
+	# the clock for it, even in its last month (QA's mutant d).
+	if _called == "" or unseen.has(_called):
+		_fail("the loaded never_holds decision '%s' entered the unseen set: %s" % [_called, str(unseen)])
 	# A month before: unseen, quiet, so the guard catches it when its last month comes.
 	if not unseen.has(_next) or bool(unseen[_next]):
 		_fail("the other decision is not unseen and quiet after the load: %s" % str(unseen))
@@ -203,6 +216,21 @@ func _check_the_cleared_term_stays_cleared() -> void:
 func _check_no_term_card_a_month_on() -> void:
 	_check_no_term_card("a month after the load")
 	_check_bad_rows_are_skipped()
+	# The dev console's save, the one QA saves through, writes the block too (QA's mutant i).
+	_main._hud.front_page.dismiss()  # a front page up at the save comes back as its note: settle it first
+	_console_saved = _describe(_main)
+	var error: String = DevConsole.MainHost.new(_main, null).save_game(CONSOLE_SLOT)
+	if error != "":
+		_fail("the console's save refused: %s" % error)
+	_main = _main._on_load_requested(CONSOLE_SLOT)
+	_then = "_check_the_console_save_came_back"
+	_then_frame = _frame + 4
+
+
+func _check_the_console_save_came_back() -> void:
+	var now := _describe(_main)
+	if _console_saved.is_empty() or str(now) != str(_console_saved):
+		_fail("a console save does not bring the inbox back:\n saved %s\n loaded %s" % [str(_console_saved), str(now)])
 	_finish()
 
 
@@ -256,6 +284,7 @@ func _fail(msg: String) -> void:
 
 func _finish() -> void:
 	DirAccess.remove_absolute("user://saves/%s.json" % SLOT)
+	DirAccess.remove_absolute("user://saves/%s.json" % CONSOLE_SLOT)
 	if _failures.is_empty():
 		print("test_load_inbox: all checks passed")
 	for f in _failures:
