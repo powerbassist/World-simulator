@@ -26,7 +26,7 @@ extends RefCounted
 const K = preload("res://src/sim/network_constants.gd")
 
 ## Two caches, both correctness-neutral and both load-bearing for the harness: the
-## graph is CONTENT, so the 213x213 endowment-adjusted distance table is a property
+## graph is CONTENT, so the 277x277 km-equivalent distance table is a property
 ## of the committed file and never changes during a run -- computing it fresh per
 ## call would put a full Dijkstra sweep inside every month of every nation. The
 ## index memo catches the other repetition: migration and unrest read the same
@@ -68,36 +68,44 @@ const MEMO_MAX := 32
 static var _memo: Array = []
 
 
-## region id -> [[neighbour_id, km], ...], both directions, sorted by neighbour id.
+## region id -> [[neighbour_id, cost], ...], both directions, sorted by neighbour id.
+## The cost is km-equivalent: an edge's hours by its best mode x V_REF (V5.4c,
+## src/sim/network_time.gd priced them at load into `hours`), and each express row
+## (`express`, [a, b, hours]) joins as one more cost edge between two principal cities.
+##
+## THE ENDOWMENT LEFT THE COST AT V5.4c. It shortened an edge (km / endowment) while an
+## edge cost great-circle km; once an edge costs its routed line's hours it would count
+## the road twice, and as a speed it read Warsaw-Krakow at ten hours (spec 1.2). It keeps
+## its other job, the foreign regions' MASS in _foreign_part(). A graph with no `hours`
+## (a hand-built one) costs each edge its km: hours at V_REF, the same unit.
 ##
 ## Sorted because a Dictionary's insertion order must never reach a result --
 ## Siting.site()'s tie rule, and here it is what makes a Dijkstra reproducible when
 ## two routes tie to the float.
 static func adjacency(graph: Dictionary) -> Dictionary:
 	var out: Dictionary = {}
-	var endowment: Dictionary = graph.get("endowment", {})
-	for region_id in endowment.keys():
+	for region_id in graph.get("endowment", {}).keys():
 		out[region_id] = []
-	for edge in graph.get("edges", []):
-		var a: String = String(edge[0])
-		var b: String = String(edge[1])
-		var km: float = float(edge[2])
-		if not out.has(a) or not out.has(b):
-			continue
-		# THE ENDOWMENT SHORTENS THE EDGE RATHER THAN WEIGHTING THE REGION, and that
-		# is where a transport network belongs: a motorway is a property of the
-		# crossing, not of either end. The mean of the two endowments, so a
-		# well-served region cannot make its poorly-served neighbour's side cheap.
-		var served: float = 0.5 * (float(endowment.get(a, 1.0)) + float(endowment.get(b, 1.0)))
-		var cost: float = km / maxf(served, 0.05)
-		(out[a] as Array).append([b, cost])
-		(out[b] as Array).append([a, cost])
+	var edges: Array = graph.get("edges", [])
+	var hours: Array = graph.get("hours", [])
+	for i in edges.size():
+		var cost: float = float(hours[i]) * K.V_REF if i < hours.size() else float(edges[i][2])
+		_link(out, String(edges[i][0]), String(edges[i][1]), cost)
+	for row in graph.get("express", []):
+		_link(out, String(row[0]), String(row[1]), float(row[2]) * K.V_REF)
 	for region_id in out.keys():
 		(out[region_id] as Array).sort_custom(func(x, y): return String(x[0]) < String(y[0]))
 	return out
 
 
-## Shortest endowment-adjusted distance from one region to every region it can reach.
+static func _link(out: Dictionary, a: String, b: String, cost: float) -> void:
+	if not out.has(a) or not out.has(b):
+		return
+	(out[a] as Array).append([b, cost])
+	(out[b] as Array).append([a, cost])
+
+
+## Shortest km-equivalent cost from one region to every region it can reach.
 ## Dijkstra with a linear scan for the frontier: 112 nodes and 251 edges, so a heap
 ## would be a data structure carrying no information (Region.region_of_city()'s own
 ## argument about an index).
@@ -183,7 +191,7 @@ static func accessibility(graph: Dictionary, weights: Dictionary) -> Dictionary:
 			var mass: float = float(weights.get(other, 0.0))
 			if mass <= 0.0:
 				continue
-			potential += (mass - float(endowment.get(other, 0.0))) * exp(-float(d) / maxf(K.DECAY_KM, 1.0))
+			potential += (mass - float(endowment.get(other, 0.0))) * exp(-float(d) / (K.DECAY_H * K.V_REF))
 		raw[region_id] = potential
 	var weighted: float = 0.0
 	var total: float = 0.0
@@ -220,6 +228,14 @@ static func accessibility(graph: Dictionary, weights: Dictionary) -> Dictionary:
 static func distance_row(graph: Dictionary, from_id: String) -> Dictionary:
 	var rows: Dictionary = _distance_rows(graph)
 	return rows[from_id] if rows.has(from_id) else distances_from(graph, from_id)
+
+
+## Hours of travel between two regions' principal cities over the network, INF where
+## none -- V5.4c, the president's journeys (src/sim/diplomacy_travel.gd). The table's
+## row over V_REF: the same one Dijkstra the index and industry read.
+static func hours_between(graph: Dictionary, from_id: String, to_id: String) -> float:
+	var d = distance_row(graph, from_id).get(to_id)
+	return INF if d == null else float(d) / K.V_REF
 
 
 ## The 112 shortest-path rows, built once per distinct graph and reused. See the
@@ -285,7 +301,7 @@ static func _foreign_part(graph: Dictionary) -> Dictionary:
 			var d = dist.get(other)
 			if d == null:
 				continue
-			sum += float(endowment.get(other, 0.0)) * exp(-float(d) / maxf(K.DECAY_KM, 1.0))
+			sum += float(endowment.get(other, 0.0)) * exp(-float(d) / (K.DECAY_H * K.V_REF))
 		out[String(region_id)] = sum
 	_foreign_graph = graph
 	_foreign_rows = out

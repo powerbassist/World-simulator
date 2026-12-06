@@ -471,6 +471,11 @@ func _test_campaign_is_a_leaf() -> void:
 		# edge reaches no file that preloads this one.
 		if trimmed.contains("res://src/sim/party_money.gd"):
 			continue
+		# V5.4c: the journey's pricing is shared with the diary. diplomacy_travel.gd is a
+		# stateless reader whose one sim preload, network.gd, is a leaf of its own
+		# (tests/test_network.gd), so the edge reaches no file that preloads this one.
+		if trimmed.contains("res://src/sim/diplomacy_travel.gd"):
+			continue
 		_fail("campaign.gd preloads a system: `%s`" % trimmed)
 
 

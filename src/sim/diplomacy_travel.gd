@@ -7,19 +7,52 @@ extends RefCounted
 
 const DK = preload("res://src/sim/diplomacy_constants.gd")
 const Capital = preload("res://src/core/capital.gd")
+const Region = preload("res://src/core/region.gd")
+## V5.4c: the network's hours. Both leaves -- network.gd preloads only its constants --
+## so campaign.gd can read this file and stay a leaf in the sense its test checks.
+const Net = preload("res://src/sim/network.gd")
+const NK = preload("res://src/sim/network_constants.gd")
 
 
 ## Diplomacy.travel_days()'s body, moved here at V5.1-0d so diplomacy.gd could take
 ## the embassy register without growing past its size baseline. The contract is
-## that function's comment.
+## that function's comment; the pricing is days_for_hours(city_hours()), capital to
+## capital.
 static func days(loader, from_id: String, to_id: String) -> int:
-	var from_lonlat: Variant = capital_lonlat(loader, from_id)
-	var to_lonlat: Variant = capital_lonlat(loader, to_id)
-	if from_lonlat == null or to_lonlat == null:
+	var from_city = Capital.city(loader, from_id)
+	var to_city = Capital.city(loader, to_id)
+	if from_city == null or to_city == null:
+		capital_lonlat(loader, from_id if from_city == null else to_id)  # its error
 		return DK.TRAVEL_DAYS_MAX
-	var km := haversine_km(from_lonlat, to_lonlat)
-	var days_n := int(ceil(km / DK.TRAVEL_KM_PER_DAY))
-	return clampi(days_n, DK.TRAVEL_DAYS_MIN, DK.TRAVEL_DAYS_MAX)
+	return days_for_hours(city_hours(loader, from_id, from_city, to_id, to_city))
+
+
+## RULE A (V5.4c spec 1.6, the parent's ruling, 2026-12-06): a journey takes
+## TRAVEL_H_PER_DAY hours of travel a day over the network, clamped as before. It
+## replaced 280 km a day of great-circle: the network the player builds shortens the
+## president's trips. The president does not fly -- air is not a mode, and a flight
+## would make every trip one day and the diary's scarcity nothing. GATED by
+## tools/day_probe.gd D2: an unplaceable share under 25 % re-opens the call.
+static func days_for_hours(hours: float) -> int:
+	if hours == INF:
+		return DK.TRAVEL_DAYS_MAX  # no route is never free (TRAVEL_DAYS_MAX's rule)
+	return clampi(int(ceil(hours / DK.TRAVEL_H_PER_DAY)), DK.TRAVEL_DAYS_MIN, DK.TRAVEL_DAYS_MAX)
+
+
+## Best hours from one city to another: the access leg from each city to its region's
+## principal city (the graph's node, `cities[0]`) at road pace over the median detour,
+## and the network's shortest hours between the two regions. INF where either city
+## has no region or no route joins them.
+static func city_hours(loader, from_nation: String, from_city, to_nation: String, to_city) -> float:
+	var from_region = Region.region_of_city(loader.regions.get(from_nation, []), String(from_city.id))
+	var to_region = Region.region_of_city(loader.regions.get(to_nation, []), String(to_city.id))
+	if from_region == null or to_region == null:
+		return INF
+	return _leg(from_region, from_city) 		+ Net.hours_between(loader.region_graph, String(from_region.id), String(to_region.id)) 		+ _leg(to_region, to_city)
+
+
+static func _leg(region, city) -> float:
+	return haversine_km(city.lonlat, region.cities[0].lonlat) * NK.DETOUR / NK.ROAD_KMH
 
 
 ## A nation's capital as a lon/lat, or null -- src/core/capital.gd's rule, the one
@@ -34,8 +67,7 @@ static func capital_lonlat(loader, nation_id: String) -> Variant:
 
 
 ## Great-circle distance in kilometres. Half the haversine, on a mean-earth
-## radius; the precision is beside the point when the answer is rounded up to
-## whole days against a 280 km rate.
+## radius; it prices only the short access legs, rounded into whole days.
 static func haversine_km(a: Vector2, b: Vector2) -> float:
 	const EARTH_RADIUS_KM := 6371.0
 	var lon1 := deg_to_rad(a.x)

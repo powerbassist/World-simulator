@@ -134,13 +134,11 @@ extends RefCounted
 const K = preload("res://src/sim/campaign_constants.gd")
 const OpinionK = preload("res://src/sim/opinion_constants.gd")
 const ElectionK = preload("res://src/sim/election_constants.gd")
-## The travel rate and clamps only. The pricing is this file's own -- a campaign
-## meeting prices capital-to-principal-city, a journey Diplomacy.travel_days() has no
-## shape for -- so the formula is repeated here rather than borrowed, with the rate
-## still owned by the one constants file. (The alternative, a shared geo leaf, would
-## need tests/test_campaign.gd's leaf check widened past `_constants.gd` preloads;
-## eight lines of haversine is the cheaper contract to keep.)
+## The travel clamps. The pricing is diplomacy_travel.gd's (V5.4c rule A), shared
+## rather than quoted since the network priced it: a stateless leaf over network.gd, a
+## leaf too, so tests/test_campaign.gd's leaf check names it.
 const DK = preload("res://src/sim/diplomacy_constants.gd")
+const Travel = preload("res://src/sim/diplomacy_travel.gd")
 const LK = preload("res://src/sim/legislature_constants.gd")
 ## V5.1-0d (G1): which city is the capital, the map's and the diary's one rule. A
 ## src/core reader rather than a system, so the leaf check lets it through.
@@ -304,15 +302,16 @@ static func site_city_name(loader, ns, region_id: String) -> String:
 
 
 ## Days the journey from the capital to the region's principal city occupies -- the
-## same pricing Diplomacy.travel_days() applies between capitals, applied inside one
-## nation. The formula is quoted rather than borrowed (see the DK preload note).
+## same pricing Diplomacy.travel_days() applies between capitals (rule A, V5.4c),
+## applied inside one nation.
 static func travel_days_to(ns, loader, region_id: String) -> int:
-	var from_lonlat = _capital_lonlat(loader, ns.id)
-	var city = principal_city(loader, ns, region_id)
-	if from_lonlat == null or city == null:
+	return _days_to_city(loader, ns.id, Capital.city(loader, ns.id), principal_city(loader, ns, region_id))
+
+
+static func _days_to_city(loader, nation_id: String, capital, city) -> int:
+	if capital == null or city == null:
 		return int(DK.TRAVEL_DAYS_MAX)
-	var km := _haversine_km(from_lonlat, city.lonlat)
-	return clampi(int(ceil(km / DK.TRAVEL_KM_PER_DAY)), int(DK.TRAVEL_DAYS_MIN), int(DK.TRAVEL_DAYS_MAX))
+	return Travel.days_for_hours(Travel.city_hours(loader, nation_id, capital, nation_id, city))
 
 
 ## The site's reach factor for ONE month: fresh reach-per-day times the unspoken
@@ -343,7 +342,7 @@ static func fresh_factor(ns, loader, region_id: String) -> float:
 	var weight_sum := 0.0
 	var fresh := 0.0
 	var found := false
-	var from_lonlat = _capital_lonlat(loader, ns.id)
+	var capital = Capital.city(loader, ns.id)
 	for region in loader.regions.get(ns.id, []):
 		var city = null
 		for candidate in region.cities:
@@ -353,10 +352,7 @@ static func fresh_factor(ns, loader, region_id: String) -> float:
 			continue
 		var share: float = float(ns.region_pop_share[String(region.id)]) \
 			* float(ns.city_pop_share[String(city.id)])
-		var days := int(DK.TRAVEL_DAYS_MAX)
-		if from_lonlat != null:
-			days = clampi(int(ceil(_haversine_km(from_lonlat, city.lonlat) / DK.TRAVEL_KM_PER_DAY)),
-				int(DK.TRAVEL_DAYS_MIN), int(DK.TRAVEL_DAYS_MAX))
+		var days := _days_to_city(loader, ns.id, capital, city)
 		var value := share / float(days)
 		weighted += value * 1.0
 		weight_sum += 1.0
@@ -366,25 +362,6 @@ static func fresh_factor(ns, loader, region_id: String) -> float:
 	if not found or weight_sum <= 0.0:
 		return 1.0
 	return fresh / (weighted / weight_sum)
-
-
-static func _capital_lonlat(loader, nation_id: String) -> Variant:
-	return Capital.lonlat(loader, nation_id)
-
-
-## Great-circle distance in kilometres, Diplomacy._haversine_km()'s formula quoted
-## (see the DK preload note above for why it is not preloaded from there).
-static func _haversine_km(a: Vector2, b: Vector2) -> float:
-	const EARTH_RADIUS_KM := 6371.0
-	var lon1 := deg_to_rad(a.x)
-	var lat1 := deg_to_rad(a.y)
-	var lon2 := deg_to_rad(b.x)
-	var lat2 := deg_to_rad(b.y)
-	var dlat := lat2 - lat1
-	var dlon := lon2 - lon1
-	var h := sin(dlat * 0.5) * sin(dlat * 0.5) \
-		+ cos(lat1) * cos(lat2) * sin(dlon * 0.5) * sin(dlon * 0.5)
-	return 2.0 * EARTH_RADIUS_KM * asin(minf(1.0, sqrt(h)))
 
 
 # --- The window ------------------------------------------------------------------

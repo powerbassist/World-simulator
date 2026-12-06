@@ -136,13 +136,13 @@ func _check_meeting_gate() -> void:
 ## V2.4a. Travel is real duration off the register's own coordinates, so the
 ## table is pinned on its SHAPE rather than on every number: the neighbour is
 ## the shortest trip, nobody is under a day, nobody is over the ceiling, and
-## Rome -- the tier doc's own example -- is four days out of Paris. The rate
-## itself was swept by tools/day_probe.gd and found interior to its grid; this
-## pins the shipped rate against drift.
+## Rome -- the tier doc's own example -- is two days out of Paris under V5.4c's
+## rule A (8.4 network hours at 8 a day; docs/design/v5.4c-network-spec.md 1.6;
+## it was four at 280 great-circle km a day). This pins the rule against drift.
 func _check_travel_table() -> void:
 	var rome := Diplomacy.travel_days(_loader, PLAYER, "ITA")
-	if rome != 4:
-		_failures.append("Paris-Rome prices at %d days, not the anchored 4 -- the rate or the register moved" % rome)
+	if rome != 2:
+		_failures.append("Paris-Rome prices at %d days, not rule A's 2 -- the network or the rule moved" % rome)
 	var belgium := Diplomacy.travel_days(_loader, PLAYER, "BEL")
 	var spain := Diplomacy.travel_days(_loader, PLAYER, "ESP")
 	if belgium >= spain:
