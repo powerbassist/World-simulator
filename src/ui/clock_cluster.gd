@@ -251,7 +251,7 @@ func _set_lines(said: Dictionary) -> void:
 	_line_link = said.get("link", {})
 	_full = cause
 	_fmt = String(said.get("fmt", ""))
-	_name = String(said.get("name", ""))
+	_name = String(said.get("subject", ""))
 	_head.text = head
 	_head.theme_type_variation = UiTheme.WARN_TEXT if _who == "game" else UiTheme.CAPTION_CHROME
 	_head.visible = not head.is_empty()

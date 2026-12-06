@@ -513,7 +513,7 @@ func _check_the_clock_mark() -> void:
 	_enter("DECISION")
 	var long_name := "The harvest that failed over there and the long winter after it"
 	cluster._set_lines({"who": "game", "head": "Paused by the game", "link": {"card": "probe"}, "fmt": "Answer “%s”, then Space",
-		"name": long_name, "cause": "Answer “%s”, then Space" % long_name})
+		"subject": long_name, "cause": "Answer “%s”, then Space" % long_name})
 	var font: Font = cluster._link.get_theme_font("font")
 	if cluster._column.size.x < 10.0:
 		_fail("premise: the clock's column has no width")
