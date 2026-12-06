@@ -96,7 +96,7 @@ func _ready() -> void:
 	net_heading.text = tr("NETWORK")
 	_network.add_child(net_heading)
 	for row in MapNet.ROWS:
-		_network.add_child(_network_row(String(row["id"]), tr(String(row["label"])), String(row["kind"])))
+		_network.add_child(_network_row(String(row["id"]), tr(String(row["label"])), String(row["kind"])))  # i18n: row-ok MapNet.ROWS is a const table of msgids, not a data row
 	var credit := _row_label(tr("© EuroGeographics, Natural Earth"))
 	_network.add_child(credit)
 
