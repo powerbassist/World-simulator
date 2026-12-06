@@ -19,8 +19,9 @@ extends RefCounted
 ## THE MESHES ARE BUILT ONCE (V4.10c): colour and width are palette texels rewritten
 ## when the zoom or the ground band moves; a pan moves one transform per layer.
 ##
-## Not drawn, on purpose: ferries are inside the road lines with no tag (they draw as
-## road until the importer tags them), waterways have no rank (all are drawn), and
+## Not drawn, on purpose: ferries are inside the road lines with no tag, so a road
+## segment over FERRY_HOP degrees (a sea leg) is cut out until the importer tags them,
+## waterways have no rank (all are drawn), and
 ## high-speed rail waits for the importer's line-to-edge list, which does not exist
 ## yet. The credit row for OpenStreetMap waits with it.
 
@@ -48,11 +49,15 @@ const ROWS := [
 ## Draw order of the mesh layers, bottom first. Each: its row id, the files it reads
 ## and the width in screen pixels at the opening zoom and at zoom 8 (and beyond: the
 ## widths stay as they are at 8, the card's call, until the frames say otherwise).
+## A road segment longer than this many degrees is a ferry leg (the files tag no ferry; a
+## road's vertices are under half a degree apart bar one NE road at 0.51): not drawn in
+## road ink across open water. Measured over roads_egm: legs of 0.55 to 3.98 degrees.
+const FERRY_HOP := 0.53
 const LAYERS := [
 	{"id": "lake", "files": ["lakes_ne.geojson"]},
 	{"id": "river", "files": ["rivers_ne.geojson"], "w": [0.9, 1.3]},
 	{"id": "waterway", "files": ["waterways_egm.geojson"], "w": [1.6, 2.3]},
-	{"id": "road", "files": ["roads_egm.geojson", "roads_ne.geojson"], "w": [1.2, 1.9]},
+	{"id": "road", "files": ["roads_egm.geojson", "roads_ne.geojson"], "w": [1.2, 1.9], "hop": FERRY_HOP},
 	{"id": "railway", "files": ["rail_ne.geojson"], "w": [1.7, 3.0]},
 ]
 
@@ -134,7 +139,7 @@ func build() -> void:
 		for file in spec["files"]:
 			rings.append_array(_read(String(file)))
 		layer["count"] = rings.size()
-		layer["mesh"] = _lake_mesh(rings) if id == "lake" else MapNetMesh.build(rings)
+		layer["mesh"] = _lake_mesh(rings) if id == "lake" else MapNetMesh.build(rings, 0, float(spec.get("hop", 0.0)))
 		var side := 3 if id != "lake" else 1
 		layer["image"] = Image.create(1, side, false, Image.FORMAT_RGBAF)
 		layer["texture"] = ImageTexture.create_from_image(layer["image"])

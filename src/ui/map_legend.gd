@@ -113,7 +113,8 @@ func _ready() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 6)
 	column.add_child(gap)
-	column.add_child(_row_label(tr("© EuroGeographics, Natural Earth")))
+	# Two lines on purpose (the plate is 196 px: one line wrapped at "Natural" and left "Earth" alone).
+	column.add_child(_row_label(tr("© EuroGeographics,\nNatural Earth")))
 
 	# The re-show keeps whatever state the last caller handed in; without it the
 	# trade stops would revert to the empty literal table on every hover.
@@ -279,7 +280,7 @@ func _draw_sample(sample: Control, kind: String) -> void:
 		"water":
 			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE_SIZE.x, mid.y), water, 2.0)
 		"river":
-			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE_SIZE.x, mid.y), water, 1.2)
+			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE_SIZE.x, mid.y), water, 1.6)
 		"lake":
 			sample.draw_rect(Rect2(Vector2(2, 2), SAMPLE_SIZE - Vector2(4, 4)), Color(water, water.a * MapNet.LAKE_SHARE))
 		_:

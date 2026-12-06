@@ -175,6 +175,16 @@ func _area(ring: PackedVector2Array) -> float:
 
 
 func _check_mesh() -> void:
+	# A FERRY LEG IS NOT DRAWN IN ROAD INK: a 4-degree hop (Iceland to the Faroes) cuts the
+	# line, so each coast keeps its own run and nothing crosses the sea.
+	var hop := PackedVector2Array([Vector2(0, 60), Vector2(0.1, 60), Vector2(4, 60), Vector2(4.1, 60)])
+	var cut := MapNetMesh.build([hop], 0, MapNet.FERRY_HOP)
+	var whole := MapNetMesh.build([hop])
+	if (whole.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() != 18 or (cut.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() != 12:
+		_fail("the ferry hop is still drawn: whole line 18 indices, cut line 12 expected")
+	for spec in MapNet.LAYERS:
+		if spec["id"] == "road" and float(spec.get("hop", 0.0)) != MapNet.FERRY_HOP:
+			_fail("the road layer does not cut ferry legs")
 	var line := PackedVector2Array([Vector2(0, 0), Vector2(0.01, 0), Vector2(0.03, 0)])
 	var mesh := MapNetMesh.build([line, PackedVector2Array([Vector2(1, 1), Vector2(1, 1)])])
 	if mesh == null:

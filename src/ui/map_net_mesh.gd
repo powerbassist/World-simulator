@@ -21,41 +21,19 @@ const ALONG_STEP := 0.001
 
 
 ## lines: Array[PackedVector2Array] in DRAW order. Returns null when no line had two
-## distinct points.
-static func build(lines: Array, palette_index := 0) -> ArrayMesh:
+## distinct points. max_hop > 0 cuts a line at any segment longer than that many degrees
+## (east-west scaled by cos latitude): a road's vertices are dense, so a long hop is a
+## ferry leg across open water, and the line ends at each coast instead of crossing it.
+static func build(lines: Array, palette_index := 0, max_hop := 0.0) -> ArrayMesh:
 	var verts := PackedVector2Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	var lo := float(palette_index & 255) / 255.0
 	var hi := float(palette_index >> 8) / 255.0
-	for line: PackedVector2Array in lines:
-		var pts := _clean(line)
-		var count := pts.size()
-		if count < 2:
-			continue
-		var normals := PackedVector2Array()
-		for i in count - 1:
-			var d := (pts[i + 1] - pts[i]).normalized()
-			normals.append(Vector2(-d.y, d.x))
-		var base := verts.size()
-		var along := 0.0
-		for i in count:
-			if i > 0:
-				along += pts[i].distance_to(pts[i - 1])
-			var steps := int(roundf(along / ALONG_STEP)) % 65536
-			var tag := Color(lo, hi, float(steps & 255) / 255.0, float(steps >> 8) / 255.0)
-			var miter := _miter(normals, i)
-			verts.append(pts[i])
-			colors.append(tag)
-			uvs.append(miter)
-			verts.append(pts[i])
-			colors.append(tag)
-			uvs.append(-miter)
-		for i in count - 1:
-			var a0 := base + 2 * i
-			var a1 := base + 2 * (i + 1)
-			indices.append_array([a0, a1, a0 + 1, a0 + 1, a1, a1 + 1])
+	for whole: PackedVector2Array in lines:
+		for pts in _runs(_clean(whole), max_hop):
+			_strip(pts, verts, colors, uvs, indices, lo, hi)
 	if indices.is_empty():
 		return null
 	var arrays := []
@@ -67,6 +45,52 @@ static func build(lines: Array, palette_index := 0) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
+
+
+## The line cut at every hop over max_hop (the whole line when max_hop is 0).
+static func _runs(pts: PackedVector2Array, max_hop: float) -> Array:
+	if max_hop <= 0.0 or pts.size() < 2:
+		return [pts]
+	var out: Array = []
+	var run := PackedVector2Array([pts[0]])
+	for i in range(1, pts.size()):
+		var d := pts[i] - pts[i - 1]
+		d.x *= cos(deg_to_rad(pts[i].y))
+		if d.length() > max_hop:
+			out.append(run)
+			run = PackedVector2Array()
+		run.append(pts[i])
+	out.append(run)
+	return out
+
+
+static func _strip(pts: PackedVector2Array, verts: PackedVector2Array, colors: PackedColorArray,
+		uvs: PackedVector2Array, indices: PackedInt32Array, lo: float, hi: float) -> void:
+	var count := pts.size()
+	if count < 2:
+		return
+	var normals := PackedVector2Array()
+	for i in count - 1:
+		var d := (pts[i + 1] - pts[i]).normalized()
+		normals.append(Vector2(-d.y, d.x))
+	var base := verts.size()
+	var along := 0.0
+	for i in count:
+		if i > 0:
+			along += pts[i].distance_to(pts[i - 1])
+		var steps := int(roundf(along / ALONG_STEP)) % 65536
+		var tag := Color(lo, hi, float(steps & 255) / 255.0, float(steps >> 8) / 255.0)
+		var miter := _miter(normals, i)
+		verts.append(pts[i])
+		colors.append(tag)
+		uvs.append(miter)
+		verts.append(pts[i])
+		colors.append(tag)
+		uvs.append(-miter)
+	for i in count - 1:
+		var a0 := base + 2 * i
+		var a1 := base + 2 * (i + 1)
+		indices.append_array([a0, a1, a0 + 1, a0 + 1, a1, a1 + 1])
 
 
 ## The vertex's push direction, over the half width: the two segments' normals joined,
