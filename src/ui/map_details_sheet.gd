@@ -162,8 +162,9 @@ static func line_sample_px(id: String) -> float:
 	return MapNet.width_at(id, MapNet.view_zoom)
 
 
-static func river_sample_px(ppd: float) -> float:
-	return maxf(MapNet.river_stroke(0.0, ppd).x, 1.0)
+## A river with no width datum, at least 1 px: a thinner line can fall between two pixel rows and draw nothing.
+static func river_sample_px() -> float:
+	return maxf(MapNet.width_at("river", MapNet.view_zoom), 1.0)
 
 
 func _draw_sample(sample: Control, kind: String) -> void:
@@ -181,10 +182,8 @@ func _draw_sample(sample: Control, kind: String) -> void:
 					sample.draw_line(Vector2(x, mid.y - 1.5), Vector2(x, mid.y + 1.5), MapNet.TIE_PHOTO, 1.0)
 					x += 6.0
 		"river":
-			# The class-0 stroke the map draws, straight: no wave, no icon (the author, 2026-12-06). Its width is the
-			# map's, but at least 1 px (a 0.75 px line can fall between two pixel rows and draw nothing); its opacity is not the
-			# map's either (0.30 would be nothing on a dark sheet). A sample never reads as an absent row.
-			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE.x, mid.y), water, river_sample_px(MapNet.view_ppd))
+			# The map's plain river stroke, straight: no wave, no icon (the author, 2026-12-06).
+			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE.x, mid.y), water, river_sample_px())
 		"lake":
 			sample.draw_rect(Rect2(Vector2(0, 0), SAMPLE), Color(water, water.a * MapNet.LAKE_SHARE))
 		"cover":

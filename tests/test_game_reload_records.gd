@@ -51,7 +51,6 @@ const NOT_PER_GAME := {
 	"map_credits.gd:table": "the credit rows read from data/credits.json (a test sets a stub), a cache",
 	"map_credits.gd:_read": "whether that file was tried",
 	"map_net.gd:view_zoom": "the camera zoom the map last projected, a view cache the details sheet's samples read",
-	"map_net.gd:view_ppd": "the camera's pixels per degree at that projection, a view cache",
 	"map_raster.gd:_cached": "the decoded map raster, a cache",
 	"map_raster.gd:_attempted": "whether that raster was tried",
 	"motion.gd:override": "a test's override of motion",

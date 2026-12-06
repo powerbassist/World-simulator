@@ -126,8 +126,6 @@ func _run() -> void:
 	if sheet.visible or legend.credits.visible:
 		_fail("hiding the plate left the sheet or the strip showing")
 	legend.show()
-	if sheet.river_sample_px(0.0) < 1.0 or sheet.river_sample_px(22.2) < 1.0:
-		_fail("the River sample is under 1 px: at interface size 1.0 it covers no pixel row and reads as an absent line")
 	for id: String in legend._buttons:  # picked and not: the spec's 13 px, as the sheet's rows
 		var px: int = (legend._buttons[id] as Button).get_theme_font_size("font_size")
 		if px != 13:
@@ -162,8 +160,11 @@ func _samples_follow_camera(sheet) -> void:
 	for zoom: float in [2.0, 7.0]:
 		net.project(Transform2D.IDENTITY, 12.0 * zoom, zoom, 1.0)
 		widths.append(sheet.line_sample_px("road"))
-		if not is_equal_approx(MapNet.view_ppd, 12.0 * zoom) or not is_equal_approx(widths[-1], MapNet.width_at("road", zoom)):
-			_fail("after a projection at zoom %s the samples read ppd %s and a road of %s px" % [zoom, MapNet.view_ppd, widths[-1]])
+		if not is_equal_approx(widths[-1], MapNet.width_at("road", zoom)):
+			_fail("after a projection at zoom %s the road sample is %s px" % [zoom, widths[-1]])
+		var river: float = sheet.river_sample_px()
+		if river < 1.0 or not is_equal_approx(river, maxf(1.0, MapNet.width_at("river", zoom))):  # under 1 px it can cover no pixel row
+			_fail("the River sample at zoom %s is %s px" % [zoom, river])
 	if widths[1] <= widths[0]:
 		_fail("the road sample does not widen from zoom 2 to 7: %s" % [widths])
 
