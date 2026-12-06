@@ -669,8 +669,8 @@ def _osm_graph(path: Path):
                 if len(pts) > 1:
                     ways.append((np.array([key(p) for p in pts], dtype=np.int64),
                                  np.array(pts, dtype=np.float64), b))
-            if len(ways) % 200_000 == 0:
-                print("[express] %d ways read, %.0f s" % (len(ways), time.time() - t0), flush=True)
+                    if len(ways) % 200_000 == 0:
+                        print("[express] %d ways read, %.0f s" % (len(ways), time.time() - t0), flush=True)
     allk = np.concatenate([w_[0] for w_ in ways])
     uniq, counts = np.unique(allk, return_counts=True)
     ends = np.concatenate([w_[0][[0, -1]] for w_ in ways])
@@ -787,6 +787,8 @@ def cmd_express(w: World, args) -> int:
                     shares[bnd] = shares.get(bnd, 0.0) + kmv
                     total += kmv
                     node = prv
+                if total <= 0.0:
+                    continue  # both cities on one node: no line measured, today's row stands
                 access = (snap[a][1] + snap[pb][1]) * DETOUR_FALLBACK / 30.0  # to the line, town pace
                 found[(pa, pb)] = {"hops": h, "hours": float(dist[bi, tgt]) + access, "km": total,
                                    "speed": {k: round(v / total, 3) for k, v in sorted(shares.items())} if total else {}}
