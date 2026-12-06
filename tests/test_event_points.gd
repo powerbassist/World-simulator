@@ -14,7 +14,10 @@ extends SceneTree
 ##   - a group near its offset bound moves less, on the card as in the game (the authored
 ##     offset times 40 would be wrong there);
 ##   - the months to half and nine tenths are what Opinion's own ticks give;
-##   - the read writes nothing, and costs milliseconds, not a world copy, a call.
+##   - the read writes nothing, and costs milliseconds, not a world copy, a call;
+##   - the card's sectors are the regulation burden answering really moves: every choice of
+##     every event that names a company effect, answered on a world copy, and a sector at the
+##     register's bound, where the authored burden would be wrong (#514, QA's m7/m8).
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
@@ -23,6 +26,7 @@ const EventPoints = preload("res://src/sim/event_points.gd")
 const Opinion = preload("res://src/sim/opinion.gd")
 const OpinionK = preload("res://src/sim/opinion_constants.gd")
 const LK = preload("res://src/sim/legislature_constants.gd")
+const CK = preload("res://src/sim/companies_constants.gd")
 const EffectTags = preload("res://src/ui/effect_tags.gd")
 
 const EVENT := "for_neighbour_checks"
@@ -46,6 +50,8 @@ func _init() -> void:
 	_check_months(state, loader)
 	_check_cost(state, loader)
 	_check_money_everywhere(state, loader)
+	_check_sectors_everywhere(state, loader)
+	_check_sector_at_the_bound(state, loader)
 	_check_no_ownership_bill(loader)
 	_finish()
 
@@ -177,6 +183,50 @@ func _check_money_everywhere(state, loader) -> void:
 		_fail("no choice in content books money: the sweep pins nothing")
 
 
+## Every choice of every event: the card's sectors are what the answer, given for real on a world
+## copy, moves each sector's regulation burden by; a choice with no company effect names none.
+func _check_sectors_everywhere(state, loader) -> void:
+	var moved := 0
+	for ev in loader.events:
+		var read := EventPoints.of(state, loader, String(ev.id))
+		for choice in ev.choices:
+			var choice_id := String(choice.get("id", ""))
+			var told: Dictionary = read["choices"][choice_id]["sectors"]
+			var company: Dictionary = (choice.get("effects", {}) as Dictionary).get("company", {})
+			if company.is_empty():
+				if not told.is_empty():
+					_fail("%s.%s has no company effect, the card names sectors %s" % [ev.id, choice_id, told])
+				continue
+			var world = state.duplicate_state()
+			var ns = world.player()
+			var was: Dictionary = ns.regulation_burden.duplicate()
+			_deliver(world, loader, ns, String(ev.id))
+			if Events.answer(world, loader, String(ev.id), choice_id).is_empty():
+				_fail("%s.%s: the answer did not land" % [ev.id, choice_id])
+				continue
+			for sector in ns.regulation_burden.keys() + told.keys():
+				var booked := float(ns.regulation_burden.get(sector, 0.0)) - float(was.get(sector, 0.0))
+				if absf(booked - float(told.get(sector, 0.0))) > EPS:
+					_fail("%s.%s, %s: the burden moved %.4f, the card said %.4f" % [ev.id, choice_id, sector, booked, float(told.get(sector, 0.0))])
+				moved += 1 if absf(booked) > EPS else 0
+	if moved == 0:
+		_fail("no company choice moved a burden: the sweep pins nothing")
+
+
+## A sector at the register's bound moves only what the bound leaves: industry at -0.98 has 0.02 to
+## give, so deregulating (-0.15) books -0.02 on the card as in the game, not the authored -0.15.
+func _check_sector_at_the_bound(state, loader) -> void:
+	var world = state.duplicate_state()
+	var ns = world.player()
+	ns.regulation_burden["industry"] = -CK.REGULATION_BURDEN_MAX + 0.02
+	var told := float(EventPoints.of(world, loader, "sector_shock")["choices"]["deregulate"]["sectors"].get("industry", 0.0))
+	_deliver(world, loader, ns, "sector_shock")
+	Events.answer(world, loader, "sector_shock", "deregulate")
+	var booked := float(ns.regulation_burden["industry"]) - (-CK.REGULATION_BURDEN_MAX + 0.02)
+	if absf(told + 0.02) > EPS or absf(booked - told) > EPS:
+		_fail("industry at its bound: the card said %.4f, the answer booked %.4f, the bound leaves -0.02" % [told, booked])
+
+
 ## The read copies the nation alone because the applier writes only the nation; an ownership
 ## bill (Bills.adopt) is the one channel that writes outside it.
 func _check_no_ownership_bill(loader) -> void:
@@ -186,10 +236,10 @@ func _check_no_ownership_bill(loader) -> void:
 				_fail("%s.%s carries an ownership bill: EventPoints' nation copy no longer holds" % [ev.id, choice.get("id")])
 
 
-func _deliver(world, loader, ns) -> void:
+func _deliver(world, loader, ns, event_id := EVENT) -> void:
 	var month := Events._absolute_month(int(world.year), int(world.month))
-	if not Events._deliver(world, ns, loader, Events.event_by_id(loader, EVENT), month, true):
-		_fail("the event did not reach the desk")
+	if not Events._deliver(world, ns, loader, Events.event_by_id(loader, event_id), month, true):
+		_fail("%s did not reach the desk" % event_id)
 
 
 func _events_row(causes: Dictionary) -> float:
