@@ -189,6 +189,10 @@ jobs:
           python tools/check_uids.py
       - name: Screenshot driver selftest (a size folder must match its interface size)
         run: python tools/screenshot_all.py --selftest
+      - name: Shipped portrait credits are current
+        run: |
+          python tools/portrait_credits.py --selftest
+          python tools/portrait_credits.py --check
       - name: Voice pipeline selftest (no network)
         run: python tools/voice_pipeline.py --selftest
       - name: Element catalogue selftest (synthetic frames, no Godot)

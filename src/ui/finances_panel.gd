@@ -41,6 +41,7 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const FinanceColumns = preload("res://src/ui/finance_columns.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const ProposalNote = preload("res://src/ui/proposal_note.gd")
 
 const PROJECTION_MONTHS := 24
 ## The money scale's headroom over the largest row today, so a bar dragged up still has room to grow.
@@ -431,7 +432,10 @@ func _on_table(force := false) -> void:
 
 func _on_withdraw() -> void:
 	var before := Trends.snapshot_now(_state)
+	var held: Dictionary = _state.player().tabled_bill.get("finance", {}).duplicate(true)
 	var result := FinanceBill.withdraw(_state)
+	if bool(result.get("withdrawn", false)):
+		result["lost"] = ProposalNote.fell(_state, _loader, held, true)
 	_stamp = ""
 	_dirty = true
 	committed.emit(before, result)

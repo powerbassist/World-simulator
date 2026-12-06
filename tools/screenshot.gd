@@ -153,6 +153,8 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --interrupt --speaker --open budget
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-tabled
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --passed-bill --open overview   (a queued finance bill carried: the passage under "What your decisions did")
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --bill-fell   (a finance bill with projects voted down: its verdict at the top of the inbox)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --bill-withdrawn   (the same bill withdrawn from Finances: the card naming what went with it)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-tabled --books-draft --inbox-away   (an amendment: the tabled bill is the waterfall's first step)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-refused
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-queued   (the finance bill queued behind a held slot, nothing drafted)
@@ -656,6 +658,8 @@ var _books_unfold := false
 var _books_ring := false
 var _books_tabled := false
 var _passed_bill := false
+var _bill_fell := false
+var _bill_withdrawn := false
 var _books_refused := false
 
 ## V5.3 a + b (docs/design/v5.3-ab.md 4.1). Moves two spending levers and two tax
@@ -1235,6 +1239,10 @@ func _init() -> void:
 			_books_units = true
 		elif args[i] == "--passed-bill":
 			_passed_bill = true
+		elif args[i] == "--bill-withdrawn":
+			_bill_withdrawn = true
+		elif args[i] == "--bill-fell":
+			_bill_fell = true
 		elif args[i] == "--books-tabled":
 			_books_tabled = true
 		elif args[i] == "--books-refused":
@@ -1581,6 +1589,8 @@ func _process(_delta: float) -> bool:
 			preload("res://src/sim/bill_queue.gd").add(_main._state, {"finance": {"tax_rates_pct": {"vat": 0.5}, "spending_pct_gdp": {"infrastructure": 0.3}}})
 			_tick_months(2)
 			_main._windows.mark_all_dirty()
+		if _bill_fell or _bill_withdrawn:
+			_stage_a_fallen_bill()
 		if _request != "":
 			_stage_requests()
 		if _file != "":
@@ -3063,6 +3073,38 @@ func _stage_a_file() -> void:
 				answers[1].pressed.emit()
 			return
 	printerr("--file %s: no such file on the desk" % _file)
+
+
+## --bill-fell: the coalition's seats gone for one close, so a finance bill carrying a programme, two funds and
+## hospitals in three regions is voted down. --bill-withdrawn: the same bill taken back by the footer's button.
+func _stage_a_fallen_bill() -> void:
+	var state = _main._state
+	var ns = state.player()
+	var FinanceBill := load("res://src/sim/finance_bill.gd")
+	var action = load("res://src/sim/investment.gd").available(state, ns, _main._loader.investment_actions)[0]
+	var regions: Array = _main._loader.regions[ns.id]
+	var limits: Dictionary = load("res://src/sim/region_funds.gd").limits(_main._loader)
+	var funds: Array = []
+	for i in 2:
+		funds.append({"region_id": String(regions[i].id), "share_pct": float(limits["share_pct"][0]), "years": int(limits["years"][0])})
+	var tabling: Dictionary = FinanceBill.table(state, _main._loader, {"spending_pct_gdp": {"infrastructure": 0.4},
+		"programmes": {String(action.effects["investment"]["sector"]): String(action.id)}, "funds": {"start": funds},
+		"units": [{"type": "hospital", "op": "build", "rows": range(3).map(
+			func(i: int) -> Dictionary: return {"region": String(regions[i].id), "units": 1})}]}, false)
+	if not bool(tabling.get("tabled", false)):
+		printerr("--bill-fell: not tabled: %s" % tabling)
+		return
+	if _bill_withdrawn:
+		_main._windows.open("finances")
+		_main._windows.frame("finances")._content._on_withdraw()
+		return
+	var seats: Dictionary = ns.seats_by_party.duplicate()
+	for party in seats:
+		if ns.coalition_party_ids.has(party):
+			ns.seats_by_party[party] = 0
+	_tick_months(1)
+	_main._state.player().seats_by_party = seats
+	_main._windows.mark_all_dirty()
 
 
 func _stage_requests() -> void:
