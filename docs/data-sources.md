@@ -245,6 +245,9 @@ re-pricing the council's first division.
 
 ### Eurostat and GISCO — regions
 
+> [!warning] The geometry is no longer GISCO's (licence ruling L8, 2026-12-06)
+> `data/geo/regions.geojson` and the adjacency in `data/geo/region_graph.json` are made from **EuroGlobalMap 2026's NUTS3 layer** (`sources/egm/EuroGlobalMap_2026.gpkg`, EuroGeographics' open licence, the one the network files carry): `tools/geo_shapes.py` reads the layer (it holds several rows per NUTS3 code, so the polygons accumulate), renames the NUTS 2024 codes to the NUTS 2021 codes Eurostat's figures are in (`NUTS2_2021_OF_PREFIX`, `NUTS2_2021_OF_NUTS3`: two Dutch and three Portuguese codes; every other register code dissolves to within 7 % of GISCO's 2021 area, Ceuta and Melilla excepted) and dissolves the NUTS3 polygons to the level each nation uses. Montenegro, Serbia and Turkey are not in EuroGlobalMap: they are Natural Earth admin-1 (public domain) grouped to their NUTS regions (`NE_NUTS` in `tools/import_data.py`: the 81 provinces into twelve NUTS 1 regions, the 25 districts into four, Montenegro one). Region **names** are Eurostat's own labels (`demo_r_pjangrp3`), with a short fix table where the game's English short form differs. **Eurostat's figures stay**; only the geometry changed. The drawn geometry is simplified once per shared border (`simplify_shared`), so two neighbours draw one line. Fetch: accept the licence at https://www.mapsforeurope.org/access-data, download the GeoPackage, put `EuroGlobalMap_2026.gpkg` at `sources/egm/`.
+
 - **License:** Eurostat's re-use policy, equivalent to CC BY 4.0. Attribution required, and it goes into `ATTRIBUTION.md` at the same time as the fetch rather than at ship time.
 - **Provides:** Regional GDP (`nama_10r_2gdp`), regional population by age group (`demo_r_pjangrp3`), and NUTS 2 geometry from GISCO.
 - **Used for:** [[v2|V2.2]]'s region register — a region is a main city plus the sum of the smaller cities under it, holding a share of the nation the way [[companies-model|a firm holds a share of its sector]].
@@ -659,7 +662,7 @@ curl -L -o "sources/wb/EN.GHG.CO2.PC.CE.AR5.json" \
 # not World Bank or Natural Earth. Two Eurostat years rather than one -- the UK is
 # absent from 2022 and complete at 2019, which is V1.5c's nearest-year fallback on a
 # second series. GISCO at TWO LEVELS, because the level is per nation.
-mkdir -p sources/eurostat sources/gisco sources/geonames
+mkdir -p sources/eurostat sources/egm sources/geonames
 
 for Y in 2022 2019; do
   curl -L -o "sources/eurostat/demo_r_pjangrp3_$Y.json"     "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/demo_r_pjangrp3?format=JSON&lang=EN&sex=T&age=TOTAL&time=$Y"
@@ -697,9 +700,10 @@ for Y in $(seq 2012 2025); do
   curl -L -o "sources/eurostat/demo_r_gind3_NATGROWRT_$Y.json" "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/demo_r_gind3?format=JSON&lang=EN&indic_de=NATGROWRT&time=$Y"
 done
 
-for L in 1 2; do
-  curl -L -o "sources/gisco/NUTS_RG_10M_2021_4326_LEVL_$L.geojson"     "https://gisco-services.ec.europa.eu/distribution/v2/nuts/geojson/NUTS_RG_10M_2021_4326_LEVL_$L.geojson"
-done
+# The region geometry (L8 swap, 2026-12-06): EuroGlobalMap 2026's GeoPackage, put by hand
+# at sources/egm/EuroGlobalMap_2026.gpkg after accepting the licence at
+# https://www.mapsforeurope.org/access-data (no stable direct link). GISCO's NUTS files are
+# not used any more.
 
 curl -L -o "sources/geonames/cities15000.zip"   "https://download.geonames.org/export/dump/cities15000.zip"
 
