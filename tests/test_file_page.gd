@@ -42,6 +42,7 @@ const Events = preload("res://src/sim/events.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const EventPoints = preload("res://src/sim/event_points.gd")
+const LK = preload("res://src/sim/legislature_constants.gd")
 const ChartDiverge = preload("res://src/ui/chart_diverge.gd")
 const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
@@ -610,7 +611,28 @@ func _check_the_points_are_asked_once_a_month() -> void:
 	if FileRead._booked(_main, event_id).has("probe"):
 		_fail("last month's points answered the next month")
 	_main._state.month = (_main._state.month + 10) % 12 + 1  # back to this month
+	_check_the_points_follow_what_they_clamp_against(event_id)
 	_check_the_page_follows_the_month(event_id)
+
+
+## EventPoints clamps an answer against the bloc's TOTAL offset, whatever wrote it, and reads the sectors' burden: a
+## cached page must notice either move (QA #518 take 1), not only another answer's events offsets.
+func _check_the_points_follow_what_they_clamp_against(event_id: String) -> void:
+	var ns = _main._state.player()
+	var offsets: Dictionary = ns.bloc_offset.duplicate(true)
+	var by_source: Dictionary = ns.offset_by_source.duplicate(true)
+	var burden: Dictionary = ns.regulation_burden.duplicate(true)
+	FileRead._booked(_main, event_id)["probe"] = true
+	ns.add_bloc_offset("pensioners", 5.0, "laws", LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX)
+	if FileRead._booked(_main, event_id).has("probe"):
+		_fail("a bloc saturated by a law left the page on the points asked before it")
+	FileRead._booked(_main, event_id)["probe"] = true
+	ns.regulation_burden["industry"] = float(ns.regulation_burden.get("industry", 0.0)) + 0.5
+	if FileRead._booked(_main, event_id).has("probe"):
+		_fail("a sector's burden moved and the page kept the points asked before it")
+	ns.bloc_offset = offsets
+	ns.offset_by_source = by_source
+	ns.regulation_burden = burden
 
 
 ## One month, a lever moved and another answer given: the page's figures follow, the money as the tags price it.
