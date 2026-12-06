@@ -15,6 +15,8 @@ extends SceneTree
 
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const BillQueue = preload("res://src/sim/bill_queue.gd")
+const Bills = preload("res://src/sim/bills.gd")
+const Legislature = preload("res://src/sim/legislature.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
 const Budget = preload("res://src/sim/budget.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
@@ -33,6 +35,7 @@ var _seats := {}
 var _projects: Array = []
 ## The bill those projects ride, as it was tabled (a queued entry carries the same shape).
 var _projects_bill := {}
+var _cards_before := 0
 
 
 func _init() -> void:
@@ -84,6 +87,9 @@ func _process(_delta: float) -> bool:
 			_unqueue()
 		24:
 			_check_unqueued()
+			_unqueue_a_law()
+		27:
+			_check_a_law_left_no_card()
 			for failure in _failures:
 				printerr("FAIL: " + failure)
 			if _failures.is_empty():
@@ -233,6 +239,34 @@ func _check_unqueued() -> void:
 		_failures.append("the queued bill is still queued")
 	if cards.size() != 1 or not text.contains(wanted) or not text.to_lower().contains("taken out of the queue"):
 		_failures.append("taking the bill out of the queue: %d finance cards reading '%s', without '%s'" % [cards.size(), text, wanted])
+
+
+## A queued law carries no projects: taking it out adds no finance card.
+func _unqueue_a_law() -> void:
+	var state = _main._state
+	var ns = state.player()
+	_cards_before = _notices().size() + _main._hud.inbox.news_count() * 100
+	var laws: Array = Legislature.available(ns, Bills.open(state, ns, _main._loader))
+	if laws.is_empty() or not bool(BillQueue.add(state, {"law_id": String(laws[0].id)}).get("queued", false)):
+		_failures.append("premise: no law could be queued")
+		return
+	var panel = _main._law_panel
+	panel.mark_dirty()
+	panel._process(0.0)
+	panel._paper._menu(0)
+	for button in panel._paper.find_children("*", "Button", true, false):
+		if (button as Button).text == Strings.t("Take out of the queue"):
+			button.pressed.emit()
+			return
+	_failures.append("premise: the paper offers no Take out of the queue for a law")
+
+
+func _check_a_law_left_no_card() -> void:
+	if not _main._state.player().bill_queue.is_empty():
+		_failures.append("the queued law is still queued")
+	var now: int = _notices().size() + _main._hud.inbox.news_count() * 100  # a standing card or a new note either way
+	if now != _cards_before:
+		_failures.append("taking a law out of the queue put up a card (%d, then %d)" % [_cards_before, now])
 
 
 ## Every kind of row is named for what did not happen, and a bill of rates alone says nothing.
