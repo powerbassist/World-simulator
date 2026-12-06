@@ -164,6 +164,7 @@
    "tests/test_map_flows.gd",
    "tests/test_shell.gd",
    "tests/test_load_hygiene.gd",
+   "tests/test_load_inbox.gd",
    "tests/test_game_reload_records.gd",
    "tests/test_save_load.gd",
    "tests/test_world_month.gd",

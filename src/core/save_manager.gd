@@ -14,6 +14,13 @@ extends RefCounted
 ## lives at the save file's top level, read back into the Clock directly.
 ## Restoring it makes a reload pick up daily pacing exactly where it left off,
 ## rather than resetting to day 1 (a two-day-late tick, not a wrong number).
+##
+## A second sibling, "inbox" (the 2026-12-05 replay: a load lost the finance verdict, "Your
+## term" and six of seven news items), is the UI's: what the inbox held that nothing in the
+## state knows (its notes, read or not, opened or not). It is opaque here -- this file writes
+## and hands back a Dictionary it never reads inside, so GameState stays unwritten by the UI.
+## Absent (an older save, or a caller with no inbox) reads as {}: the inbox rebuilt as it was
+## before the block existed, so no SAVE_VERSION bump (tests/test_save_load.gd pins it).
 
 const SAVE_DIR := "user://saves/"
 ## Appended after ".json", not before it, so list_slots()'s ".json" suffix test
@@ -69,7 +76,7 @@ static func valid_slot_name(slot: String) -> bool:
 ## this project is least willing to ship. The rename is atomic on POSIX; on
 ## Windows it is replace-then-rename, so the guarantee there is "the live file
 ## is never the one being written to", not true atomicity.
-static func save_game(state, clock, slot: String) -> String:
+static func save_game(state, clock, slot: String, inbox := {}) -> String:
 	# The boundary, as save_load_panel's comment claims: no path reaches a
 	# user:// file with a name that could leave the saves directory -- the
 	# panel refuses at the field, and this is the refusal every OTHER caller
@@ -83,6 +90,8 @@ static func save_game(state, clock, slot: String) -> String:
 		"day": clock.day,
 		"game_state": state.to_dict(),
 	}
+	if not inbox.is_empty():
+		payload["inbox"] = inbox
 
 	var temp_path := _path_for(slot) + TEMP_SUFFIX
 	var file := FileAccess.open(temp_path, FileAccess.WRITE)
@@ -112,7 +121,7 @@ static func save_game(state, clock, slot: String) -> String:
 	return ""
 
 
-## Result shape: {"ok": bool, "state": GameState, "day": int, "error": String}.
+## Result shape: {"ok": bool, "state": GameState, "day": int, "inbox": Dictionary, "error": String}.
 ## On any failure "ok" is false and "error" names why -- an unreadable file, a
 ## corrupt one, or a save_version this build does not know how to read. No
 ## partial GameState is ever handed back.
@@ -186,7 +195,8 @@ static func load_game(slot: String, loader = null) -> Dictionary:
 		# from the saved moves and the shipped rows -- which also drops the factor of
 		# a moved vector a content edit has made stale.
 		Sectors.rebuild(state, loader)
-	return {"ok": true, "state": state, "day": int(parsed.get("day", 1)), "error": ""}
+	var inbox = parsed.get("inbox", {})
+	return {"ok": true, "state": state, "day": int(parsed.get("day", 1)), "inbox": inbox if inbox is Dictionary else {}, "error": ""}
 
 
 ## Slot names under user://saves/, newest first, for a save/load UI to list.

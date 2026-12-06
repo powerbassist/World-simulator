@@ -61,6 +61,7 @@ func _check_the_act_reads_as_a_rule() -> void:
 	while state.month <= LAST_MONTH:
 		if state.month == PASS_MONTH:
 			promised = _page_cost(BriefingSections.effect_lines(law.effects, ns, false, _loader))
+			_check_the_sheet_prints_it(state, law, promised)
 			Legislature.apply(state, ns, law, _loader)
 		WorldMonth.tick_month(state, _loader)
 		state.month += 1
@@ -94,6 +95,23 @@ func _check_the_act_reads_as_a_rule() -> void:
 				named = true
 	if not named:
 		_fail("no row names the Act's burden as a rule: %s" % str(model.get("families")))
+
+
+## #511 R1 (QA's m7): the law sheet itself, as the player opens it, prints the line -- the static read
+## above passes the loader by hand, so a sheet that stopped passing it would drop the line from every
+## law page with nothing red. The figure is the static read's.
+func _check_the_sheet_prints_it(state, law, promised: float) -> void:
+	var sections := BriefingSections.new(state, _loader, law, 1.0, {}, LAW_ID, Callable(), Callable())
+	var box := VBoxContainer.new()
+	sections.channels(box)
+	var page := ""
+	for child in box.get_children():
+		page += String(child.get("text")) + " "
+	box.free()
+	var at := page.find("That costs ")
+	var figure := float(page.substr(at).trim_prefix("That costs ").get_slice(" ", 0)) if at >= 0 else NAN
+	if is_nan(figure) or absf(figure - promised) > 1e-9:
+		_fail("the law sheet does not print the cost line the page reads (%s): %s" % [str(promised), page])
 
 
 ## The figure of the bill page's "That costs N points of growth a year." line, NAN without one.

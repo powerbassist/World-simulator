@@ -196,6 +196,22 @@ func _init() -> void:
 	_finish()
 
 
+## The save file's "inbox" block (the load-inbox card, 2026-12-05) is the UI's, beside "day": a
+## save without one (an older file, a caller with no inbox) loads with {} -- the inbox rebuilt as
+## before the block existed, which reads correctly, so no SAVE_VERSION bump -- and a block written
+## comes back as it was, never read inside by src/core.
+func _check_inbox_block(state, clock, loader, without: Dictionary) -> void:
+	if not without.has("inbox") or not (without["inbox"] as Dictionary).is_empty():
+		_fail("a save with no inbox block loads with inbox %s, not {}" % str(without.get("inbox")))
+	var block := {"anything": "opaque", "notes": [{"place": "head", "read": false, "title": "Finance bill"}]}  # keys sorted, as written
+	if not SaveManager.save_game(state, clock, ROUNDTRIP_SLOT, block).is_empty():
+		_fail("save_game with an inbox block failed")
+		return
+	var back := SaveManager.load_game(ROUNDTRIP_SLOT, loader)
+	if not bool(back.get("ok", false)) or str(back.get("inbox")) != str(block):
+		_fail("the inbox block did not come back as written: %s" % str(back.get("inbox")))
+
+
 ## Call A: a history entry carries Opinion's split of the approval target, by bloc, under
 ## `approval_causes_by_bloc` (#469; the national is derived from it). It earns NO bump: an
 ## entry saved before it has no key, and that reads correctly as "no by-bloc comparison
@@ -1248,6 +1264,7 @@ func _run_roundtrip(state, clock, loader) -> void:
 
 	if int(result["day"]) != 17:
 		_fail("day round-tripped as %s, expected 17" % [result["day"]])
+	_check_inbox_block(state, clock, loader, result)
 
 	var loaded = result["state"]
 	_check_pair("GameState", state, loaded)
