@@ -2866,10 +2866,28 @@ def write_region_file(nid, payload):
     text = json.dumps(payload, ensure_ascii=False, indent=2)
     confined(path).write_text(compact_scalar_arrays(text) + "\n", encoding="utf-8", newline="\n")
 
+def check_register_sources():
+    """Every data/regions/ file's _source names its nation's real geometry source. No data
+    is read but the register files: the licence audit reads these strings (review of #529)."""
+    bad = []
+    for nid in NATIONS:
+        source = json.loads((ROOT / "data" / "regions" / f"{nid}.json").read_text(encoding="utf-8"))["_source"]
+        if geometry_source(nid) not in source:
+            bad.append(f"{nid}: _source lacks '{geometry_source(nid)}'")
+    if bad:
+        sys.exit("register geometry sources are stale -- re-run tools/import_data.py:" + "\n  " + "\n  ".join(bad))
+    print(f"register geometry sources: {len(NATIONS)} nations match")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--year", type=int, default=YEAR)
+    parser.add_argument("--check-sources", action="store_true",
+                        help="check the registers' _source against the geometry sources, then stop")
     args = parser.parse_args()
+    if args.check_sources:
+        check_register_sources()
+        return
 
     imported = build_imported_block(args.year)
     for nid in NATIONS:
