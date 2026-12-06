@@ -89,6 +89,17 @@ def in_extent(lat: int, lon: int, extent) -> bool:
     return lon + TILE_DEG > lon_min and lon < lon_max and lat + TILE_DEG > lat_min and lat < lat_max
 
 
+def parse_listing(xml: str, extent) -> list[tuple[str, int]]:
+    """The (key, size) entries of one listing page that are tiles of the extent. re.S: the XML may
+    break lines between a key and its size, and without it such an entry silently drops out."""
+    out = []
+    for m in re.finditer(r"<Contents>\s*<Key>([^<]+)</Key>.*?<Size>(\d+)</Size>", xml, re.S):
+        ll = parse_key(m.group(1))
+        if ll and in_extent(ll[0], ll[1], extent):
+            out.append((m.group(1), int(m.group(2))))
+    return out
+
+
 def list_tiles(extent) -> list[tuple[str, int]]:
     """(key, full size in bytes) of every land tile the extent touches, from the bucket's listing."""
     out, token = [], None
@@ -98,12 +109,11 @@ def list_tiles(extent) -> list[tuple[str, int]]:
             q["continuation-token"] = token
         with urllib.request.urlopen(BUCKET + "?" + urllib.parse.urlencode(q), timeout=60) as resp:
             xml = resp.read().decode()
-        for m in re.finditer(r"<Contents><Key>([^<]+)</Key>.*?<Size>(\d+)</Size>", xml):
-            ll = parse_key(m.group(1))
-            if ll and in_extent(ll[0], ll[1], extent):
-                out.append((m.group(1), int(m.group(2))))
+        out += parse_listing(xml, extent)
         nxt = re.search(r"<NextContinuationToken>([^<]+)</NextContinuationToken>", xml)
         if not nxt:
+            if not out:
+                sys.exit("the bucket listing holds no tile of the extent: an error page or a changed layout")
             return sorted(out)
         token = nxt.group(1)
 
@@ -194,7 +204,7 @@ def tile_classes(arr, out_px: int = TILE_DEG * PPD):
     to one needing no integer ratio); the pixel takes the largest land share, and 0 when the share of
     everything not tinted is above half."""
     classes = fold_lut()[arr]
-    shares = [np.asarray(Image.fromarray((classes == k).astype(np.float32), "F")
+    shares = [np.asarray(Image.fromarray((classes == k).astype(np.float32))
                          .resize((out_px, out_px), Image.BOX), dtype=np.float32) for k in range(len(CLASSES))]
     land = np.stack(shares[1:])
     pick = land.argmax(axis=0).astype(np.uint8) + 1
@@ -220,6 +230,8 @@ def bake(extent, src: Path) -> None:
     if not (src / MANIFEST).exists():
         sys.exit("no %s in %s -- run --download first" % (MANIFEST, src))
     want = {k.split("/")[-1][:-len("_Map.tif")] + "_Map.l4.tif" for k in json.loads((src / MANIFEST).read_text(encoding="utf-8"))}
+    if not want or not files:
+        sys.exit("nothing to bake: %d tiles in the manifest, %d files in %s" % (len(want), len(files), src))
     missing = sorted(want - {f.name for f in files})
     if missing:
         sys.exit("%d of %d tiles missing (%s ...): run --download again" % (len(missing), len(want), missing[0]))
@@ -230,7 +242,7 @@ def bake(extent, src: Path) -> None:
         place(out, tile_classes(read_overview(f)), ll[0], ll[1], extent)
     import io
     buf = io.BytesIO()
-    Image.fromarray(out, "L").save(buf, "PNG", optimize=True)
+    Image.fromarray(out).save(buf, "PNG", optimize=True)
     OUT_PACK.write_bytes(buf.getvalue())
     counts = np.bincount(out.ravel(), minlength=len(CLASSES))
     side = {"source": SOURCE_NAME, "credit": CREDIT, "licence": "CC-BY-4.0", "generator": "tools/worldcover_generate.py",
@@ -246,7 +258,8 @@ def bake(extent, src: Path) -> None:
 
 def check() -> int:
     if not OUT_SIDECAR.exists():
-        return 0
+        print("worldcover classes: no sidecar", OUT_SIDECAR.name)
+        return 1
     side = json.loads(OUT_SIDECAR.read_text(encoding="utf-8"))
     extent = ground_extent()
     bad = []
@@ -302,6 +315,11 @@ def selftest() -> int:
         arr = np.full((n, n), 80, dtype=np.uint8)
         arr[:, : int((100 + share) * px)] = 10
         assert tile_classes(arr)[5, 100] == want, (share, "the half-water line")
+    xml = ("<ListBucketResult><Contents>" + chr(10) + "<Key>v200/2021/map/ESA_WorldCover_10m_2021_v200_N48E000_Map.tif</Key>" + chr(10) + ""
+           "<Size>74000000</Size></Contents><Contents><Key>v200/2021/map/ESA_WorldCover_10m_2021_v200_N78E000_Map.tif</Key>"
+           "<Size>5</Size></Contents></ListBucketResult>")
+    assert parse_listing(xml, ext) == [("v200/2021/map/ESA_WorldCover_10m_2021_v200_N48E000_Map.tif", 74000000)], "a listing entry that breaks lines is lost"
+    assert parse_listing("<Error>no</Error>", ext) == []
     # A tile's place: N48E000 is lat 48..51, lon 0..3 -> x 31 deg in, y 27 deg down from the top.
     out = np.zeros(((78 - 28) * PPD, (51 + 31) * PPD), dtype=np.uint8)
     place(out, np.full((384, 384), 3, dtype=np.uint8), 48, 0, ext)

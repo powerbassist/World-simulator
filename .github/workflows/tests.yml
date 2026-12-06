@@ -199,6 +199,7 @@ jobs:
         run: |
           pip install --quiet numpy pillow==10.4.0
           python -I tools/worldcover_generate.py --selftest
+          python -I tools/worldcover_generate.py --check
       - name: Element catalogue selftest (synthetic frames, no Godot)
         run: |
           pip install --quiet pillow==10.4.0
