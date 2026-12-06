@@ -191,8 +191,8 @@ func _check_dialog() -> void:
 		_fail("dinner is not refused by phone: '%s'" % (dinner.tooltip_text if dinner != null else "none"))
 	if not _main._clock.paused:
 		_fail("a call does not hold the clock")
-	if not HoldReason.show(_main).contains(name):
-		_fail("the hold line does not name who is on the phone: '%s'" % HoldReason.show(_main))
+	if HoldReason.show(_main) != "End the call, then Space":
+		_fail("the hold line does not say how the call ends: '%s'" % HoldReason.show(_main))
 	# Content's phone_opening (#126): every variant names the ask.
 	var ns = _main._state.player()
 	var request := Audiences.request(ns, _request)

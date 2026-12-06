@@ -45,6 +45,10 @@ func holds(reason: String) -> bool:
 	return _reasons.has(reason)
 
 
+func has_any() -> bool:
+	return not _reasons.is_empty()
+
+
 ## The pause button, which only ever stops: news had just stopped the clock, the player's
 ## press meant for the running one toggled it back, and the next did the same (blind play
 ## 2026-12-05, two months lost). Every hold goes with it but the term's programme, whose offer
@@ -59,7 +63,7 @@ static func press_pause(main) -> void:
 	if offer:
 		owner.hold("programme", true)
 	if decision:  # the line was the game's; the pause is now the player's
-		main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main))
+		main._hud.clock_cluster.refresh(main._clock, HoldReason.line(main))
 	main._update_top_bar()
 
 
