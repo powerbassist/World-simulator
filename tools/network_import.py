@@ -9,6 +9,13 @@ GeoJSON in lon/lat at 4 decimals, simplified at the probe's SIMPLIFY_DEG. One so
   python tools/network_import.py build --egm EuroGlobalMap_2026.gpkg --ne NE_DIR \\
       --ne-roads ne_10m_roads.geojson \\
       --osm FRA,2026-11-27T21:21:21Z,rail_fra.geojson [--osm DEU,DATE,PATH ...]
+  python tools/network_import.py express --osm rail_europe.geojson
+
+`express` is the build's last step on its own (V5.4c 1.3, docs/design/v5.4c-network-spec.md):
+it re-routes the speed file's rows by time over the Europe extract and adds the express rows.
+It needs numpy and scipy and runs once, on the corridor rows `build` wrote (a second run is
+refused: the nations' speed profile would have moved). `build` runs it when an --osm spec
+covers every nation (ALL).
 
 NE_DIR holds Natural Earth v5.1.2's railroads, rivers_lake_centerlines, lakes, ports and
 airports GeoJSON. --osm takes tools/osm_rail_extract.py's output, one per nation or one
@@ -22,16 +29,20 @@ import json
 import os
 import sys
 from collections import Counter
+from pathlib import Path
 from types import SimpleNamespace
 
 import network_gate_probe as net
-from osm_rail_extract import band, speed
+from osm_rail_extract import ELECTRIFIED, band, speed
 
 JOIN_KM = 2.0  # #472's headline joins
 FIVE = ("ALB", "BIH", "BLR", "MNE", "TUR")  # the nations EGM's road layer lacks
-NAVIGABLE = "NVS=3"
+# EGM codes a navigable watercourse NVS 3. The Rhone is coded 5 on part of its French run although
+# it carries barges to Lyon, so its French features read as 3 (V5.4c 3.3). Ukraine's Dnipro is not
+# here: EGM names none of its features, so no name selects it (docs/network-data-gate.md).
+NAVIGABLE_OVERRIDES = ("Le Rh\u00f4ne",)  # NAMN1, with ICC FR
+NAVIGABLE = "NVS=3 OR (ICC = 'FR' AND NAMN1 IN (%s))" % ", ".join("'%s'" % n for n in NAVIGABLE_OVERRIDES)
 EVERY_NATION = "ALL"  # an --osm spec's nation when its extract covers the whole roster
-ELECTRIFIED = ("contact_line", "rail", "yes", "contact_line;rail", "4th_rail")
 DECIMALS = 4
 
 EGM_STATEMENTS = ("https://ome-download-data.s3.eu-west-1.amazonaws.com/euro-global-map/documents/"
@@ -48,7 +59,7 @@ NATURAL_EARTH = {"source": "Natural Earth v5.1.2, 1:10m", "licence": "LicenseRef
                  "changes": "simplified for the game"}
 OSM = {"source": "OpenStreetMap railways via Geofabrik extracts", "licence": "ODbL-1.0",
        "attribution": "(c) OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
-       "changes": "derived per-edge shares, made by tools/network_import.py"}
+       "changes": "derived per-edge shares and express rows, made by tools/network_import.py"}
 
 
 def rounded(points):
@@ -114,6 +125,20 @@ def document(head, key, rows):
     """One JSON object: the header members on the first line, then one row of `key` per line."""
     dump = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":"))
     return "%s,\n%s:[\n%s\n]}\n" % (dump(head)[:-1], dump(key), ",\n".join(dump(r) for r in rows))
+
+
+def km_by_region(loc, features):
+    """Each region's km of the lines drawn, by segment midpoint: the table the sim reads in place
+    of the linework (V5.4c 3). Regions with none are absent."""
+    out = {}
+    for f in features:
+        g = f["geometry"]
+        for pts in g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]:
+            for p, q in zip(pts, pts[1:]):
+                region = loc.find((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+                if region:
+                    out[region] = out.get(region, 0.0) + net.km(p, q)
+    return {r: round(out[r], 1) for r in sorted(out)}
 
 
 def feature(kind, coordinates, **properties):
@@ -207,7 +232,8 @@ def build(args):
     source = ne("rivers_lake_centerlines")
     rivers = [feature("MultiLineString", [line(p) for p in net.lines_of(g)], name=p.get("name") or "")
               for p, g, _ in in_roster(loc, source)]
-    write(args.out, "rivers_ne.geojson", {**NATURAL_EARTH, "sha256": sha256(source)}, rivers)
+    write(args.out, "rivers_ne.geojson", {**NATURAL_EARTH, "sha256": sha256(source)}, rivers,
+          {"km_by_region": km_by_region(loc, rivers)})
 
     source = ne("lakes")
     lakes = []
@@ -222,8 +248,10 @@ def build(args):
     for _, geom, _ in in_roster(loc, args.egm, "WatrcrsL", NAVIGABLE):
         count += 1
         source_lines += net.lines_of(geom)
-    write(args.out, "waterways_egm.geojson", {**EGM, "sha256": sha256(args.egm)},
-          [feature("LineString", pts) for pts in water_lines(source_lines)], {"source_features": count})
+    waterways = [feature("LineString", pts) for pts in water_lines(source_lines)]
+    write(args.out, "waterways_egm.geojson", {**EGM, "sha256": sha256(args.egm)}, waterways,
+          {"source_features": count, "overridden": list(NAVIGABLE_OVERRIDES),
+           "km_by_region": km_by_region(loc, waterways)})
 
     for name, keys in (("ports", ("name",)), ("airports", ("name", "type"))):
         source = ne(name)
@@ -233,6 +261,9 @@ def build(args):
 
     if args.osm:
         build_speeds(args, loc, city, edges, corridors)
+        for spec in args.osm:
+            if spec.split(",", 2)[0] == EVERY_NATION:
+                time_route(args.out, spec.split(",", 2)[2])
 
 
 def covered_by(nation, loc):
@@ -271,6 +302,40 @@ def build_speeds(args, loc, city, edges, corridors):
            for r in rows if net.routed(r)]
     write(args.out, "rail_speed_osm.json", {**OSM, "nations": sorted(covered), "edges_inside": len(mine)},
           out, {"extracts": extracts}, key="edges")
+
+
+def final_rows(w):
+    """The speed file's rows once the time-routed ones are merged: each edge's row (km at one
+    decimal, the shares as measured) sorted by edge, then the express rows, flagged."""
+    row = lambda key: {"a": key[0], "b": key[1], "km": round(w.rail_osm[key]["km"], 1),
+                       "speed": w.rail_osm[key]["speed"], "electrified": w.rail_osm[key]["electrified"]}
+    express = set(w.express)
+    return ([row(k) for k in sorted(w.rail_osm) if k not in express] +
+            [{**row(k), "express": True} for k in sorted(express)])
+
+
+def time_route(out_dir, osm_path):
+    """V5.4c 1.3: re-route every edge's row by time, add the express rows, write the speed file.
+    The rule and the selection are tools/network_time_probe.py's (express_rows, merge_rows): the
+    spec's numbers were measured by it, so this writes what it measured."""
+    import network_time_probe as probe  # numpy and scipy: only this step needs them
+    path = os.path.join(out_dir, "rail_speed_osm.json")
+    with open(path, encoding="utf-8") as f:
+        head = json.load(f)
+    if "express_rows" in head:
+        # The runtime prices unknown speed by the nations' profile of the rows read, so a second pass
+        # over merged rows would start from a different profile and give other rows.
+        sys.exit("%s is already time-routed: this step runs once on the corridor rows `build` writes" % path)
+    w = probe.World(Path(os.path.abspath(os.path.join(out_dir, "..", ".."))))
+    found, express, _ = probe.express_rows(w, Path(osm_path), probe.EXPRESS_HOPS, {})
+    w.merge_rows({"one_hop": {"%s-%s" % k: v for k, v in found.items() if v["hops"] == 1}, "express": express})
+    del head["edges"]
+    covered = set(head["nations"])
+    head["changes"] = OSM["changes"]
+    head["edges_inside"] = sum(1 for a, b, _, _ in w.edges if {w.region_nation[a], w.region_nation[b]} <= covered)
+    head["express_rows"] = len(w.express)
+    write(out_dir, "rail_speed_osm.json", {k: v for k, v in head.items() if k != "extracts"}, final_rows(w),
+          {"extracts": head["extracts"]}, key="edges")
 
 
 def selftest():
@@ -313,6 +378,21 @@ def selftest():
     # The file is one text for one input: header first, one feature per line, a final newline.
     text = document({"source": "S"}, "features", [{"a": 1}, {"a": 2}])
     assert text == '{"source":"S",\n"features":[\n{"a":1},\n{"a":2}\n]}\n'
+    # The speed file: edges first, sorted, then the flagged express rows; km at one decimal.
+    stub = SimpleNamespace(rail_osm={("B", "C"): {"km": 5.04, "speed": {"0-100": 1.0}, "electrified": 0.0},
+                                      ("A", "C"): {"km": 9.0, "speed": {">=250": 1.0}, "electrified": 1.0},
+                                      ("A", "B"): {"km": 1.25, "speed": {"0-100": 1.0}, "electrified": 0.5}},
+                           express=[("A", "C")])
+    got = final_rows(stub)
+    assert [(r["a"], r["b"], "express" in r) for r in got] == [("A", "B", False), ("B", "C", False), ("A", "C", True)]
+    assert got[1]["km"] == 5.0 and list(got[2]) == ["a", "b", "km", "speed", "electrified", "express"]
+    # Km by region: a segment is the region its midpoint is in, and a region with none is absent.
+    where = SimpleNamespace(find=lambda x, y: "W" if x < 1.0 else None)
+    lines = [feature("MultiLineString", [[[0.0, 45.0], [0.2, 45.0]], [[0.6, 45.0], [1.4, 45.0]]])]
+    got = km_by_region(where, lines)
+    assert got == {"W": round(net.km([0.0, 45.0], [0.2, 45.0]), 1)}
+    # The Rhone's override rides the navigable filter, in SQL that names the feature, not a region.
+    assert "NVS=3 OR (ICC = 'FR' AND NAMN1 IN ('Le Rh\u00f4ne'))" == NAVIGABLE
     # The licence's long statement ends by pointing at the per-agency credits.
     assert EGM["attribution"].endswith("All attribution statements can be found at " + EGM_STATEMENTS)
     print("selftest ok")
@@ -328,9 +408,14 @@ def main():
     b.add_argument("--ne-roads", required=True)
     b.add_argument("--osm", action="append", default=[], metavar="NATION,DATE,PATH")
     b.add_argument("--out", default="data/network")
+    x = sub.add_parser("express")
+    x.add_argument("--osm", required=True)
+    x.add_argument("--out", default="data/network")
     args = ap.parse_args()
     if args.cmd == "selftest":
         selftest()
+    elif args.cmd == "express":
+        time_route(args.out, args.osm)
     else:
         build(args)
 

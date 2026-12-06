@@ -24,6 +24,7 @@ from collections import Counter
 
 KEEP = ("usage", "service", "electrified", "voltage", "maxspeed", "highspeed")
 SPEED_BANDS = (100, 160, 200, 250)  # km/h; 250 is the usual high-speed threshold
+ELECTRIFIED = ("contact_line", "rail", "yes", "contact_line;rail", "4th_rail")  # the `electrified` tags read as under power
 
 
 def km(a, b):

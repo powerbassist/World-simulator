@@ -45,7 +45,6 @@ RAIL_BAND_KMH = {        # a train's mean running speed on a stretch of each lin
 RAIL_STOP_H = 0.10       # one call at the intermediate principal city
 FERRY_KMH = 30.0
 FERRY_FIXED_H = 2.0      # check-in, boarding, unloading
-FIXED_LINKS = {("DK01", "SE22"), ("DK02", "DK03"), ("FR1", "UKI")}  # bridge or tunnel, road and rail
 DETOUR_FALLBACK = 1.19   # EGM roads' median detour (network-data-gate.md)
 TRAVEL_H_PER_DAY = 8.0   # one travel day of the president's diary
 
@@ -120,8 +119,9 @@ class World:
         self.road_egm = header("roads_egm.geojson")
         self.road_ne = header("roads_ne.geojson")
         self.rail_ne = header("rail_ne.geojson")
-        self.rail_osm = {(r["a"], r["b"]): r for r in _read(root / "data/network/rail_speed_osm.json")["edges"]}
-        self.express: list[tuple] = []
+        rows = _read(root / "data/network/rail_speed_osm.json")["edges"]
+        self.rail_osm = {(r["a"], r["b"]): r for r in rows}
+        self.express: list[tuple] = [(r["a"], r["b"]) for r in rows if r.get("express")]
         self.edges = [(a, b, float(km), kind) for a, b, km, kind in self.graph["edges"]]
         self.endowment = self.graph["endowment"]
         self._nation_profile = self._nation_speed_profiles()
@@ -131,6 +131,8 @@ class World:
         """km-weighted band shares of every OSM row inside one nation, unknown excluded."""
         acc: dict[str, dict] = {}
         for (a, b), row in self.rail_osm.items():
+            if row.get("express"):
+                continue  # a line between distant cities is not an edge's own mix
             for rid in (a, b):
                 n = self.region_nation[rid]
                 d = acc.setdefault(n, {})
@@ -185,8 +187,8 @@ class World:
 
     def edge_hours(self, a, b, km_gc, kind, mode, **kw):
         """Best hours on one edge for `mode` in road | rail | best, with the sea and gap rules."""
-        fixed = (a, b) in FIXED_LINKS
-        if kind == "sea" and not fixed:
+        fixed = kind == "fixed"  # a bridge or tunnel: region_graph says which, the code names no crossing
+        if kind == "sea":
             ferry = km_gc * DETOUR_FALLBACK / FERRY_KMH + FERRY_FIXED_H
             return ferry, "ferry"
         road = self.road_hours(a, b, kw.get("road_kmh", ROAD_KMH), kw.get("endowment", False))
@@ -209,19 +211,25 @@ class World:
         rule (rail_hours: unknown km at the nations' profile), not by the routing's 115 km/h:
         a time-routed 1-hop row replaces its edge's row where it is faster, the express rows
         join as rail edges."""
-        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        self.merge_rows(json.loads(Path(path).read_text(encoding="utf-8")))
+
+    def merge_rows(self, d: dict) -> None:
+        """The express run's rows (`one_hop`, `express`) applied on the shipped ones, as above."""
         for k, v in d["one_hop"].items():
-            # The import's rule: the re-routed row replaces the shipped one only where it
-            # prices faster (13 of 455 would be over 10 % slower: station joins, unknown km).
-            key, shipped = tuple(k.split("-")), self.rail_osm.get(tuple(k.split("-")))
-            self.rail_osm[key] = {"km": v["km"], "speed": v["speed"]}
-            if shipped is not None:
-                new_h = self.rail_hours(*key)[0]
-                self.rail_osm[key] = shipped
-                if new_h < self.rail_hours(*key)[0]:
-                    self.rail_osm[key] = {"km": v["km"], "speed": v["speed"]}
+            # The import's rule: the re-routed row replaces what the edge is priced by today (its
+            # shipped OSM row, else Natural Earth's km at the nations' profile) only where it
+            # prices faster: station joins and unknown km make some re-routes slower, and 37 of
+            # the 45 edges only Natural Earth priced would have come out slower.
+            key = tuple(k.split("-"))
+            shipped, old_h = self.rail_osm.get(key), self.rail_hours(*key)[0]
+            self.rail_osm[key] = {"km": v["km"], "speed": v["speed"], "electrified": v["electrified"]}
+            if old_h is not None and self.rail_hours(*key)[0] >= old_h:
+                if shipped is None:
+                    del self.rail_osm[key]
+                else:
+                    self.rail_osm[key] = shipped
         for e in d["express"]:
-            self.rail_osm[(e["a"], e["b"])] = {"km": e["km"], "speed": e["speed"]}
+            self.rail_osm[(e["a"], e["b"])] = {"km": e["km"], "speed": e["speed"], "electrified": e["electrified"], "express": True}
         self.express = [(e["a"], e["b"]) for e in d["express"]]
 
     def adjacency(self, mode, **kw):
@@ -390,7 +398,7 @@ def _continental_hops(w: World) -> dict:
     an island's sea edge does not stretch the mean eccentricity the rule reads."""
     adj = {r: [] for r in w.endowment}
     for a, b, _, kind in w.edges:
-        if kind != "sea" or (a, b) in FIXED_LINKS:
+        if kind != "sea":
             adj[a].append((b, 1.0))
             adj[b].append((a, 1.0))
     comp = max((set(dijkstra(adj, r)[0]) for r in adj), key=len)
@@ -671,7 +679,7 @@ def _osm_graph(path: Path):
     each stretch between kept nodes is one edge carrying its km by speed band."""
     import numpy as np
     sys.path.insert(0, str(ROOT / "tools"))
-    from osm_rail_extract import band, speed
+    from osm_rail_extract import ELECTRIFIED, band, speed
 
     def key(p):
         return (int(round(p[0] * 1e5)) + 18_000_000) * 100_000_000 + int(round(p[1] * 1e5)) + 9_000_000
@@ -690,10 +698,11 @@ def _osm_graph(path: Path):
             g = feat["geometry"]
             parts = g["coordinates"] if g["type"] == "MultiLineString" else [g["coordinates"]]
             b = band(speed(props.get("maxspeed")))
+            powered = 1.0 if props.get("electrified") in ELECTRIFIED else 0.0
             for pts in parts:
                 if len(pts) > 1:
                     ways.append((np.array([key(p) for p in pts], dtype=np.int64),
-                                 np.array(pts, dtype=np.float64), b))
+                                 np.array(pts, dtype=np.float64), b, powered))
                     if len(ways) % 200_000 == 0:
                         print("[express] %d ways read, %.0f s" % (len(ways), time.time() - t0), flush=True)
     allk = np.concatenate([w_[0] for w_ in ways])
@@ -703,7 +712,7 @@ def _osm_graph(path: Path):
     index = {k: i for i, k in enumerate(sorted(kept))}
     print("[express] %d vertices, %d kept nodes, %.0f s" % (len(allk), len(index), time.time() - t0), flush=True)
     rows, cols, hours, km_band = [], [], [], []
-    for keys, pts, b in ways:
+    for keys, pts, b, powered in ways:
         seg = np.radians(pts)
         dlat, dlon = np.diff(seg[:, 1]), np.diff(seg[:, 0])
         h = np.sin(dlat / 2) ** 2 + np.cos(seg[:-1, 1]) * np.cos(seg[1:, 1]) * np.sin(dlon / 2) ** 2
@@ -718,7 +727,7 @@ def _osm_graph(path: Path):
                     rows.append(u)
                     cols.append(v)
                     hours.append(acc / RAIL_BAND_KMH.get(b, RAIL_BAND_KMH["100-160"]))
-                    km_band.append((acc, b))
+                    km_band.append((acc, b, powered))
                 start, acc = i, 0.0
     coords = np.zeros((len(index), 2))
     for k, i in index.items():
@@ -743,22 +752,22 @@ def _osm_graph(path: Path):
                 rows.append(int(u))
                 cols.append(int(j))
                 hours.append(d / JOIN_KMH)
-                km_band.append((d, "0-100"))
+                km_band.append((d, "0-100", 0.0))
                 joins += 1
     print("[express] %d join edges within %.1f km, %.0f s" % (joins, JOIN_KM, time.time() - t0), flush=True)
     return rows, cols, hours, km_band, coords
 
 
-def cmd_express(w: World, args) -> int:
-    """Finding 1's fix measured: every edge's row and every 2-3 hop pair, routed by TIME over the
-    OSM running lines (unknown maxspeed at the 100-160 band's speed here; the shipped rows keep
-    'none' and the runtime fills it). Prints the pairs table after, the express row count and
-    the file size; --out writes the rows."""
+def express_rows(w: World, osm: Path, max_hops: int, kw: dict):
+    """Every edge's row and every 2-3 hop pair, routed by TIME over the OSM running lines (unknown
+    maxspeed at the 100-160 band's speed here; the shipped rows keep 'none' and the runtime
+    fills it). Returns (found, express, adj): the time-routed pairs, the express rows kept, and
+    the adjacency those rows give (the pairs table's input). The importer calls it too."""
     import numpy as np
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import dijkstra as cs_dijkstra
     from scipy.spatial import cKDTree
-    rows, cols, hours, km_band, coords = _osm_graph(Path(args.osm))
+    rows, cols, hours, km_band, coords = _osm_graph(osm)
     n = len(coords)
     # Parallel stretches between two junctions: the fastest wins (csgraph would sum duplicates).
     best = {}
@@ -789,9 +798,9 @@ def cmd_express(w: World, args) -> int:
     for r in cities:
         hops = dijkstra(hop_adj, r)[0]
         for t, h in hops.items():
-            if r < t and 1 <= h <= args.hops and r in snap and t in snap:
+            if r < t and 1 <= h <= max_hops and r in snap and t in snap:
                 want[(r, t)] = int(h)
-    print("[express] %d pairs at 1-%d hops with both cities snapped" % (len(want), args.hops), flush=True)
+    print("[express] %d pairs at 1-%d hops with both cities snapped" % (len(want), max_hops), flush=True)
     srcs = sorted({a for a, _ in want})
     found = {}
     t0 = time.time()
@@ -806,26 +815,27 @@ def cmd_express(w: World, args) -> int:
                 tgt = snap[pb][0]
                 if not np.isfinite(dist[bi, tgt]):
                     continue
-                shares, total, node = {}, 0.0, tgt
+                shares, total, powered, node = {}, 0.0, 0.0, tgt
                 while node != snap[a][0] and node >= 0:
                     prv = int(pred[bi, node])
                     if prv < 0:
                         break
-                    kmv, bnd = stretch[(prv, node)]
+                    kmv, bnd, power = stretch[(prv, node)]
                     shares[bnd] = shares.get(bnd, 0.0) + kmv
                     total += kmv
+                    powered += kmv * power
                     node = prv
                 if total <= 0.0:
                     continue  # both cities on one node: no line measured, today's row stands
                 access = (snap[a][1] + snap[pb][1]) * DETOUR_FALLBACK / 30.0  # to the line, town pace
                 found[(pa, pb)] = {"hops": h, "hours": float(dist[bi, tgt]) + access, "km": total,
-                                   "speed": {k: round(v / total, 3) for k, v in sorted(shares.items())} if total else {}}
+                                   "speed": {k: round(v / total, 3) for k, v in sorted(shares.items())} if total else {},
+                                   "electrified": round(powered / total, 3)}
         print("[express] %d of %d sources routed, %.0f s" % (min(i + 16, len(srcs)), len(srcs), time.time() - t0),
               flush=True)
     # The chain each candidate must beat: today's edges, with the 1-hop rows replaced by their
     # time-routed version (so an express row is kept only for what topology costs, not path choice).
     adj = {r: [] for r in w.endowment}
-    kw = _kw(args)
     for a, b, km, kind in w.edges:
         f = found.get((a, b))
         h = (f["hours"] + RAIL_STOP_H) if f else w.edge_hours(a, b, km, kind, "rail", **kw)[0]
@@ -838,7 +848,8 @@ def cmd_express(w: World, args) -> int:
             continue
         chain = dijkstra(adj, a)[0].get(b, math.inf)
         if f["hours"] + RAIL_STOP_H < (1.0 - EXPRESS_GAIN) * chain:
-            express.append({"a": a, "b": b, "km": round(f["km"], 1), "speed": f["speed"], "express": True,
+            express.append({"a": a, "b": b, "km": round(f["km"], 1), "speed": f["speed"],
+                            "electrified": f["electrified"], "express": True,
                             "_hours": round(f["hours"] + RAIL_STOP_H, 2), "_chain": round(chain, 2),
                             "_hops": f["hops"]})
     # Prune: a row the others already imply (within EXPRESS_SLACK) carries nothing. Longest
@@ -857,6 +868,14 @@ def cmd_express(w: World, args) -> int:
             adj[e["b"]].append((e["a"], e["_hours"]))
     express = [e for e in express if not e.get("_pruned")]
     print("pruned %d express rows the others imply within %d %%" % (kept_n - len(express), EXPRESS_SLACK * 100))
+    return found, express, adj
+
+
+def cmd_express(w: World, args) -> int:
+    """Finding 1's fix measured (express_rows). Prints the pairs table after, the express row
+    count and the file size; --out writes the rows."""
+    kw = _kw(args)
+    found, express, adj = express_rows(w, Path(args.osm), args.hops, kw)
     one_hop = sum(1 for f in found.values() if f["hops"] == 1)
     faster = sum(1 for (a, b), f in found.items() if f["hops"] == 1 and (a, b) in w.rail_osm
                  and f["hours"] + RAIL_STOP_H < 0.9 * w.rail_hours(a, b)[0])

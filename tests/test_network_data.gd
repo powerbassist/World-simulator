@@ -4,14 +4,17 @@ extends SceneTree
 ## Non-zero exit on any failure.
 ##
 ## V5.4b, the import half: the files tools/network_import.py writes into data/network/
-## against the counts docs/network-data-gate.md measured (#472). Nothing reads them yet,
-## so the files are parsed here directly; a re-import that routes, filters or drops
-## differently turns this red.
+## against the counts docs/network-data-gate.md measured (#472), as rebuilt on the EGM
+## region geometry and with V5.4c's time-routed and express rows (docs/design/v5.4c-network-spec.md
+## 1.3). Nothing reads them yet, so the files are parsed here directly; a re-import that
+## routes, filters or drops differently turns this red.
 
 const DIR := "res://data/network/"
 
 var _failures := 0
 var _graph_edges := {}
+var _fixed_edges := 0
+var _sea_edges := 0
 var _land_edges: Array = []
 var _nation_of := {}
 
@@ -21,13 +24,20 @@ func _init() -> void:
 		_graph_edges["%s %s" % [edge[0], edge[1]]] = true
 		if edge[3] == "land":
 			_land_edges.append("%s %s" % [edge[0], edge[1]])
+		elif edge[3] == "fixed":
+			_fixed_edges += 1
+		elif edge[3] == "sea":
+			_sea_edges += 1
 	for feature in _json("res://data/geo/regions.geojson")["features"]:
 		_nation_of[feature["properties"]["id"]] = feature["properties"]["nation"]
 
 	var roads := _lines("roads_egm.geojson", "LineString")
 	var roads_ne := _lines("roads_ne.geojson", "LineString")
 	var rail := _lines("rail_ne.geojson", "LineString")
-	_check(roads["edges"].size() == 552, "EGM roads route 552 edges, got %d" % roads["edges"].size())
+	# The Oresund bridge, the Great Belt link and the Channel Tunnel carry trains and cars at land
+	# pace; the other 14 crossings are ferries (tools/import_data.py SEA_LINKS says which).
+	_check(_fixed_edges == 3 and _sea_edges == 14, "3 fixed links and 14 ferries, got %d and %d" % [_fixed_edges, _sea_edges])
+	_check(roads["edges"].size() == 551, "EGM roads route 551 edges, got %d" % roads["edges"].size())
 	var union := {}
 	for row in roads["edges"] + roads_ne["edges"]:
 		var key := "%s %s" % [row[0], row[1]]
@@ -35,22 +45,27 @@ func _init() -> void:
 		_check(not union.has(key), "road edge %s is in one road file only" % key)
 		_check(float(row[2]) > 0.0, "road edge %s has a length" % key)
 		union[key] = true
-	_check(union.size() == 596, "the two road files carry 596 edges, got %d" % union.size())
+	_check(union.size() == 595, "the two road files carry 595 edges, got %d" % union.size())
 	_check(rail["edges"].size() == 502, "NE rail routes 502 edges, got %d" % rail["edges"].size())
 	_route_less(union, rail)
 	# The file table of docs/network-data-gate.md: a layer cut short is as wrong as a lost edge.
-	_size("roads_egm.geojson", roads, 863, 22085)
+	_size("roads_egm.geojson", roads, 852, 21979)
 	_size("roads_ne.geojson", roads_ne, 62, 1931)
-	_size("rail_ne.geojson", rail, 796, 16871)
-	_size("rivers_ne.geojson", _lines("rivers_ne.geojson", "MultiLineString"), 166, 11461)
+	_size("rail_ne.geojson", rail, 789, 16929)
+	var rivers := _lines("rivers_ne.geojson", "MultiLineString")
+	_size("rivers_ne.geojson", rivers, 165, 11332)
+	_km_table("rivers_ne.geojson", rivers, 210, 46896)
 	_size("lakes_ne.geojson", _lines("lakes_ne.geojson", ""), 170, 9280)
 	var water := _lines("waterways_egm.geojson", "LineString")
-	_size("waterways_egm.geojson", water, 3595, 17011)
-	_check(int(water.get("source_features", 0)) == 12322,
-		"navigable water comes from 12 322 features, got %s" % water.get("source_features"))
+	_size("waterways_egm.geojson", water, 3616, 17177)
+	# 12 322 coded NVS 3, plus the 94 features of the Rhone's French run that EGM codes 5 (V5.4c 3.3).
+	_check(int(water.get("source_features", 0)) == 12416,
+		"navigable water comes from 12 416 features, got %s" % water.get("source_features"))
+	_check(water.get("overridden", []) == ["Le Rh\u00f4ne"], "the Rhone is the one override, got %s" % [water.get("overridden")])
+	_km_table("waterways_egm.geojson", water, 139, 37125)
 
-	_points("ports_ne.geojson", 307, 27)
-	_points("airports_ne.geojson", 141, 41)
+	_points("ports_ne.geojson", 325, 27)
+	_points("airports_ne.geojson", 142, 41)
 	_speeds()
 
 	if _failures == 0:
@@ -64,7 +79,7 @@ func _init() -> void:
 const ROUTE_LESS := [
 	"AL01 MK00", "AL02 MK00", "AL03 MK00", "AT21 AT33", "AT34 DE2", "BA01 HR03", "BA02 HR03",
 	"BG34 TR2", "BG41 EL51", "BG42 TR2", "BYMA BYMI", "DEF DK03", "EL51 TR2", "ES61 PT18",
-	"HR03 ME00", "ITI1 ITI3", "NO09 NO0A", "TR1 TR2", "TR1 TR4", "TR2 TR4", "UKF UKJ",
+	"HR03 ME00", "ITI1 ITI3", "NO09 NO0A", "TR1 TR2", "TR1 TR4", "TR2 TR4", "UA12 UA65", "UKF UKJ",
 ]
 
 
@@ -78,6 +93,19 @@ func _route_less(roads: Dictionary, rail: Dictionary) -> void:
 			missing.append(edge)
 	missing.sort()
 	_check(missing == ROUTE_LESS, "route-less land edges are the named %d, got %s" % [ROUTE_LESS.size(), missing])
+
+
+## The per-region km table a file's header carries (V5.4c 3): every key a region, every value a
+## length, and the total the drawn lines give (a lost segment or a mislocated one moves it).
+func _km_table(name: String, file: Dictionary, regions: int, total_km: int) -> void:
+	var table: Dictionary = file.get("km_by_region", {})
+	var total := 0.0
+	for region in table:
+		_check(_nation_of.has(region), "%s: %s is a region" % [name, region])
+		_check(float(table[region]) > 0.0, "%s: %s carries km" % [name, region])
+		total += float(table[region])
+	_check(table.size() == regions and int(round(total)) == total_km,
+		"%s: km in %d regions, %d km in all, got %d and %d" % [name, regions, total_km, table.size(), int(round(total))])
 
 
 func _check(ok: bool, what: String) -> void:
@@ -144,8 +172,10 @@ func _points(name: String, count: int, nations: int) -> void:
 
 ## OpenStreetMap's attributes, ODbL, in their own file: edges inside the nations imported,
 ## each with its shares. From the Europe extract of 2026-12-04, so every nation of the regions
-## is named and 454 of the 638 edges have a row. #472 routed 28, 20 and 31 edges inside DEU,
-## FRA and POL, and the Europe build keeps them.
+## is named. 528 of the 638 edges have a row (450 the corridor routing found, the rest and the
+## faster of the two where both exist from the time routing), and 817 express rows join cities
+## two or three edges apart (V5.4c 1.3). #472 routed 28, 20 and 31 edges inside DEU, FRA and POL;
+## the time routing adds rows, so they read 29, 23 and 35.
 func _speeds() -> void:
 	var file := _json(DIR + "rail_speed_osm.json")
 	_check(file.get("licence", "") == "ODbL-1.0", "the OSM file says ODbL")
@@ -157,19 +187,31 @@ func _speeds() -> void:
 		_check(roster.has(nation), "speeds: %s is a nation of the regions" % nation)
 		named[nation] = true
 	_check(named.size() == 41, "the speed file names 41 nations, got %d" % named.size())
-	_check(file.get("edges", []).size() == 454, "OSM gives 454 edges a speed, got %d" % file.get("edges", []).size())
+	var express := 0
+	var edge_rows := 0
 	var inside := {}
 	for row in file.get("edges", []):
 		var key := "%s %s" % [row["a"], row["b"]]
-		_check(_graph_edges.has(key), "speed edge %s is an edge of the region graph" % key)
+		# An express row joins two principal cities that are not neighbours: it is no graph edge, and
+		# an edge's own row is never flagged.
+		if row.get("express", false):
+			express += 1
+			_check(not _graph_edges.has(key), "express row %s is not an edge of the region graph" % key)
+			_check(_nation_of.has(row["a"]) and _nation_of.has(row["b"]), "express row %s joins two regions" % key)
+		else:
+			edge_rows += 1
+			_check(_graph_edges.has(key), "speed edge %s is an edge of the region graph" % key)
 		var total := 0.0
 		for share in row["speed"].values():
 			total += float(share)
 		_check(absf(total - 1.0) < 0.01, "%s: speed shares sum to 1, got %f" % [key, total])
 		_check(float(row["electrified"]) >= 0.0 and float(row["electrified"]) <= 1.0, "%s: electrified is a share" % key)
 		var nation: String = _nation_of.get(row["a"], "")
-		if nation == _nation_of.get(row["b"], "?"):
+		if not row.get("express", false) and nation == _nation_of.get(row["b"], "?"):
 			inside[nation] = int(inside.get(nation, 0)) + 1
-	for pair in [["DEU", 28], ["FRA", 20], ["POL", 31]]:
+	_check(edge_rows == 528, "OSM gives 528 edges a speed, got %d" % edge_rows)
+	_check(express == 817 and int(file.get("express_rows", 0)) == 817, "817 express rows, got %d (header %s)" % [express, file.get("express_rows")])
+	_check(int(file.get("edges_inside", 0)) == 638, "the speed file tried 638 edges, got %s" % file.get("edges_inside"))
+	for pair in [["DEU", 29], ["FRA", 23], ["POL", 35]]:
 		_check(int(inside.get(pair[0], 0)) == pair[1],
 			"%s: %d rail edges inside, got %d" % [pair[0], pair[1], int(inside.get(pair[0], 0))])
