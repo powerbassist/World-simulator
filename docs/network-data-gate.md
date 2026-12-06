@@ -65,9 +65,11 @@ possible, je ne veux pas etre embeté plus tard"). The parent decided the rules 
   EuroGeographics, the national mapping agencies or OpenStreetMap*. That closes EGM's
   "erroneous, misleading, scientifically incorrect" clause and its no-endorsement clause.
 - **L5.** Versions are pinned: EGM 2026, Natural Earth v5.1.2, the OSM extract date
-  (the three country extracts measured here: replication timestamp 2026-11-27T21:21:21Z). The
+  (the shipped rail speed file: Geofabrik's `europe-latest`, replication timestamp
+  2026-12-04T21:21:30Z; the three country extracts measured here: 2026-11-27T21:21:21Z). The
   archives are kept in `F:/Dev/autoclaw-out/v54a/` (`egm/`, `ne/`, `osm/`; the NE roads
-  file is the main checkout's `sources/`), and a text copy of each licence page as read
+  file is the main checkout's `sources/`) and the Europe extract in
+  `F:/Dev/autoclaw-out/v54b-osm-europe/`, and a text copy of each licence page as read
   (with its URL and date) in its `licences/` (`READ_LOG.txt` lists them), so the terms
   of the version used stay provable if a licensor changes them.
 - **L6.** ODbL: the derived rail file sits in the public repo, so the database is
@@ -427,15 +429,23 @@ input.
 | `waterways_egm.geojson` | EGM `WatrcrsL`, `NVS=3` | 3 595 lines | 17 011 | 601 229 | from 12 322 source features |
 | `ports_ne.geojson` | NE ports | 307 | 307 | 39 468 | name, region |
 | `airports_ne.geojson` | NE airports | 141 | 141 | 21 106 | name, type, region |
-| `rail_speed_osm.json` | OSM (FRA, DEU, POL) | 86 edges | | 11 468 | km, speed-band shares, electrified share |
+| `rail_speed_osm.json` | OSM (Europe extract) | 456 edges | | 55 036 | km, speed-band shares, electrified share |
 
-**1.97 MB in all.** Road edges: 554 + 44 = **598 of 640**, as recommended above. An edge
+**2.01 MB in all.** Road edges: 554 + 44 = **598 of 640**, as recommended above. An edge
 is in one road file only.
 
-- **The speed file** covers 86 of the 96 edges with both ends in France, Germany or Poland
-  (28, 20 and 31 inside each, the rest across their borders). The other 38 nations come in
-  a later change, from the Europe extract (the author's go, 2026-12-05); the pin (L5)
-  moves to that extract's date there.
+- **The speed file** comes from Geofabrik's `europe-latest` extract (the author's go,
+  2026-12-05; 35 657 953 657 B, one `--osm ALL,...` spec). It names all 41 nations, tries
+  the 640 edges of the region graph over OSM's running lines and gives **456** a row. The
+  three-country build's 86 rows are all there (28, 20 and 31 inside DEU, FRA and POL), 85
+  of them unchanged; FRC–FRK has less unknown speed (0.024 to 0.017).
+- **Where it has no row.** None touches Albania (Natural Earth routes its two internal
+  edges, OSM does not), Cyprus, Iceland or Malta. Natural Earth routes 65 edges that have
+  no speed row, and 17 rows are on edges NE does not route: 5.4c needs a rule for a rail
+  edge without a speed. Two sea edges have one, FR1–UKI and DK01–SE22.
+- **Unknown speed** (no readable `maxspeed`, or a segment the join added) is 12.0 % of the
+  routed km, highest in Turkey (68 % of the km inside it), Ukraine (56 %) and Belarus
+  (40 %); 13 rows are 90 % unknown or more.
 - **G2 must be run again when the layers are drawn.** The run above drew 50 497 points.
   Roads and rail are 40 887, but rivers, lakes and navigable water add 37 752.
 - **Ferries are not tagged** apart from roads in `roads_egm` and `roads_ne`, or from rail
