@@ -112,16 +112,20 @@ static func _choice(action: Dictionary, label: String, short: String, tags: Arra
 
 
 ## EventPoints.of costs up to 17.7 ms on the heaviest event (QA #514 R2) and this page is read on every redraw, so it is
-## asked once per (game, month, event). A static, as proposal_note's: the month's key drops the last month's answers.
+## asked once per (game, month, event) while what it reads has not moved: the events offsets an answer clamps against
+## and the sectors' burden (QA #518 pass 2). The money is not cached: it is priced fresh, as the tags beside it are.
+## A static, as proposal_note's: a new key drops the answers of the old one.
 static var _points := {}
-static var _points_month := ""
+static var _points_stamp := ""
 
 
 static func _booked(main, event_id: String) -> Dictionary:
-	var month := "%d|%d|%d" % [main._state.get_instance_id(), main._state.year, main._state.month]
-	if month != _points_month:
+	var ns = main._state.player()
+	var stamp := "%d|%d|%d|%s|%s" % [main._state.get_instance_id(), main._state.year, main._state.month,
+		str(ns.offset_by_source.get("events", {})), str(ns.regulation_burden)]
+	if stamp != _points_stamp:
 		_points.clear()
-		_points_month = month
+		_points_stamp = stamp
 	if not _points.has(event_id):
 		_points[event_id] = EventPoints.of(main._state, main._loader, event_id)
 	return _points[event_id]
@@ -151,15 +155,17 @@ static func _event(main, id: String, event_id: String, file: Dictionary) -> Dict
 	var booked := _booked(main, event_id)
 	for i in mini(actions.size(), ev.choices.size()):
 		var choice: Dictionary = ev.choices[i]
-		var tags := EffectTags.of(choice, EffectTags.booked(main._state, main._loader, choice))
+		var money := EffectTags.booked(main._state, main._loader, choice)
+		var tags := EffectTags.of(choice, money)
 		var row := _choice(actions[i], Strings.choice_label(ev.id, choice), Strings.choice_short(ev.id, choice),
 			tags, bool(choice.get("is_default", false)), Strings.choice_summary(ev.id, choice))
 		row["tip"] = EffectTags.hover(tags)  # priced with the tags, when the page is built
-		row["effect"] = booked["choices"][String(choice.get("id", ""))]
+		row["effect"] = (booked["choices"][String(choice.get("id", ""))] as Dictionary).duplicate()
+		row["effect"]["money"] = money
 		# What the group chart does not draw: money, a sector, society.
 		var rest: Dictionary = (choice.get("effects", {}) as Dictionary).duplicate()
 		rest.erase("bloc_offset")
-		row["rest"] = EffectTags.of({"effects": rest}, row["effect"]["money"])
+		row["rest"] = EffectTags.of({"effects": rest}, money)
 		choices.append(row)
 	return {"id": id, "kind": "event", "event_id": event_id, "half_months": int(booked["half_months"]), "micro": Strings.t("Decision"), "title": title, "situation": Strings.row_summary("events", ev),
 		"by_text": _by(last), "by_month": last, "who": who, "choices": choices, "subject": subject_of(main, ev)}

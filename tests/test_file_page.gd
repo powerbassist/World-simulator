@@ -542,7 +542,7 @@ func _check_the_folder_and_the_other_rows() -> void:
 			folder._process(0.0)
 			var words := "%s’s burden grew: growth, on Economy’s line ‘%s’." if moved > 0.0 \
 				else "%s’s burden eased: growth, on Economy’s line ‘%s’."
-			_check_says(folder._page, [words % [Labels.sector(sector), Strings.t(String(GrowthCauses.TERMS["regulation"][2]))]],
+			_check_says(folder._page, [words % [Labels.sector(sector), GrowthCauses.line_name("regulation")]],
 				"%s.%s answered" % [other.id, other.choices[i]["id"]])
 	if swept.size() != 2:
 		_fail("premise: a relief and a burden were not both answered (%s)" % [swept.keys()])
@@ -589,6 +589,29 @@ func _check_the_points_are_asked_once_a_month() -> void:
 	_main._state.month = _main._state.month % 12 + 1
 	if FileRead._booked(_main, event_id).has("probe"):
 		_fail("last month's points answered the next month")
+	_main._state.month = (_main._state.month + 10) % 12 + 1  # back to this month
+	_check_the_page_follows_the_month(event_id)
+
+
+## One month, a lever moved and another answer given: the page's figures follow, the money as the tags price it.
+func _check_the_page_follows_the_month(_unused: String) -> void:
+	var ns = _main._state.player()
+	var card := _ask_the_crossing()
+	var read := func() -> Dictionary:
+		return FileRead.describe(_main, InboxFiles.of(_main._hud.inbox, card))["choices"][0]["effect"]
+	var before: Dictionary = (read.call() as Dictionary).duplicate(true)
+	ns.gdp_eur_bn *= 2.0  # the books move: money is a year's euros
+	var fresh: Dictionary = EventPoints.of(_main._state, _main._loader, CROSSING)["choices"][String(Events.event_by_id(_main._loader, CROSSING).choices[0]["id"])]
+	var after: Dictionary = read.call()
+	if after["money"] == before["money"] or str(after["money"]) != str(fresh["money"]):
+		_fail("the page's money is %s after the books moved, it was %s and EventPoints says %s" % [after["money"], before["money"], fresh["money"]])
+	var offsets: Dictionary = ns.offset_by_source.get("events", {})
+	offsets["rural"] = float(offsets.get("rural", 0.0)) + 0.05  # an answer given elsewhere in the month
+	ns.offset_by_source["events"] = offsets
+	var then: Dictionary = EventPoints.of(_main._state, _main._loader, CROSSING)["choices"][String(Events.event_by_id(_main._loader, CROSSING).choices[0]["id"])]
+	if str(read.call()["blocs"]) != str(then["blocs"]):
+		_fail("the page's groups are %s after another answer, EventPoints says %s" % [read.call()["blocs"], then["blocs"]])
+	ns.gdp_eur_bn /= 2.0
 
 
 ## A tax and the other revenue say their own sentence (no event is needed: the rows read the query's money alone).

@@ -258,7 +258,8 @@ static func push(main, ev, entry: Dictionary) -> String:
 		actions.append({"label": label, "acts_on": event_id})
 		if bool(choice.get("is_default", false)):
 			silence = Strings.t("If you say nothing: %s.") % label
-	actions[0]["behind_open"] = silence
+	if not actions.is_empty():
+		actions[0]["behind_open"] = silence
 	# The title names the place for a sited event -- read straight off the
 	# entry, `event_name` untouched (V3.5). The name is already in the
 	# register because every reader of it is a leaf over pending state.

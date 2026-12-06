@@ -93,6 +93,7 @@ static func _level(heads: Array) -> void:
 	var level := func() -> void:
 		var tallest := 0.0
 		for head in heads:
+			(head as Label).custom_minimum_size.y = 0.0  # else a head that was tall stays tall when the window widens
 			tallest = maxf(tallest, (head as Label).get_minimum_size().y)
 		for head in heads:
 			(head as Label).custom_minimum_size.y = tallest

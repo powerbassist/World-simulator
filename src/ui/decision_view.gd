@@ -51,6 +51,8 @@ func attach(main) -> void:
 			_dirty = true)
 
 
+## The only way this window opens (FilesDriver.activated, no key and no tab in domains.gd), so a "Decided" page
+## the X left behind is dropped here, before it can be shown again.
 func show_file(card_id: String) -> void:
 	_file_id = card_id
 	_decided = {}

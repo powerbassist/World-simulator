@@ -104,6 +104,11 @@ static func _since(history: Array, span: String, months_in_term: int) -> Diction
 	return {}
 
 
+## A term's line name on Economy, as the player reads it ("Your rules on firms"): the one way to quote it elsewhere.
+static func line_name(term: String) -> String:
+	return Strings.t(String((TERMS.get(term, UNKNOWN) as Array)[2]))
+
+
 static func _name(term: String, now: float, before: float) -> String:
 	var look: Array = TERMS.get(term, UNKNOWN)
 	var names := [look[2], look[3]]
