@@ -8,6 +8,8 @@ tags:
 
 # Multinationals and foreign ownership
 
+**Added 2026-12-06 (the author):** this block also carries **transport operators**, the companies, private or state-owned, that run services on the lines the state builds in V5.4d; the rule, what exists and what is missing are in [[v5.4d-route-drawing]] §8.
+
 **Status: the author's four calls ANSWERED (2026-11-02, section 13); docs only, nothing built.** The author picked the subject on 2026-11-02 ("Multinationales et propriété étrangère"). The first draft merged as #273 recommending a plant as a row of its host nation; the author chose the full model instead, **one firm with several plants** (call 1), and this revision rebuilds sections 2 to 12 on it. The bands in section 11 are declared before any build; every constant, data row, probe flag or test named below is a proposal the parent routes to its owner (section 12).
 
 Every point is labelled **MEASURED** (read in the source, the data or a fetched source), **INFERRED** (reasoned from what was measured) or **OPINION** (a design proposal). Line numbers are on `main` at `ce1faddf`.
