@@ -331,6 +331,16 @@ SPDX-FileCopyrightText = "NASA Earth Observatory (Blue Marble)"
 SPDX-License-Identifier = "LicenseRef-PublicDomain"
 
 [[annotations]]
+# V5.4b: the land-cover class map -- baked by tools/worldcover_generate.py from ESA WorldCover
+# 10 m 2021 v200 (CC BY 4.0), one source for the file; credited in ATTRIBUTION.md.
+path = [
+  "assets/map/worldcover_classes.*",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
 # V4.10a: the ground at depth -- baked by tools/ground_generate.py from NOAA's
 # ETOPO 2022 relief (US federal work) and the repo's own Natural Earth geometry,
 # both public domain. Declared after the Blue Marble block so it wins for these.

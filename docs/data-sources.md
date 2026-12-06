@@ -146,6 +146,14 @@ reason anyone predicted.
 - **Fetched once, never streamed:** the tier doc refuses a streamed tile source by name. The download is a flag on the generator, not a build step; the committed asset is what the game draws, under the Blue Marble entry's "committed, not downloaded" note.
 - **The finer levels (V5.4b):** the same product at its 15 arc-second native grid, `ETOPO_2022_v1_15s_<N..><W|E..>_surface.tif` (35 tiles of 15 x 15 degrees, N90..N30 by W045..E045, 753 MB, deflate + floating-point predictor, read by the generator without imagecodecs), fetched once from `https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/15s/15s_surface_elev_gtif/` (v1, files dated 2022-10-04) into the gitignored `sources/etopo15/`. Baked, with the same palette, hillshade and coast, to a 128 and a 240 px/deg level of 512 px tiles: `assets/map/ground_L128.gpack`, `ground_L240.gpack` (the tiles' WebP bytes back to back, identical tiles once) and the index `assets/map/ground_pyramid.json`. A pack, not one file per tile, so no per-tile `.import` file is committed and the loader reads a tile with one seek. Each level is good to 2x its density by V4.10a's softness rule: zoom 21 and zoom 40. Level 0 is still `ground_europe.webp`. Same licence and same record as above; the tile files themselves are not committed.
 
+### ESA WorldCover 2021 v200 — the land-cover tint (V5.4b)
+
+- **License:** CC BY 4.0, "free of charge, without restriction of use" ([esa-worldcover.org/en/data-access](https://esa-worldcover.org/en/data-access), page copy read 2026-12-06 in `autoclaw-out/v54a/licences/worldcover_licence.txt`). Credit line, required wherever the layer is drawn as a map layer: "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium". Version pinned: v200, 2021. The credit is in `ATTRIBUTION.md` (the credits screen reads it) and goes on the map legend when Interface draws the tint (L3).
+- **Provides:** the 10 m land-cover map in 2 651 Cloud-Optimized GeoTIFFs of 3 x 3 degrees, public bucket `esa-worldcover` (`v200/2021/map/ESA_WorldCover_10m_2021_v200_<tile>_Map.tif`, tile named by its south-west corner). Our extent touches 323 land tiles of them (14.3 GB at full resolution).
+- **Used for:** `assets/map/worldcover_classes.gpack` (one 8-bit PNG, 10 496 x 6 400, the ground's extent at 128 px/deg, so it lines up pixel for pixel with the ground's level 128) and the sidecar `worldcover_classes.json`. Pixel values: 0 not tinted (water, herbaceous wetland, no data), 1 trees (tree cover and mangroves), 2 open (shrubland, grassland, cropland, moss and lichen), 3 built-up, 4 bare, 5 snow and ice. Each output pixel is the class holding most of the source area under it, 0 when more than half of that area is not land. So a coastal pixel that is up to half water or wetland still takes its land class and the tint reaches the shore (the ground's own coast clips it); only a pixel more than half water, wetland or no data is left untinted. `--download` and `--bake` refuse an empty bucket listing or an empty download, and `--check` fails without its sidecar. Nothing draws it yet: Interface draws the tint later.
+- **Fetched by range read, not downloaded whole:** each file is a COG whose overviews sit at its start, so `--download` reads the first 512 KiB and then up to the end of the 148 m overview (level 4 of 7, 2 250 px a tile, 750 px/deg), 0.04 to 1.26 MB a tile, 166 MB in all for the 323 tiles (0.5 MB on average; the first tile read, N48E000, is 0.94) into a folder of its own outside the repo (`../worldcover-v200-l4`, beside the checkout). That level is already the source's own class-preserving reduction (the file holds only real class codes). The 74 m level would be 3.1 MB a tile (1.0 GB), more than the 128 px/deg target can use.
+- **Not here:** a finer France bake for zoom 32 (it waits for the zoom-32 draw PR) and any shader or draw code.
+
 ### World Bank Open Data — economic seed values
 
 - **License:** CC BY 4.0. Attribution required.
@@ -774,6 +782,22 @@ python tools/ground_generate.py --pyramid
 
 ```bash
 python tools/ground_generate.py --selftest
+```
+
+The land-cover class map (V5.4b) reads each WorldCover tile's 148 m overview by range read into a folder
+of its own outside the repo (`--src`; read with `python -I`), then bakes it. `--count` lists the tiles and sums their
+sizes without reading one; `--download` stops above `--cap-mb` (400); `--selftest` needs no data and CI runs it:
+
+```bash
+python -I tools/worldcover_generate.py --count
+```
+
+```bash
+python -I tools/worldcover_generate.py --download --src ../worldcover-v200-l4
+```
+
+```bash
+python -I tools/worldcover_generate.py --bake --src ../worldcover-v200-l4
 ```
 
 The map raster is **not** fetched here, because it is not a dataset — it is a
