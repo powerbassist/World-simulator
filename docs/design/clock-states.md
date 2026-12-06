@@ -93,8 +93,23 @@ The press that opens the offer drops an armed placement first.
 | modal closed, no other hold, no interrupt pending | gives back RUN or STOP |
 | election result dismissed, defeat | to the menu |
 
-The clock's line ("Paused: … needs an answer.") shows only while the decision hold stands. The programme's line
-shows while its hold does. A player's pause has no line.
+### The clock's mark
+
+Under the date the clock says who stopped it and what starts it (`hold_reason.gd`'s `line`, drawn by
+`clock_cluster.gd`; the author's pick A, 2026-12-06). A running clock says nothing; a stopped one says two lines:
+
+| state | line 1 | line 2 (the way out) | click |
+|---|---|---|---|
+| RUN | | | |
+| STOP | Paused by you (grey) | Space to resume | none |
+| DECISION, INTERRUPT | Paused by the game (amber) | Answer "{event}", then Space | the card to the top of the inbox |
+| PROGRAMME | Paused by the game | Choose the term's programme, then Space | opens the Folder at the offer |
+| SCENE: state visit, audience, phone, result | Paused by the game | Close the state visit / Close the audience / End the call / Close the result, then Space | none (the player is in it) |
+| MODAL: pause menu, Save / Load, Settings, finance bill | Paused while {screen} is open | | none |
+
+Several holds: the screen on top, then the scene, then the decision, then the programme. The cause clips with
+an ellipsis inside the column and is whole in its tooltip. The date rises 15 px when two lines stand under it
+(it is centred with them); it is not held still. `tests/test_clock_states.gd` pins every row and both clicks.
 
 ### Boot, load, tools
 

@@ -192,6 +192,8 @@ const POPOVER_PANEL := "PopoverPanel"     ## a tooltip or a menu: opaque, never 
 const GHOST := "Ghost"                    ## a quiet link-like action: no fill until hovered  # i18n: ok
 const PLATE_FOLDED := "PlateFolded"       ## a plate whose primary action is below the fold
 const CLUSTER_BUTTON := "ClusterButton"   ## the four bottom-bar clusters
+## The clock's cause line when it opens something (clock_cluster.gd): white, underlined, amber under the pointer.
+const CLOCK_LINK := "ClockLink"           # i18n: ok
 const SUBROW_BUTTON := "SubrowButton"     ## an entry in an open cluster's sub-row
 ## G3 S1: a toggle that is ON wears the accent fill. Its own variation (PanelKit.toggle), because
 ## "pressed" is also a plain button held down, which must not flash the fill (#436 RECORD).
@@ -591,6 +593,11 @@ static func _buttons(theme: Theme) -> void:
 	theme.set_color("font_color", CLUSTER_BUTTON, TEXT_DIM_CHROME)
 	for state in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		theme.set_color(state, CLUSTER_BUTTON, TEXT)
+
+	theme.set_type_variation(CLOCK_LINK, "LinkButton")  # i18n: ok
+	theme.set_font_size("font_size", CLOCK_LINK, _px(SIZE_SMALL))
+	for state in ["font_color", "font_focus_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
+		theme.set_color(state, CLOCK_LINK, WARN if state.begins_with("font_hover") else TEXT)
 
 	theme.set_type_variation(SUBROW_BUTTON, "Button")  # i18n: ok
 	theme.set_stylebox("normal", SUBROW_BUTTON, _button_box(Color(0, 0, 0, 0)))

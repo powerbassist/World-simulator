@@ -100,15 +100,20 @@ def parse_listing(xml: str, extent) -> list[tuple[str, int]]:
     return out
 
 
-def list_tiles(extent) -> list[tuple[str, int]]:
-    """(key, full size in bytes) of every land tile the extent touches, from the bucket's listing."""
+def listing_page(token) -> str:
+    q = {"list-type": "2", "prefix": PREFIX}
+    if token:
+        q["continuation-token"] = token
+    with urllib.request.urlopen(BUCKET + "?" + urllib.parse.urlencode(q), timeout=60) as resp:
+        return resp.read().decode()
+
+
+def list_tiles(extent, page=listing_page) -> list[tuple[str, int]]:
+    """(key, full size in bytes) of every land tile the extent touches, from the bucket's listing.
+    `page` returns one listing page's XML for a continuation token (None for the first)."""
     out, token = [], None
     while True:
-        q = {"list-type": "2", "prefix": PREFIX}
-        if token:
-            q["continuation-token"] = token
-        with urllib.request.urlopen(BUCKET + "?" + urllib.parse.urlencode(q), timeout=60) as resp:
-            xml = resp.read().decode()
+        xml = page(token)
         out += parse_listing(xml, extent)
         nxt = re.search(r"<NextContinuationToken>([^<]+)</NextContinuationToken>", xml)
         if not nxt:
@@ -172,9 +177,11 @@ def fetch_tile(key: str, src: Path) -> int:
     return len(data)
 
 
-def download(extent, src: Path, cap_mb: int) -> None:
+def download(extent, src: Path, cap_mb: int, lister=list_tiles) -> None:
+    tiles = lister(extent)
+    if not tiles:
+        sys.exit("no tile to download: the listing is empty (nothing was written)")
     src.mkdir(parents=True, exist_ok=True)
-    tiles = list_tiles(extent)
     have = sum(f.stat().st_size for f in src.glob("*_Map.l4.tif"))
     print("%d tiles, %.0f MB already in %s" % (len(tiles), have / 1e6, src))
     (src / MANIFEST).write_text(json.dumps([k for k, _s in tiles], indent=0) + "\n", encoding="utf-8", newline="\n")
@@ -320,6 +327,28 @@ def selftest() -> int:
            "<Size>5</Size></Contents></ListBucketResult>")
     assert parse_listing(xml, ext) == [("v200/2021/map/ESA_WorldCover_10m_2021_v200_N48E000_Map.tif", 74000000)], "a listing entry that breaks lines is lost"
     assert parse_listing("<Error>no</Error>", ext) == []
+    # The guards that keep a bad listing from becoming an all-zero map. Each is its own case, so
+    # removing either shows red (the bucket's reply is an error page; the lister is empty; the
+    # manifest is empty and the committed pack and sidecar must stay byte for byte).
+    import tempfile
+
+    def refuses(call) -> bool:
+        try:
+            call()
+        except SystemExit as err:
+            return bool(err.code)
+        return False
+
+    assert refuses(lambda: list_tiles(ext, page=lambda token: "<Error>no</Error>")), "an error page lists no tile"
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp) / "src"
+        assert refuses(lambda: download(ext, d, 400, lister=lambda e: [])), "an empty listing must fail the download"
+        assert not d.exists(), "a failed download wrote nothing"
+        d.mkdir()
+        (d / MANIFEST).write_text("[]", encoding="utf-8")
+        before = [p.read_bytes() if p.exists() else None for p in (OUT_PACK, OUT_SIDECAR)]
+        assert refuses(lambda: bake(ext, d)), "an empty manifest must fail the bake"
+        assert before == [p.read_bytes() if p.exists() else None for p in (OUT_PACK, OUT_SIDECAR)], "a failed bake wrote nothing"
     # A tile's place: N48E000 is lat 48..51, lon 0..3 -> x 31 deg in, y 27 deg down from the top.
     out = np.zeros(((78 - 28) * PPD, (51 + 31) * PPD), dtype=np.uint8)
     place(out, np.full((384, 384), 3, dtype=np.uint8), 48, 0, ext)

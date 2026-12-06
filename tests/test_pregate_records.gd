@@ -79,7 +79,7 @@ func _check_hold_line_clears() -> void:
 	_main._clock.paused = true
 	_main._holds._reasons.erase("decision")
 	_main._holds._reasons.erase("programme")
-	_main._hud.clock_cluster.refresh(_main._clock, "Paused: The queue at the crossing needs an answer.")
+	_main._hud.clock_cluster.refresh(_main._clock, {"who": "game", "head": "Paused by the game", "cause": "Answer “The queue at the crossing”, then Space", "link": {}})
 	_main._hud.inbox.card_dismissed.emit("card_none")
 	if _main._hud.clock_cluster.hold_reason() != "":
 		_fail("RECORD 4: the hold line still reads '%s' once nothing holds" % _main._hud.clock_cluster.hold_reason())
