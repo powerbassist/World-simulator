@@ -43,6 +43,7 @@ const Motion = preload("res://src/ui/motion.gd")
 const Grade = preload("res://src/ui/grade.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const ActsOn = preload("res://src/ui/acts_on.gd")
+const InboxDoor = preload("res://src/ui/inbox_door.gd")
 
 signal card_dismissed(id: String)
 signal card_activated(id: String)
@@ -248,7 +249,7 @@ func push(title: String, body: String, actions: Array = [], art: Texture2D = nul
 	# line, each wrapping: a row of unwrapped buttons widened U5a's column to the
 	# longest label (~755 px in English, ~1075 in French: QA #45's fit take).
 	if not actions.is_empty() and actions[0].has("behind_open"):
-		_door(column, id, actions[0])
+		InboxDoor.build(column, actions[0], func() -> void: card_activated.emit(id))
 	elif not actions.is_empty():
 		var answers := VBoxContainer.new()
 		answers.add_theme_constant_override("separation", 3)
@@ -298,24 +299,6 @@ func push(title: String, body: String, actions: Array = [], art: Texture2D = nul
 			dismiss(_id_of(rows.get_child(notes - 1)))
 			notes -= 1
 	return id
-
-
-## A decision answered in its file only (the author's pick B, 2026-12-05): the row's answers stay for the page
-## (inbox_files.gd), the card says what silence does and opens it.
-func _door(column: Control, id: String, first: Dictionary) -> void:
-	var silence := Label.new()
-	silence.text = String(first["behind_open"])  # i18n: row-ok routed by the pusher
-	silence.theme_type_variation = UiTheme.CAPTION
-	silence.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	silence.visible = silence.text != ""
-	column.add_child(silence)
-	var open := Button.new()
-	open.text = tr("Open")
-	open.theme_type_variation = UiTheme.SUBROW_BUTTON
-	open.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	ActsOn.tag(open, [first["acts_on"]])
-	open.pressed.connect(func() -> void: card_activated.emit(id))
-	column.add_child(open)
 
 
 ## Rewrites a live row's body in place. A standing row whose content ages --

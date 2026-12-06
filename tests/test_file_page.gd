@@ -454,6 +454,10 @@ func _check_the_chart_and_the_decided_file() -> void:
 		"More than half", "It does not wear off.", "Money, sectors", "Nothing: this answer moves opinion only.", "Not chosen",
 		Strings.choice_label(ev.id, ev.choices[0]) + ":", Strings.choice_label(ev.id, ev.choices[2]) + ":"], "the answered file")
 	_check_says(view, ["Still on your desk"], "the answered file")
+	# The figures the Decided file shows are the ones the answer booked (the history row's "booked").
+	var kept: Dictionary = (_main._state.player().event_history[0] as Dictionary).get("booked", {})
+	if String(_main._state.player().event_history[0].get("event_id", "")) != CROSSING or kept != asked["choices"][chosen]["blocs"]:
+		_fail("the Decided figures %s are not the history row's booked %s" % [asked["choices"][chosen]["blocs"], kept])
 	if _live_button(view, "Another file") == null:
 		_fail("the answered file does not open what still waits")
 	var after := _charts(view)
