@@ -5,6 +5,10 @@
     python tools/ground_generate.py                # bake assets/map/ground_europe.*
     python tools/ground_generate.py --check        # sidecar and image agree with the geometry
 
+    python tools/ground_generate.py --download15   # once: the 35 NCEI 15 s tiles into sources/etopo15/
+    python tools/ground_generate.py --pyramid      # bake the 128 and 240 px/deg tile levels (V5.4b)
+    python tools/ground_generate.py --selftest     # no data: tiles equal the one-image bake (CI)
+
 Bakes ONE plate-carree texture the map draws at depth in place of the satellite:
 land is a paper tone times a multiply hillshade, sea is the map's own flat sea
 lightened over the shelves, and alpha feathers to 0 at the extent's edge so the
@@ -119,6 +123,19 @@ SHELF = (0.10, 0.155, 0.23)
 SHELF_DEPTH_M = 1500.0
 
 
+def sliver_radius(ppd) -> int:
+    """SLIVER_RADIUS_PX is a count of pixels at the 60 px/deg of the first bake; the crack it
+    closes is a distance (~7 km), so a finer level takes a proportionally bigger radius or a
+    lake the first bake paints as paper would reappear as sea when the zoom crosses a level."""
+    return max(1, int(round(SLIVER_RADIUS_PX * ppd / 60.0)))
+
+
+def halo_px(ppd) -> int:
+    """Context a pyramid tile needs from its neighbours so a seam cannot show: the sliver fill
+    is an opening (erosion then dilation: it reads 2 x radius away), the hillshade 1."""
+    return 2 * sliver_radius(ppd) + 1
+
+
 def _outer_rings(path: Path):
     """Yield (feature_id, outer ring as [(lon, lat)...]) -- outer rings only, the
     rule map_view's `_outer_ring()` draws by."""
@@ -229,40 +246,65 @@ def hillshade(z, px_lat, ppd):
     return factor.astype(np.float32)
 
 
-def land_mask(extent, w, h, ppd):
-    lon_min, _lon_max, _lat_min, lat_max = extent
-    ss = MASK_SUPERSAMPLE
-    big = Image.new("L", (w * ss, h * ss), 0)
-    draw = ImageDraw.Draw(big)
-    k = ppd * ss
+def load_rings():
+    """Every outer ring the mask is drawn from, once: (lon0, lon1, lat0, lat1, Nx2 array)."""
+    rings = []
     for name in ("world.geojson", "europe.geojson", "regions.geojson"):
         for _id, ring in _outer_rings(GEO / name):
             if len(ring) < 3:
                 continue
-            draw.polygon([((lon - lon_min) * k, (lat_max - lat) * k) for lon, lat in ring], fill=255)
+            a = np.asarray(ring, dtype=np.float64)[:, :2]
+            rings.append((a[:, 0].min(), a[:, 0].max(), a[:, 1].min(), a[:, 1].max(), a))
+    return rings
+
+
+def land_mask_window(rings, lon_left, lat_top, w, h, ppd):
+    """The land mask of a w x h window whose top-left corner is (lon_left, lat_top). The whole
+    extent is one window; a pyramid tile is a window with a halo. Only rings that reach the
+    window are drawn: the others cannot change a pixel of it."""
+    ss = MASK_SUPERSAMPLE
+    big = Image.new("L", (w * ss, h * ss), 0)
+    draw = ImageDraw.Draw(big)
+    k = ppd * ss
+    lon_right = lon_left + w / ppd
+    lat_bottom = lat_top - h / ppd
+    for lon0, lon1, lat0, lat1, a in rings:
+        if lon1 < lon_left or lon0 > lon_right or lat1 < lat_bottom or lat0 > lat_top:
+            continue
+        draw.polygon([((lon - lon_left) * k, (lat_top - lat) * k) for lon, lat in a.tolist()], fill=255)
     small = big.resize((w, h), Image.BOX)
     return np.asarray(small, dtype=np.float32) / 255.0
 
 
+def land_mask(extent, w, h, ppd):
+    lon_min, _lon_max, _lat_min, lat_max = extent
+    return land_mask_window(load_rings(), lon_min, lat_max, w, h, ppd)
+
+
 def feather(w, h, ppd):
+    return feather_window(0, 0, w, h, w, h, ppd)
+
+
+def feather_window(x0, y0, tw, th, w, h, ppd):
+    """The alpha ramp of the pixels x0.., y0.. (tw x th of them, may lie outside the w x h
+    image: alpha is 0 there) of a w x h image."""
     f = FEATHER_DEG * ppd
-    x = np.minimum(np.arange(w) + 0.5, w - np.arange(w) - 0.5) / f
-    y = np.minimum(np.arange(h) + 0.5, h - np.arange(h) - 0.5) / f
+    xs = np.arange(x0, x0 + tw)
+    ys = np.arange(y0, y0 + th)
+    x = np.minimum(xs + 0.5, w - xs - 0.5) / f
+    y = np.minimum(ys + 0.5, h - ys - 0.5) / f
     return np.clip(np.minimum(y[:, None], x[None, :]), 0.0, 1.0)
 
 
-def bake(ppd: int) -> None:
-    t0 = time.time()
-    extent = derive_extent()
-    lons, lats, z = load_dem()
-    zr, px_lat = resample(lons, lats, z, extent, ppd)
+def compose(zr, px_lat, mask, alpha, ppd):
+    """The ground's colour from elevation, land mask and alpha: uint8 RGBA. The one place the
+    palette is applied, for the single image and for every pyramid tile alike."""
     h, w = zr.shape
     shade = hillshade(zr, px_lat, ppd)
-    mask = land_mask(extent, w, h, ppd)
     # Not "< 0.5": a 1 px crack is never fully sea after the 4x box filter, and a
     # half-covered crack pixel still prints as a grey hairline over the paper.
     sea = mask < 0.999
-    r = SLIVER_RADIUS_PX
+    r = sliver_radius(ppd)
     yy, xx = np.mgrid[-r:r + 1, -r:r + 1]
     narrow = sea & ~binary_opening(sea, structure=(xx * xx + yy * yy) <= r * r)
     mask = np.where(narrow & (zr > 0.0), 1.0, mask).astype(np.float32)
@@ -272,9 +314,18 @@ def bake(ppd: int) -> None:
         sea = SHELF[ch] + (SEA[ch] - SHELF[ch]) * depth
         land = PAPER[ch] * shade
         rgb[:, :, ch] = sea + (land - sea) * mask
-    alpha = feather(w, h, ppd)
     rgba = np.dstack([rgb, alpha])
-    img = Image.fromarray(np.clip(rgba * 255.0 + 0.5, 0, 255).astype(np.uint8), "RGBA")
+    return np.clip(rgba * 255.0 + 0.5, 0, 255).astype(np.uint8)
+
+
+def bake(ppd: int) -> None:
+    t0 = time.time()
+    extent = derive_extent()
+    lons, lats, z = load_dem()
+    zr, px_lat = resample(lons, lats, z, extent, ppd)
+    h, w = zr.shape
+    mask = land_mask(extent, w, h, ppd)
+    img = Image.fromarray(compose(zr, px_lat, mask, feather(w, h, ppd), ppd), "RGBA")
     OUT_IMAGE.parent.mkdir(parents=True, exist_ok=True)
     img.save(OUT_IMAGE, "WEBP", quality=90, method=6)
     sidecar = _sidecar(extent, ppd, w, h)
@@ -295,7 +346,307 @@ def _sidecar(extent, ppd, w, h) -> dict:
     }
 
 
+# ---------------------------------------------------------------------------------------------
+# The pyramid -- V5.4b. Two finer levels of the SAME ground (same palette, same hillshade, same
+# coast), baked from ETOPO 2022 at its 15 arc-second native grid (240 cells per degree) and cut
+# into 512 px tiles, because no texture can hold them: Godot's ImageTexture stops at 16384 px
+# and the project's renderer is gl_compatibility (docs/tiers/v4.md "Refuses", read as: no
+# network tile service and no terrain mesh -- shipped tiles are allowed, parent 2026-12-06).
+# Level 128 px/deg is 1:1 at zoom 10.7 and level 240 at zoom 20; by the 2x softness rule of
+# V4.10a (map_ground.gd BAND_UPSCALE_END) they carry the ground to zoom 21 and 40.
+#
+# One pack file per level (ground_L<ppd>.gpack: the tiles' webp bytes back to back, identical
+# tiles stored once) and one index (ground_pyramid.json): a pack has no .import file to commit
+# per tile, and the loader reads a tile with one seek. Level 0 stays ground_europe.webp.
+# ---------------------------------------------------------------------------------------------
+SOURCE15_NAME = "ETOPO 2022 v1 15s surface"
+CACHE15 = ROOT / "sources" / "etopo15"
+NCEI15 = "https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/15s/15s_surface_elev_gtif/"
+NATIVE_PPD = 240
+PYRAMID_LEVELS = (128, 240)
+TILE_PX = 512
+PYRAMID_QUALITY = 90
+OUT_PYRAMID = ROOT / "assets" / "map" / "ground_pyramid.json"
+PAD15_DEG = 1.0
+
+
+def _pack_path(ppd: int) -> Path:
+    return OUT_PYRAMID.parent / ("ground_L%d.gpack" % ppd)
+
+
+def tile15_names(extent) -> list[tuple[str, int, int]]:
+    """(file name, left lon, top lat) of the 15-degree tiles the extent plus its pad needs;
+    the NCEI names a tile by its upper-left corner (N60W015 covers lat 45..60, lon -15..0)."""
+    lon_min, lon_max, lat_min, lat_max = extent
+    out = []
+    top = int(math.ceil((lat_max + PAD15_DEG) / 15.0)) * 15
+    while top - 15 < lat_max + PAD15_DEG and top > lat_min - PAD15_DEG:
+        left = int(math.floor((lon_min - PAD15_DEG) / 15.0)) * 15
+        while left < lon_max + PAD15_DEG:
+            name = "ETOPO_2022_v1_15s_N%02d%s%03d_surface.tif" % (top, "W" if left < 0 else "E", abs(left))
+            out.append((name, left, top))
+            left += 15
+        top -= 15
+    return out
+
+
+def download15(extent) -> None:
+    """Fetch the NCEI tiles the extent needs into sources/etopo15/ (gitignored), skipping any
+    whose size already matches the server's. The host is the NCEI's and nothing else."""
+    CACHE15.mkdir(parents=True, exist_ok=True)
+    for name, _left, _top in tile15_names(extent):
+        url = NCEI15 + name
+        dest = CACHE15 / name
+        with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=120) as resp:
+            want = int(resp.headers["Content-Length"])
+        if dest.exists() and dest.stat().st_size == want:
+            continue
+        print("fetching", name, want, "bytes")
+        with urllib.request.urlopen(url, timeout=600) as resp:
+            dest.write_bytes(resp.read())
+
+
+def unpredict_f32(raw: bytes, width: int):
+    """Undo TIFF predictor 3 (floating point) on a decompressed tile: each row is stored as
+    four byte planes, most significant first, then differenced along the row (TIFF Technical
+    Note 3). Pure numpy, so reading the NCEI files needs no imagecodecs."""
+    a = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 4 * width)
+    a = np.cumsum(a, axis=1, dtype=np.uint8)
+    planes = a.reshape(-1, 4, width)
+    be = np.ascontiguousarray(planes.transpose(0, 2, 1))
+    return be.view(">f4").reshape(-1, width).astype(np.float32)
+
+
+def predict_f32(arr):
+    """The inverse of unpredict_f32, for the selftest."""
+    rows, width = arr.shape
+    be = np.ascontiguousarray(arr.astype(">f4")).view(np.uint8).reshape(rows, width, 4)
+    flat = np.ascontiguousarray(be.transpose(0, 2, 1)).reshape(rows, 4 * width)
+    out = flat.copy()
+    out[:, 1:] = flat[:, 1:] - flat[:, :-1]
+    return out.tobytes()
+
+
+def read_f32_tiff(path: Path):
+    """A deflate + predictor-3 float32 tiled GeoTIFF (the NCEI's) as a (rows, cols) array."""
+    import zlib
+    import tifffile  # dev-only dependency of the pyramid bake, like numpy and scipy
+    with tifffile.TiffFile(str(path)) as tif:
+        page = tif.pages[0]
+        if page.dtype != np.float32 or int(page.predictor) != 3 or not page.is_tiled:
+            sys.exit("%s: expected a tiled float32 GeoTIFF with predictor 3" % path.name)
+        rows, cols = page.shape
+        tw, tl = page.tilewidth, page.tilelength
+        across = (cols + tw - 1) // tw
+        out = np.empty((rows, cols), dtype=np.float32)
+        fh = tif.filehandle
+        for k, (off, cnt) in enumerate(zip(page.dataoffsets, page.databytecounts)):
+            fh.seek(off)
+            tile = unpredict_f32(zlib.decompress(fh.read(cnt)), tw)
+            y, x = (k // across) * tl, (k % across) * tw
+            out[y:y + tl, x:x + tw] = tile[:min(tl, rows - y), :min(tw, cols - x)]
+    return out
+
+
+def load_mosaic15(extent):
+    """The extent plus PAD15_DEG on every side at 240 cells per degree: (z float32, lon_left,
+    lat_top). Cell centres are the pixel centres of a 240 px/deg image whose corner is a whole
+    degree, so no resampling happens at the native level."""
+    lon_min, lon_max, lat_min, lat_max = extent
+    lon0, lat1 = lon_min - PAD15_DEG, lat_max + PAD15_DEG
+    w = int(round((lon_max + PAD15_DEG - lon0) * NATIVE_PPD))
+    h = int(round((lat1 - (lat_min - PAD15_DEG)) * NATIVE_PPD))
+    z = np.full((h, w), np.nan, dtype=np.float32)
+    for name, left, top in tile15_names(extent):
+        path = CACHE15 / name
+        if not path.exists():
+            sys.exit("missing %s -- run: python tools/ground_generate.py --download15" % path)
+        tile = read_f32_tiff(path)
+        x0, y0 = int(round((left - lon0) * NATIVE_PPD)), int(round((lat1 - top) * NATIVE_PPD))
+        sx, sy = max(0, -x0), max(0, -y0)
+        ex, ey = min(tile.shape[1], w - x0), min(tile.shape[0], h - y0)
+        if ex > sx and ey > sy:
+            z[y0 + sy:y0 + ey, x0 + sx:x0 + ex] = tile[sy:ey, sx:ex]
+    if np.isnan(z).any():
+        sys.exit("the 15 s mosaic has holes: a tile is missing or misplaced")
+    return z, lon0, lat1
+
+
+def level_dem(mosaic, extent, ppd):
+    """The extent's DEM at ppd px/deg: the mosaic cropped (240) or box-averaged down, so a
+    coarser level is an area mean of what it covers and never an aliased pick."""
+    lon_min, lon_max, lat_min, lat_max = extent
+    pad = int(round(PAD15_DEG * NATIVE_PPD))
+    z = mosaic[pad:-pad, pad:-pad]
+    w, h = int(round((lon_max - lon_min) * ppd)), int(round((lat_max - lat_min) * ppd))
+    if ppd == NATIVE_PPD:
+        return np.ascontiguousarray(z)
+    return np.asarray(Image.fromarray(np.ascontiguousarray(z), "F").resize((w, h), Image.BOX), dtype=np.float32)
+
+
+def level_tiles(z, extent, ppd, rings, tile=TILE_PX):
+    """Yield (tx, ty, uint8 RGBA array) for every tile of a level, row by row. Each tile is
+    computed on a window grown by HALO_PX on every side and cropped back, so the result equals
+    the one-image bake cut into tiles, pixel for pixel."""
+    lon_min, _lon_max, _lat_min, lat_max = extent
+    h, w = z.shape
+    hp = halo_px(ppd)
+    for ty in range((h + tile - 1) // tile):
+        for tx in range((w + tile - 1) // tile):
+            x0, y0 = tx * tile, ty * tile
+            tw, th = min(tile, w - x0), min(tile, h - y0)
+            xs = np.clip(np.arange(x0 - hp, x0 + tw + hp), 0, w - 1)
+            ys = np.clip(np.arange(y0 - hp, y0 + th + hp), 0, h - 1)
+            zr = z[np.ix_(ys, xs)]
+            px_lat = lat_max - (np.arange(y0 - hp, y0 + th + hp) + 0.5) / ppd
+            mask = land_mask_window(rings, lon_min + (x0 - hp) / ppd, lat_max - (y0 - hp) / ppd,
+                                    tw + 2 * hp, th + 2 * hp, ppd)
+            alpha = feather_window(x0 - hp, y0 - hp, tw + 2 * hp, th + 2 * hp, w, h, ppd)
+            rgba = compose(zr, px_lat, mask, alpha, ppd)
+            yield tx, ty, rgba[hp:hp + th, hp:hp + tw]
+
+
+def encode_tile(rgba) -> bytes:
+    import io
+    buf = io.BytesIO()
+    Image.fromarray(rgba, "RGBA").save(buf, "WEBP", quality=PYRAMID_QUALITY, method=6)
+    return buf.getvalue()
+
+
+def write_pack(path: Path, blobs: list[bytes]) -> list[list[int]]:
+    """Write the blobs back to back, each distinct blob once, and return [offset, length] per
+    input blob (a sea tile repeated a hundred times costs its bytes once)."""
+    index, seen, pos = [], {}, 0
+    with open(path, "wb") as fh:
+        for blob in blobs:
+            if blob not in seen:
+                seen[blob] = [pos, len(blob)]
+                fh.write(blob)
+                pos += len(blob)
+            index.append(list(seen[blob]))
+    return index
+
+
+def bake_pyramid(levels=PYRAMID_LEVELS) -> None:
+    t0 = time.time()
+    extent = derive_extent()
+    mosaic, _lon0, _lat1 = load_mosaic15(extent)
+    rings = load_rings()
+    print("mosaic %dx%d read in %.0f s" % (mosaic.shape[1], mosaic.shape[0], time.time() - t0))
+    entries, total = [], 0
+    for ppd in levels:
+        t1 = time.time()
+        z = level_dem(mosaic, extent, ppd)
+        h, w = z.shape
+        cols, rows = (w + TILE_PX - 1) // TILE_PX, (h + TILE_PX - 1) // TILE_PX
+        blobs = [b""] * (cols * rows)
+        for tx, ty, rgba in level_tiles(z, extent, ppd, rings):
+            blobs[ty * cols + tx] = encode_tile(rgba)
+        index = write_pack(_pack_path(ppd), blobs)
+        size = _pack_path(ppd).stat().st_size
+        total += size
+        entries.append({"px_per_deg": ppd, "width": w, "height": h, "cols": cols, "rows": rows,
+                        "file": _pack_path(ppd).name, "tiles": index})
+        print("level %d: %dx%d, %d tiles (%d distinct), %d bytes, %.0f s"
+              % (ppd, w, h, len(blobs), len({tuple(i) for i in index}), size, time.time() - t1))
+    lon_min, lon_max, lat_min, lat_max = extent
+    side = {"lon_min": float(lon_min), "lon_max": float(lon_max),
+            "lat_min": float(lat_min), "lat_max": float(lat_max),
+            "tile_px": TILE_PX, "feather_deg": FEATHER_DEG, "source": SOURCE15_NAME,
+            "generator": "tools/ground_generate.py", "levels": entries}
+    OUT_PYRAMID.write_text(_pyramid_json(side), encoding="utf-8", newline="\n")
+    print("pyramid: %d bytes in packs, %.0f s" % (total, time.time() - t0))
+
+
+def _pyramid_json(side: dict) -> str:
+    """The index, one level's tile table per line group so a diff of a re-bake stays readable."""
+    head = {k: v for k, v in side.items() if k != "levels"}
+    lines = ["{"]
+    for k, v in head.items():
+        lines.append("  %s: %s," % (json.dumps(k), json.dumps(v)))
+    lines.append('  "levels": [')
+    for i, lv in enumerate(side["levels"]):
+        keys = {k: v for k, v in lv.items() if k != "tiles"}
+        lines.append("    {" + ", ".join("%s: %s" % (json.dumps(k), json.dumps(v)) for k, v in keys.items()) + ",")
+        lines.append('     "tiles": [')
+        cols = lv["cols"]
+        rows_txt = []
+        for r in range(lv["rows"]):
+            rows_txt.append("      " + ", ".join(json.dumps(t) for t in lv["tiles"][r * cols:(r + 1) * cols]))
+        lines.append(",\n".join(rows_txt))
+        lines.append("     ]}" + ("," if i < len(side["levels"]) - 1 else ""))
+    lines.append("  ]")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def check_pyramid() -> int:
+    if not OUT_PYRAMID.exists():
+        return 0
+    side = json.loads(OUT_PYRAMID.read_text(encoding="utf-8"))
+    extent = derive_extent()
+    bad = []
+    if [side[k] for k in ("lon_min", "lon_max", "lat_min", "lat_max")] != [float(v) for v in extent]:
+        bad.append("extent")
+    for lv in side["levels"]:
+        ppd = lv["px_per_deg"]
+        if (lv["width"], lv["height"]) != (int(round((extent[1] - extent[0]) * ppd)),
+                                          int(round((extent[3] - extent[2]) * ppd))):
+            bad.append("level %d size" % ppd)
+        if len(lv["tiles"]) != lv["cols"] * lv["rows"]:
+            bad.append("level %d tile count" % ppd)
+        pack = OUT_PYRAMID.parent / lv["file"]
+        if not pack.exists() or pack.stat().st_size != max(o + n for o, n in lv["tiles"]):
+            bad.append("level %d pack size" % ppd)
+    if bad:
+        print("ground pyramid out of step with the geometry:", ", ".join(bad))
+        return 1
+    print("ground pyramid OK: levels %s" % ", ".join(str(lv["px_per_deg"]) for lv in side["levels"]))
+    return 0
+
+
+def selftest() -> int:
+    """No data, no network: the predictor round trip, tiles equal to the one-window bake, the
+    pack's dedupe and index."""
+    rng = np.random.default_rng(7)
+    arr = (rng.standard_normal((5, 37)) * 900.0).astype(np.float32)
+    assert np.array_equal(unpredict_f32(predict_f32(arr), 37), arr), "predictor round trip"
+    # A synthetic ground at the first bake's 60 px/deg (sliver radius 4 px, halo 9 px): smooth
+    # relief and three land rings, a 12 px strait between the first two and a 3 px crack between
+    # the last two (filled where the DEM is land), each lying across a 60 px tile seam, on an
+    # irrational lattice so no polygon edge sits on a pixel boundary.
+    ppd, extent = 60, (0, 4, 40, 42)
+    assert sliver_radius(60) == 4 and sliver_radius(240) == 16 and halo_px(60) == 9
+    h, w = 2 * ppd, 4 * ppd
+    yy, xx = np.mgrid[0:h, 0:w]
+    z = (1200.0 * np.sin(xx / 9.1) * np.cos(yy / 7.3) + 300.0).astype(np.float32)
+    rings = []
+    for pts in ([(0.137, 40.211), (1.9017, 40.211), (1.9017, 41.771), (0.137, 41.771)],
+                [(2.1013, 40.211), (2.9806, 40.2331), (2.9806, 41.771), (2.1013, 41.771)],
+                [(3.0302, 40.211), (3.8233, 40.2331), (3.8233, 41.771), (3.0302, 41.771)]):
+        a = np.asarray(pts, dtype=np.float64)
+        rings.append((a[:, 0].min(), a[:, 0].max(), a[:, 1].min(), a[:, 1].max(), a))
+    whole = next(rgba for _tx, _ty, rgba in level_tiles(z, extent, ppd, rings, tile=max(h, w)))
+    stitched = np.zeros_like(whole)
+    for tx, ty, rgba in level_tiles(z, extent, ppd, rings, tile=60):
+        stitched[ty * 60:ty * 60 + rgba.shape[0], tx * 60:tx * 60 + rgba.shape[1]] = rgba
+    assert np.array_equal(stitched, whole), "a tile seam shows"
+    assert whole[..., 3].min() < 8 < whole[..., 3].max(), "the feather ramps from the edge"
+    # The pack stores equal tiles once and indexes every tile.
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        p = Path(tmp) / "x.gpack"
+        idx = write_pack(p, [b"aaa", b"bbbb", b"aaa"])
+        assert idx == [[0, 3], [3, 4], [0, 3]] and p.read_bytes() == b"aaabbbb", idx
+    names = [n for n, _l, _t in tile15_names((-31, 51, 28, 78))]
+    assert len(names) == 35 and names[0].endswith("N90W045_surface.tif") and names[-1].endswith("N30E045_surface.tif"), names
+    print("selftest ok")
+    return 0
+
+
 def check() -> int:
+    if check_pyramid():
+        return 1
     side = json.loads(OUT_SIDECAR.read_text(encoding="utf-8"))
     extent = derive_extent()
     ppd = side["px_per_deg"]
@@ -319,9 +670,20 @@ def main() -> int:
     ap.add_argument("--download", action="store_true")
     ap.add_argument("--px-per-deg", type=int, default=DEFAULT_PX_PER_DEG)
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--selftest", action="store_true")
+    ap.add_argument("--download15", action="store_true", help="fetch the 35 NCEI 15 s tiles into sources/etopo15/")
+    ap.add_argument("--pyramid", action="store_true", help="bake the 128 and 240 px/deg tile levels")
     args = ap.parse_args()
+    if args.selftest:
+        return selftest()
     if args.check:
         return check()
+    if args.download15:
+        download15(derive_extent())
+        return 0
+    if args.pyramid:
+        bake_pyramid()
+        return 0
     if args.download:
         download(derive_extent())
     bake(args.px_per_deg)
