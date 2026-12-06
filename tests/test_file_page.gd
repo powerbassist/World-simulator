@@ -551,6 +551,8 @@ func _check_the_folder_and_the_other_rows() -> void:
 		_fail("premise: a relief and a burden were not both answered (%s)" % [swept.keys()])
 	ns.event_queue.clear()
 	_check_a_carded_file_in_the_folder()
+	_check_a_card_whose_event_has_no_choices()
+	_check_the_folder_forgets_a_decided_page()
 	_check_the_revenue_rows()
 	_check_the_points_are_asked_once_a_month()
 
@@ -580,6 +582,47 @@ func _check_a_carded_file_in_the_folder() -> void:
 	folder._process(0.0)
 	if folder.selected() != "file:" + other:
 		_fail("answering another file shows the last event's answer: %s" % folder.selected())
+
+
+## A desk entry whose event the content lost its choices of (a load, a hand-edited file) still gets a card, and no
+## button to hang "If you say nothing" on: DeskCards.push must not index the first action of an empty list.
+func _check_a_card_whose_event_has_no_choices() -> void:
+	var crossing = Events.event_by_id(_main._loader, CROSSING)
+	var bare := GameEvent.new()
+	bare.id = "bare_event"
+	bare.event_name = "A bare event"
+	bare.category = crossing.category
+	var entry := {"event_id": bare.id, "event_name": bare.event_name, "months_left": 2, "severity": 1,
+		"category": bare.category, "interrupt": false}
+	DeskCards.push(_main, bare, entry)
+	var cards: Array = _main._event_cards.keys().filter(func(id) -> bool: return String(_main._event_cards[id]) == bare.id)
+	if cards.size() != 1:
+		_fail("an event with no choices got %d cards" % cards.size())
+	for id in cards:
+		_main._hud.inbox.dismiss(String(id))
+		_main._event_cards.erase(id)
+
+
+## The Folder shows an answered file's Decided page only while it stays on that file: choosing a row again (select) drops
+## it, and the record's own page is what shows then.
+func _check_the_folder_forgets_a_decided_page() -> void:
+	var card := _ask_the_crossing()
+	var folder = _main._events_panel
+	_main._windows.open("events")
+	folder.select("file:" + card)
+	folder._process(0.0)
+	folder.press(1)
+	folder._process(0.0)
+	if folder._decided.is_empty():
+		_fail("premise: answering the file left no Decided page in the Folder")
+		return
+	_check_says(folder._page, ["Decided ·", "What happens next"], "the Folder right after the answer")
+	folder.select(folder.selected())
+	folder._process(0.0)
+	if not folder._decided.is_empty() or _said(folder._page).contains("what happens next"):
+		_fail("choosing the record again kept the Decided page: %s" % _said(folder._page))
+	_main._windows.close("events")
+	_main._state.player().event_queue.clear()
 
 
 ## The Decided page fills the window once the inbox has left: its sentences stop at a reading width, the charts stay wide.
