@@ -109,32 +109,18 @@ func _check_draw_order_and_labels() -> void:
 		_fail("_draw_labels() still draws the old 1px offset shadow alongside the outline")
 
 
-## B11: the legend's key samples draw opaque KEY_* colours at 2px, not
-## MapNetwork's alpha 0.30/0.42 at 1px, which vanished on the dark plate.
-## Read from source; the samples draw inside a lambda a headless suite cannot
-## inspect on a built control.
+## V5.4b: the legend's Network section takes its samples from MapNet, the map's own
+## colours, one switch per row. Read from source; the samples draw inside a lambda a
+## headless suite cannot inspect on a built control.
 func _check_legend_key_samples() -> void:
 	var text := FileAccess.get_file_as_string("res://src/ui/map_legend.gd")
-	var start := text.find("func _key_row")
+	var start := text.find("func _draw_sample")
 	var stop := text.find("\nfunc ", start + 1)
-	var body := text.substr(start, stop - start)
-	if body.contains("MapNetwork.LAND") or body.contains("MapNetwork.SEA"):
-		_fail("_key_row() samples still use MapNetwork.LAND/SEA -- invisible at alpha 0.30/0.42 on the dark plate")
-	for key in ["KEY_LAND", "KEY_SEA", "KEY_WIDTH"]:
-		if not body.contains(key):
-			_fail("_key_row() does not use %s" % key)
-	for key in ["KEY_LAND", "KEY_SEA"]:
-		var line_start := text.find("const %s := Color(" % key)
-		if line_start < 0:
-			_fail("map_legend.gd has no const %s" % key)
-			continue
-		var open := text.find("(", line_start)
-		var close := text.find(")", open)
-		var parts := text.substr(open + 1, close - open - 1).split(",")
-		if parts.size() == 4 and parts[3].to_float() < 0.9:
-			_fail("%s alpha %s < 0.9 -- the key sample must be opaque to read on the plate" % [key, parts[3]])
-	if not text.contains("const KEY_WIDTH := 2.0"):
-		_fail("KEY_WIDTH is not 2.0 -- a 1px sample does not read at 22x8")
+	var body := text.substr(start, stop - start if stop > start else -1)
+	if body.contains("MapNetwork") or not body.contains("MapNet.land_color") or not body.contains("MapNet.water_color"):
+		_fail("the legend's network samples do not draw the map's own MapNet colours")
+	if not text.contains("network_toggled.emit"):
+		_fail("a network row has no switch")
 
 
 func _check_geometry(loader) -> void:
@@ -250,7 +236,7 @@ func _check_border_kinds(loader, map) -> void:
 		_fail("border colour does not follow the ground band: %s / %s" % [photo, paper])
 
 
-## V4.10c. The projected layers: four children behind the map's own draw, in
+## V4.10c. The projected layers: four children (eleven since V5.4b) behind the map's own draw, in
 ## the old single pass's order, and a palette that holds every roster nation's
 ## fill as drawn, exactly (float texels), and a fill mesh no live ring was
 ## dropped from.
@@ -259,8 +245,9 @@ func _check_projected_layers(map) -> void:
 	for child in map.get_children():
 		if child is Node2D and child.show_behind_parent:
 			names.append(String(child.name))
-	if names != ["RasterLayer", "WorldLines", "RosterFills", "RosterLines"]:
-		_fail("projected layers are %s, expected raster, world lines, fills, roster lines" % [names])
+	# V5.4b: the network's seven layers follow the roster's lines, under every mark.
+	if names != ["RasterLayer", "GroundLayer", "WorldLines", "RosterFills", "RosterLines", "Net_lake", "Net_river", "Net_waterway", "Net_road", "Net_railway", "Net_port", "Net_airport"]:
+		_fail("projected layers are %s, expected raster, ground, world lines, fills, roster lines, then the network lakes to airports" % [names])
 	if map._fill_mesh == null:
 		_fail("the roster built no fill mesh")
 	if map._fill_skipped != 0:
@@ -758,58 +745,50 @@ func _check_click_opens_panel_with_live_values(map) -> void:
 		_fail("the country box shows the static data GDP figure instead of the live one: %s" % text)
 
 
-## V3.4. Two properties, each needing its own settled frame.
-##
-## Staged rather than called inline because queue_redraw() is a REQUEST: the
-## pass runs when the engine next draws this control, and reading the counter in
-## the same frame reads the frame before it. Calling _draw() by hand instead is
-## worse than useless -- draw_line() outside NOTIFICATION_DRAW is an engine
-## error, so the "test" would measure a function that drew nothing.
-##
+## V5.4b. The network layers follow the zoom, and the map reaches zoom 32. Staged
+## because a layer's visibility is set by the pass that runs when the engine next draws.
 ## Returns true once every stage has been asserted.
 func _check_roads_staged() -> bool:
 	var map = _main._map_view
+	var net = map.net()
 	match _stage:
 		0:
-			# ROADS ARE GATED ON THE CITY THRESHOLD, and it is the SAME number
-			# rather than a second one. A spine ends on two principal cities, so
-			# a spine drawn when neither glyph is drawn is a line from nowhere to
-			# nowhere -- structural, which is why nothing was swept for it.
-			map.set_zoom_for_test(map.CITY_MIN_ZOOM - 0.2)
+			map.set_zoom_for_test(net.MIN_ZOOM - 0.2)
 			_stage = 1
 		1:
-			if map.spines_drawn() != 0:
-				_fail("%d spines drawn below CITY_MIN_ZOOM" % map.spines_drawn())
-			map.set_zoom_for_test(map.CITY_MIN_ZOOM + 0.2)
+			if net.layer_node("road").visible:
+				_fail("the road layer is drawn below MapNet.MIN_ZOOM")
+			map.set_zoom_for_test(net.MIN_ZOOM + 0.7)
 			_stage = 2
 		2:
-			if map.spines_drawn() <= 0:
-				_fail("no spines drawn above CITY_MIN_ZOOM -- the pass is not wired")
-			# THE CULL IS ASSERTED BY COUNT, NOT BY EYE. A pass that transforms
-			# first and culls second draws the identical picture, costs the whole
-			# roster, and no frame would say so -- so the failing case is a count
-			# of the whole graph and the bound has to sit below it.
-			#
-			# The bound is a FRACTION rather than a figure, because the figure
-			# depends on the window: MAX_ZOOM is 8.0 and BASE_SCALE 12, so at the
-			# project's 1920x1080 the view at max zoom is ~20 deg by ~11 deg --
-			# France, Benelux, western Germany and northern Italy, which is a
-			# large minority of the roster and not a handful. A hard number here
-			# would be a test of the window size.
-			map.set_zoom_for_test(map.MAX_ZOOM)
-			map.center_on_lonlat(2.35, 48.86)
+			if not net.layer_node("road").visible or not net.layer_node("railway").visible:
+				_fail("the road and railway layers are not drawn at the opening zoom")
+			if net.layer_node("waterway").visible:
+				_fail("waterways are drawn below zoom %s" % net.WATERWAY_ZOOM)
+			map.set_zoom_for_test(1000.0)
 			_stage = 3
 		3:
-			var total: int = map.spine_count()
-			if map.spines_drawn() >= total:
-				_fail("all %d spines drew at max zoom -- the pass transforms before it culls" % total)
-			elif map.spines_drawn() > int(total * 0.6):
-				_fail("%d of %d spines survived the cull at max zoom over Paris -- not viewport-bounded" % [map.spines_drawn(), total])
-			elif map.spines_drawn() <= 0:
-				_fail("no spines at all at max zoom over Paris -- the cull is rejecting everything")
+			if map.zoom() != 32.0 or map.MAX_ZOOM != 32.0:
+				_fail("MAX_ZOOM is not reachable: zoom %s, want 32" % map.zoom())
+			if not net.layer_node("waterway").visible:
+				_fail("waterways are not drawn at zoom 32")
+			# The flatten shader is the GROUND layer's alone: on the photograph's layer it
+			# would paper over a shallow sea (pass 2).
+			if map._raster_node.material != null or map._ground_node.material != map.get("_ground_material"):
+				_fail("the ground material is not on the GroundLayer alone")
+			var flat: float = (map.get("_ground_material") as ShaderMaterial).get_shader_parameter("flat_amount")
+			if not is_equal_approx(flat, 1.0):
+				_fail("the ground is not flat at zoom 32 (flat_amount %s)" % flat)
+			map.set_zoom_for_test(1.0)
 			_stage = 4
-			return true
 		4:
+			# A stale 1.0 here would paper the photograph over after a deep zoom.
+			var back: float = (map.get("_ground_material") as ShaderMaterial).get_shader_parameter("flat_amount")
+			if not is_equal_approx(back, 0.0):
+				_fail("flat_amount stayed %s after zooming back out" % back)
+			_stage = 5
+			return true
+		5:
 			return true
 	return false
 
@@ -827,7 +806,7 @@ func _check_roads_take_no_clicks() -> void:
 			continue
 		var stop := text.find("\nfunc ", start + 1)
 		var body := text.substr(start, stop - start if stop > start else -1)
-		for forbidden in ["_spines", "MapNetwork"]:
+		for forbidden in ["_spines", "MapNetwork", "_net"]:
 			if body.contains(forbidden):
 				_fail("%s() reaches %s -- a road takes no clicks" % [fn, forbidden])
 
