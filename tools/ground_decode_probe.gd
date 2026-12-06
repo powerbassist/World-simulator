@@ -13,6 +13,7 @@ extends SceneTree
 ##
 ## Headless has no GPU, so create_from_image is the dummy driver's: the upload
 ## cost is NOT in these numbers and the PR says so. Timing probes run alone.
+## Run it under a timeout: a script error in _initialize never reaches quit().
 
 const SIDECAR := "res://assets/map/ground_pyramid.json"
 const DENSE_SHARE := 0.2
@@ -32,6 +33,10 @@ func _initialize() -> void:
 func _level(lv: Dictionary, tile_px: int) -> void:
 	var path := "res://assets/map/" + String(lv["file"])
 	var fh := FileAccess.open(path, FileAccess.READ)
+	if fh == null:
+		print("cannot open ", path)
+		quit(1)
+		return
 	var seen := {}
 	var entries: Array = []
 	for t in lv["tiles"]:

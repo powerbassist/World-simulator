@@ -755,7 +755,8 @@ python tools/ground_generate.py --check
 ```
 
 The finer levels (V5.4b) read the 15 arc-second tiles instead: fetch them once (753 MB, into
-`sources/etopo15/`), bake the two tile levels, and check the index against the geometry.
+`sources/etopo15/`), bake the two tile levels, and check the index against the geometry. The
+bake reads the GeoTIFFs with `tifffile` (`pip install tifffile`; `--selftest` and CI do not).
 `--selftest` needs no data (tiles equal the one-image bake, pixel for pixel; the predictor
 round trip) and CI runs it:
 

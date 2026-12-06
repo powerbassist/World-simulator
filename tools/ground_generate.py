@@ -43,6 +43,7 @@ import json
 import math
 import sys
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -126,7 +127,9 @@ SHELF_DEPTH_M = 1500.0
 def sliver_radius(ppd) -> int:
     """SLIVER_RADIUS_PX is a count of pixels at the 60 px/deg of the first bake; the crack it
     closes is a distance (~7 km), so a finer level takes a proportionally bigger radius or a
-    lake the first bake paints as paper would reappear as sea when the zoom crosses a level."""
+    lake the first bake paints as paper would reappear as sea when the zoom crosses a level.
+    At 60 px/deg it is the old constant, so ground_europe.webp is unchanged; a `--px-per-deg` bake
+    at another density now scales it too."""
     return max(1, int(round(SLIVER_RADIUS_PX * ppd / 60.0)))
 
 
@@ -398,12 +401,27 @@ def download15(extent) -> None:
         url = NCEI15 + name
         dest = CACHE15 / name
         with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=120) as resp:
-            want = int(resp.headers["Content-Length"])
+            _on_ncei(resp, url)
+            want = int(resp.headers.get("Content-Length") or 0)
+        if want <= 0:
+            sys.exit("%s: the server gave no Content-Length, so a partial file could not be told apart" % name)
         if dest.exists() and dest.stat().st_size == want:
             continue
         print("fetching", name, want, "bytes")
+        part = dest.with_suffix(".part")
         with urllib.request.urlopen(url, timeout=600) as resp:
-            dest.write_bytes(resp.read())
+            _on_ncei(resp, url)
+            part.write_bytes(resp.read())
+        if part.stat().st_size != want:
+            sys.exit("%s: got %d bytes, expected %d" % (name, part.stat().st_size, want))
+        part.replace(dest)
+
+
+def _on_ncei(resp, url: str) -> None:
+    """urlopen follows redirects; a tile is only taken from the NCEI's own host."""
+    host = urllib.parse.urlsplit(resp.geturl()).netloc
+    if host != urllib.parse.urlsplit(url).netloc:
+        sys.exit("%s redirected to %s, not the NCEI: refusing" % (url, host))
 
 
 def unpredict_f32(raw: bytes, width: int):
@@ -430,7 +448,10 @@ def predict_f32(arr):
 def read_f32_tiff(path: Path):
     """A deflate + predictor-3 float32 tiled GeoTIFF (the NCEI's) as a (rows, cols) array."""
     import zlib
-    import tifffile  # dev-only dependency of the pyramid bake, like numpy and scipy
+    try:
+        import tifffile  # dev-only: pip install tifffile (the bake only; --selftest and CI never reach it)
+    except ImportError:
+        sys.exit("--pyramid reads the NCEI GeoTIFFs with tifffile: pip install tifffile")
     with tifffile.TiffFile(str(path)) as tif:
         page = tif.pages[0]
         if page.dtype != np.float32 or int(page.predictor) != 3 or not page.is_tiled:
@@ -581,11 +602,19 @@ def _pyramid_json(side: dict) -> str:
 
 
 def check_pyramid() -> int:
+    packs = [_pack_path(ppd) for ppd in PYRAMID_LEVELS]
     if not OUT_PYRAMID.exists():
+        if any(p.exists() for p in packs):
+            print("ground pyramid: packs without their index", OUT_PYRAMID.name)
+            return 1
         return 0
     side = json.loads(OUT_PYRAMID.read_text(encoding="utf-8"))
     extent = derive_extent()
     bad = []
+    if [lv["px_per_deg"] for lv in side["levels"]] != list(PYRAMID_LEVELS):
+        bad.append("levels")
+    if side["tile_px"] != TILE_PX or side["feather_deg"] != FEATHER_DEG:
+        bad.append("tile size or feather")
     if [side[k] for k in ("lon_min", "lon_max", "lat_min", "lat_max")] != [float(v) for v in extent]:
         bad.append("extent")
     for lv in side["levels"]:
@@ -631,6 +660,13 @@ def selftest() -> int:
     for tx, ty, rgba in level_tiles(z, extent, ppd, rings, tile=60):
         stitched[ty * 60:ty * 60 + rgba.shape[0], tx * 60:tx * 60 + rgba.shape[1]] = rgba
     assert np.array_equal(stitched, whole), "a tile seam shows"
+    # And both equal bake()'s own path (compose over the whole image, no windows, no halo) away
+    # from the outer border: there the whole-image opening sees "nothing" past the edge while a
+    # tile's halo sees sea, so the first 2 x radius px differ -- under an alpha of 0.05, unseen.
+    px_lat = extent[3] - (np.arange(h) + 0.5) / ppd
+    direct = compose(z, px_lat, land_mask_window(rings, extent[0], extent[3], w, h, ppd), feather(w, h, ppd), ppd)
+    m = 2 * sliver_radius(ppd)
+    assert np.array_equal(whole[m:-m, m:-m], direct[m:-m, m:-m]), "a tile is not the one-image bake"
     assert whole[..., 3].min() < 8 < whole[..., 3].max(), "the feather ramps from the edge"
     # The pack stores equal tiles once and indexes every tile.
     import tempfile
