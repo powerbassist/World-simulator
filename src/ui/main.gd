@@ -360,14 +360,14 @@ func _ready() -> void:
 	_law_panel = LawPanel.new()
 	_windows.register("legislature", tr("Bills"), _law_panel, KEY_L, ICONS + "gavel.svg")
 	_law_panel.setup(_state, _loader)
+	_law_panel.bill_taken_out.connect(func(entry: Dictionary) -> void: ProposalNote.unqueued(self, entry))
 	_law_panel.polled.connect(_briefing.polled.emit)  # the sheet's polls book the same baseline the popup's do
 	# The sheet's Propose divides at once (law_panel.run_proposal). The briefing popup is for the bills
 	# the sheet does not carry -- an ownership bill, a tax draft -- and its Propose comes back through
 	# run_proposal() too, so there is still one propose path in the game.
 	_law_panel.brief_requested.connect(func(law):
 		_briefing.open_for_law(law, _state, _loader, _law_panel._laws.grade(law))
-		_briefing.show()
-	)
+		_briefing.show())
 	_law_panel.proposed.connect(func(before, law_name, result):
 		_queue_effect(String(law_name), before)
 		ProposalNote.push(self, String(law_name), result)  # V5.2 b+ R2: a tabled bill's card is kept for its division
