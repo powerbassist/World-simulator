@@ -5,8 +5,9 @@
 // thing this has to tell is land from sea: the sea's brightest channel stays under
 // 0.2 (ground_generate.py's SEA and SHELF) and the shaded land's stays over it. A
 // pixel between the two is the coast's antialiasing, and mixes in proportion.
-// Applied to the whole raster layer: the photograph, drawn only where the ground
-// feathers out, goes the same way, which is the paper map the depth is meant to be.
+// Worn by the GROUND layer alone (map_view's GroundLayer), never the photograph: a
+// shallow sea is as bright as land in the photograph, so the colour test below would
+// paper it over. The photograph shows only where the ground feathers out.
 shader_type canvas_item;
 
 uniform vec3 paper = vec3(0.70, 0.66, 0.57);

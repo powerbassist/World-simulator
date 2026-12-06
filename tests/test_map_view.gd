@@ -115,8 +115,7 @@ func _check_draw_order_and_labels() -> void:
 func _check_legend_key_samples() -> void:
 	var text := FileAccess.get_file_as_string("res://src/ui/map_legend.gd")
 	var start := text.find("func _draw_sample")
-	var stop := text.find("
-func ", start + 1)
+	var stop := text.find("\nfunc ", start + 1)
 	var body := text.substr(start, stop - start if stop > start else -1)
 	if body.contains("MapNetwork") or not body.contains("MapNet.land_color") or not body.contains("MapNet.water_color"):
 		_fail("the legend's network samples do not draw the map's own MapNet colours")
@@ -247,8 +246,8 @@ func _check_projected_layers(map) -> void:
 		if child is Node2D and child.show_behind_parent:
 			names.append(String(child.name))
 	# V5.4b: the network's seven layers follow the roster's lines, under every mark.
-	if names != ["RasterLayer", "WorldLines", "RosterFills", "RosterLines", "Net_lake", "Net_river", "Net_waterway", "Net_road", "Net_railway", "Net_port", "Net_airport"]:
-		_fail("projected layers are %s, expected raster, world lines, fills, roster lines, then the network lakes to airports" % [names])
+	if names != ["RasterLayer", "GroundLayer", "WorldLines", "RosterFills", "RosterLines", "Net_lake", "Net_river", "Net_waterway", "Net_road", "Net_railway", "Net_port", "Net_airport"]:
+		_fail("projected layers are %s, expected raster, ground, world lines, fills, roster lines, then the network lakes to airports" % [names])
 	if map._fill_mesh == null:
 		_fail("the roster built no fill mesh")
 	if map._fill_skipped != 0:

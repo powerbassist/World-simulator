@@ -66,7 +66,6 @@ const MapDrawLayer = preload("res://src/ui/map_draw_layer.gd")
 const MapLineMesh = preload("res://src/ui/map_line_mesh.gd")
 const LINE_SHADER = preload("res://src/ui/map_line.gdshader")
 const FILL_SHADER = preload("res://src/ui/map_fill.gdshader")
-const GROUND_SHADER = preload("res://src/ui/map_ground.gdshader")
 
 signal nation_clicked(nation_id: String)
 
@@ -196,6 +195,9 @@ var _pass_off: Dictionary = {}
 ## the old single pass drew them in. The three meshes are built once in setup()
 ## and never re-recorded: colour and width live in palettes the shaders read.
 var _raster_node: Node2D
+## The hillshade ground, its own layer so the flatten shader never reads the photograph
+## (a shallow sea is as bright as land there): only this node wears _ground_material.
+var _ground_node: Node2D
 var _world_node: Node2D
 var _fill_node: Node2D
 var _lines_node: Node2D
@@ -476,6 +478,7 @@ func _ensure_layers() -> void:
 	if _raster_node != null:
 		return
 	_raster_node = _add_layer("RasterLayer", _draw_raster)
+	_ground_node = _add_layer("GroundLayer", _draw_ground)
 	_world_node = _add_layer("WorldLines", _draw_world_borders)
 	_fill_node = _add_layer("RosterFills", _draw_roster_fills)
 	_lines_node = _add_layer("RosterLines", _draw_roster_lines)
@@ -488,10 +491,8 @@ func _ensure_layers() -> void:
 	_roster_line_material = ShaderMaterial.new()
 	_roster_line_material.shader = LINE_SHADER
 	_lines_node.material = _roster_line_material
-	_ground_material = ShaderMaterial.new()
-	_ground_material.shader = GROUND_SHADER
-	_ground_material.set_shader_parameter("paper", MapGround.PAPER)
-	_raster_node.material = _ground_material
+	_ground_material = MapGround.material()
+	_ground_node.material = _ground_material
 	_net.attach(self)
 
 
@@ -1125,13 +1126,11 @@ func _draw_raster(canvas: CanvasItem) -> void:
 			var top_left := _lonlat_to_screen(MapRaster.LON_MIN, MapRaster.LAT_MAX)
 			var bottom_right := _lonlat_to_screen(MapRaster.LON_MAX, MapRaster.LAT_MIN)
 			canvas.draw_texture_rect(_texture, Rect2(top_left, bottom_right - top_left), false)
-	# Every frame, not only with the ground: the photograph draws through this material
-	# too, and a stale 1.0 would paper it over after a deep zoom and a jump out.
-	_ground_material.set_shader_parameter("flat_amount", MapGround.flat_alpha(_zoom))
-	if a > 0.0:
-		var g_tl := _lonlat_to_screen(_ground_bounds.position.x, _ground_bounds.end.y)
-		var g_br := _lonlat_to_screen(_ground_bounds.end.x, _ground_bounds.position.y)
-		canvas.draw_texture_rect(_ground, Rect2(g_tl, g_br - g_tl), false, Color(1.0, 1.0, 1.0, a))
+
+
+## The hillshade over the photograph, flattened to paper past MapGround.FLAT_FROM.
+func _draw_ground(canvas: CanvasItem) -> void:
+	MapGround.draw(canvas, _ground, _ground_material, _ground_bounds, _zoom, ground_alpha(), _lonlat_to_screen)
 
 
 ## The content behind the layers, built once per setup(): the fill mesh, the two
@@ -1211,10 +1210,12 @@ func _project_layers() -> void:
 	_lines_node.transform = t
 	_net.project(t, _kx, _zoom, ground_alpha(), _on("net"))
 	_raster_node.visible = _on("raster")
+	_ground_node.visible = _on("raster")
 	_world_node.visible = _on("world")
 	_fill_node.visible = _on("roster") and _on("roster_fill")
 	_lines_node.visible = _on("roster") and _on("roster_line")
 	_raster_node.queue_redraw()
+	_ground_node.queue_redraw()
 	if _loader == null:
 		return
 	_sync_fill_palette()

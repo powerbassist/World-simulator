@@ -87,6 +87,30 @@ static func band_alpha(zoom: float, base_scale: float) -> float:
 	return smoothstep(z0, z0 * BAND_UPSCALE_END, zoom)
 
 
+const SHADER = preload("res://src/ui/map_ground.gdshader")
+
+
+## The ground layer's material: the flatten shader, its paper tone set.
+static func material() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	m.set_shader_parameter("paper", PAPER)
+	return m
+
+
+## The hillshade over the photograph, its quad from the bounds' corners and its flatten
+## set EVERY frame (the material is shared by nothing else, but a stale value would
+## show on the next frame the ground comes back).
+static func draw(canvas: CanvasItem, ground: Texture2D, mat: ShaderMaterial, bounds: Rect2,
+		zoom: float, alpha: float, to_screen: Callable) -> void:
+	mat.set_shader_parameter("flat_amount", flat_alpha(zoom))
+	if alpha <= 0.0:
+		return
+	var tl: Vector2 = to_screen.call(bounds.position.x, bounds.end.y)
+	var br: Vector2 = to_screen.call(bounds.end.x, bounds.position.y)
+	canvas.draw_texture_rect(ground, Rect2(tl, br - tl), false, Color(1.0, 1.0, 1.0, alpha))
+
+
 ## 0 up to zoom 8, 1 from 16, a smoothstep between: how far the shading has gone.
 static func flat_alpha(zoom: float) -> float:
 	return smoothstep(FLAT_FROM, FLAT_TO, zoom)

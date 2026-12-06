@@ -29,6 +29,7 @@ func _init() -> void:
 	_check_switches()
 	_check_widths_and_ground()
 	_check_mesh()
+	_check_lake_holes()
 	_check_spines_gone()
 	_legend = MapLegend.new()
 	_legend.network_toggled.connect(func(id: String, on: bool): _toggles.append([id, on]))
@@ -101,14 +102,53 @@ func _check_widths_and_ground() -> void:
 		_fail("road width is not 1.2 at the opening zoom and 1.9 at 8")
 	if MapNet.width_at("railway", 32.0) != MapNet.width_at("railway", 8.0):
 		_fail("widths change past zoom 8; they stay as at 8")
-	# MAX_ZOOM 32, and the ground fades from 8 to plain paper at 16, in one place.
-	var view_text := FileAccess.get_file_as_string("res://src/ui/map_view.gd")
-	if not view_text.contains("const MAX_ZOOM := 32.0"):
-		_fail("map_view.MAX_ZOOM is not 32")
+	# MAX_ZOOM 32 is test_map_view's (it zooms there); the ground fades from 8 to plain
+	# paper at 16, in one place.
 	if MapGround.flat_alpha(8.0) != 0.0 or MapGround.flat_alpha(16.0) != 1.0 or not is_equal_approx(MapGround.flat_alpha(12.0), 0.5):
 		_fail("the ground's fade is not 0 at 8, 1 at 16 and half at 12")
 	if MapGround.flat_alpha(1.0) != 0.0 or MapGround.flat_alpha(32.0) != 1.0:
 		_fail("the ground's fade does not hold at the ends")
+
+
+## A lake's island stays dry: the bridged ring triangulates to the outer area less the
+## hole's, on a synthetic square and on every holed lake of the file.
+func _check_lake_holes() -> void:
+	var square := func(x: float, y: float, s: float) -> Array:
+		return [[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]
+	var ring := MapNet.bridged([square.call(0.0, 0.0, 10.0), square.call(4.0, 4.0, 2.0)])
+	if absf(_area(ring) - 96.0) > 0.001:
+		_fail("a square with a 2x2 hole triangulates to area %f, want 96" % _area(ring))
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://data/network/lakes_ne.geojson"))
+	var holed := 0
+	for feature in parsed["features"]:
+		var coords: Array = feature["geometry"]["coordinates"]
+		if coords.size() < 2:
+			continue
+		holed += 1
+		var want := absf(_shoelace(MapNet._points(coords[0])))
+		for k in range(1, coords.size()):
+			want -= absf(_shoelace(MapNet._points(coords[k])))
+		var got := _area(MapNet.bridged(coords))
+		if absf(got - want) > want * 0.02:
+			_fail("a holed lake triangulates to %f, want %f" % [got, want])
+	if holed == 0:
+		_fail("no holed lake in lakes_ne.geojson; this check has nothing to prove")
+
+
+func _shoelace(p: PackedVector2Array) -> float:
+	var s := 0.0
+	for i in p.size():
+		var q := p[(i + 1) % p.size()]
+		s += p[i].x * q.y - q.x * p[i].y
+	return s * 0.5
+
+
+func _area(ring: PackedVector2Array) -> float:
+	var tri := Geometry2D.triangulate_polygon(ring)
+	var s := 0.0
+	for t in range(0, tri.size(), 3):
+		s += absf(((ring[tri[t + 1]] - ring[tri[t]]).cross(ring[tri[t + 2]] - ring[tri[t]])) * 0.5)
+	return s
 
 
 func _check_mesh() -> void:

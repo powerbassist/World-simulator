@@ -303,7 +303,7 @@ static func _read(file: String) -> Array:
 				for part in coords:
 					out.append(_points(part))
 			"Polygon":
-				out.append(_points(coords[0]))
+				out.append(bridged(coords))
 	return out
 
 
@@ -324,11 +324,48 @@ static func _points(coords: Array) -> PackedVector2Array:
 	return out
 
 
-## The lakes as one fill mesh (map_fill_mesh.gd, one palette entry): their outer rings
-## only, so an island in a lake is covered by it -- shortcut: no holes, upgrade when a
-## lake with a roster-relevant island turns up.
+## A polygon with its holes as ONE ring: each hole, wound against the outer ring, is
+## joined to it by a zero-width bridge between their two nearest vertices, so the
+## fill mesh (which triangulates one ring at a time) leaves the island dry. A hole it
+## cannot bridge cleanly is dropped, which only washes that island with water.
+static func bridged(coords: Array) -> PackedVector2Array:
+	var ring := _dedupe(_points(coords[0]))
+	for k in range(1, coords.size()):
+		var hole := _dedupe(_points(coords[k]))
+		if hole.size() < 3:
+			continue
+		if Geometry2D.is_polygon_clockwise(hole) == Geometry2D.is_polygon_clockwise(ring):
+			hole.reverse()
+		var best := INF
+		var i := 0
+		var j := 0
+		for a in ring.size():
+			for b in hole.size():
+				var d := ring[a].distance_squared_to(hole[b])
+				if d < best:
+					best = d
+					i = a
+					j = b
+		var joined := PackedVector2Array()
+		joined.append_array(ring.slice(0, i + 1))
+		joined.append_array(hole.slice(j))
+		joined.append_array(hole.slice(0, j + 1))
+		joined.append_array(ring.slice(i))
+		if not Geometry2D.triangulate_polygon(joined).is_empty():
+			ring = joined
+	return ring
+
+
+static func _dedupe(line: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in line:
+		if out.is_empty() or not out[out.size() - 1].is_equal_approx(p):
+			out.append(p)
+	if out.size() > 1 and out[0].is_equal_approx(out[out.size() - 1]):
+		out.remove_at(out.size() - 1)
+	return out
+
+
+## The lakes as one fill mesh (map_fill_mesh.gd, one palette entry), holes bridged in.
 static func _lake_mesh(rings: Array) -> ArrayMesh:
-	var clean: Array = []
-	for ring: PackedVector2Array in rings:
-		clean.append(MapFillMesh._clean(ring))
-	return MapFillMesh.build([{"rings": clean, "regions": []}])["mesh"]
+	return MapFillMesh.build([{"rings": rings, "regions": []}])["mesh"]
