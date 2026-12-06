@@ -9,8 +9,8 @@ tags:
 
 The portrait wall's likeness comes from Wikimedia Commons photographs (the author's call of
 2026-09-13: names differ, images ground the likeness). The generated busts are derivatives of
-the works below; this file credits them as their licences require: author, licence and the
-photo's Commons page by page id, in that order. It names no person a bust plays on and no file,
+the works below; this file credits them as their licences require: author (none for CC0, which
+owes none), licence and the photo's Commons page by page id, in that order. It names no person a bust plays on and no file,
 and the id carries no order of people: which photograph grounds which person stays in the
 uncommitted photo-sources file of the portrait tools (see fictionalization.md).
 tools/portrait_credits.py makes the shipped PORTRAIT_CREDITS.txt from these rows and refuses
@@ -18,11 +18,11 @@ a row without its page-id link.
 
 - Attributed to Justus van Egmont / Attributed to Pierre Mignard I / Formerly attributed to Claude Lefèbvre, public domain. https://commons.wikimedia.org/w/index.php?curid=998940
 - Nikolaj Jonas Blegvad, cc by 2.5 se. https://commons.wikimedia.org/w/index.php?curid=16101579
-- Matthias_Strolz_20130516.jpg: NEOS Das Neue Österreich derivative work: Gugganij, cc by-sa 2.0. https://commons.wikimedia.org/w/index.php?curid=28718605
+- NEOS Das Neue Österreich derivative work: Gugganij, cc by-sa 2.0. https://commons.wikimedia.org/w/index.php?curid=28718605
 - DJ Buck. Edited and cropped by User:DimiTalen., cc by-sa 2.5. https://commons.wikimedia.org/w/index.php?curid=31732418
 - StagiaireMGIMO, cc by-sa 3.0. https://commons.wikimedia.org/w/index.php?curid=33300040
 - Saeima, cc by-sa 2.0. https://commons.wikimedia.org/w/index.php?curid=37224160
-- Rijksoverheid.nl, cc0. https://commons.wikimedia.org/w/index.php?curid=44825021
+- cc0. https://commons.wikimedia.org/w/index.php?curid=44825021
 - US Embassy Slovenia Facebook, public domain. https://commons.wikimedia.org/w/index.php?curid=46707171
 - AMeedia, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=47443943
 - Tomio Okamura, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=65297267
@@ -49,7 +49,7 @@ a row without its page-id link.
 - NPA - L’Anticapitaliste, cc by 3.0. https://commons.wikimedia.org/w/index.php?curid=119489014
 - European People's Party, cc by 2.0. https://commons.wikimedia.org/w/index.php?curid=120270712
 - Democratic Party of Cyprus, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=121907541
-- National Assembly of Bulgaria, cc0. https://commons.wikimedia.org/w/index.php?curid=122440816
+- cc0. https://commons.wikimedia.org/w/index.php?curid=122440816
 - Sofie Carsten Nielsen, cc by 2.0. https://commons.wikimedia.org/w/index.php?curid=124263961
 - Camera dei deputati, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=124529168
 - Fgach80, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=124916676
@@ -99,28 +99,28 @@ a row without its page-id link.
 - WikiAuthorities, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=157685026
 - Mindaugas Mikulėnas, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=157928427
 - © European Union, 2026 / Jennifer Jacquemart / EC - Audiovisual Service, cc by 4.0. https://commons.wikimedia.org/w/index.php?curid=158002990
-- The Government of Romania, cc0. https://commons.wikimedia.org/w/index.php?curid=158556282
+- cc0. https://commons.wikimedia.org/w/index.php?curid=158556282
 - Superbass, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=158650531
 - Steffen Prößdorf, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=158746735
 - European Union, public domain. https://commons.wikimedia.org/w/index.php?curid=159310386
 - Augustas Didžgalvis, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=162899904
 - Sandro Halank, Wikimedia Commons, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=164772619
 - AUR Alianța pentru Unirea Românilor, cc by-sa 2.0. https://commons.wikimedia.org/w/index.php?curid=164826985
-- Partido Popular PP, cc0. https://commons.wikimedia.org/w/index.php?curid=165244162
+- cc0. https://commons.wikimedia.org/w/index.php?curid=165244162
 - Roger Harris, cc by 3.0. https://commons.wikimedia.org/w/index.php?curid=165832106
-- Ipipedia (talk · contribs), cc0. https://commons.wikimedia.org/w/index.php?curid=166386126
+- cc0. https://commons.wikimedia.org/w/index.php?curid=166386126
 - Esquerda.net, cc by-sa 2.0. https://commons.wikimedia.org/w/index.php?curid=167526915
 - FC (Secrétariat de Louis de Bourbon, Duc d'Anjou), cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=167804929
-- Vox España, cc0. https://commons.wikimedia.org/w/index.php?curid=168751029
-- diegruenen, cc0. https://commons.wikimedia.org/w/index.php?curid=168800865
+- cc0. https://commons.wikimedia.org/w/index.php?curid=168751029
+- cc0. https://commons.wikimedia.org/w/index.php?curid=168800865
 - Ministerie van Buitenlandse Zaken, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=169314434
 - Finnish Government, cc by 2.0. https://commons.wikimedia.org/w/index.php?curid=169655173
 - Steffen Prößdorf, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=170772757
 - Laurie Noble, cc by 3.0. https://commons.wikimedia.org/w/index.php?curid=171067399
 - The White House, public domain. https://commons.wikimedia.org/w/index.php?curid=174392532
 - Saeima, cc by-sa 2.0. https://commons.wikimedia.org/w/index.php?curid=175998200
-- Vox España, cc0. https://commons.wikimedia.org/w/index.php?curid=177611827
-- Vox España, cc0. https://commons.wikimedia.org/w/index.php?curid=178278103
+- cc0. https://commons.wikimedia.org/w/index.php?curid=177611827
+- cc0. https://commons.wikimedia.org/w/index.php?curid=178278103
 - Jilligate, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=178346077
 - Gov.pl, cc by 3.0 pl. https://commons.wikimedia.org/w/index.php?curid=178425155
 - The White House, public domain. https://commons.wikimedia.org/w/index.php?curid=178835240
@@ -143,7 +143,7 @@ a row without its page-id link.
 - Christian Ursilva from Copenhagen, Denmark, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=190605896
 - Christian Ursilva from Copenhagen, Denmark, cc by-sa 4.0. https://commons.wikimedia.org/w/index.php?curid=190610777
 - Government.bg / Government of Bulgaria, cc by 4.0. https://commons.wikimedia.org/w/index.php?curid=191703442
-- stefanos stefanou, cc0. https://commons.wikimedia.org/w/index.php?curid=192772751
+- cc0. https://commons.wikimedia.org/w/index.php?curid=192772751
 - fot. Piotr Molęcki / Kancelaria Sejmu, cc by 4.0. https://commons.wikimedia.org/w/index.php?curid=193626320
 - Borut Živulovič, public domain. https://commons.wikimedia.org/w/index.php?curid=193671669
 - Lowe Lilliehorn, cc by 4.0. https://commons.wikimedia.org/w/index.php?curid=194186137

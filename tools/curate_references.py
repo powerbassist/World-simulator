@@ -12,8 +12,14 @@ running batch for it).
 
 All real names, and which photo grounds which person, stay in the uncommitted sources file
 (its `pageid` and `credit` fields feed the doc); the attribution doc is the committed record of
-author, licence and Commons page id per photo, with no person and no file title in it
-(check_names exclusion documented)."""
+author, licence and Commons page id per photo, with no person and no file title in it, and no
+author at all for a CC0 photo (check_names exclusion documented).
+
+A photo added by tools/fetch_photos.py (which does not record them) needs two fields by hand in
+its sources entry before --reject or a regen will run: `pageid` (the Commons page id of its file
+page, the number in `?curid=`) and `credit` (the author as the licence asks, the licensor's own
+requested text first where Commons gives one; no file name or title; a CC0 credit is kept here
+and left out of the record)."""
 
 import json
 from pathlib import Path
@@ -48,7 +54,12 @@ def attribution_entries(rejected=()):
         if "pageid" not in s or "credit" not in s:
             sys.exit("%s has no pageid or credit in %s: add the photo's Commons page id and the credit "
                      "it needs first" % (pid, SOURCES_PATH.name))
-        entries.append((s["pageid"], " ".join(s["credit"].split()), s.get("license", "?")))
+        try:
+            entry = (int(s["pageid"]), s["credit"], s.get("license", "?"))
+            portrait_credits.record_text([entry])  # the same checks the record gets, naming the person
+        except (TypeError, ValueError) as exc:
+            sys.exit("%s in %s: %s" % (pid, SOURCES_PATH.name, exc))
+        entries.append(entry)
     return entries
 
 
