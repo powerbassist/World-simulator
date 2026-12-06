@@ -71,6 +71,9 @@ func _ready() -> void:
 	add_child(_label)
 	if get_parent() is Control:
 		(get_parent() as Control).resized.connect(_fit)
+	var inbox := get_tree().get_first_node_in_group(Inbox.GROUP) as Control
+	if inbox != null:
+		inbox.visibility_changed.connect(_fit)
 
 
 func _notification(what: int) -> void:
@@ -90,15 +93,17 @@ func show_for(on: Dictionary) -> void:
 		_fit()
 
 
-## The free width is the column's less the inbox's, which stands at the map area's right edge. A wrapped label has no
+## The free width is the column's, less the inbox's while it stands at the map area's right edge. A wrapped label has no
 ## width of its own, so the strip is given the text's one-line width or the free width, whichever is less.
 func _fit() -> void:
 	var column := get_parent() as Control
-	if column == null or _label == null:
+	if column == null or _label == null or column.size.x <= 0.0:  # not laid out yet: `resized` comes
 		return
 	var font := _label.get_theme_font("font")
 	var one_line := font.get_string_size(_text, HORIZONTAL_ALIGNMENT_LEFT, -1, _label.get_theme_font_size("font_size")).x
 	var pad := get_theme_stylebox("panel").get_minimum_size().x
-	var free := maxf(column.size.x - Inbox.WIDTH - UiTheme.GAP_PANE, 160.0)
+	var inbox := get_tree().get_first_node_in_group(Inbox.GROUP) as Control if is_inside_tree() else null
+	var taken := Inbox.WIDTH + UiTheme.GAP_PANE if inbox != null and inbox.visible else 0
+	var free := minf(maxf(column.size.x - taken, 160.0), column.size.x)
 	custom_minimum_size.x = ceilf(minf(one_line + pad + 2.0, free))
 	reset_size()

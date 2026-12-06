@@ -144,9 +144,12 @@ func _process(_delta: float) -> void:
 	_place()
 
 
-## A press outside the sheet and off the plate's own button puts it away; it is not consumed.
+## A click outside the sheet and off the plate's own button puts it away; it is not consumed. A click is left or right:
+## a wheel tick is a pressed button too, and zooming the map under an open sheet is what its samples are for.
 func _input(event: InputEvent) -> void:
 	if not visible or not (event is InputEventMouseButton and event.pressed):
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT and event.button_index != MOUSE_BUTTON_RIGHT:
 		return
 	var at := (event as InputEventMouseButton).global_position
 	if not get_global_rect().has_point(at) and not (_plate != null and _plate.get_global_rect().has_point(at)):
@@ -170,8 +173,9 @@ func _draw_sample(sample: Control, kind: String) -> void:
 					x += 6.0
 		"river":
 			# The class-0 stroke the map draws, straight: no wave, no icon (the author, 2026-12-06). Its width is the
-			# map's; its opacity is not (0.30 would be nothing on a dark sheet), so a sample never reads as an absent row.
-			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE.x, mid.y), water, MapNet.river_stroke(0.0, MapNet.view_ppd).x)
+			# map's, but at least 1 px (a 0.75 px line can fall between two pixel rows and draw nothing); its opacity is not the
+			# map's either (0.30 would be nothing on a dark sheet). A sample never reads as an absent row.
+			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE.x, mid.y), water, maxf(MapNet.river_stroke(0.0, MapNet.view_ppd).x, 1.0))
 		"lake":
 			sample.draw_rect(Rect2(Vector2(0, 0), SAMPLE), Color(water, water.a * MapNet.LAKE_SHARE))
 		"cover":

@@ -12,6 +12,7 @@ extends SceneTree
 const GroundCover = preload("res://src/ui/ground_cover.gd")
 const MapCredits = preload("res://src/ui/map_credits.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
+const MapLegend = preload("res://src/ui/map_legend.gd")
 const MapLayersRelations := "relations"
 
 var _failures: Array[String] = []
@@ -59,10 +60,14 @@ func _run() -> void:
 			_fail("the plate still carries '%s'" % t)
 	if sheet.visible:
 		_fail("the sheet starts open")
-	if not legend.credits.is_inside_tree() or legend.credits.get_parent() != legend.get_parent():
+	if not legend.credits.is_inside_tree() or legend.credits.get_parent().get_parent() != legend.get_parent():
 		_fail("the credit strip is not the plate's sibling in its column")
 	if legend.credits._label.text != "BM · NE · EG":
 		_fail("the opening strip reads '%s', want the photograph, Natural Earth and EuroGeographics" % legend.credits._label.text)
+	var column: Control = legend.get_parent()
+	var gap: float = legend.credits.get_global_rect().position.y - legend.get_global_rect().end.y
+	if column.has_theme_constant_override("separation") or absf(gap - MapLegend.CREDIT_GAP) > 0.5:
+		_fail("the strip's gap is %s px and the shared column's separation must stay untouched" % gap)
 	legend._details.pressed.emit()
 	if not sheet.visible:
 		_fail("the button does not open the sheet")
@@ -83,6 +88,15 @@ func _run() -> void:
 	_press(legend._buttons[MapLayersRelations].get_global_rect().get_center())
 	if not sheet.visible:
 		_fail("a press on a layer row closed the sheet")
+	for wheel in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_MIDDLE]:
+		_press(Vector2(900, 300), wheel)
+		if not sheet.visible:
+			_fail("a wheel tick or middle press over the map closed the sheet (button %d)" % wheel)
+			return
+	_press(Vector2(900, 300), MOUSE_BUTTON_RIGHT)
+	if sheet.visible:
+		_fail("a right click on the map does not close the sheet")
+	legend._details.pressed.emit()
 	_press(Vector2(900, 300))
 	if sheet.visible:
 		_fail("a click on the map does not close the sheet")
@@ -111,11 +125,56 @@ func _run() -> void:
 	if sheet.visible or legend.credits.visible:
 		_fail("hiding the plate left the sheet or the strip showing")
 	legend.show()
+	_strip_width(legend)
+	_strip_freed()
 
 
-func _press(point: Vector2) -> void:
+## The strip gives up the inbox's width only while the inbox shows, and never asks for more than its column.
+func _strip_width(legend) -> void:
+	var long := ""
+	for i in 80:
+		long += "credit words "
+	MapCredits.table = [{"id": "blue_marble", "credit": long, "layers": ["ground"]}]
+	var inbox: Control = _main._hud.inbox
+	var wide: float = legend.credits.get_parent().size.x
+	inbox.show()
+	legend._refresh()
+	var beside: float = legend.credits.custom_minimum_size.x
+	inbox.hide()
+	var alone: float = legend.credits.custom_minimum_size.x
+	if absf(beside - maxf(wide - inbox.custom_minimum_size.x - 12.0, 160.0)) > 1.0 or absf(alone - wide) > 1.0:
+		_fail("strip %s with the inbox, %s without it, in a column of %s" % [beside, alone, wide])
+	var slot := Control.new()
+	root.add_child(slot)
+	slot.size = Vector2(100, 40)
+	var strip := MapCredits.new()
+	slot.add_child(strip)
+	strip.show_for({})
+	if strip.custom_minimum_size.x > 100.0:
+		_fail("in a 100 px column the strip asks for %s" % strip.custom_minimum_size.x)
+	slot.free()
+
+
+## The strip is not the plate's child, so it must go when the plate does: mounted, or never mounted (a scene freed
+## before the deferred call).
+func _strip_freed() -> void:
+	for mounted in [false, true]:
+		var column := VBoxContainer.new()
+		root.add_child(column)
+		var plate := MapLegend.new()
+		column.add_child(plate)
+		if mounted:
+			plate._mount()
+		var strip: Node = plate.credits.get_parent() if mounted else plate.credits
+		plate.free()
+		if is_instance_valid(strip) and not strip.is_queued_for_deletion():
+			_fail("freeing the plate left its strip alive (mounted %s)" % mounted)
+		column.free()
+
+
+func _press(point: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	var event := InputEventMouseButton.new()
-	event.button_index = MOUSE_BUTTON_LEFT
+	event.button_index = button
 	event.pressed = true
 	event.global_position = point
 	event.position = point

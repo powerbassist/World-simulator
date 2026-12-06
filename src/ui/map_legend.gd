@@ -260,14 +260,27 @@ func _mount() -> void:
 	var column := get_parent()
 	if column == null or not is_inside_tree():  # a test frees its scene before the deferred call comes
 		return
-	if column is BoxContainer:
-		column.add_theme_constant_override("separation", CREDIT_GAP)
-	column.add_child(credits)
+	# The strip's gap is its own slot's margin: the column is not the legend's to restyle.
+	var slot := MarginContainer.new()
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_theme_constant_override("margin_top", CREDIT_GAP - column.get_theme_constant("separation", "VBoxContainer"))
+	slot.add_child(credits)
+	column.add_child(slot)
 	credits.visible = visible and credits.has_text()
 	var stack = get_tree().get_first_node_in_group(ScreenStack.GROUP)
 	if stack != null:
 		stack.watch(ScreenStack.INBOX, sheet, sheet.close)
 	_refresh()
+
+
+## The strip is the plate's sibling (or, never mounted, nobody's child), so the plate takes it with it.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE or not is_instance_valid(credits):
+		return
+	if credits.get_parent() == null:
+		credits.free()
+	else:
+		credits.get_parent().queue_free()
 
 
 func _on_switched(id: String, on: bool) -> void:

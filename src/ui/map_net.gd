@@ -111,17 +111,19 @@ const RIVER_MAX_PX := 32.0
 const RIVER_CLASS_M := [0.0, 20.0, 50.0, 100.0, 200.0, 400.0, 800.0, 1600.0]
 const RIVER_EDGES_M := [32.0, 71.0, 141.0, 283.0, 566.0, 1131.0]
 
+const START_PPD := 12.0 * WIDTH_FROM  ## pixels per degree before the first project()
+
 var _host: Control
 var _layers := {}        ## row id -> {node, material, image, texture, mesh}
 var _on := {}            ## row id -> bool, the legend's switches (all on)
 var _badge_points := {}  ## badge row id -> PackedVector2Array lon/lat
 var _key := []
 var _lake_params_set := false
-var _px_per_deg := 12.0
+var _px_per_deg := START_PPD
 ## The camera as the last project() saw it: what the legend's samples are drawn at, so they preview the
 ## map's own lines without the legend knowing the map view.
 static var view_zoom := WIDTH_FROM
-static var view_ppd := 12.0 * WIDTH_FROM
+static var view_ppd := START_PPD
 
 
 func _init() -> void:
@@ -158,7 +160,12 @@ func build() -> void:
 		for file in spec["files"]:
 			rings.append_array(_read(String(file), widths))
 		layer["count"] = rings.size()
-		layer["mesh"] = _lake_mesh(rings) if id == "lake" else _river_mesh(rings, widths) if id == "river" 			else MapNetMesh.build(rings, 0, float(spec.get("hop", 0.0)))
+		if id == "lake":
+			layer["mesh"] = _lake_mesh(rings)
+		elif id == "river":
+			layer["mesh"] = _river_mesh(rings, widths)
+		else:
+			layer["mesh"] = MapNetMesh.build(rings, 0, float(spec.get("hop", 0.0)))
 		var side := 3 if id != "lake" else 1
 		layer["image"] = Image.create(RIVER_CLASS_M.size() if id == "river" else 1, side, false, Image.FORMAT_RGBAF)
 		layer["texture"] = ImageTexture.create_from_image(layer["image"])

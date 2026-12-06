@@ -310,8 +310,7 @@ func _check_legend() -> void:
 	var real := MapCredits.text_for({"cover": true})
 	if not real.begins_with("NASA Blue Marble · Natural Earth") or not real.contains("ESA WorldCover") or real.contains("OpenStreetMap"):
 		_fail("the real data/credits.json gives the strip '%s'" % real)
-	var all_text := "
-".join(_texts())
+	var all_text := "\n".join(_texts())
 	if all_text.contains("EuroGeographics"):
 		_fail("the plate still carries the credit line; it left for the strip")
 	if all_text.contains("OpenStreetMap"):
