@@ -159,6 +159,7 @@
    "tests/test_regions.gd",
    "tests/test_network.gd",
    "tests/test_network_data.gd",
+   "tests/test_credits.gd",
    "tests/test_sound.gd",
    "tests/test_map_glyphs.gd",
    "tests/test_map_flows.gd",

@@ -1,0 +1,41 @@
+{
+  "_note": "One row per source the map credits, in the order the strip prints them. `credit` is the exact text of that source's `Credit:` line in ATTRIBUTION.md (the licence's own words, never translated); `layers` are the map layers whose files come from it: the ids of MapNet.LAYERS and BADGES (lake, river, waterway, road, railway, port, airport) plus the ones the ground and the political fill draw (ground, border, landcover). A layer lists every source it draws from: road is EGM and Natural Earth, waterway is EGM and the Natural Earth Dnipro, river is Natural Earth lines, EGM polygons and the OSM polygons that fill EGM's holes (legend C, docs/design/v5.4b-legend-c.md 4, 5). tests/test_credits.gd fails a Credit: line without a row, a row without a line and a drawn layer without a source.",
+  "sources": [
+    {
+      "id": "blue_marble",
+      "name": "NASA Blue Marble",
+      "credit": "NASA Blue Marble",
+      "layers": ["ground"]
+    },
+    {
+      "id": "natural_earth",
+      "name": "Natural Earth",
+      "credit": "Natural Earth",
+      "layers": ["border", "lake", "river", "waterway", "road", "railway", "port", "airport"]
+    },
+    {
+      "id": "euro_geographics",
+      "name": "EuroGeographics (EuroGlobalMap)",
+      "credit": "© EuroGeographics",
+      "layers": ["border", "river", "waterway", "road"]
+    },
+    {
+      "id": "openstreetmap",
+      "name": "OpenStreetMap",
+      "credit": "© OpenStreetMap contributors",
+      "layers": ["river"]
+    },
+    {
+      "id": "esa_worldcover",
+      "name": "ESA WorldCover",
+      "credit": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
+      "layers": ["landcover"]
+    },
+    {
+      "id": "european_union",
+      "name": "European Union legal texts and Eurostat",
+      "credit": "(c) European Union, https://eur-lex.europa.eu and https://ec.europa.eu/eurostat.",
+      "layers": []
+    }
+  ]
+}
