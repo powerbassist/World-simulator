@@ -125,6 +125,8 @@ func _run() -> void:
 	if sheet.visible or legend.credits.visible:
 		_fail("hiding the plate left the sheet or the strip showing")
 	legend.show()
+	if sheet.river_sample_px(0.0) < 1.0 or sheet.river_sample_px(22.2) < 1.0:
+		_fail("the River sample is under 1 px: at interface size 1.0 it covers no pixel row and reads as an absent line")
 	_strip_width(legend)
 	_strip_freed()
 

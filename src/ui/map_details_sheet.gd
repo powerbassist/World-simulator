@@ -156,6 +156,10 @@ func _input(event: InputEvent) -> void:
 		close()
 
 
+static func river_sample_px(ppd: float) -> float:
+	return maxf(MapNet.river_stroke(0.0, ppd).x, 1.0)
+
+
 func _draw_sample(sample: Control, kind: String) -> void:
 	var zoom := MapNet.view_zoom
 	var mid := SAMPLE / 2.0
@@ -175,7 +179,7 @@ func _draw_sample(sample: Control, kind: String) -> void:
 			# The class-0 stroke the map draws, straight: no wave, no icon (the author, 2026-12-06). Its width is the
 			# map's, but at least 1 px (a 0.75 px line can fall between two pixel rows and draw nothing); its opacity is not the
 			# map's either (0.30 would be nothing on a dark sheet). A sample never reads as an absent row.
-			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE.x, mid.y), water, maxf(MapNet.river_stroke(0.0, MapNet.view_ppd).x, 1.0))
+			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE.x, mid.y), water, river_sample_px(MapNet.view_ppd))
 		"lake":
 			sample.draw_rect(Rect2(Vector2(0, 0), SAMPLE), Color(water, water.a * MapNet.LAKE_SHARE))
 		"cover":
