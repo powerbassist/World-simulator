@@ -15,6 +15,7 @@ extends SceneTree
 ## levers on the frame after it opens.
 
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
+const InboxFiles = preload("res://src/ui/inbox_files.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -308,15 +309,10 @@ func _check_a_note_does_not_slide_in() -> void:
 func _check_answer_slides_back() -> void:
 	var inbox = _main._hud.inbox
 	var card: String = _stage_interrupt_with("finances")
-	var answer: Button = null
-	for button in inbox._cards[card].find_children("*", "Button", true, false):
-		if button.text != "X":
-			answer = button
-			break
-	if answer == null:
+	# The card never answers (card B): the answer is the file's button, which is Inbox.press, the card's own door.
+	if not InboxFiles.press(inbox, card, 0):
 		_fail("the decision row has no answer to press")
 	else:
-		answer.pressed.emit()
 		if inbox.visible or not _main._windows.is_open("finances"):
 			_fail("answering did not slide the inbox back over the open tab")
 	_clear_interrupt()
@@ -395,10 +391,7 @@ func _answer(card: String) -> void:
 	if not inbox._cards.has(card):
 		_fail("no decision row %s to answer" % card)
 		return
-	for button in inbox._cards[card].find_children("*", "Button", true, false):
-		if button.text != "X":
-			button.pressed.emit()
-			return
+	InboxFiles.press(inbox, card, 0)  # the file's button, as the card has none
 
 
 ## An interrupt staged on the desk with `tab` open; returns its row's id.

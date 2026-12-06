@@ -104,7 +104,7 @@ static func of(choice: Dictionary, money := {}) -> Array[Dictionary]:
 	return all
 
 
-## The money tags' words, one a line, for the inbox button's hover; "" for a choice with no money.
+## The money tags' words, one a line, for the page button's hover; "" for a choice with no money.
 static func hover(tags: Array) -> String:
 	return "\n".join(tags.filter(func(t: Dictionary) -> bool: return t.has("money")).map(func(t: Dictionary) -> String: return t["text"]))
 
@@ -118,7 +118,9 @@ static func _others(key: String, value, money: Dictionary) -> Array[Dictionary]:
 	match key:
 		"society":
 			for term in value:
-				out.append(_society(String(term), float(value[term])))
+				var tag := _society(String(term), float(value[term]))
+				tag["society"] = true  # the answered file gives these a sentence of their own
+				out.append(tag)
 		"spending_pct_gdp":
 			for lever in value:
 				var label: String = Labels.portfolio(String(lever))

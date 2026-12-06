@@ -36,6 +36,7 @@ const DateText = preload("res://src/ui/date_text.gd")
 const MessageSettings = preload("res://src/ui/message_settings.gd")
 const FileRead = preload("res://src/ui/file_read.gd")
 const FileView = preload("res://src/ui/file_view.gd")
+const EventDecided = preload("res://src/ui/event_decided.gd")
 const InboxFiles = preload("res://src/ui/inbox_files.gd")
 const Audiences = preload("res://src/sim/audiences.gd")
 const AudienceK = preload("res://src/sim/audience_constants.gd")
@@ -64,6 +65,9 @@ var _close_button: Button
 var _selected := ""
 ## The event the shown file or desk entry is about, kept after it leaves the desk: its record is its page then.
 var _shown_event := ""
+## The event just answered from its file, as the page stood (event_decided.gd): its record shows as
+## "Decided" until the player turns to something else.
+var _decided := {}
 ## The shown file lapsed while open: its record says the clock answered it.
 var _lapsed := false
 ## The request the shown file is, kept after it leaves: a request that lapsed while open says so, never
@@ -117,6 +121,7 @@ func setup(state, loader) -> void:
 	_state = state
 	_loader = loader
 	_selected = ""
+	_decided = {}
 	_dirty = true
 
 
@@ -156,6 +161,7 @@ func selected() -> String:
 
 func select(key: String) -> void:
 	_selected = key
+	_decided = {}
 	_wanted_group = ""
 	_lapsed = false
 	_dirty = true
@@ -180,12 +186,18 @@ func show_group(group: String) -> void:
 
 ## The answer `index` of the file shown. Stays on the tab, the clock as the player left it.
 func press(index: int) -> void:
+	var taken := {}
+	if _shown_event != "":
+		var page := FileRead.desk_entry(_main, _shown_event)
+		taken = EventDecided.snapshot(_state, page, index)
 	if _selected.begins_with("file:"):
 		InboxFiles.press(_main._hud.inbox, _selected.trim_prefix("file:"), index)
 	elif _selected.begins_with("desk:"):
 		var ev = Events.event_by_id(_loader, _selected.trim_prefix("desk:"))
 		if ev != null and index >= 0 and index < ev.choices.size():
 			_on_choose(ev, ev.choices[index])
+	if not taken.is_empty() and not _state.player().event_queue.any(func(e): return String(e.get("event_id", "")) == _shown_event):
+		_decided = taken
 	_dirty = true
 
 
@@ -390,6 +402,10 @@ func _build_page(ns) -> void:
 	if not _selected.begins_with("file:") and not _selected.begins_with("desk:"):
 		_shown_event = ""
 		_shown_request = ""
+	if not _decided.is_empty() and _selected.begins_with("record:%s|" % _decided["page"]["event_id"]):
+		EventDecided.build(_page, _decided, _main._windows.open, func() -> void:
+			select(""))
+		return
 	if _selected == ProgrammeFile.KEY:
 		if not ProgrammeFile.offer(_main).is_empty():
 			_programme_term = int(ns.terms_served)

@@ -8,8 +8,9 @@ extends RefCounted
 ## Pure over `main`'s registers, read-only: the player's answer goes back through
 ## `Inbox.press`, which is the card's own button, so nothing here writes.
 ##
-##   kind "event"    the desk entry's event: a speaker's face and line, each choice with the
-##                   tags it carries (effect_tags.gd) and its default marked;
+##   kind "event"    the desk entry's event: a speaker's face and line, each choice with what
+##                   it books by voter group (EventPoints.of), its tags (effect_tags.gd) and its
+##                   default marked;
 ##   kind "request"  an audience request: the person, their ask, each answer with its price;
 ##   kind "other"    any other row (a treaty, a council vote, a bill, a fund): its words and
 ##                   its own answers.
@@ -18,6 +19,7 @@ extends RefCounted
 ## answer is taken, never a day the sim does not hold.
 
 const Events = preload("res://src/sim/events.gd")
+const EventPoints = preload("res://src/sim/event_points.gd")
 const Audiences = preload("res://src/sim/audiences.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const DateText = preload("res://src/ui/date_text.gd")
@@ -109,6 +111,24 @@ static func _choice(action: Dictionary, label: String, short: String, tags: Arra
 		"disabled": bool(action.get("disabled", false)), "tip": String(action.get("tooltip", ""))}
 
 
+## EventPoints.of costs up to 17.7 ms on the heaviest event (QA #514 R2) and this page is read on every redraw, so it is
+## asked once per (game, month, event) while what it reads has not moved: the blocs' total offset an answer clamps
+## against (every source's, not only events') and the sectors' burden (QA #518 pass 2, take 1).
+## The money is not cached: it is priced fresh, as the tags beside it are.
+## Kept on `main` itself, not in a static: a load starts empty and game_reload has nothing to forget.
+static func _booked(main, event_id: String) -> Dictionary:
+	var ns = main._state.player()
+	var stamp := "%d|%d|%d|%s|%s" % [main._state.get_instance_id(), main._state.year, main._state.month, str(ns.bloc_offset), str(ns.regulation_burden)]
+	var kept: Dictionary = main.get_meta("event_points", {})
+	if String(kept.get("stamp", "")) != stamp:
+		kept = {"stamp": stamp, "of": {}}
+		main.set_meta("event_points", kept)
+	var of: Dictionary = kept["of"]
+	if not of.has(event_id):
+		of[event_id] = EventPoints.of(main._state, main._loader, event_id)
+	return of[event_id]
+
+
 static func _event(main, id: String, event_id: String, file: Dictionary) -> Dictionary:
 	var ns = main._state.player()
 	var ev = Events.event_by_id(main._loader, event_id)
@@ -130,14 +150,22 @@ static func _event(main, id: String, event_id: String, file: Dictionary) -> Dict
 		who = _who(main, speaker, quote)
 	var choices: Array = []
 	var actions: Array = file["actions"]
+	var booked := _booked(main, event_id)
 	for i in mini(actions.size(), ev.choices.size()):
 		var choice: Dictionary = ev.choices[i]
-		var tags := EffectTags.of(choice, EffectTags.booked(main._state, main._loader, choice))
+		var money := EffectTags.booked(main._state, main._loader, choice)
+		var tags := EffectTags.of(choice, money)
 		var row := _choice(actions[i], Strings.choice_label(ev.id, choice), Strings.choice_short(ev.id, choice),
 			tags, bool(choice.get("is_default", false)), Strings.choice_summary(ev.id, choice))
-		row["tip"] = EffectTags.hover(tags)  # priced with the tags: the card's own string is from its arrival
+		row["tip"] = EffectTags.hover(tags)  # priced with the tags, when the page is built
+		row["effect"] = (booked["choices"][String(choice.get("id", ""))] as Dictionary).duplicate()
+		row["effect"]["money"] = money
+		# What the group chart does not draw: money, a sector, society.
+		var rest: Dictionary = (choice.get("effects", {}) as Dictionary).duplicate()
+		rest.erase("bloc_offset")
+		row["rest"] = EffectTags.of({"effects": rest}, money)
 		choices.append(row)
-	return {"id": id, "kind": "event", "micro": Strings.t("Decision"), "title": title, "situation": Strings.row_summary("events", ev),
+	return {"id": id, "kind": "event", "event_id": event_id, "half_months": int(booked["half_months"]), "micro": Strings.t("Decision"), "title": title, "situation": Strings.row_summary("events", ev),
 		"by_text": _by(last), "by_month": last, "who": who, "choices": choices, "subject": subject_of(main, ev)}
 
 

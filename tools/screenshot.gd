@@ -66,6 +66,8 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --audience-step m-money
 ##       (the offer of money: m-money, m-left, m-taken; the affair: m-affair, m-no, m-yes, m-end)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --file event
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --file crossing   (the queue at the crossing: its inbox card beside its file)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --file decided    (the same file answered "Make it a summit item")
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --briefing crowded --folder-file event   (or: request, decided, news)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --request --file request
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --person-card
@@ -3049,17 +3051,26 @@ func _firm_by_id(loader, nation_id: String, firm_id: String):
 func _stage_a_file() -> void:
 	var Files := load("res://src/ui/files_driver.gd")
 	var InboxFiles := load("res://src/ui/inbox_files.gd")
-	if _file == "event":
+	var staged: String = {"event": "com_wheat_failure", "crossing": "for_neighbour_checks", "decided": "for_neighbour_checks"}.get(_file, "")
+	if staged != "":
 		var ns = _main._state.player()
-		var ev = load("res://src/sim/events.gd").event_by_id(_main._loader, "com_wheat_failure")
+		var ev = load("res://src/sim/events.gd").event_by_id(_main._loader, staged)
 		var entry := {"event_id": String(ev.id), "event_name": ev.event_name, "months_left": 4, "severity": 1,
-			"category": ev.category, "interrupt": false, "speaker": "FRA_chief_grainval"}
+			"category": ev.category, "interrupt": false, "speaker": "FRA_chief_grainval" if _file == "event" else
+			load("res://src/sim/speakers.gd").resolve(_main._state, ns, _main._loader, ev, 0)}
 		ns.event_queue.append(entry)
 		load("res://src/ui/desk_cards.gd").push(_main, ev, entry)
 	for file in InboxFiles.list(_main._hud.inbox):
-		var is_event: bool = _main._event_cards.has(String(file["id"]))
-		if is_event == (_file == "event"):
+		var id := String(file["id"])
+		if (String(_main._event_cards.get(id, "")) == staged) if staged != "" else not _main._event_cards.has(id):
 			Files.activated(_main, String(file["id"]))
+			if _file == "decided":
+				# Through the page's own button: the answered page is drawn from what the press saw.
+				var view = Files.view_of(_main)
+				view._rebuild()
+				var answers: Array = view.find_children("*", "Button", true, false).filter(func(b: Button) -> bool:
+					return b.custom_minimum_size.x == load("res://src/ui/file_view.gd").BUTTON_WIDTH)
+				answers[1].pressed.emit()
 			return
 	printerr("--file %s: no such file on the desk" % _file)
 

@@ -8,7 +8,6 @@ extends RefCounted
 ## the registers stay where the clock doors and the tests read them.
 
 const ResultTone = preload("res://src/ui/result_tone.gd")
-const EffectTags = preload("res://src/ui/effect_tags.gd")
 const Events = preload("res://src/sim/events.gd")
 const EffectsLedger = preload("res://src/ui/effects_ledger.gd")
 const AudienceDriver = preload("res://src/ui/audience_driver.gd")
@@ -258,18 +257,18 @@ static func push(main, ev, entry: Dictionary) -> String:
 		return ""  # a desk entry whose event the content no longer has (a load)
 	var event_id := String(entry.get("event_id", ""))
 	var left := int(entry.get("months_left", 0))
-	# The card itself is the answer surface. Since V4.8c a quiet arrival's card
-	# can be answered with the clock running -- Events.answer is the same chain
-	# either way; only the arrival pause used to guarantee a stopped world. The
-	# default-choice marker is events_panel's own wording.
+	# The card never answers (the author's pick B, 2026-12-05: no blind answer): it names what silence does and
+	# opens the file, whose buttons are these actions. Since V4.8c a quiet arrival can be answered with the clock
+	# running -- Events.answer is the same chain either way.
 	var actions: Array = []
+	var silence := ""
 	for choice in ev.choices:
-		actions.append({"label": "%s%s" % [
-			Strings.choice_label(ev.id, choice),
-			Strings.t("   (happens if you say nothing)") if bool(choice.get("is_default", false)) else "",
-		], "acts_on": String(event_id),
-			# G11: what the answer books a year, on the button's hover; priced when shown, as the page's tags are.
-			"tooltip_of": func() -> String: return EffectTags.hover(EffectTags.of(choice, EffectTags.booked(main._state, main._loader, choice)))})
+		var label := Strings.choice_label(ev.id, choice)
+		actions.append({"label": label, "acts_on": event_id})
+		if bool(choice.get("is_default", false)):
+			silence = Strings.t("If you say nothing: %s.") % label
+	if not actions.is_empty():
+		actions[0]["behind_open"] = silence
 	# The title names the place for a sited event -- read straight off the
 	# entry, `event_name` untouched (V3.5). The name is already in the
 	# register because every reader of it is a leaf over pending state.
