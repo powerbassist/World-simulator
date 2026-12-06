@@ -101,6 +101,10 @@ var _kept: VBoxContainer
 ## The month's one result that must be met (the finance bill's verdict): above DECISIONS, since a
 ## full inbox leaves the notes below the fold.
 var _head: VBoxContainer
+## Off while a load puts the saved notes back (game_reload.gd): a row headed for the head or kept
+## place lands among the notes first, and at the cap that push would evict a saved note it never
+## displaces once moved out. The restore turns it back on and trims once (trim_notes()).
+var cap_notes := true
 
 
 ## Built in _init, not _ready: U5a's column worked before it was in a tree (the
@@ -293,12 +297,18 @@ func push(title: String, body: String, actions: Array = [], art: Texture2D = nul
 		_show_note(id)
 		_landed()
 
-	if lane == NOTES:
-		var notes := rows.get_child_count()
-		while notes > NOTES_MAX:
-			dismiss(_id_of(rows.get_child(notes - 1)))
-			notes -= 1
+	if lane == NOTES and cap_notes:
+		trim_notes()
 	return id
+
+
+## The notes past NOTES_MAX, oldest (bottom) first, taken away.
+func trim_notes() -> void:
+	var rows: VBoxContainer = _rows[NOTES]
+	var notes := rows.get_child_count()
+	while notes > NOTES_MAX:
+		dismiss(_id_of(rows.get_child(notes - 1)))
+		notes -= 1
 
 
 ## Rewrites a live row's body in place. A standing row whose content ages --

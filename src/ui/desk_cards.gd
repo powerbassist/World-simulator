@@ -232,10 +232,19 @@ static func card_called(main) -> void:
 ## After a load: the loaded desk back in the inbox's Decisions lane (V5.1-c3.2: the
 ## clear took the discarded game's rows, and a pending question with no row could be
 ## answered only from Dispatches), and the latest consequence card (C6).
+## Every unanswered entry counts as unseen again (the clock audit's lapse guard: the set is not
+## saved, and empty it let a quiet decision lapse with no stop) -- quiet, so the guard holds the
+## clock in its last month; then the guard runs at once, since one saved in its last month would
+## otherwise be decided by the first tick. What the quiet-month call brought never holds, and an
+## interrupt holds through its own path (main._enforce_interrupt), so neither enters the set.
 static func restore_after_load(main) -> void:
 	Voice.stop(main)  # the previous game's line ends with it
-	for entry in main._state.player().event_queue:
+	var ns = main._state.player()
+	for entry in ns.event_queue:
 		push(main, Events.event_by_id(main._loader, String(entry.get("event_id", ""))), entry)
+		if not bool(entry.get("never_holds", false)) and not bool(entry.get("interrupt", false)):
+			main._unseen_events[String(entry.get("event_id", ""))] = false
+	guard_lapses(main, ns)
 	EffectsLedger.restore_card(main._state, main._hud.inbox)
 	AudienceDriver.after_load(main)
 	preload("res://src/ui/briefing_driver.gd").after_load(main)

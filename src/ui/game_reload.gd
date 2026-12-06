@@ -17,6 +17,7 @@ extends RefCounted
 ## main back.
 
 const Strings = preload("res://src/ui/strings.gd")
+const ProposalNote = preload("res://src/ui/proposal_note.gd")
 const GAME_SCENE := "res://src/ui/main.tscn"
 
 
@@ -74,10 +75,99 @@ static func read(slot: String, loader) -> Dictionary:
 
 
 ## The ONE handoff a main boots from a save with, built here for every load (menu, test, in game)
-## so the paths cannot diverge (#396 pass 2, T2): the state, the saved day, the slot, and the speed
-## the player was running at (0 for a boot, which keeps the clock's own).
+## so the paths cannot diverge (#396 pass 2, T2): the state, the saved day, the slot, the speed
+## the player was running at (0 for a boot, which keeps the clock's own), and the saved inbox.
 static func handoff(result: Dictionary, slot: String, speed := 0) -> Dictionary:
-	return {"state": result["state"], "day": int(result["day"]), "slot": slot, "speed": speed}
+	return {"state": result["state"], "day": int(result["day"]), "slot": slot, "speed": speed, "inbox": result.get("inbox", {})}
+
+
+## The save file's "inbox" block (save_manager.gd): what the inbox holds that nothing in the state
+## knows -- its notes, top to bottom in each place they stand (the verdict at the head, the cards
+## kept, the news), with their count, fold, read mark and tag. The decisions and requests are not
+## in it: their registers are saved and their owners put them back. Nor are the industry cards,
+## re-derived from the firms by their announce(). A front page still up goes in as the note its
+## dismissal would leave. The text is stored as shown: a note is built already translated.
+static func inbox_of(main) -> Dictionary:
+	var inbox = main._hud.inbox
+	var rows: Array = []
+	if main._hud.front_page.visible and not main._hud.front_page._record.is_empty():
+		rows.append({"place": "notes", "title": Strings.t("Front pages"), "body": "\n".join(main._hud.front_page._record), "count": 1})
+	for place in [["head", inbox._head], ["kept", inbox._kept], ["notes", inbox._rows[inbox.NOTES]]]:
+		for card in (place[1] as Node).get_children():
+			var id: String = inbox._id_of(card)
+			if not inbox._notes.has(id) or main._industry_news.has_card(id):
+				continue
+			var note: Dictionary = inbox._notes[id]
+			var tag: Label = card.get_child(0).get_node_or_null("ResultTone")
+			rows.append({"place": place[0], "title": note["title"], "body": note["body"], "count": note["count"],
+				"open": note["open"], "whole": note.get("whole", false), "read": inbox._read.has(id),
+				"tag": tag.text if tag != null else "", "tag_variation": String(tag.theme_type_variation) if tag != null else "",
+				"term": id == main._term_card_id})
+	return {"notes": rows}
+
+
+## The block back into a fresh main's inbox, bottom up so each row lands on top in its place. A
+## row a re-deriver has already put back (the latest consequence card) is that row: push() hands
+## back the twin it groups with, and the saved count and read mark are then set over the grouping's.
+## The ids are new: the countdown and the standing verdict are re-linked to their owners, which keep
+## them moving from here. The cap waits until every row is in place (inbox.gd's cap_notes). The block
+## is the file's, so a row that does not read (a hand edit, a cut file) is skipped, and a field of the
+## wrong type reads as its default: a cast on it would stop this function half way, cap off.
+static func _restore_inbox(main, block: Dictionary) -> void:
+	var inbox = main._hud.inbox
+	var rows = block.get("notes", [])
+	if not rows is Array:
+		return
+	inbox.cap_notes = false
+	for i in range(rows.size() - 1, -1, -1):
+		var row = rows[i]
+		if not row is Dictionary or not row.get("title") is String or not row.get("body") is String:
+			continue
+		var id: String = inbox.push(String(row["title"]), String(row["body"]))
+		var note: Dictionary = inbox._notes[id]
+		var count = row.get("count", 1)
+		note["count"] = maxi(1, int(count)) if count is int or count is float else 1
+		note["open"] = _flag(row, "open")
+		if _flag(row, "whole"):
+			note["whole"] = true
+		if _text(row, "tag") != "" and not inbox.has_tag(id):
+			var tag := Label.new()
+			tag.name = "ResultTone"  # i18n: ok a node name, found by tests
+			tag.text = _text(row, "tag")  # i18n: row-ok the tag's word as shown at the save
+			tag.theme_type_variation = _text(row, "tag_variation")
+			inbox.add_under_title(id, tag)
+		match _text(row, "place"):
+			"head":
+				inbox.head_card(id)
+				ProposalNote._standing[main.get_instance_id()] = id
+			"kept":
+				inbox.keep_card(id)
+		var card: Node = inbox._cards[id]
+		card.get_parent().move_child(card, 0)
+		if _flag(row, "read"):
+			inbox._read[id] = true
+		else:
+			inbox._read.erase(id)
+		if _flag(row, "term"):
+			main._term_card_id = id
+		inbox._show_note(id)
+	inbox._show_news()
+	main._industry_news.announce()
+	inbox.cap_notes = true
+	inbox.trim_notes()
+	main._refresh_term_card()
+
+
+## A saved row's flag: true only when the file holds the bool true.
+static func _flag(row: Dictionary, key: String) -> bool:
+	var value = row.get(key, false)
+	return value is bool and value
+
+
+## A saved row's text, "" when the file holds anything but a String.
+static func _text(row: Dictionary, key: String) -> String:
+	var value = row.get(key, "")
+	return value if value is String else ""
 
 
 ## A main built from a save takes its date from it, opens paused at the speed it was handed, and
@@ -120,6 +210,9 @@ static func after_load(main) -> void:
 	main._assembly_news.forget(main._state.player().last_law_result)
 	# The desk's rows back in the inbox and the latest consequence card (C6).
 	preload("res://src/ui/desk_cards.gd").restore_after_load(main)
+	# The rest of the inbox, as the save held it (absent in an older save: rebuilt as above only).
+	if not (save.get("inbox", {}) as Dictionary).is_empty():
+		_restore_inbox(main, save["inbox"])
 	# The register's warnings and overrun asks still waiting (the inbox is not saved).
 	preload("res://src/ui/register_warning.gd").restore_after_load(main)
 	# The month's music from the loaded game's own situation, as its month ends would set it: the old

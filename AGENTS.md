@@ -126,8 +126,11 @@ python tools/portrait_credits.py --check
 
 The portrait photo credits: `PORTRAIT_CREDITS.txt`, which ships in the game, still matches
 `docs/portrait-attribution.md`. After a portrait photo is added, rejected or re-credited, run
-`python tools/portrait_credits.py --write`; each record row ends with the photo's Commons
-page-id link, or the tool refuses it. Never edit the file by hand. CI runs it, after `--selftest`.
+`python tools/portrait_credits.py --write`; each record row is the photo's author, licence and
+Commons page-id link, or the tool refuses it, and names no person or file: which photo grounds
+which person lives in the uncommitted `tools/portraits_photo_sources.json` (`pageid`, `credit`),
+which `tools/curate_references.py` writes the record from. Never edit the file by hand. CI runs
+it, after `--selftest`.
 
 ```bash
 reuse lint
