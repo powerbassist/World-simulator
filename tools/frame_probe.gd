@@ -38,6 +38,8 @@ const Backdrop = preload("res://src/ui/backdrop.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const MapFillMesh = preload("res://src/ui/map_fill_mesh.gd")
 const MapDrawLayer = preload("res://src/ui/map_draw_layer.gd")
+const MapGround = preload("res://src/ui/map_ground.gd")
+const GroundCover = preload("res://src/ui/ground_cover.gd")
 const LINE_SHADER = preload("res://src/ui/map_line.gdshader")
 
 ## Paris. Every zoom is framed on the same land-heavy point, so the deep-zoom
@@ -246,6 +248,23 @@ func _build_configs() -> void:
 					net_row.merge({"flows": false, "run": true, "pan": true})
 				_configs.append(net_row)
 	_add_network_rows(mv)
+	# V5.4b, THE DEEP GROUND (src/ui/ground_pyramid.gd, ground_cover.gd) -- the tile pyramid and the
+	# land-cover wash off against on in ONE run, still at 2, 8, 14 and 32 and the drag at 8, 14 and 32
+	# (a drag crosses tile edges at every step, so its max ms is the decode spike). "tiles_off" is the
+	# ground as #523 left it (one 60 px/deg quad, faded to paper from 8), "shipped" tiles with the wash OFF (the
+	# default a player gets; every other row measures it too), "cover on" the wash forced on.
+	# Run alone: PROBE_ONLY=V5.4b\ ground.
+	for zoom_row in [2.0, 8.0, 14.0, 32.0]:
+		for pan in [false, true]:
+			if pan and zoom_row < 8.0:
+				continue
+			for variant in ["tiles off", "shipped", "cover on"]:
+				var g_row := {"label": "V5.4b ground %s z%s, %s" % ["PAN" if pan else "still", int(zoom_row), variant], "zoom": zoom_row,
+					"map": true, "size": SIZE_BIG, "vsync": false,
+					"tiles_off": variant == "tiles off", "cover_on": variant == "cover on", "settle": 150}
+				if pan:
+					g_row.merge({"flows": false, "run": true, "pan": true})
+				_configs.append(g_row)
 	# The clock-health windows reproduce P4's own regime: vsync ON, 1440p,
 	# clock unpaused at speed 1.
 	_configs.append({"label": "CLOCK-WINDOW @ 1440 opening fit", "zoom": 2.08, "map": true, "size": SIZE_BIG, "vsync": true, "clock": true})
@@ -432,7 +451,14 @@ func _apply_config(cfg: Dictionary) -> void:
 	if _ground_tex == null:
 		_ground_tex = _main._map_view._ground
 	_main._map_view._ground = null if bool(cfg.get("ground_off", false)) else _ground_tex
+	MapGround.tiles_on = not bool(cfg.get("tiles_off", false))
+	GroundCover.on = bool(cfg.get("cover_on", false))
+	if GroundCover.on:
+		GroundCover.finish_now()  # the 600 ms decode must not land inside a measured sample
 	_main._map_view._labels_enabled = not bool(cfg.get("labels_off", false))
+	# A row that streams (tiles decode one a frame, the class map on a worker) is settled first, so
+	# its still sample prices the steady frame; a drag's own decodes stay inside its sample.
+	_settle_left = maxi(_settle_left, int(cfg.get("settle", 0)))
 	_main._map_view._pass_off = {}
 	for pass_name in cfg.get("off", []):
 		_main._map_view._pass_off[String(pass_name)] = true
@@ -590,6 +616,7 @@ func _process(delta: float) -> bool:
 			if int(_current["frames"]) >= FRAMES_PER_SAMPLE:
 				_current["calls"] = Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
 				_current["prims"] = Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
+				_current["tex_mb"] = Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0
 				_current["pan_stuck"] = _pan_stuck
 				_finish_sample()
 		"clock_window":
@@ -641,8 +668,8 @@ func _report() -> void:
 	# The clock column and not the header carries the pause state, because the
 	# rows no longer agree about it: the gate rows that must animate run it.
 	print("--- frame samples (%d frames each, vsync off unless labelled) ---" % FRAMES_PER_SAMPLE)
-	print("%-32s %8s %8s %8s %9s %11s  %s" % [
-		"config", "avg ms", "max ms", "fps", "drawcalls", "primitives", "clock"])
+	print("%-32s %8s %8s %8s %9s %11s %7s  %s" % [
+		"config", "avg ms", "max ms", "fps", "drawcalls", "primitives", "tex MB", "clock"])
 	for s in _samples:
 		var avg_ms := float(s["delta"]) / float(s["frames"]) * 1000.0
 		var fps := float(s["frames"]) / maxf(float(s["delta"]), 0.0001)
@@ -653,5 +680,5 @@ func _report() -> void:
 			regime += " PAN"
 			if int(s.get("pan_stuck", 0)) > 0:
 				regime += " STUCK=%d" % int(s["pan_stuck"])
-		print("%-32s %8.2f %8.2f %8.1f %9.0f %11.0f  %s" % [
-			s["label"], avg_ms, float(s["max_ms"]), fps, s["calls"], s["prims"], regime])
+		print("%-32s %8.2f %8.2f %8.1f %9.0f %11.0f %7.0f  %s" % [
+			s["label"], avg_ms, float(s["max_ms"]), fps, s["calls"], s["prims"], float(s.get("tex_mb", 0.0)), regime])
