@@ -173,8 +173,8 @@ func _check_scene() -> void:
 	if String(Audiences.request(ns, _second).get("status", "")) != "held":
 		_fail("the sim does not hold the audience: %s" % Audiences.request(ns, _second))
 	var line := preload("res://src/ui/hold_reason.gd").show(_main)
-	if not line.contains(AudienceDriver.scene_of(_main).visiting) or AudienceDriver.scene_of(_main).visiting.is_empty():
-		_fail("the hold line does not name the person: '%s'" % line)
+	if line != "Close the audience, then Space" or AudienceDriver.scene_of(_main).visiting.is_empty():
+		_fail("the hold line does not say how the audience ends: '%s'" % line)
 
 
 func _check_ended() -> void:

@@ -21,6 +21,7 @@ const PhoneDriver = preload("res://src/ui/phone_driver.gd")
 const ProgrammeFile = preload("res://src/ui/programme_file.gd")
 const MessageSettings = preload("res://src/ui/message_settings.gd")
 const DevConsole = preload("res://src/ui/dev_console.gd")
+const Strings = preload("res://src/ui/strings.gd")
 
 const STATES := ["RUN", "STOP", "DECISION", "INTERRUPT", "UNSEEN", "SEEN", "SCENE", "M_RUN", "M_STOP"]
 ## An ordinary decision and an interrupt (data/events/).
@@ -90,6 +91,7 @@ func _process(_delta: float) -> bool:
 	_check_the_replay()
 	_check_the_request_speed()
 	_check_the_hold_line()
+	_check_the_clock_mark()
 	_check_a_played_past_interrupt()
 	_check_one_of_several_decisions()
 	_check_one_writer()
@@ -468,6 +470,58 @@ func _check_the_hold_line() -> void:
 	_main._settle_decision()
 	if not _main._hud.clock_cluster.hold_reason().is_empty():
 		_fail("the line came back on a clock the player paused: " + _main._hud.clock_cluster.hold_reason())
+
+
+## The clock says who stopped it and what starts it (docs/design/clock-states.md, "The clock's mark"):
+## the two lines under the date in every state, and what a click on the cause does.
+func _check_the_clock_mark() -> void:
+	var cluster = _main._hud.clock_cluster
+	var cases := {
+		"running": ["", "", false],
+		"player": ["Paused by you", "Space to resume", false],
+		"decision": ["Paused by the game", "Answer “%s”, then Space" % Strings.row_name("events",
+			Events.event_by_id(_main._loader, ORDINARY)), true],
+		"programme": ["Paused by the game", "Choose the term’s programme, then Space", true],
+		"summit": ["Paused by the game", "Close the state visit, then Space", false],
+		"audience": ["Paused by the game", "Close the audience, then Space", false],
+		"menu": ["Paused while the pause menu is open", "", false],
+	}
+	for key in cases:
+		_enter("RUN" if key == "running" else "DECISION" if key == "decision" else "UNSEEN" if key == "programme" else "STOP")
+		match key:
+			"player":
+				_ev_pause_button()
+			"summit":
+				_ev_summit()
+			"audience":
+				AudienceDriver.scene_of(_main).visiting = "Probe"
+				_main._windows.open("audience")
+				_main._holds.hold("audience", true)
+				_main._hud.clock_cluster.refresh(_main._clock, preload("res://src/ui/hold_reason.gd").line(_main))
+			"menu":
+				_ev_pause_menu()
+		var want: Array = cases[key]
+		if cluster.head_text() != want[0] or cluster.cause_text() != want[1] or cluster.cause_is_link() != want[2]:
+			_fail("the clock's mark in '%s': '%s' / '%s' (link %s), want '%s' / '%s' (link %s)" % [key,
+				cluster.head_text(), cluster.cause_text(), cluster.cause_is_link(), want[0], want[1], want[2]])
+		_close()
+		_main._windows.close_all()
+		AudienceDriver.scene_of(_main).visiting = ""
+		_main._holds.release("audience")
+	# A click on the cause: the decision's card to the top of the inbox, the offer on the Folder.
+	_enter("DECISION")
+	var inbox = _main._hud.inbox
+	var card := ""
+	for id in _main._event_cards:
+		card = String(id)
+	inbox.push("A newer decision", "body", [], null, true)
+	cluster._link.pressed.emit()
+	if card.is_empty() or inbox._rows[inbox.lane_of(card)].get_child(0) != inbox._cards[card]:
+		_fail("a click on the decision's line did not raise its card")
+	_enter("UNSEEN")
+	cluster._link.pressed.emit()
+	if not _main._windows.is_open("events") or not ProgrammeFile.offer_seen(_main):
+		_fail("a click on the programme's line did not open the offer")
 
 
 ## An interrupt the player has run past: the finance bill and the phone (scene rank) stop the

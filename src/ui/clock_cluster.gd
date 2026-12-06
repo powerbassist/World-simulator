@@ -14,9 +14,12 @@ const Motion = preload("res://src/ui/motion.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Icon = preload("res://src/ui/icon.gd")
+const HoldReason = preload("res://src/ui/hold_reason.gd")
 
 signal pause_pressed
 signal speed_selected(speed: int)
+## The cause line, when it is a link, was pressed (hold_reason.gd's `follow`).
+signal cause_pressed(link: Dictionary)
 
 ## The English names, for tests and callers that want the table; the interface prints
 ## months through DateText, which translates them.
@@ -35,9 +38,14 @@ const GLYPHS := {
 }
 
 var _date_label: Label
-## V5.1-d1b1: why the clock holds, under the date -- every hold says so, whether
-## or not the inbox moved (hold_reason.gd). Gone when the clock runs.
-var _reason: Label
+## Who stopped the clock and what starts it, under the date (hold_reason.gd; the author's pick A,
+## 2026-12-06): the head line, then the way out -- plain, or a link when it opens something. Gone
+## when the clock runs. Every hold says so, whether or not the inbox moved.
+var _head: Label
+var _cause: Label
+var _link: LinkButton
+var _who := ""
+var _line_link := {}
 var _pause_button: Button
 var _speed_buttons := {}
 ## Glyph key -> {dim, lit} textures: the lit one is drawn while the button is down.
@@ -75,14 +83,31 @@ func _ready() -> void:
 	_date_label.theme_type_variation = UiTheme.FIGURE
 	_date_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	text.add_child(_date_label)
-	_reason = Label.new()
-	_reason.theme_type_variation = UiTheme.WARN_TEXT
-	_reason.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_reason.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_reason.mouse_filter = Control.MOUSE_FILTER_PASS
-	_reason.hide()
-	text.add_child(_reason)
+	_head = _line(text, UiTheme.WARN_TEXT)
+	_cause = _line(text, UiTheme.CAPTION_CHROME)
+	_link = LinkButton.new()
+	_link.theme_type_variation = UiTheme.CLOCK_LINK
+	_link.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_link.focus_mode = Control.FOCUS_NONE  # the chrome's rule: a focused link would take Space
+	_link.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_link.pressed.connect(func() -> void: cause_pressed.emit(_line_link))
+	_link.hide()
+	text.add_child(_link)
 	_fit_width()
+
+
+## A line under the date: trimmed with an ellipsis inside the column, never wider (the full
+## sentence is its tooltip).
+func _line(parent: Control, variation: String) -> Label:
+	var label := Label.new()
+	label.theme_type_variation = variation
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.hide()
+	parent.add_child(label)
+	return label
 
 
 func _notification(what: int) -> void:
@@ -132,21 +157,36 @@ func _process(_delta: float) -> void:
 		refresh(_clock)
 
 
+## The first line, and the way out: "" while the clock runs.
+func head_text() -> String:
+	return _head.text
+
+
+func cause_text() -> String:
+	return _link.text if _link.visible else _cause.text
+
+
+func cause_is_link() -> bool:
+	return _link.visible
+
+
+## The way out, when the game is what holds the clock ("" for the player's pause and the screens
+## the player opened, which have nothing to answer).
 func hold_reason() -> String:
-	return _reason.text
+	return cause_text() if _who == "game" else ""
 
 
-## `reason`: why the clock holds, from a hold (hold_reason.gd); left as it was when
-## not given. A running clock has none.
+## `reason`: who holds the clock and why (hold_reason.gd's `line`); left as it was when not given.
+## A running clock has none; a paused one nobody gave a reason for is the player's.
 func refresh(clock: Node, reason = null) -> void:
 	if clock == null:
 		return
 	if reason != null:
-		_reason.text = String(reason)
+		_set_lines(reason)
 	if not clock.paused:
-		_reason.text = ""
-	_reason.visible = not _reason.text.is_empty()
-	_reason.tooltip_text = _reason.text
+		_set_lines({})
+	elif _who.is_empty():
+		_set_lines(HoldReason.said_by_you())
 	_clock = clock
 	_shown_held = bool(clock.held)
 	# The month closing: the date dims as a paused one does and keeps last
@@ -192,3 +232,20 @@ func _lit(glyph) -> ImageTexture:
 	if not _textures[glyph].has(key):
 		_textures[glyph][key] = Icon.load_icon(GLYPHS[glyph], tone, ICON_PX)
 	return _textures[glyph][key]
+
+
+func _set_lines(said: Dictionary) -> void:
+	_who = String(said.get("who", ""))
+	var head := String(said.get("head", ""))
+	var cause := String(said.get("cause", ""))
+	_line_link = said.get("link", {})
+	_head.text = head
+	_head.theme_type_variation = UiTheme.WARN_TEXT if _who == "game" else UiTheme.CAPTION_CHROME
+	_head.visible = not head.is_empty()
+	var linked: bool = not _line_link.is_empty()
+	_link.text = cause if linked else ""
+	_link.visible = linked and not cause.is_empty()
+	_cause.text = cause if not linked else ""
+	_cause.visible = not linked and not cause.is_empty()
+	for node in [_head, _cause, _link]:
+		node.tooltip_text = node.text if node.visible else ""
