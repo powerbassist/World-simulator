@@ -508,6 +508,16 @@ func _check_the_clock_mark() -> void:
 		_main._windows.close_all()
 		AudienceDriver.scene_of(_main).visiting = ""
 		_main._holds.release("audience")
+	# A name too long for the column is trimmed, never the way out after it.
+	_enter("DECISION")
+	var long_name := "The harvest that failed over there and the long winter after it"
+	cluster._set_lines({"who": "game", "head": "Paused by the game", "link": {"card": "probe"}, "fmt": "Answer “%s”, then Space",
+		"name": long_name, "cause": "Answer “%s”, then Space" % long_name})
+	var font: Font = cluster._link.get_theme_font("font")
+	if cluster._column.size.x < 10.0:
+		_fail("premise: the clock's column has no width")
+	elif not cluster.cause_text().ends_with("”, then Space") or not cluster.cause_text().contains("…") 			or font.get_string_size(cluster.cause_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, cluster._link.get_theme_font_size("font_size")).x > cluster._column.size.x 			or cluster._link.tooltip_text != "Answer “%s”, then Space" % long_name:
+		_fail("a long event name cost the clock's way out: '%s'" % cluster.cause_text())
 	# A click on the cause: the decision's card to the top of the inbox, the offer on the Folder.
 	_enter("DECISION")
 	var inbox = _main._hud.inbox

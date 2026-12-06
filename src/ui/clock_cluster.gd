@@ -46,6 +46,10 @@ var _cause: Label
 var _link: LinkButton
 var _who := ""
 var _line_link := {}
+var _full := ""  # the cause whole, before any trim
+var _fmt := ""  # the cause's sentence with %s for a name the column may trim, and that name
+var _name := ""
+var _column: Control
 var _pause_button: Button
 var _speed_buttons := {}
 ## Glyph key -> {dim, lit} textures: the lit one is drawn while the button is down.
@@ -82,6 +86,8 @@ func _ready() -> void:
 	_date_label = Label.new()
 	_date_label.theme_type_variation = UiTheme.FIGURE
 	_date_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_column = text
+	text.resized.connect(_fit_cause)
 	text.add_child(_date_label)
 	_head = _line(text, UiTheme.WARN_TEXT)
 	_cause = _line(text, UiTheme.CAPTION_CHROME)
@@ -173,7 +179,7 @@ func cause_is_link() -> bool:
 ## The way out, when the game is what holds the clock ("" for the player's pause and the screens
 ## the player opened, which have nothing to answer).
 func hold_reason() -> String:
-	return cause_text() if _who == "game" else ""
+	return _full if _who == "game" else ""
 
 
 ## `reason`: who holds the clock and why (hold_reason.gd's `line`); left as it was when not given.
@@ -239,6 +245,9 @@ func _set_lines(said: Dictionary) -> void:
 	var head := String(said.get("head", ""))
 	var cause := String(said.get("cause", ""))
 	_line_link = said.get("link", {})
+	_full = cause
+	_fmt = String(said.get("fmt", ""))
+	_name = String(said.get("name", ""))
 	_head.text = head
 	_head.theme_type_variation = UiTheme.WARN_TEXT if _who == "game" else UiTheme.CAPTION_CHROME
 	_head.visible = not head.is_empty()
@@ -249,3 +258,19 @@ func _set_lines(said: Dictionary) -> void:
 	_cause.visible = not linked and not cause.is_empty()
 	for node in [_head, _cause, _link]:
 		node.tooltip_text = node.text if node.visible else ""
+	_fit_cause()
+
+
+## A long name inside the cause is cut, with an ellipsis, so that the way out after it ("then Space")
+## always shows; the tooltip keeps the whole sentence. Skipped until the column has a width.
+func _fit_cause() -> void:
+	if _fmt.is_empty() or not _link.visible or _column == null or _column.size.x < 10.0:
+		return
+	var font := _link.get_theme_font("font")
+	var px := _link.get_theme_font_size("font_size")
+	var shown := _fmt % _name
+	var n := _name.length()
+	while n > 1 and font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > _column.size.x:
+		n -= 1
+		shown = _fmt % (_name.left(n).strip_edges() + "…")
+	_link.text = shown

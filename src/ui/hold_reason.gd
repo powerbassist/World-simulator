@@ -21,7 +21,8 @@ const PhoneDriver = preload("res://src/ui/phone_driver.gd")
 ## (the player's pause), "game" (a decision, the programme, a scene it raised) or "screen" (a modal the
 ## player opened, which gives back). `head` is the first line and `cause` the way out; `link` is
 ## what the cause opens when clicked -- {"card": id} or {"programme": true} -- empty for a scene the
-## player is already in. Raises the card it names.
+## player is already in. A cause with a name in it also carries `fmt` and `name`, so the cluster
+## can trim the name to its column. Raises the card it names.
 static func line(main) -> Dictionary:
 	var ns = main._state.player() if main._state != null else null
 	if ns == null or not main._clock.paused:
@@ -61,8 +62,12 @@ static func line(main) -> Dictionary:
 				card = String(card_id)
 		var ev = Events.event_by_id(main._loader, held)
 		if ev != null:
-			return _said("game", Strings.t("Answer “%s”, then Space") % Strings.row_name("events", ev),
-				{"card": card} if not card.is_empty() else {})
+			var fmt := Strings.t("Answer “%s”, then Space")
+			var said := _said("game", fmt % Strings.row_name("events", ev), {"card": card} if not card.is_empty() else {})
+			# The cluster trims the name, never the ", then Space" after it (Diane's gate on #524).
+			said["fmt"] = fmt
+			said["name"] = Strings.row_name("events", ev)
+			return said
 	if main._holds.holds("programme"):
 		main._hud.inbox.raise_card(main._programme_card_id)
 		return _said("game", Strings.t("Choose the term’s programme, then Space"), {"programme": true})
