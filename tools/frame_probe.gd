@@ -215,11 +215,11 @@ func _build_configs() -> void:
 	# G2's frame (what the GPU replays); the opening-fit drag is the re-record
 	# (what the CPU rebuilds every frame of a drag). "all" appears twice per
 	# family so the run's own spread is printed beside the deltas.
-	for pass_name in ["", "raster", "world", "roster", "roster_fill", "roster_line", "spines", "cities", "labels", "markers", "plants", ""]:
+	for pass_name in ["", "raster", "world", "roster", "roster_fill", "roster_line", "net", "cities", "labels", "markers", "plants", ""]:
 		var off: Array = [] if pass_name == "" else [pass_name]
 		var tag: String = "all" if pass_name == "" else "-" + pass_name
 		_configs.append({"label": "C max %s" % tag, "zoom": mv.MAX_ZOOM, "map": true, "size": SIZE_BIG, "vsync": false, "off": off})
-	for pass_name in ["", "raster", "world", "roster", "roster_fill", "roster_line", "spines", "cities", "labels", "markers", "plants", ""]:
+	for pass_name in ["", "raster", "world", "roster", "roster_fill", "roster_line", "net", "cities", "labels", "markers", "plants", ""]:
 		var off: Array = [] if pass_name == "" else [pass_name]
 		var tag: String = "all" if pass_name == "" else "-" + pass_name
 		_configs.append({"label": "C PAN fit %s" % tag, "zoom": 2.08, "map": true, "size": SIZE_BIG, "vsync": false, "flows": false, "run": true, "pan": true, "off": off})
@@ -232,6 +232,19 @@ func _build_configs() -> void:
 			if pair[2]:
 				row.merge({"flows": false, "run": true, "pan": true})
 			_configs.append(row)
+	# V5.4b, THE REAL NETWORK DRAWN (src/ui/map_net.gd) -- the five mesh layers and the badges
+	# off against on in ONE run: still at the opening fit, at the old max (8) and the new (32),
+	# and the drag at the fit and at 8. Run alone: PROBE_ONLY=V5.4b.
+	for zoom_row in [2.08, 8.0, 32.0]:
+		for pan in [false, true]:
+			if pan and zoom_row > 8.0:
+				continue
+			for off in [true, false]:
+				var net_row := {"label": "V5.4b net %s z%s, %s" % ["PAN" if pan else "still", zoom_row, "off" if off else "on"], "zoom": zoom_row,
+					"map": true, "size": SIZE_BIG, "vsync": false, "off": ["net"] if off else []}
+				if pan:
+					net_row.merge({"flows": false, "run": true, "pan": true})
+				_configs.append(net_row)
 	_add_network_rows(mv)
 	# The clock-health windows reproduce P4's own regime: vsync ON, 1440p,
 	# clock unpaused at speed 1.

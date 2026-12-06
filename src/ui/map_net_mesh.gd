@@ -1,0 +1,177 @@
+extends RefCounted
+
+## V5.4b. OPEN polylines as ONE line mesh in lon/lat: the roads, railways, rivers and
+## waterways of data/network/. map_line_mesh.gd's sibling, for lines that do not close.
+## Same lever (V4.10c): a layer is one draw call and a pan or a zoom touches nothing;
+## colour and width live in a palette the shader reads (map_net.gdshader).
+##
+## Vertex encoding (map_net.gdshader reads it):
+##   VERTEX    lon, lat
+##   COLOR.rg  palette index, low byte then high byte, each / 255
+##   COLOR.ba  distance along the line from its start, in ALONG_STEP degrees, low byte
+##             then high byte -- what the railway's ties are measured on
+##   UV        the miter, signed for the side
+## A BOUND: COLOR is read after the canvas multiplied it by the item's inherited
+## modulate, which nothing sets (map_line_mesh.gd's note holds here too).
+## shortcut: the along count wraps at 65 535 steps (65 deg), far past any one line of
+## the data; a longer line would restart its ties' phase there, not break.
+
+const MITER_LIMIT := 2.0
+const ALONG_STEP := 0.001
+
+
+## lines: Array[PackedVector2Array] in DRAW order. Returns null when no line had two
+## distinct points.
+static func build(lines: Array, palette_index := 0) -> ArrayMesh:
+	var verts := PackedVector2Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var lo := float(palette_index & 255) / 255.0
+	var hi := float(palette_index >> 8) / 255.0
+	for line: PackedVector2Array in lines:
+		var pts := _clean(line)
+		var count := pts.size()
+		if count < 2:
+			continue
+		var normals := PackedVector2Array()
+		for i in count - 1:
+			var d := (pts[i + 1] - pts[i]).normalized()
+			normals.append(Vector2(-d.y, d.x))
+		var base := verts.size()
+		var along := 0.0
+		for i in count:
+			if i > 0:
+				along += pts[i].distance_to(pts[i - 1])
+			var steps := int(roundf(along / ALONG_STEP)) % 65536
+			var tag := Color(lo, hi, float(steps & 255) / 255.0, float(steps >> 8) / 255.0)
+			var miter := _miter(normals, i)
+			verts.append(pts[i])
+			colors.append(tag)
+			uvs.append(miter)
+			verts.append(pts[i])
+			colors.append(tag)
+			uvs.append(-miter)
+		for i in count - 1:
+			var a0 := base + 2 * i
+			var a1 := base + 2 * (i + 1)
+			indices.append_array([a0, a1, a0 + 1, a0 + 1, a1, a1 + 1])
+	if indices.is_empty():
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+## The vertex's push direction, over the half width: the two segments' normals joined,
+## stretched to keep the line's width round a bend and clamped so a hairpin cannot
+## throw a vertex across the map. An end takes its one segment's normal.
+static func _miter(normals: PackedVector2Array, i: int) -> Vector2:
+	if i == 0:
+		return normals[0]
+	if i == normals.size():
+		return normals[i - 1]
+	var after := normals[i]
+	var m := normals[i - 1] + after
+	if m.length_squared() < 1e-12:
+		return after
+	m = m.normalized()
+	return m * minf(1.0 / maxf(m.dot(after), 1e-6), MITER_LIMIT)
+
+
+## The line without repeated points (a zero-length segment has no normal).
+static func _clean(line: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in line:
+		if out.is_empty() or not out[out.size() - 1].is_equal_approx(p):
+			out.append(p)
+	return out
+
+
+## The badges: one mesh for a list of lon/lat points. Each is a rim disc, a body disc
+## and a small glyph, all as vertices offset from the point in badge radii (UV, y up;
+## map_badge.gdshader scales them to pixels). kind "port" draws an anchor, anything
+## else a plane. Colours are the badge's own.
+static func build_badges(points: PackedVector2Array, kind: String, rim: Color, body: Color) -> ArrayMesh:
+	var verts := PackedVector2Array()
+	var colors := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for p in points:
+		_disc(verts, colors, uvs, indices, p, 1.16, rim)
+		_disc(verts, colors, uvs, indices, p, 1.0, body)
+		var glyph := _anchor() if kind == "port" else _plane()
+		for seg: Array in glyph:
+			_bar(verts, colors, uvs, indices, p, seg[0], seg[1], rim)
+	if indices.is_empty():
+		return null
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
+
+
+const DISC_SEGMENTS := 14
+const BAR_HALF := 0.11
+
+
+static func _disc(verts: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array,
+		indices: PackedInt32Array, at: Vector2, radius: float, color: Color) -> void:
+	var base := verts.size()
+	verts.append(at)
+	colors.append(color)
+	uvs.append(Vector2.ZERO)
+	for i in DISC_SEGMENTS:
+		verts.append(at)
+		colors.append(color)
+		uvs.append(Vector2.from_angle(TAU * float(i) / DISC_SEGMENTS) * radius)
+	for i in DISC_SEGMENTS:
+		indices.append_array([base, base + 1 + i, base + 1 + (i + 1) % DISC_SEGMENTS])
+
+
+## A line from `a` to `b` (badge radii) as a quad BAR_HALF each side.
+static func _bar(verts: PackedVector2Array, colors: PackedColorArray, uvs: PackedVector2Array,
+		indices: PackedInt32Array, at: Vector2, a: Vector2, b: Vector2, color: Color) -> void:
+	var d := (b - a).normalized()
+	var n := Vector2(-d.y, d.x) * BAR_HALF
+	var base := verts.size()
+	for corner in [a - n, a + n, b + n, b - n]:
+		verts.append(at)
+		colors.append(color)
+		uvs.append(corner)
+	indices.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+
+
+## y up: the stem, the bar across it near the top, and a cup below.
+static func _anchor() -> Array:
+	var out: Array = [
+		[Vector2(0, 0.55), Vector2(0, -0.5)],
+		[Vector2(-0.35, 0.25), Vector2(0.35, 0.25)],
+	]
+	var prev := Vector2(0.45, -0.05)
+	for i in range(1, 7):
+		var a := PI * float(i) / 6.0
+		var next := Vector2(cos(a), -sin(a)) * 0.45 + Vector2(0, -0.05)
+		out.append([prev, next])
+		prev = next
+	return out
+
+
+## y up: the fuselage, the wings and the tail.
+static func _plane() -> Array:
+	return [
+		[Vector2(0, 0.6), Vector2(0, -0.6)],
+		[Vector2(-0.6, -0.1), Vector2(0.6, -0.1)],
+		[Vector2(-0.25, -0.5), Vector2(0.25, -0.5)],
+	]

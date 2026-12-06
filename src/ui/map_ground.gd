@@ -39,6 +39,16 @@ const SAT_TEXELS_PER_DEG := 15.0
 ## the way to the ground -- the author signed that off at the V4.10a plan gate.
 const BAND_UPSCALE_END := 2.0
 
+## V5.4b. The ground is a 60 px per degree hillshade: stretched 1.6 times at zoom 8
+## and 6.4 at 32, where it reads as a smear. So past 8 the shading fades to plain
+## paper, complete at 16, and the network is the content (Diane's "How deep can the
+## map zoom?"). THE ONE PLACE the fade lives: a finer ground later changes
+## FLAT_FROM / FLAT_TO and nothing else (map_ground.gdshader holds the mixing).
+const FLAT_FROM := 8.0
+const FLAT_TO := 16.0
+## ground_generate.py's PAPER, the flat tone the hillshade multiplies.
+const PAPER := Vector3(0.70, 0.66, 0.57)
+
 static var _cached: ImageTexture = null
 static var _sidecar: Dictionary = {}
 static var _attempted := false
@@ -75,6 +85,11 @@ static func bounds() -> Rect2:
 static func band_alpha(zoom: float, base_scale: float) -> float:
 	var z0 := SAT_TEXELS_PER_DEG / base_scale
 	return smoothstep(z0, z0 * BAND_UPSCALE_END, zoom)
+
+
+## 0 up to zoom 8, 1 from 16, a smoothstep between: how far the shading has gone.
+static func flat_alpha(zoom: float) -> float:
+	return smoothstep(FLAT_FROM, FLAT_TO, zoom)
 
 
 static func _load_once() -> void:
