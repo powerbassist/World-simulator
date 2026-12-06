@@ -12,6 +12,7 @@ extends SceneTree
 const GroundCover = preload("res://src/ui/ground_cover.gd")
 const MapCredits = preload("res://src/ui/map_credits.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
+const MapNet = preload("res://src/ui/map_net.gd")
 const MapLegend = preload("res://src/ui/map_legend.gd")
 const MapLayersRelations := "relations"
 
@@ -127,8 +128,22 @@ func _run() -> void:
 	legend.show()
 	if sheet.river_sample_px(0.0) < 1.0 or sheet.river_sample_px(22.2) < 1.0:
 		_fail("the River sample is under 1 px: at interface size 1.0 it covers no pixel row and reads as an absent line")
+	_samples_follow_camera(sheet)
 	_strip_width(legend)
 	_strip_freed()
+
+
+## The samples read the camera MapNet.project() last saw, so project() must write it.
+func _samples_follow_camera(sheet) -> void:
+	var net := MapNet.new()
+	var widths := []
+	for zoom: float in [2.0, 7.0]:
+		net.project(Transform2D.IDENTITY, 12.0 * zoom, zoom, 1.0)
+		widths.append(sheet.line_sample_px("road"))
+		if not is_equal_approx(MapNet.view_ppd, 12.0 * zoom) or not is_equal_approx(widths[-1], MapNet.width_at("road", zoom)):
+			_fail("after a projection at zoom %s the samples read ppd %s and a road of %s px" % [zoom, MapNet.view_ppd, widths[-1]])
+	if widths[1] <= widths[0]:
+		_fail("the road sample does not widen from zoom 2 to 7: %s" % [widths])
 
 
 ## The strip gives up the inbox's width only while the inbox shows, and never asks for more than its column.

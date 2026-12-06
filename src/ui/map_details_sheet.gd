@@ -156,12 +156,16 @@ func _input(event: InputEvent) -> void:
 		close()
 
 
+## A line sample's width: the map's own at the camera it last projected.
+static func line_sample_px(id: String) -> float:
+	return MapNet.width_at(id, MapNet.view_zoom)
+
+
 static func river_sample_px(ppd: float) -> float:
 	return maxf(MapNet.river_stroke(0.0, ppd).x, 1.0)
 
 
 func _draw_sample(sample: Control, kind: String) -> void:
-	var zoom := MapNet.view_zoom
 	var mid := SAMPLE / 2.0
 	var land := MapNet.land_color(0.0)
 	var water := MapNet.water_color(0.0)
@@ -169,7 +173,7 @@ func _draw_sample(sample: Control, kind: String) -> void:
 		"land", "rail", "water":
 			var id: String = {"land": "road", "rail": "railway", "water": "waterway"}[kind]
 			var colour := water if kind == "water" else land
-			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE.x, mid.y), colour, MapNet.width_at(id, zoom))
+			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE.x, mid.y), colour, line_sample_px(id))
 			if kind == "rail":
 				var x := 1.0
 				while x < SAMPLE.x:
