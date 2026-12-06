@@ -1,0 +1,33 @@
+{
+  "source": "ESA WorldCover 10 m 2021 v200",
+  "credit": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
+  "licence": "CC-BY-4.0",
+  "generator": "tools/worldcover_generate.py",
+  "lon_min": -31,
+  "lon_max": 51,
+  "lat_min": 28,
+  "lat_max": 78,
+  "px_per_deg": 128,
+  "width": 10496,
+  "height": 6400,
+  "file": "worldcover_classes.gpack",
+  "format": "png, 8-bit grey: the pixel value is the class",
+  "classes": [
+    "not tinted",
+    "trees",
+    "open",
+    "built-up",
+    "bare",
+    "snow and ice"
+  ],
+  "source_overview_px_per_deg": 750,
+  "tiles": 323,
+  "share": {
+    "not tinted": 0.5703,
+    "trees": 0.1476,
+    "open": 0.187,
+    "built-up": 0.004,
+    "bare": 0.0744,
+    "snow and ice": 0.0167
+  }
+}

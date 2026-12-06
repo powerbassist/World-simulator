@@ -18,6 +18,10 @@ Satellite map imagery from NASA's Earth Observatory — Blue Marble: Next Genera
 
 Committed at `assets/map/blue_marble_5400x2700.jpg`. NASA imagery requires no attribution; credited anyway, so the source of the one large binary in the repo is recoverable without archaeology.
 
+## ESA WorldCover (V5.4b)
+
+Land-cover classes from the ESA WorldCover 10 m 2021 v200 map (https://esa-worldcover.org), licensed CC BY 4.0 (the text is committed at `LICENSES/CC-BY-4.0.txt`): © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Changes made: `tools/worldcover_generate.py` reads the 148 m overview of the map's tiles, folds its eleven classes into five (trees, open land, built-up, bare, snow and ice) and resamples them to the ground's grid at 128 px/deg; the result is committed at `assets/map/worldcover_classes.gpack`. Simplified for the game and not an official product of ESA or the ESA WorldCover consortium.
+
 ## Material Symbols
 
 Interface and window icons from Material Symbols (Rounded, filled) by Google, Apache License 2.0 -- the licence text is committed at `LICENSES/Apache-2.0.txt`. Unmodified SVGs from https://github.com/google/material-design-icons, committed under `assets/icons/material/`; only the glyphs the game draws are included.
