@@ -1861,7 +1861,10 @@ func _check_event_fields(loader) -> void:
 		"event_id": ev.id, "event_name": ev.event_name,
 		"choice_id": "inquiry", "choice_label": "Order an inquiry",
 		"defaulted": true, "year": 2026, "month": 4,
+		"booked": {"rural": -1.2, "urban": 0.88},
 	})
+	# A row saved before "booked" (2026-12-05) has none: no figure, never zeros. No bump.
+	ns.event_history.push_back({"event_id": ev.id, "choice_id": "inquiry", "defaulted": false, "year": 2026, "month": 3})
 
 	var dict: Dictionary = JSON.parse_string(JSON.stringify(state.to_dict()))
 	var back = GameState.from_dict(dict)
@@ -1881,6 +1884,8 @@ func _check_event_fields(loader) -> void:
 		_fail("event_fired did not survive the round trip")
 	if bns.event_history.size() != ns.event_history.size():
 		_fail("the event ledger did not survive the round trip")
+	elif bns.event_history[0].get("booked", {}) != {"rural": -1.2, "urban": 0.88} or bns.event_history[1].has("booked"):
+		_fail("what an answer booked did not survive the round trip as kept: %s" % [bns.event_history])
 	if int(bns.event_category_quiet.get("fiscal", -1)) != 7:
 		_fail("event_category_quiet did not survive the round trip")
 	if int(bns.event_cooldowns.get("procurement_scandal", -1)) != month + 12:

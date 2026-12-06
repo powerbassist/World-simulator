@@ -495,6 +495,8 @@ tests=(
   tests/test_budget_forecast.gd
   # The forecast's world copy: shares content, walks by StringName, same paths.
   tests/test_forecast_copy.gd
+  # What an event's answer books, by group: the card's figures are the Events line it moves.
+  tests/test_event_points.gd
   # Every check in this one pins a KNOWN BUG rather than a feature -- it is the
   # playability audit's register, and it turns red when somebody FIXES one.
   # See docs/playability-audit.md.

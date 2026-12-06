@@ -574,7 +574,7 @@ one of them be quietly wrong while the other two carry it.
 | `event_pending` | **Earns it.** Absent, a crisis the country is already facing vanishes — a free escape from the one act this session made un-escapable. `referendum_pending` at V1.7c, `campaign_started` one commit earlier |
 | `event_fired` | **Earns it, differently.** Absent, a resolved `once` event happens again and the player pays its price twice for something settled. `passed_law_ids`' case |
 | `event_quiet_months` | **Earns it, a third way.** Absent it reads 0, and 0 means *may fire now* — U6a's `diplo_months_to_act`, whose absent value fired nine acts in one month |
-| `event_history` | **Earns nothing.** A display record nothing in `src/sim/` reads back, `unrest_acts`' case. Serialised anyway, because the ledger is half of what the panel exists to be and a session-only ledger is one the player loses by saving |
+| `event_history` | **Earns nothing.** A display record nothing in `src/sim/` reads back, `unrest_acts`' case. Serialised anyway, because the ledger is half of what the panel exists to be and a session-only ledger is one the player loses by saving. Since 2026-12-05 a row keeps `booked`, {group: points} its answer moved on Opinion's Events line, written by `src/sim/event_points.gd`, the helper the event card's figures come from (`EventPoints.of`); a row saved before has none, read as no figure, so no bump |
 
 **What was NOT added is the half worth pinning**: no stored hazard, no stored draw, no RNG
 state, because `Events.hazard_passes()` is a pure function. V1.6c pinned the credit
