@@ -101,6 +101,8 @@ The EuroGlobalMap zip carries **no licence file**, only `DOCUMENTS/` (user guide
 specification, changes) and `METADATA/`. The licence page above is the one its user
 guide points to. Its full text as read is in `licences/egm_open_data_licence.txt`.
 
+> **After the L8 geometry swap (2026-12-06):** the region graph has 638 edges (AT34-DE1, CH05-DE2 and HR02-HU33 are gone), so the files carry 551 + 44 = 595 road edges, 501 rail edges and 453 speed rows. The counts below are the record of the 640-edge graph; 5.4c's import rebuilds the files.
+
 ## Geometric routing over the 640 edges
 
 **The rule was fixed before the first run** (`tools/network_gate_probe.py` docstring). An

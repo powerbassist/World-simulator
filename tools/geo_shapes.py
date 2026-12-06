@@ -209,7 +209,10 @@ def simplify_shared(regions, tolerance, min_area=0.0, repair=True):
     `min_area` (square degrees) drops a polygon, or a hole, smaller than it --
     1:1M data carries thousands of skerries (Norway's NO07 has 1 907 polygons) that a
     drawn map at this tolerance cannot show. A region keeps its largest polygon whatever
-    its size."""
+    its size.
+
+    A ring the simplification leaves touching itself is split by `_unpinch`: a polygon can come
+    back as several, and a loop wound the other way is dropped."""
     rings = {}  # (id, polygon index, ring index) -> vertex keys, closing vertex dropped
     owners = defaultdict(set)  # undirected edge -> ids owning it
     for rid, polygons in regions.items():
