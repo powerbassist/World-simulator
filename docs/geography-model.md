@@ -401,7 +401,7 @@ any nation reads); Moldova and Kosovo are one region each.
 inside Russia in both layers, and the game takes the layer as published (a bound,
 recorded in [[data-sources]]). The map draws no front lines; war is refused at the tier.
 
-**Cross-source adjacency is a rule, not a list**: GISCO and Natural Earth never share
+**Cross-source adjacency is a rule, not a list**: EuroGlobalMap (GISCO before the L8 swap) and Natural Earth never share
 a vertex, so a pair with a Natural Earth region on one side is adjacent when 10
 boundary vertices of one lie within 0.05 deg of the other's -- swept against the real
 map until it admitted every true border and no false one ([[data-sources]] has the
