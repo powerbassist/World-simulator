@@ -99,7 +99,7 @@ func _check_opened() -> void:
 		_fail("a click on the mark did not open the Presidency page")
 	if _main._clock.paused and not (_main._decision_holds_clock() or _main._holds.holds("programme")):
 		_fail("the read paused the clock")
-	var line := String(_main._hud.clock_cluster._reason.text)
+	var line: String = _main._hud.clock_cluster.cause_text()
 	if line.contains("briefing"):
 		_fail("the clock line still names a briefing: '%s'" % line)
 

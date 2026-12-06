@@ -43,4 +43,4 @@ static func _stage_sheet(main, panel: FinancesPanel) -> void:
 			main._holds.hold("finance")
 		else:
 			main._holds.release("finance")
-		main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main)))
+		main._hud.clock_cluster.refresh(main._clock, HoldReason.line(main)))

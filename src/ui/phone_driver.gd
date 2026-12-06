@@ -70,7 +70,7 @@ static func open_call(main, person_id: String, people: Array) -> void:
 		"ask": PersonCard.object_text(main._loader, ns, String(request["object"]), request) if not request.is_empty() else "",
 		"choices": {"now": int(state.year) * 12 + int(state.month), "people": people,
 			"given_due": AudienceVerbs.given_due(ns, person_id, String(request.get("object", ""))), "feel": Feelings.of(ns, person_id)}})
-	main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main))
+	main._hud.clock_cluster.refresh(main._clock, HoldReason.line(main))
 
 
 ## After a load: a call up over the discarded game is put down -- its rows were
@@ -82,7 +82,7 @@ static func after_load(main) -> void:
 		return
 	game["dialog"].hide()
 	game["person_id"] = ""
-	main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main))
+	main._hud.clock_cluster.refresh(main._clock, HoldReason.line(main))
 
 
 static func _dial(main, game: Dictionary, what: String, args: Dictionary) -> void:
@@ -120,4 +120,4 @@ static func _hang_up(main, game: Dictionary) -> void:
 	game["dialog"].hide()
 	game["person_id"] = ""
 	main._holds.release("phone")
-	main._hud.clock_cluster.refresh(main._clock, HoldReason.show(main))
+	main._hud.clock_cluster.refresh(main._clock, HoldReason.line(main))

@@ -66,6 +66,10 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --audience-step m-money
 ##       (the offer of money: m-money, m-left, m-taken; the affair: m-affair, m-no, m-yes, m-end)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --file event
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --clock-mark running   (the clock at speed 2: nothing under the date)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --clock-mark player   (the player's pause: two grey lines)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --clock-mark decision   (the game holds it for a decision: amber head, the cause a link)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --clock-mark programme   (the term's offer: the cause opens the Folder; --audience is the scene's frame)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --file crossing   (the queue at the crossing: its inbox card beside its file)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --file decided    (the same file answered "Make it a summit item")
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --briefing crowded --folder-file event   (or: request, decided, news)
@@ -561,6 +565,8 @@ var _folder_file := ""
 ## Rework 2 S3: --programme-file offer | booked: the term's programme file on the Folder, its offer (the
 ## term-start hold) or, Choose pressed on its first entry, what was booked.
 var _programme_file := ""
+## The clock's mark: running | player | decision | programme -- the clock the way that state leaves it.
+var _clock_mark := ""
 ## V5.2d, with --interrupt: the crisis's card carries its speaker (Speakers.resolve at
 ## delivery), so the frame shows the face, name and line under the title.
 var _speaker := false
@@ -1455,6 +1461,8 @@ func _init() -> void:
 			_folder_file = args[i + 1]
 		elif args[i] == "--programme-file" and i + 1 < args.size():
 			_programme_file = args[i + 1]
+		elif args[i] == "--clock-mark" and i + 1 < args.size():
+			_clock_mark = args[i + 1]
 		elif args[i] == "--file" and i + 1 < args.size():
 			_file = args[i + 1]
 		elif args[i] == "--audience-step" and i + 1 < args.size():
@@ -1633,6 +1641,8 @@ func _process(_delta: float) -> bool:
 				_main._events_panel._refresh()
 				_main._events_panel.primary_action().pressed.emit()
 				_main._events_panel.mark_dirty()
+		if _clock_mark != "":
+			_stage_clock_mark()
 		if _mood >= 0.0:
 			_main._state.player().overall_approval_pct = _mood
 			_main._hud.portrait_card.refresh()
@@ -3073,6 +3083,30 @@ func _firm_by_id(loader, nation_id: String, firm_id: String):
 ## second widget: main.gd connects both clock signals in `_ready()`, so this is the
 ## path a played game takes, day resolution and all. U6a's dispatch runs here too,
 ## which no hand-rolled month loop ever exercised.
+## --clock-mark: the clock as each state leaves it. The new game's own offer is the programme's hold; the others
+## set it aside first. The date stays put (no day passes) so a running clock frames the same twice.
+func _stage_clock_mark() -> void:
+	# The opening day books an audience on the capture's first tick: it is another frame (--audience).
+	load("res://src/ui/audience_driver.gd").scene_of(_main).visiting = ""
+	_main._windows.close("audience")
+	_main._holds.release("audience")
+	if _clock_mark != "programme":
+		_main._holds.stop()
+	if _clock_mark == "running":
+		_main._holds.by_hand()
+		_main._holds.pick_speed(2)
+		_main._clock.set_process(false)
+	elif _clock_mark == "decision":
+		var ev = load("res://src/sim/events.gd").event_by_id(_main._loader, "for_neighbour_checks")
+		var entry := {"event_id": String(ev.id), "event_name": ev.event_name, "months_left": 4, "severity": 1,
+			"category": ev.category, "interrupt": false, "speaker": ""}
+		_main._state.player().event_queue.append(entry)
+		load("res://src/ui/desk_cards.gd").push(_main, ev, entry)
+		_main._unseen_events[String(ev.id)] = true
+		_main._hold_for_decision()
+	_main._hud.clock_cluster.refresh(_main._clock, load("res://src/ui/hold_reason.gd").line(_main))
+
+
 ## --file event: the wheat-failure decision on the desk and its docked page; --file request (with --request):
 ## the first request's page.
 func _stage_a_file() -> void:
