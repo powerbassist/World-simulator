@@ -34,27 +34,35 @@ C = json.loads(MAPPING.read_text(encoding="utf-8"))
 SOURCES = json.loads(SOURCES_PATH.read_text(encoding="utf-8")) if SOURCES_PATH.exists() else {}
 
 
-def regen_attribution():
-    """The public record: author, licence and Commons page id per photo, nothing that names the
-    person or the file (docs/fictionalization.md). The id and the shipped author are the
-    `pageid` and `credit` fields of this uncommitted sources file -- the mapping stays here."""
+def attribution_entries(rejected=()):
+    """(page id, credit, licence) per kept photo; stops, naming the person, at one that lacks its
+    page id or credit, so a reject can check before it deletes anything."""
     entries = []
     for pid in sorted(SOURCES):
         ref = REF_DIR / (pid + ".jpg")
         ref2 = REF_DIR / (pid + ".png")
-        if not (ref.exists() or ref2.exists()):
+        if pid in rejected or not (ref.exists() or ref2.exists()):
             continue  # rejected: the reference is gone
         s = SOURCES[pid]
-        if "pageid" not in s:
-            # A row without its link would stop portrait_credits.py anyway; stop here, with the person.
-            sys.exit("%s has no pageid in %s: add its Commons page id (and credit) first" % (pid, SOURCES_PATH.name))
-        entries.append((s["pageid"], " ".join(s.get("credit", s.get("artist", "unknown author")).split()),
-                        s.get("license", "?")))
+        # The credit is not the artist field: a licensor may ask for its own text. No fallback.
+        if "pageid" not in s or "credit" not in s:
+            sys.exit("%s has no pageid or credit in %s: add the photo's Commons page id and the credit "
+                     "it needs first" % (pid, SOURCES_PATH.name))
+        entries.append((s["pageid"], " ".join(s["credit"].split()), s.get("license", "?")))
+    return entries
+
+
+def regen_attribution():
+    """The public record: author, licence and Commons page id per photo, nothing that names the
+    person or the file (docs/fictionalization.md). The id and the shipped author are the
+    `pageid` and `credit` fields of this uncommitted sources file -- the mapping stays here."""
+    entries = attribution_entries()
     ATTR.write_text(portrait_credits.record_text(entries), encoding="utf-8")
     print("attribution regenerated:", ATTR, "| entries:", len(entries))
 
 
 def reject(pids):
+    attribution_entries(rejected=pids)  # a gap in the others stops it before a file is deleted
     for pid in pids:
         for ext in (".jpg", ".jpeg", ".png"):
             ref = REF_DIR / (pid + ext)

@@ -79,6 +79,8 @@ def licence(tag):
 def build(record, unnamed=UNNAMED):
     """The shipped text. A row that does not parse stops it: a photo is never left uncredited."""
     rows = {}
+    # The frontmatter is not a row, whatever list style an editor rewrites its tags in.
+    record = re.sub(r"\A---\r?\n.*?\r?\n---\r?\n", "", record, flags=re.S)
     for chunk in re.split(r"(?m)^- ", record)[1:]:
         # A row ends at a blank line or a heading; what follows the last row is not part of it.
         flat = " ".join(re.split(r"(?m)^(?:[ \t]*\r?$|#)", chunk)[0].split())
@@ -151,6 +153,7 @@ def selftest():
         raise AssertionError("passed: " + bad)
     # record_text() is what curate_references writes: it keeps the frontmatter, sorts by page id
     # and reads back through build(), so the record and the shipped text cannot drift apart.
+    assert build("---\ntags:\n- data\n---\n\n- Ann, cc0. %s5\n" % link).count("Source:") == 1
     made = record_text([(40, "Ann", "cc by-sa 2.0"), (9, "Cy", "cc by 2.5 se")])
     assert made.startswith("---\ntitle: Portrait Attribution\n")
     assert made.index("curid=9\n") < made.index("curid=40\n")
