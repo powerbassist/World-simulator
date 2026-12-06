@@ -12,19 +12,22 @@ const DIR := "res://data/network/"
 
 var _failures := 0
 var _graph_edges := {}
+var _land_edges: Array = []
 var _nation_of := {}
 
 
 func _init() -> void:
 	for edge in _json("res://data/geo/region_graph.json")["edges"]:
 		_graph_edges["%s %s" % [edge[0], edge[1]]] = true
+		if edge[3] == "land":
+			_land_edges.append("%s %s" % [edge[0], edge[1]])
 	for feature in _json("res://data/geo/regions.geojson")["features"]:
 		_nation_of[feature["properties"]["id"]] = feature["properties"]["nation"]
 
 	var roads := _lines("roads_egm.geojson", "LineString")
 	var roads_ne := _lines("roads_ne.geojson", "LineString")
 	var rail := _lines("rail_ne.geojson", "LineString")
-	_check(roads["edges"].size() == 554, "EGM roads route 554 edges, got %d" % roads["edges"].size())
+	_check(roads["edges"].size() == 552, "EGM roads route 552 edges, got %d" % roads["edges"].size())
 	var union := {}
 	for row in roads["edges"] + roads_ne["edges"]:
 		var key := "%s %s" % [row[0], row[1]]
@@ -32,8 +35,9 @@ func _init() -> void:
 		_check(not union.has(key), "road edge %s is in one road file only" % key)
 		_check(float(row[2]) > 0.0, "road edge %s has a length" % key)
 		union[key] = true
-	_check(union.size() == 598, "the two road files carry 598 edges, got %d" % union.size())
-	_check(rail["edges"].size() == 504, "NE rail routes 504 edges, got %d" % rail["edges"].size())
+	_check(union.size() == 596, "the two road files carry 596 edges, got %d" % union.size())
+	_check(rail["edges"].size() == 502, "NE rail routes 502 edges, got %d" % rail["edges"].size())
+	_route_less(union, rail)
 	# The file table of docs/network-data-gate.md: a layer cut short is as wrong as a lost edge.
 	_size("roads_egm.geojson", roads, 863, 22085)
 	_size("roads_ne.geojson", roads_ne, 62, 1931)
@@ -52,6 +56,28 @@ func _init() -> void:
 	if _failures == 0:
 		print("test_network_data: OK")
 	quit(1 if _failures > 0 else 0)
+
+
+## Land edges neither a road file nor the rail file routes: named, so a new edge that nobody
+## routed (the L8 swap once added one) fails here instead of passing for want of a row. The
+## list is a debt 5.4c's import repays, not a decision.
+const ROUTE_LESS := [
+	"AL01 MK00", "AL02 MK00", "AL03 MK00", "AT21 AT33", "AT34 DE2", "BA01 HR03", "BA02 HR03",
+	"BG34 TR2", "BG41 EL51", "BG42 TR2", "BYMA BYMI", "DEF DK03", "EL51 TR2", "ES61 PT18",
+	"HR03 ME00", "ITI1 ITI3", "NO09 NO0A", "TR1 TR2", "TR1 TR4", "TR2 TR4", "UKF UKJ",
+]
+
+
+func _route_less(roads: Dictionary, rail: Dictionary) -> void:
+	var railed := {}
+	for row in rail["edges"]:
+		railed["%s %s" % [row[0], row[1]]] = true
+	var missing: Array = []
+	for edge in _land_edges:
+		if not roads.has(edge) and not railed.has(edge):
+			missing.append(edge)
+	missing.sort()
+	_check(missing == ROUTE_LESS, "route-less land edges are the named %d, got %s" % [ROUTE_LESS.size(), missing])
 
 
 func _check(ok: bool, what: String) -> void:
@@ -118,7 +144,7 @@ func _points(name: String, count: int, nations: int) -> void:
 
 ## OpenStreetMap's attributes, ODbL, in their own file: edges inside the nations imported,
 ## each with its shares. From the Europe extract of 2026-12-04, so every nation of the regions
-## is named and 456 of the 640 edges have a row. #472 routed 28, 20 and 31 edges inside DEU,
+## is named and 454 of the 638 edges have a row. #472 routed 28, 20 and 31 edges inside DEU,
 ## FRA and POL, and the Europe build keeps them.
 func _speeds() -> void:
 	var file := _json(DIR + "rail_speed_osm.json")
@@ -131,7 +157,7 @@ func _speeds() -> void:
 		_check(roster.has(nation), "speeds: %s is a nation of the regions" % nation)
 		named[nation] = true
 	_check(named.size() == 41, "the speed file names 41 nations, got %d" % named.size())
-	_check(file.get("edges", []).size() == 456, "OSM gives 456 edges a speed, got %d" % file.get("edges", []).size())
+	_check(file.get("edges", []).size() == 454, "OSM gives 454 edges a speed, got %d" % file.get("edges", []).size())
 	var inside := {}
 	for row in file.get("edges", []):
 		var key := "%s %s" % [row["a"], row["b"]]

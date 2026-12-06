@@ -12,8 +12,13 @@ import math
 import re
 import sys
 import zipfile
+from collections import Counter
+from functools import cache
 from math import floor, log10
 from pathlib import Path
+
+from geo_shapes import (crossing_rings, dissolve, point_in_ring as _point_in_ring,
+                        read_nuts3, region_features, simplify_shared)
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCES = ROOT / "sources"
@@ -1757,18 +1762,127 @@ def proxy_mix(nid):
         return dict(json.load(f)["imported"]["sectors"])
 
 
-def load_gisco_nuts():
-    """{level: {NUTS code: feature}} for the two levels REGION_LEVEL uses."""
-    out = {}
-    for level in sorted(set(REGION_LEVEL.values())):
-        name = f"NUTS_RG_10M_{REGION_NUTS_VINTAGE}_4326_LEVL_{level}.geojson"
-        path = SOURCES / "gisco" / name
-        if not path.exists():
-            sys.exit(f"missing {path.relative_to(ROOT)} -- see docs/data-sources.md")
+# V5.4b follow-up, licence ruling L8 (docs/network-data-gate.md): the region geometry is no
+# longer GISCO's. EuroGlobalMap 2026's NUTS3 layer (EuroGeographics' open licence, the one
+# the network files already carry) is dissolved to the level each nation uses, under the
+# NUTS 2021 codes the register is in (geo_shapes.nuts_2021). Montenegro, Serbia and Turkey
+# are not in EuroGlobalMap: they come from Natural Earth admin-1, grouped to their NUTS
+# regions below. Names are Eurostat's labels, never GISCO's.
+EGM_SOURCE = "egm/EuroGlobalMap_2026.gpkg"
+# Eurostat's label is the NUTS list's; the game's name is the English short form, in the
+# few places the two differ (checked against every register code at the L8 swap, so no
+# shown name moved).
+REGION_NAME_FIX = {
+    "FR1": "Ile-de-France",
+    "UKC": "North East (England)", "UKD": "North West (England)",
+    "UKE": "Yorkshire and the Humber", "UKF": "East Midlands (England)",
+    "UKG": "West Midlands (England)", "UKJ": "South East (England)",
+    "UKK": "South West (England)", "UKN": "Northern Ireland",
+    "RS11": "City of Belgrade", "RS12": "Autonomous Province of Vojvodina",
+    "RS21": "Region Šumadije i Zapadne Srbije",
+    "RS22": "Region Južne i Istočne Srbije",
+}
+
+
+def geometry_source(nid):
+    """What the drawing of a nation's regions is from, for the register's _source: the
+    licence audit reads it, so each nation says its own."""
+    ne = {cc for _, cc, _ in NE_NUTS.values()}
+    if nid in ADMIN1_NATIONS or nid in SINGLE_REGION:
+        return "Natural Earth admin-1 10m (public domain)"
+    if NUTS_COUNTRY[nid] in ne:
+        return ("Natural Earth admin-1 10m (public domain) grouped to NUTS %d regions"
+                % REGION_NUTS_VINTAGE)
+    return "EuroGlobalMap 2026 NUTS3 as NUTS %d" % REGION_NUTS_VINTAGE
+
+
+def load_region_names():
+    """{NUTS code: name} from the Eurostat population tables' own geo labels, 2022 over
+    2019. Eurostat tags a label "(NUTS 2021)" where the same name exists in two vintages."""
+    names = {}
+    for year in reversed(REGION_YEARS):
+        path = SOURCES / "eurostat" / f"demo_r_pjangrp3_{year}.json"
         with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-        out[level] = {f["properties"]["NUTS_ID"]: f for f in data["features"]}
-    return out
+            labels = json.load(f)["dimension"]["geo"]["category"]["label"]
+        for code, label in labels.items():
+            names[code] = label.removesuffix(" (NUTS 2021)")
+    names.update(REGION_NAME_FIX)
+    return names
+
+
+# Natural Earth admin-1 units of the three nations EuroGlobalMap lacks, by their
+# iso_3166_2 number, grouped to the NUTS region each belongs to (checked: every unit is
+# used once, and each group's area is within 8 % of GISCO's 2021 region -- Istanbul's
+# coast is the 8 %). Turkey's are the 81 provinces by plate number into the twelve NUTS 1
+# regions; Serbia's 25 districts into the four NUTS 2 regions Kosovo is outside of;
+# Montenegro is one region at every level.
+NE_NUTS = {
+    "TR1": (1, "TR", [34]),
+    "TR2": (1, "TR", [59, 22, 39, 10, 17]),
+    "TR3": (1, "TR", [35, 9, 20, 48, 45, 3, 43, 64]),
+    "TR4": (1, "TR", [16, 26, 11, 41, 54, 81, 14, 77]),
+    "TR5": (1, "TR", [6, 42, 70]),
+    "TR6": (1, "TR", [7, 32, 15, 1, 33, 31, 46, 80]),
+    "TR7": (1, "TR", [71, 68, 51, 50, 40, 38, 58, 66]),
+    "TR8": (1, "TR", [67, 78, 74, 37, 18, 57, 55, 60, 19, 5]),
+    "TR9": (1, "TR", [61, 52, 28, 53, 8, 29]),
+    "TRA": (1, "TR", [25, 24, 69, 4, 36, 76, 75]),
+    "TRB": (1, "TR", [44, 23, 12, 62, 65, 49, 13, 30]),
+    "TRC": (1, "TR", [27, 2, 79, 63, 21, 47, 72, 73, 56]),
+    "RS11": (2, "RS", [0]),
+    "RS12": (2, "RS", [1, 2, 3, 4, 5, 6, 7]),
+    "RS21": (2, "RS", [8, 9, 12, 13, 16, 17, 18, 19]),
+    "RS22": (2, "RS", [10, 11, 14, 15, 20, 21, 22, 23, 24]),
+    "ME00": (2, "ME", list(range(1, 22))),
+}
+NE_NUTS_UNITS = {"TR": 81, "RS": 25, "ME": 21}
+
+
+def inject_ne_nuts(nuts, names):
+    """Adds the NE_NUTS regions to `nuts` as GISCO-shaped features, and records them in
+    _ADMIN1_FEATURES so the cross-source adjacency pass sees them: their borders with
+    EuroGlobalMap's regions are two sources' drawings of one line."""
+    with open(SOURCES / ADMIN1_SOURCE, encoding="utf-8") as f:
+        units = {u["properties"]["iso_3166_2"]: u for u in json.load(f)["features"]}
+    used = Counter()
+    for code, (level, cc, numbers) in NE_NUTS.items():
+        polygons = []
+        for number in numbers:
+            iso = "%s-%02d" % (cc, number)
+            if iso not in units:
+                sys.exit(f"{code}: Natural Earth admin-1 carries no {iso}")
+            used[iso] += 1
+            polygons.extend(_polygons_of(units[iso]))
+        feature = {"type": "Feature",
+                   "properties": {"NUTS_ID": code, "NAME_LATN": names[code]},
+                   "geometry": {"type": "MultiPolygon", "coordinates": dissolve(polygons)}}
+        nuts[level][code] = feature
+        _ADMIN1_FEATURES[code] = feature
+    for cc, count in NE_NUTS_UNITS.items():
+        mine = sorted(i for i in used if i.startswith(cc + "-"))
+        if len(mine) != count or any(used[i] != 1 for i in mine):
+            sys.exit(f"{cc}: NE_NUTS groups {len(mine)} of {count} admin-1 units, each once")
+
+
+def load_nuts():
+    """{level: {NUTS 2021 code: feature}} for the levels REGION_LEVEL uses, a fresh dict
+    each call: inject_admin1 adds to it, and the next reader must not see that."""
+    return {level: dict(regions) for level, regions in _load_nuts().items()}
+
+
+@cache
+def _load_nuts():
+    # Cached: the dissolve takes about a minute and build_region_graph reads the same geometry.
+    path = SOURCES / EGM_SOURCE
+    if not path.exists():
+        sys.exit(f"missing {path.relative_to(ROOT)} -- see docs/data-sources.md")
+    level_of = {NUTS_COUNTRY[nid]: level for nid, level in REGION_LEVEL.items()
+                if nid not in ADMIN1_NATIONS and nid not in SINGLE_REGION}
+    nuts = region_features(read_nuts3(path, set(level_of)), level_of, load_region_names())
+    nuts.setdefault(1, {})
+    nuts.setdefault(2, {})
+    inject_ne_nuts(nuts, load_region_names())
+    return nuts
 
 
 def _polygons_of(feature):
@@ -1776,19 +1890,6 @@ def _polygons_of(feature):
     if geom["type"] == "MultiPolygon":
         return geom["coordinates"]
     return [geom["coordinates"]]
-
-
-def _point_in_ring(lon, lat, ring):
-    inside = False
-    n = len(ring)
-    j = n - 1
-    for i in range(n):
-        xi, yi = ring[i][0], ring[i][1]
-        xj, yj = ring[j][0], ring[j][1]
-        if (yi > lat) != (yj > lat) and lon < (xj - xi) * (lat - yi) / (yj - yi) + xi:
-            inside = not inside
-        j = i
-    return inside
 
 
 def _point_in_polygon(lon, lat, polygon):
@@ -1968,6 +2069,8 @@ def build_region_graph(registers, nuts):
         for a, b in itertools.combinations(sorted(owners), 2):
             pairs.add((a, b))
 
+    pairs |= ADJACENCY_LAND
+
     # The features are already resolved per code for the vertex pass; kept so
     # the principal-point fallback reads the same geometry the adjacency did.
     features_by_code = {
@@ -2009,6 +2112,7 @@ def build_region_graph(registers, nuts):
                     pair = tuple(sorted((code, other)))
                     if pair not in pairs:
                         cross.add(pair)
+        cross -= ADJACENCY_NOT_LAND
         pairs |= cross
         print("region graph: %d cross-source land edges: %s" % (len(cross), sorted(cross)))
 
@@ -2044,7 +2148,7 @@ def build_region_graph(registers, nuts):
         sys.exit("tran_r_net returned no rows for the register's codes")
 
     payload = {
-        "_source": (f"GISCO NUTS_RG_10M_{REGION_NUTS_VINTAGE} shared-vertex adjacency "
+        "_source": (f"EuroGlobalMap 2026 NUTS3 and Natural Earth admin-1 as NUTS {REGION_NUTS_VINTAGE}, shared-vertex adjacency "
                     f"(every ring, holes included); great-circle km between principal "
                     f"cities; Eurostat tran_r_net {TRANSPORT_BRANCH} {TRANSPORT_UNIT} "
                     f"{TRANSPORT_YEAR}; {len(SEA_LINKS)} sea links authored"),
@@ -2110,6 +2214,9 @@ def assign_cities(index):
             lons = [p[0] for poly in region["polygons"] for p in poly[0]]
             lats = [p[1] for poly in region["polygons"] for p in poly[0]]
             region["cities"] = []
+            region["_boxed"] = [(poly, min(p[0] for p in poly[0]), min(p[1] for p in poly[0]),
+                                 max(p[0] for p in poly[0]), max(p[1] for p in poly[0]))
+                                for poly in region["polygons"]]
             boxes.append((region, min(lons), min(lats), max(lons), max(lats)))
 
         for city in by_country.get(CITY_COUNTRY[nid], []):
@@ -2118,7 +2225,10 @@ def assign_cities(index):
             for region, x0, y0, x1, y1 in boxes:
                 if not (x0 <= lon <= x1 and y0 <= lat <= y1):
                     continue
-                if any(_point_in_polygon(lon, lat, p) for p in region["polygons"]):
+                # A polygon's own box first: at EuroGlobalMap's density a ring runs to
+                # tens of thousands of vertices and most polygons of a region are islands.
+                if any(a <= lon <= c and b <= lat <= d and _point_in_polygon(lon, lat, p)
+                       for p, a, b, c, d in region["_boxed"]):
                     home = region
                     break
             if home is not None:
@@ -2325,6 +2435,22 @@ ADMIN1_SOURCE = "ne_10m_admin_1_states_provinces.geojson"
 # border of the five (33 edges).
 ADJACENCY_TOL_DEG = 0.05
 ADJACENCY_HITS = 10
+# The three pairs the rule admits that no land joins, found at the L8 swap to EuroGlobalMap
+# (EuroGlobalMap's finer coast brings more vertices under the tolerance): the Dodecanese's
+# South Aegean against the Turkish coast two to ten km across the strait (Kastellorizo is
+# two km from Kas, Kos four from Bodrum -- 23 and 24 hits, as many as a real border), and
+# the north-west of Romania against Chernivtsi, which meet at the Ukrainian tripoint only
+# (the pair the sweep above already kept out at ten, back at eleven). A strait is a sea
+# link's job (SEA_LINKS), and the graph keeps its component count.
+ADJACENCY_NOT_LAND = {("EL42", "TR3"), ("EL42", "TR6"), ("RO11", "UA77"), ("HU23", "RS12")}
+# HU23 (Baranya) against Vojvodina: EuroGlobalMap's Hungary and Natural Earth's Serbia come
+# within 4.7 km at the nearest and 4 vertices lie under the tolerance -- Baranya touches
+# Croatia only (checked at full resolution, review of #529).
+# The one border the shared-vertex rule misses: Bacs-Kiskun (HU33) and Croatia's Pannonian
+# region (HR02) meet at the Hercegszanto tripoint, which EuroGlobalMap draws 0.005 deg
+# (about 400 m) apart on each side, so no vertex is shared. GISCO had it as one edge and it
+# is a real, short border (checked at full resolution, same review).
+ADJACENCY_LAND = {("HR02", "HU33")}
 
 # Region per admin-1 unit for these, dissolved to ONE region for the single-region
 # two (the LUX precedent). Moldova is dissolved from its 40 admin-1 units rather
@@ -2361,66 +2487,6 @@ def _bih_entity(props):
     return "BA02"
 
 
-def _signed_area(ring):
-    return sum(ring[i][0] * ring[i + 1][1] - ring[i + 1][0] * ring[i][1]
-               for i in range(len(ring) - 1)) / 2.0
-
-
-def dissolve(polygons):
-    """The union of polygons that share their boundary vertices exactly, as a
-    MultiPolygon coordinate list -- by edge cancellation: an edge two polygons
-    share is interior and appears twice, the boundary appears once, and the
-    once-edges chain back into rings. No geometry library: tools/ has none, and
-    Natural Earth's admin-1 layer is topologically clean, which is the only
-    property this needs (checked by the caller: one outer ring per landmass)."""
-    from collections import Counter, defaultdict
-    edges = Counter()
-    for polygon in polygons:
-        for ring in polygon:
-            pts = [(round(x, 6), round(y, 6)) for x, y in ring]
-            for a, b in zip(pts, pts[1:]):
-                if a != b:
-                    edges[(a, b) if a < b else (b, a)] += 1
-    boundary = [e for e, n in edges.items() if n == 1]
-    adjacency = defaultdict(list)
-    for a, b in boundary:
-        adjacency[a].append(b)
-        adjacency[b].append(a)
-    used, rings = set(), []
-    for a, b in boundary:
-        if (a, b) in used:
-            continue
-        used.add((a, b))
-        ring, cur = [a, b], b
-        while cur != a:
-            nxt = None
-            for n in adjacency[cur]:
-                e = (cur, n) if cur < n else (n, cur)
-                if e not in used:
-                    used.add(e)
-                    nxt = n
-                    break
-            if nxt is None:
-                break
-            ring.append(nxt)
-            cur = nxt
-        # A chain that does not close is a topology gap (a sliver, a rounding
-        # mismatch): silently dropping it would delete territory or open a
-        # phantom hole, so it stops the import instead.
-        if ring[-1] != a or len(ring) < 4:
-            sys.exit("dissolve: an open boundary chain of %d points from %s" % (len(ring), a))
-        rings.append([list(p) for p in ring])
-    rings.sort(key=lambda r: -abs(_signed_area(r)))
-    out = []
-    for ring in rings:
-        host = next((poly for poly in out if _point_in_ring(ring[0][0], ring[0][1], poly[0])), None)
-        if host is None:
-            out.append([ring])
-        else:
-            host.append(ring)
-    return out
-
-
 # Official regional populations where the statistician publishes them, used IN
 # PLACE of the GeoNames city share -- measured at V4.11a2 to be badly biased toward
 # urban units (Bosnia's Federation read 81 % against the census's 63 %, Kyiv City
@@ -2451,36 +2517,14 @@ _ADMIN1_FEATURES = {}
 # against Germany's 1 617), and panning the map at the opening fit went from 51 to
 # 133 ms a frame. The DRAWN geometry (data/geo/regions.geojson) is simplified to
 # about GISCO's density; the city join and the adjacency read the full-resolution
-# polygons, so the register itself does not move.
-ADMIN1_SIMPLIFY_DEG = 0.02
-
-
-def simplify_ring(ring, tolerance):
-    """Douglas-Peucker on one closed ring; keeps at least four points."""
-    if len(ring) <= 8:
-        return ring
-    def dp(points):
-        (x1, y1), (x2, y2) = points[0][:2], points[-1][:2]
-        dx, dy = x2 - x1, y2 - y1
-        norm = (dx * dx + dy * dy) ** 0.5
-        best, index = 0.0, 0
-        for i in range(1, len(points) - 1):
-            px, py = points[i][:2]
-            if norm == 0.0:
-                dist = ((px - x1) ** 2 + (py - y1) ** 2) ** 0.5
-            else:
-                dist = abs(dy * px - dx * py + x2 * y1 - y2 * x1) / norm
-            if dist > best:
-                best, index = dist, i
-        if best <= tolerance:
-            return [points[0], points[-1]]
-        return dp(points[:index + 1])[:-1] + dp(points[index:])
-    # Split the closed ring at its far point so both halves are open polylines.
-    far = max(range(len(ring)), key=lambda i: (ring[i][0] - ring[0][0]) ** 2 + (ring[i][1] - ring[0][1]) ** 2)
-    out = dp(ring[:far + 1])[:-1] + dp(ring[far:])
-    if out[0] != out[-1]:
-        out.append(out[0])
-    return out if len(out) >= 4 else ring
+# polygons, so the register itself does not move. Since the L8 swap EuroGlobalMap's
+# 1:1M NUTS3 is the source (1.7 M vertices over the register's regions), and the same
+# 0.02 deg keeps the drawn file at a few times GISCO's count rather than forty
+# (measured at the swap: 27 344 vertices drawn from GISCO, about 55 000 now); the
+# polygons under DRAWN_MIN_AREA are skerries a drawn map at that tolerance cannot show
+# (Norway's NO07 alone has 1 907 of them).
+DRAWN_SIMPLIFY_DEG = 0.02
+DRAWN_MIN_AREA = 0.002  # square degrees, about 25 km2
 
 
 def _wb_value(code, nid):
@@ -2623,7 +2667,7 @@ def build_regions():
     """{nation id: the file to write}, plus the index and the join's own counts."""
     cohesion = load_cohesion_categories()
     populations = load_eurostat_region_population()
-    nuts = load_gisco_nuts()
+    nuts = load_nuts()
     inject_admin1(populations, nuts)
     index = build_region_index(populations, nuts)
     counts = assign_cities(index)
@@ -2733,9 +2777,9 @@ def build_regions():
         nat_window = natural[nid]["window"]
         files[nid] = {
             "_source": ("Eurostat demo_r_pjangrp3 NUTS %d (%d); "
-                        "GISCO NUTS_RG_10M_%d; GeoNames cities15000; "
+                        "%s; GeoNames cities15000; "
                         "%s%s%s"
-                        % (entry["level"], entry["year"], REGION_NUTS_VINTAGE,
+                        % (entry["level"], entry["year"], geometry_source(nid),
                            ("population proxy -- %s, so gdp_share is the "
                             "population share, unemployment_rel is 1.0 and the mix is the "
                             "national mix" % PROXY_SERIES[nid]["why"]
@@ -2797,15 +2841,16 @@ def build_region_geo(index):
     answer for two things -- which is exactly the property U6c refused to give up for
     project markers.
     """
+    drawn = simplify_shared({region["id"]: region["polygons"]
+                             for nid in NATIONS for region in index[nid]["kept"]},
+                            DRAWN_SIMPLIFY_DEG, DRAWN_MIN_AREA)
+    crossing = crossing_rings(drawn)
+    if crossing:  # the map cannot triangulate a ring that crosses itself
+        sys.exit(f"drawn geometry: {len(crossing)} rings cross: {crossing[:5]}")
     features = []
     for nid in NATIONS:
         for region in index[nid]["kept"]:
-            polygons = region["polygons"]
-            if region["id"] in _ADMIN1_FEATURES:
-                polygons = [[simplify_ring(ring, ADMIN1_SIMPLIFY_DEG) for ring in polygon]
-                            for polygon in polygons]
-            kept = [[clean_ring(ring) for ring in polygon]
-                    for polygon in polygons]
+            kept = [[clean_ring(ring) for ring in polygon] for polygon in drawn[region["id"]]]
             features.append({
                 "type": "Feature",
                 "properties": {"id": region["id"], "nation": nid, "name": region["name"]},
@@ -2849,7 +2894,7 @@ def main():
     # V2.7. The transport graph, built from the same register and the same GISCO
     # geometry the roster was -- one source, so the graph's ids cannot drift from
     # the register's.
-    build_region_graph(region_files, load_gisco_nuts())
+    build_region_graph(region_files, load_nuts())
 
     print(f"Imported {len(NATIONS)} nations for {args.year}.")
     print(f"Wrote {GEO_OUT.relative_to(ROOT)}")
