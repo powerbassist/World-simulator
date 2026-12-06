@@ -54,7 +54,7 @@ static func register(main) -> void:
 	# booking_for: the request whose days the Diary shows (V5.3-0 (b2)), "" for none.
 	# Presentation only: a load clears it.
 	var game := {"lane": lane, "scene": scene, "session": {}, "answered": {}, "promises": promises,
-		"slowed_for": {}, "resume_speed": 0, "booking_for": ""}
+		"slowed_for": {}, "booking_for": ""}
 	_games[main.get_instance_id()] = game
 	# The Go hands the keyboard a day only from the keys, as the column's See them (the #427 ruling).
 	lane.book_requested.connect(func(id: String) -> void: _open_booking(main, id, main._calendar_panel.people.by_keys))
@@ -279,27 +279,22 @@ static func _slow_for(main, arrived: Array) -> void:
 	var game: Dictionary = _games.get(main.get_instance_id(), {})
 	if game.is_empty():
 		return
-	if main._clock.speed > 1:
-		game["resume_speed"] = main._clock.speed
 	for row in arrived:
 		game["slowed_for"][String(row.get("id", ""))] = true
-	main._clock.set_speed(1)
+	main._holds.slow()
 	main._hud.clock_cluster.refresh(main._clock)
 
 
 ## A request the arrival slowed for was seen -- its card clicked, answered or
 ## closed, or raised by the title bar's mark: the speed comes back, unless the
-## player picked one themselves meanwhile (the clock is no longer at 1).
+## player picked one themselves meanwhile (the owner then owes nothing).
 static func _seen(main, request_id: String) -> void:
 	var game: Dictionary = _games.get(main.get_instance_id(), {})
 	if game.is_empty() or not game["slowed_for"].has(request_id):
 		return
-	var speed := int(game["resume_speed"])
 	game["slowed_for"] = {}
-	game["resume_speed"] = 0
-	if speed > 1 and main._clock.speed == 1:
-		main._clock.set_speed(speed)
-		main._hud.clock_cluster.refresh(main._clock)
+	main._holds.give_back_speed()
+	main._hud.clock_cluster.refresh(main._clock)
 
 
 ## The "requests waiting" mark's click: the inbox back over a tab, and the
@@ -391,7 +386,6 @@ static func after_load(main) -> void:
 	if not game.is_empty():
 		AudienceTalks.leave(main, game)
 		game["slowed_for"] = {}
-		game["resume_speed"] = 0
 		game["booking_for"] = ""
 		# Armed in the game left behind, a summons would book in the loaded one (pass 2 TAKE 5).
 		# No arm(): its redraw would read the old game; the load's own redraw follows.

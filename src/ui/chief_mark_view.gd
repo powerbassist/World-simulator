@@ -65,7 +65,7 @@ static func rank(main, memory: Dictionary) -> Dictionary:
 	var state = main._state
 	var last: Array = memory.get("last", [])
 	var ranked := Priorities.rank(state, main._loader, {"memory": memory,
-		"held_events": _held_events(main), "programme_held": main._paused_for_programme
+		"held_events": _held_events(main), "programme_held": main._holds.holds("programme")
 			or not preload("res://src/sim/programme.gd").available(state, state.player(), main._loader).is_empty()})
 	for l in ranked["lines"]:
 		l["fresh"] = not bool(l["standing"]) and not last.any(func(p): return p["kind"] == l["kind"] and p["subject"] == l["subject"])

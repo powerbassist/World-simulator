@@ -250,8 +250,8 @@ func _reset_desk() -> void:
 	for leftover in _main._event_cards.keys().duplicate():
 		_main._hud.inbox.dismiss(leftover)
 	_main._event_cards.clear()
-	_main._paused_for_decision = false
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("decision")
+	_main._holds._reasons.erase("programme")
 	_main._holds.by_hand()
 	_main._clock.paused = false
 
@@ -328,11 +328,11 @@ func _check_quiet_arrival_and_lapse_guard() -> void:
 	if card_id == "":
 		_fail("lapse guard: the clock stopped with no card saying why (popup was OFF)")
 		return
-	# Answering through the guard's card releases the clock: the card is the
-	# arrival's card, wired to the same door.
+	# Answering through the guard's card settles its hold: the card is the
+	# arrival's card, wired to the same door. The clock the game stopped stays stopped.
 	_main._hud.inbox.card_action.emit(card_id, 0)
-	if _main._clock.paused:
-		_fail("lapse guard: answering the guard's card left the clock stopped")
+	if _main._holds.holds("decision") or not _main._clock.paused:
+		_fail("lapse guard: answering the guard's card left its hold, or ran the clock")
 	if _main._unseen_events.has(event_id):
 		_fail("lapse guard: the answered decision is still unseen")
 	_reset_desk()

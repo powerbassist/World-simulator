@@ -38,7 +38,7 @@ func _check_a_hold_says_why() -> void:
 	var clock = _main._clock
 	var inbox = _main._hud.inbox
 	var ns = _main._state.player()
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("programme")
 	_main._windows.close_all()
 	_main._windows.open("finances")
 	if not inbox.visible:
@@ -58,7 +58,7 @@ func _check_a_hold_says_why() -> void:
 	_main._event_cards[card] = String(ev.id)
 	inbox.push("A newer decision", "body", [], null, true)
 	_main._unseen_events[String(ev.id)] = false
-	_main._paused_for_decision = false
+	_main._holds._reasons.erase("decision")
 	clock.paused = false
 
 	_main._guard_lapses(ns)
@@ -88,8 +88,8 @@ func _check_an_arrival_says_why() -> void:
 	_main._windows.close_all()
 	_main._unseen_events.clear()
 	_main._event_cards.clear()
-	_main._paused_for_decision = false
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("decision")
+	_main._holds._reasons.erase("programme")
 	ns.event_queue.clear()
 	var quiet = null
 	var loud = null
@@ -128,8 +128,8 @@ func _check_a_summit_says_why() -> void:
 	var clock = _main._clock
 	_main._windows.close_all()
 	_main._unseen_events.clear()
-	_main._paused_for_decision = false
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("decision")
+	_main._holds._reasons.erase("programme")
 	_main._state.player().event_queue.clear()
 	clock.paused = false
 	_main._open_summit("DEU", {})

@@ -27,7 +27,7 @@ func _process(_delta: float) -> bool:
 	if _frame < 3:
 		return false
 	_main._clock.set_process(false)
-	_main._paused_for_programme = false
+	_main._holds._reasons.erase("programme")
 	_check_month_end_opens_on_the_polls()
 	_check_the_beat_holds_and_hides()
 	_finish()

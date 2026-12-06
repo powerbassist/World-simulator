@@ -9,6 +9,7 @@ tests=(
   tests/test_clock.gd
   tests/test_economy.gd
   tests/test_growth_causes.gd
+  tests/test_firm_term_label.gd
   tests/test_growth_block.gd
   tests/test_budget.gd
   tests/test_effects_strip.gd
@@ -355,6 +356,7 @@ tests=(
   tests/test_territory.gd
   tests/test_clock_doors.gd
   tests/test_clock_holds.gd
+  tests/test_clock_states.gd
   tests/test_consequence_card.gd
   tests/test_dead_ends.gd
   tests/test_polls_closed.gd
@@ -493,6 +495,8 @@ tests=(
   tests/test_budget_forecast.gd
   # The forecast's world copy: shares content, walks by StringName, same paths.
   tests/test_forecast_copy.gd
+  # What an event's answer books, by group: the card's figures are the Events line it moves.
+  tests/test_event_points.gd
   # Every check in this one pins a KNOWN BUG rather than a feature -- it is the
   # playability audit's register, and it turns red when somebody FIXES one.
   # See docs/playability-audit.md.

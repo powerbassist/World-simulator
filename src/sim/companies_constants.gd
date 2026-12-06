@@ -332,7 +332,15 @@ const REGULATION_JOBS_BETA := 0.10
 ## Provisional, swept by table (h) against the same 0.05-0.60 %/yr band table (c)
 ## measured the subsidy on -- a rule on one sector must no more out-punch a whole
 ## budget than a subsidy to one firm may.
-const REGULATION_GROWTH_BETA := 0.10
+##
+## V5.3 RE-TUNE, 0.10 -> 0.04: the band was never re-swept after V4.7a's coverage
+## jump, and the 2026-12-05 replay met it -- the Competition Enforcement Act (0.30 on
+## services) cost France 1.06 points a year, beside the +0.08 its page promised. Swept
+## at game start over the 23 burden laws on the four playable nations (92 cells): at
+## 0.10, 27 cells sat past 0.60 (top 1.23, a 0.35 services rule); at 0.04 none does
+## (top 0.49, margin for shares that grow), 78 sit inside the band, and the 14 below
+## 0.05 are agriculture and the smallest industry rules, the floor table (g) predicts.
+const REGULATION_GROWTH_BETA := 0.04
 
 
 # --- V1.4c: what a firm is worth, and what owning it pays -----------------------

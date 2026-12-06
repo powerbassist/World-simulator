@@ -651,8 +651,8 @@ func _check_pause_menu(game, clock) -> void:
 	# A clean slate: this game boots into a term-start programme pause. This check
 	# pins that the menu gives back what it found; the hold pins live in
 	# test_playability and test_clock_holds.
-	game._paused_for_programme = false
-	game._paused_for_decision = false
+	game._holds._reasons.erase("programme")
+	game._holds._reasons.erase("decision")
 	game._state.player().event_queue.clear()
 
 	for was_paused in [true, false]:

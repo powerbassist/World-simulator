@@ -218,7 +218,11 @@ static func _tick_nation(state, ns, report: Dictionary) -> void:
 		report["growth_terms"] = {
 			"trend": trend, "gap": C.GAP_CLOSE * (-gap),
 			"demand": ns.demand_impulse_pct, "external": ns.external_impulse_pct,
-			"coercion": ns.coercion_impulse_pct, "firm": ns.firm_impulse_pct,
+			# firm_impulse_pct is aid plus the sector rules (Companies.firm_impulse_pct): two rows,
+			# aid by its own product, the rules the rest. shortcut: the rest also carries the
+			# firm clamp's clip, which no regime reaches; cache the rules' half if one does.
+			"coercion": ns.coercion_impulse_pct, "firm": C.GAP_CLOSE * C.MULT_SPENDING * ns.subsidy_bill_pct_gdp,
+			"regulation": ns.firm_impulse_pct - C.GAP_CLOSE * C.MULT_SPENDING * ns.subsidy_bill_pct_gdp,
 			"unrest": ns.unrest_impulse_pct, "cycle": ns.cycle_impulse_pct,
 			"inflation": ns.inflation_impulse_pct, "energy": ns.energy_impulse_pct,
 			"process": ns.process_drag_pct, "clamp": clamped - growth,
