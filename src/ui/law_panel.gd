@@ -58,6 +58,8 @@ signal proposed(before: Dictionary, law_name: String, result: Dictionary)
 signal brief_requested(law)
 ## A poll bought from the sheet: the baseline and the label, the briefing's `polled` contract.
 signal polled(before: Dictionary, label: String)
+## A queued bill was taken out from the order paper (its entry): main says what went with it.
+signal bill_taken_out(entry: Dictionary)
 
 var _state
 var _loader
@@ -98,6 +100,7 @@ func _ready() -> void:
 	_title.visible = false
 	paper_sheet.add_child(_title)
 	_paper.changed.connect(mark_dirty)
+	_paper.taken_out.connect(bill_taken_out.emit)
 	paper_sheet.add_child(_paper)
 
 	# V5.2-0b: what is in flight (a referendum, a held bill, the assembly's own bills, the last

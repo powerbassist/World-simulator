@@ -203,6 +203,16 @@ static func fell(state, loader, bill: Dictionary, withdrawn := false) -> String:
 	return counted % ["; ".join(names.slice(0, FELL_NAMED)), rest]
 
 
+## A queued finance bill taken out of the queue never reached a vote, but the projects riding it went back with it
+## (they live only in the queue's entry): the card says which, in the words of a withdrawal. A queued law carries none.
+static func unqueued(main, entry: Dictionary) -> void:
+	if not entry.has("finance"):
+		return
+	var lost := fell(main._state, main._loader, entry["finance"], true)
+	var body := ("%s %s" % [Strings.t("Nothing is voted on it; the books stand as they were."), lost]).strip_edges()
+	fiscal(main, [Strings.t("Finance bill taken out of the queue"), body], {"lost": lost})
+
+
 ## The footer's card, [title, body]. A withdrawal that took projects with it stands like a verdict: folded into
 ## "News" it would take them as silently as before.
 static func fiscal(main, note: Array, tabling: Dictionary) -> void:
