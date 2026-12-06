@@ -114,21 +114,18 @@ static func _choice(action: Dictionary, label: String, short: String, tags: Arra
 ## EventPoints.of costs up to 17.7 ms on the heaviest event (QA #514 R2) and this page is read on every redraw, so it is
 ## asked once per (game, month, event) while what it reads has not moved: the events offsets an answer clamps against
 ## and the sectors' burden (QA #518 pass 2). The money is not cached: it is priced fresh, as the tags beside it are.
-## A static, as proposal_note's: a new key drops the answers of the old one.
-static var _points := {}
-static var _points_stamp := ""
-
-
+## Kept on `main` itself, not in a static: a load starts empty and game_reload has nothing to forget.
 static func _booked(main, event_id: String) -> Dictionary:
 	var ns = main._state.player()
-	var stamp := "%d|%d|%d|%s|%s" % [main._state.get_instance_id(), main._state.year, main._state.month,
-		str(ns.offset_by_source.get("events", {})), str(ns.regulation_burden)]
-	if stamp != _points_stamp:
-		_points.clear()
-		_points_stamp = stamp
-	if not _points.has(event_id):
-		_points[event_id] = EventPoints.of(main._state, main._loader, event_id)
-	return _points[event_id]
+	var stamp := "%d|%d|%d|%s|%s" % [main._state.get_instance_id(), main._state.year, main._state.month, str(ns.offset_by_source.get("events", {})), str(ns.regulation_burden)]
+	var kept: Dictionary = main.get_meta("event_points", {})
+	if String(kept.get("stamp", "")) != stamp:
+		kept = {"stamp": stamp, "of": {}}
+		main.set_meta("event_points", kept)
+	var of: Dictionary = kept["of"]
+	if not of.has(event_id):
+		of[event_id] = EventPoints.of(main._state, main._loader, event_id)
+	return of[event_id]
 
 
 static func _event(main, id: String, event_id: String, file: Dictionary) -> Dictionary:
