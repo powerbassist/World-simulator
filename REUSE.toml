@@ -133,6 +133,7 @@ SPDX-License-Identifier = "LicenseRef-PublicDomain"
 # V5.4b: Natural Earth, public domain.
 path = [
   "data/network/rivers_ne.geojson",
+  "data/network/waterways_ne.geojson",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "Natural Earth"
