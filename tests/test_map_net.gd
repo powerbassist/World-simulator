@@ -288,20 +288,28 @@ func _check_legend() -> void:
 	if _legend.switches_on() != MapNet.ROWS.size() - 1:
 		_fail("the plate counts %d switches on, want %d" % [_legend.switches_on(), MapNet.ROWS.size() - 1])
 	# The strip: the sources of the layers drawn, from the credit table (a stub: data/credits.json is Theo's).
-	MapCredits.table = {"blue_marble": "BM", "natural_earth": "NE", "euro_geographics": "EG", "openstreetmap": "OSM", "esa_worldcover": "WC"}
+	MapCredits.table = [
+		{"id": "blue_marble", "credit": "BM", "layers": ["ground"]},
+		{"id": "natural_earth", "credit": "NE", "layers": ["border", "lake", "river", "waterway", "road", "railway", "port", "airport"]},
+		{"id": "euro_geographics", "credit": "EG", "layers": ["border", "river", "waterway", "road"]},
+		{"id": "openstreetmap", "credit": "OSM", "layers": ["river"]},
+		{"id": "esa_worldcover", "credit": "WC", "layers": ["landcover"]},
+		{"id": "european_union", "credit": "EU", "layers": []}]
 	var all_on := {"road": true, "river": true, "cover": true}
 	if MapCredits.text_for(all_on) != "BM · NE · EG · WC":
 		_fail("the strip with roads and cover on reads '%s'" % MapCredits.text_for(all_on))
 	if MapCredits.text_for(all_on, true) != "BM · NE · EG · OSM · WC":
 		_fail("the OSM credit is not in the strip when its polygons are drawn")
-	if MapCredits.text_for({}) != "BM · NE":
-		_fail("with every switch off the strip is not the photograph and Natural Earth alone: '%s'" % MapCredits.text_for({}))
-	if MapCredits.text_for({"lake": true}) != "BM · NE":
-		_fail("a lake alone credits a source it does not draw from")
-	for source: Dictionary in MapCredits.SOURCES:
-		if not MapCredits.FALLBACK.has(source["id"]):
-			_fail("source %s has no credit string" % source["id"])
-	MapCredits.table = {}
+	# The borders are always drawn, so Natural Earth and EuroGeographics (both draw them) are always in; the wash is not.
+	if MapCredits.text_for({}) != "BM · NE · EG":
+		_fail("with every switch off the strip is not the photograph and the border sources: '%s'" % MapCredits.text_for({}))
+	if MapCredits.text_for({"cover": true}) != "BM · NE · EG · WC":
+		_fail("Land cover on does not add the WorldCover credit")
+	MapCredits.table = []
+	MapCredits._read = false
+	var real := MapCredits.text_for({"cover": true})
+	if not real.begins_with("NASA Blue Marble · Natural Earth") or not real.contains("ESA WorldCover") or real.contains("OpenStreetMap"):
+		_fail("the real data/credits.json gives the strip '%s'" % real)
 	var all_text := "
 ".join(_texts())
 	if all_text.contains("EuroGeographics"):

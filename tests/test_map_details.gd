@@ -20,7 +20,11 @@ var _cover_was := false
 
 
 func _init() -> void:
-	MapCredits.table = {"blue_marble": "BM", "natural_earth": "NE", "euro_geographics": "EG", "openstreetmap": "OSM", "esa_worldcover": "WC"}
+	MapCredits.table = [
+		{"id": "blue_marble", "credit": "BM", "layers": ["ground"]},
+		{"id": "natural_earth", "credit": "NE", "layers": ["border", "lake", "river", "waterway", "road", "railway", "port", "airport"]},
+		{"id": "euro_geographics", "credit": "EG", "layers": ["border", "river", "waterway", "road"]},
+		{"id": "esa_worldcover", "credit": "WC", "layers": ["landcover"]}]
 	_main = load("res://src/ui/main.tscn").instantiate()
 	root.add_child(_main)
 	_cover_was = GroundCover.on
@@ -32,7 +36,7 @@ func _process(_delta: float) -> bool:
 		return false
 	_run()
 	GroundCover.on = _cover_was
-	MapCredits.table = {}
+	MapCredits.table = []
 	if _failures.is_empty():
 		print("test_map_details: OK")
 		quit(0)
@@ -90,13 +94,9 @@ func _run() -> void:
 	(boxes["lake"] as CheckBox).button_pressed = false
 	if legend._count.text != "5 on ›" or legend.credits._label.text != "BM · NE · EG":
 		_fail("river and lake off: count '%s', strip '%s'" % [legend._count.text, legend.credits._label.text])
-	for id in ["road", "railway", "waterway", "port", "airport"]:
-		(boxes[id] as CheckBox).button_pressed = false
-	if legend.credits._label.text != "BM · NE":
-		_fail("no EuroGeographics layer on and the strip still says '%s'" % legend.credits._label.text)
 	GroundCover.on = false
 	(boxes["cover"] as CheckBox).button_pressed = true
-	if not GroundCover.on or legend.credits._label.text != "BM · NE · WC":
+	if not GroundCover.on or legend.credits._label.text != "BM · NE · EG · WC":
 		_fail("Land cover on: wash %s, strip '%s'" % [GroundCover.on, legend.credits._label.text])
 	(boxes["cover"] as CheckBox).button_pressed = false
 	if GroundCover.on:
