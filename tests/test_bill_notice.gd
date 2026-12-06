@@ -31,6 +31,8 @@ var _seen := ["", ""]
 var _seats := {}
 ## The names of the two projects tabled into the bill that falls.
 var _projects: Array = []
+## The bill those projects ride, as it was tabled (a queued entry carries the same shape).
+var _projects_bill := {}
 
 
 func _init() -> void:
@@ -79,6 +81,9 @@ func _process(_delta: float) -> bool:
 			_withdraw()
 		21:
 			_check_withdrawn()
+			_unqueue()
+		24:
+			_check_unqueued()
 			for failure in _failures:
 				printerr("FAIL: " + failure)
 			if _failures.is_empty():
@@ -160,9 +165,10 @@ func _table_projects() -> void:
 	for r in _main._loader.regions[ns.id]:
 		if region == null and RegionFunds.refusal(state, ns, _main._loader, String(r.id), share, years) == "":
 			region = r
-	var tabling: Dictionary = FinanceBill.table(state, _main._loader, {
+	_projects_bill = {
 		"programmes": {String(action.effects["investment"]["sector"]): String(action.id)},
-		"funds": {"start": [{"region_id": String(region.id), "share_pct": share, "years": years}]}}, false)
+		"funds": {"start": [{"region_id": String(region.id), "share_pct": share, "years": years}]}}
+	var tabling: Dictionary = FinanceBill.table(state, _main._loader, _projects_bill, false)
 	if not bool(tabling.get("tabled", false)):
 		_failures.append("premise: the projects were not tabled (%s)" % [tabling])
 	_projects = [Strings.row_name("investment-actions", action), "Regional fund, %s" % region.region_name]
@@ -189,6 +195,44 @@ func _check_withdrawn() -> void:
 			text += (label as RichTextLabel).get_parsed_text()
 	if cards.size() != 1 or not text.contains(wanted):
 		_failures.append("the withdrawal: %d finance cards in view reading '%s', without '%s'" % [cards.size(), text, wanted])
+
+
+## The same bill queued, then taken out of the queue from the order paper: nothing is voted on it and the projects
+## that rode it go with it, so the card says so.
+func _unqueue() -> void:
+	var ns = _main._state.player()
+	if not ns.tabled_bill.is_empty():
+		_failures.append("premise: the slot still holds %s" % [ns.tabled_bill])
+	if not bool(BillQueue.add(_main._state, {"finance": _projects_bill.duplicate(true)}).get("queued", false)):
+		_failures.append("premise: the bill was not queued")
+	_main._windows.open("legislature")
+	var panel = _main._law_panel
+	panel.mark_dirty()
+	panel._process(0.0)
+	panel._paper._menu(0)
+	var press: Button = null
+	for button in panel._paper.find_children("*", "Button", true, false):
+		if (button as Button).text == Strings.t("Take out of the queue"):
+			press = button
+	if press == null:
+		_failures.append("premise: the paper offers no Take out of the queue")
+		return
+	press.pressed.emit()
+
+
+func _check_unqueued() -> void:
+	var cards := _notices()
+	var text := ""
+	for card in cards:
+		for label in (card as Control).find_children("*", "RichTextLabel", true, false):
+			text += (label as RichTextLabel).get_parsed_text()
+		for label in (card as Control).find_children("*", "Label", true, false):
+			text += " " + (label as Label).text
+	var wanted := "Withdrawn with the bill: %s; %s." % _projects
+	if _main._state.player().bill_queue.size() != 0:
+		_failures.append("the queued bill is still queued")
+	if cards.size() != 1 or not text.contains(wanted) or not text.to_lower().contains("taken out of the queue"):
+		_failures.append("taking the bill out of the queue: %d finance cards reading '%s', without '%s'" % [cards.size(), text, wanted])
 
 
 ## Every kind of row is named for what did not happen, and a bill of rates alone says nothing.

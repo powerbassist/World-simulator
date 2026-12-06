@@ -8,6 +8,8 @@ extends VBoxContainer
 ## Assembly until a bill reaches the slot (bill_queue.gd), so the paper offers no vote forecast.
 
 signal changed
+## A queued bill left the queue by the player's hand: its entry, as it was (the projects a finance bill carried go with it).
+signal taken_out(entry: Dictionary)
 
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const BillQueue = preload("res://src/sim/bill_queue.gd")
@@ -218,6 +220,8 @@ func _build_verbs(ns) -> void:
 
 func _take_out(key: String) -> void:
 	var i := _index_of(key)
+	var entry: Dictionary = (_state.player().bill_queue[i] as Dictionary).duplicate(true) if i >= 0 else {}
 	if i >= 0 and BillQueue.remove(_state, i):
 		_picked = ""
+		taken_out.emit(entry)
 		changed.emit()
