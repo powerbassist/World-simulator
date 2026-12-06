@@ -450,7 +450,7 @@ func _check_the_chart_and_the_decided_file() -> void:
 	var chosen := String(ev.choices[1]["id"])
 	var today: String = DateText.date_long(int(_main._state.day), int(_main._state.month), int(_main._state.year))
 	_check_says(view, ["Decided · %s" % today, "Your answer", Strings.choice_label(ev.id, ev.choices[1]), "What happens next", "Now",
-		"Booked on what each group thinks of you: %s" % Labels.bloc("rural"), "on Opinion’s Events line.", _by_month(int(asked["half_months"])),
+		"Booked on what each group thinks of you: %s" % Labels.bloc("rural"), "Opinion’s Events line shows it from the month’s close.", _by_month(int(asked["half_months"])),
 		"More than half", "It does not wear off.", "Money, sectors", "Nothing: this answer moves opinion only.", "Not chosen",
 		Strings.choice_label(ev.id, ev.choices[0]) + ":", Strings.choice_label(ev.id, ev.choices[2]) + ":"], "the answered file")
 	_check_says(view, ["Still on your desk"], "the answered file")
@@ -540,8 +540,8 @@ func _check_the_folder_and_the_other_rows() -> void:
 			swept[signf(burden)] = true
 			buttons[i].pressed.emit()
 			folder._process(0.0)
-			var words := "%s’s burden grew: growth, on Economy’s line ‘%s’." if moved > 0.0 \
-				else "%s’s burden eased: growth, on Economy’s line ‘%s’."
+			var words := "%s’s burden grew: it costs growth, shown on Economy’s line ‘%s’." if moved > 0.0 \
+				else "%s’s burden eased: it helps growth, shown on Economy’s line ‘%s’."
 			_check_says(folder._page, [words % [Labels.sector(sector), GrowthCauses.line_name("regulation")]],
 				"%s.%s answered" % [other.id, other.choices[i]["id"]])
 	if swept.size() != 2:

@@ -86,7 +86,7 @@ static func _booked(effect: Dictionary) -> String:
 	moved.sort_custom(func(a, b) -> bool: return absf(float(blocs[a])) > absf(float(blocs[b])))
 	var named := moved.slice(0, NAMED).map(func(b) -> String:
 		return "%s %s" % [Labels.bloc(String(b)), EventChart.signed(float(blocs[b]))])
-	return Strings.t("Booked on what each group thinks of you: %s. Across all voters %s pt, on Opinion’s Events line.") \
+	return Strings.t("Booked on what each group thinks of you: %s. Across all voters %s pt. Opinion’s Events line shows it from the month’s close.") \
 		% [", ".join(named), EventChart.signed(float(effect["total"]))]
 
 
@@ -114,8 +114,8 @@ static func _money_rows(effect: Dictionary, tags: Array) -> Array:
 		var moved := float(effect["sectors"][sector])
 		if is_zero_approx(moved):
 			continue
-		out.append((Strings.t("%s’s burden grew: growth, on Economy’s line ‘%s’.") if moved > 0.0
-			else Strings.t("%s’s burden eased: growth, on Economy’s line ‘%s’.")) % [Labels.sector(String(sector)), line])
+		out.append((Strings.t("%s’s burden grew: it costs growth, shown on Economy’s line ‘%s’.") if moved > 0.0
+			else Strings.t("%s’s burden eased: it helps growth, shown on Economy’s line ‘%s’.")) % [Labels.sector(String(sector)), line])
 	for tag in tags:
 		if bool(tag.get("society", false)):
 			out.append(String(tag["text"]))
