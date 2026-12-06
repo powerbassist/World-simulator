@@ -18,6 +18,10 @@ extends SceneTree
 const SIDECAR := "res://assets/map/ground_pyramid.json"
 const DENSE_SHARE := 0.2
 
+# One exit code, set once at the end: a pack that will not open or a tile that will not decode
+# must not be overwritten by a later level's quit(0).
+var _failed := false
+
 
 func _initialize() -> void:
 	var side = JSON.parse_string(FileAccess.get_file_as_string(SIDECAR))
@@ -27,7 +31,7 @@ func _initialize() -> void:
 		return
 	for lv in side["levels"]:
 		_level(lv, int(side["tile_px"]))
-	quit(0)
+	quit(1 if _failed else 0)
 
 
 func _level(lv: Dictionary, tile_px: int) -> void:
@@ -35,7 +39,7 @@ func _level(lv: Dictionary, tile_px: int) -> void:
 	var fh := FileAccess.open(path, FileAccess.READ)
 	if fh == null:
 		print("cannot open ", path)
-		quit(1)
+		_failed = true
 		return
 	var seen := {}
 	var entries: Array = []
@@ -66,6 +70,7 @@ func _report(label: String, fh: FileAccess, entries: Array) -> void:
 		var image := Image.new()
 		if image.load_webp_from_buffer(bytes) != OK:
 			print("  DECODE FAILED at offset ", t[0])
+			_failed = true
 			continue
 		var t2 := Time.get_ticks_usec()
 		image.generate_mipmaps()

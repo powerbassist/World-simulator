@@ -193,10 +193,11 @@ jobs:
         run: |
           python tools/portrait_credits.py --selftest
           python tools/portrait_credits.py --check
-      - name: Ground baker selftest (synthetic relief, tiles equal the one-image bake; no data, no Godot)
+      - name: Ground baker selftest and asset check (synthetic relief, committed pyramid; no data, no Godot)
         run: |
           pip install --quiet numpy scipy pillow==10.4.0
           python tools/ground_generate.py --selftest
+          python tools/ground_generate.py --check
       - name: Voice pipeline selftest (no network)
         run: python tools/voice_pipeline.py --selftest
       - name: Element catalogue selftest (synthetic frames, no Godot)

@@ -445,8 +445,26 @@ def predict_f32(arr):
     return out.tobytes()
 
 
-def read_f32_tiff(path: Path):
-    """A deflate + predictor-3 float32 tiled GeoTIFF (the NCEI's) as a (rows, cols) array."""
+def assert_ncei_tile(name, shape, tiepoint, scale, is_area, left, top) -> None:
+    """The NCEI's 15 s tile is 3600 px square, registered by pixel AREA (GTRasterTypeGeoKey 1) with
+    the upper-left CORNER of its first pixel at a whole degree: that is what lets load_mosaic15 place
+    a tile by its name alone and level_dem treat a cell as the pixel centre of a 240 px/deg image.
+    A half-cell registration would shift the relief by half a pixel (about 460 m) at the finest
+    level; a tile whose corner is not the one its name says would put it in the wrong place."""
+    side = 15 * NATIVE_PPD
+    if tuple(shape) != (side, side):
+        sys.exit("%s: expected %d x %d px, got %s" % (name, side, side, tuple(shape)))
+    if not is_area:
+        sys.exit("%s: pixel-is-point registration: a half-cell shift the baker does not undo" % name)
+    if abs(scale[0] - 1.0 / NATIVE_PPD) > 1e-9 or abs(scale[1] - 1.0 / NATIVE_PPD) > 1e-9:
+        sys.exit("%s: pixel scale %s, expected 1/%d degree" % (name, scale[:2], NATIVE_PPD))
+    if abs(tiepoint[3] - left) > 1e-9 or abs(tiepoint[4] - top) > 1e-9:
+        sys.exit("%s: its corner is (%s, %s), its name says (%s, %s)" % (name, tiepoint[3], tiepoint[4], left, top))
+
+
+def read_f32_tiff(path: Path, left=None, top=None):
+    """A deflate + predictor-3 float32 tiled GeoTIFF (the NCEI's) as a (rows, cols) array. With
+    left and top (the corner its name gives) it first proves the tile's shape and registration."""
     import zlib
     try:
         import tifffile  # dev-only: pip install tifffile (the bake only; --selftest and CI never reach it)
@@ -456,6 +474,10 @@ def read_f32_tiff(path: Path):
         page = tif.pages[0]
         if page.dtype != np.float32 or int(page.predictor) != 3 or not page.is_tiled:
             sys.exit("%s: expected a tiled float32 GeoTIFF with predictor 3" % path.name)
+        if left is not None:
+            assert_ncei_tile(path.name, page.shape, page.tags["ModelTiepointTag"].value,
+                             page.tags["ModelPixelScaleTag"].value,
+                             int(tif.geotiff_metadata["GTRasterTypeGeoKey"]) == 1, left, top)
         rows, cols = page.shape
         tw, tl = page.tilewidth, page.tilelength
         across = (cols + tw - 1) // tw
@@ -482,7 +504,7 @@ def load_mosaic15(extent):
         path = CACHE15 / name
         if not path.exists():
             sys.exit("missing %s -- run: python tools/ground_generate.py --download15" % path)
-        tile = read_f32_tiff(path)
+        tile = read_f32_tiff(path, left, top)
         x0, y0 = int(round((left - lon0) * NATIVE_PPD)), int(round((lat1 - top) * NATIVE_PPD))
         sx, sy = max(0, -x0), max(0, -y0)
         ex, ey = min(tile.shape[1], w - x0), min(tile.shape[0], h - y0)
@@ -601,15 +623,40 @@ def _pyramid_json(side: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def check_pyramid() -> int:
+def pack_problems(lv: dict, pack: Path) -> list[str]:
+    """What is wrong with one level's pack against its tile table: every [offset, length] lies
+    inside the file and opens a WebP of exactly that length (RIFF magic, its own size field, WEBP
+    form), and the file ends where the last tile does. A shifted offset or a hand-edited index
+    otherwise only shows as a garbled tile in the game."""
+    if not pack.exists():
+        return ["missing"]
+    if not lv["tiles"]:
+        return ["no tiles"]
+    size = pack.stat().st_size
+    bad = []
+    with open(pack, "rb") as fh:
+        for o, n in sorted({(o, n) for o, n in lv["tiles"]}):
+            if not (o >= 0 and n > 0 and o + n <= size):
+                bad.append("tile [%d, %d] outside the %d byte pack" % (o, n, size))
+                continue
+            fh.seek(o)
+            head = fh.read(12)
+            if head[:4] != b"RIFF" or head[8:12] != b"WEBP" or int.from_bytes(head[4:8], "little") + 8 != n:
+                bad.append("tile [%d, %d] is not a whole WebP" % (o, n))
+    if not bad and size != max(o + n for o, n in lv["tiles"]):
+        bad.append("pack is %d bytes, its last tile ends at %d" % (size, max(o + n for o, n in lv["tiles"])))
+    return bad
+
+
+def check_pyramid(index: Path = OUT_PYRAMID, extent=None) -> int:
     packs = [_pack_path(ppd) for ppd in PYRAMID_LEVELS]
-    if not OUT_PYRAMID.exists():
+    if not index.exists():
         if any(p.exists() for p in packs):
-            print("ground pyramid: packs without their index", OUT_PYRAMID.name)
+            print("ground pyramid: packs without their index", index.name)
             return 1
         return 0
-    side = json.loads(OUT_PYRAMID.read_text(encoding="utf-8"))
-    extent = derive_extent()
+    side = json.loads(index.read_text(encoding="utf-8"))
+    extent = derive_extent() if extent is None else extent
     bad = []
     if [lv["px_per_deg"] for lv in side["levels"]] != list(PYRAMID_LEVELS):
         bad.append("levels")
@@ -624,9 +671,7 @@ def check_pyramid() -> int:
             bad.append("level %d size" % ppd)
         if len(lv["tiles"]) != lv["cols"] * lv["rows"]:
             bad.append("level %d tile count" % ppd)
-        pack = OUT_PYRAMID.parent / lv["file"]
-        if not pack.exists() or pack.stat().st_size != max(o + n for o, n in lv["tiles"]):
-            bad.append("level %d pack size" % ppd)
+        bad += ["level %d: %s" % (ppd, p) for p in pack_problems(lv, index.parent / lv["file"])]
     if bad:
         print("ground pyramid out of step with the geometry:", ", ".join(bad))
         return 1
@@ -634,9 +679,67 @@ def check_pyramid() -> int:
     return 0
 
 
+def _selftest_check_pyramid() -> None:
+    """--check on a tiny synthetic pyramid (extent 5 x 1 degree, one tile row at both levels):
+    it passes as written, and fails for a tile index that points at the wrong place, one that
+    runs past the pack, a pack with a stray tail and a pack that is not WebP."""
+    import copy
+    import tempfile
+    extent = (0, 5, 40, 41)
+    rng = np.random.default_rng(3)
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        levels = []
+        for ppd in PYRAMID_LEVELS:
+            w, h = 5 * ppd, ppd
+            cols = (w + TILE_PX - 1) // TILE_PX
+            blobs = [encode_tile(rng.integers(0, 256, (16, 16, 4), dtype=np.uint8)) for _ in range(cols)]
+            name = "ground_L%d.gpack" % ppd
+            levels.append({"px_per_deg": ppd, "width": w, "height": h, "cols": cols, "rows": 1,
+                           "file": name, "tiles": write_pack(d / name, blobs)})
+        side = {"lon_min": 0.0, "lon_max": 5.0, "lat_min": 40.0, "lat_max": 41.0, "tile_px": TILE_PX,
+                "feather_deg": FEATHER_DEG, "source": SOURCE15_NAME, "generator": "x", "levels": levels}
+        index = d / "ground_pyramid.json"
+
+        def run(s) -> int:
+            index.write_text(_pyramid_json(s), encoding="utf-8", newline="\n")
+            return check_pyramid(index, extent)
+
+        assert run(side) == 0, "a well-formed synthetic pyramid must pass --check"
+        moved = copy.deepcopy(side)
+        moved["levels"][0]["tiles"][0][0] += 1          # a tile one byte off its place
+        assert run(moved) == 1, "a misplaced tile must fail --check"
+        past = copy.deepcopy(side)
+        past["levels"][1]["tiles"][-1][1] += 50         # a length past the end of the pack
+        assert run(past) == 1, "a tile past the pack must fail --check"
+        before = copy.deepcopy(side)
+        before["levels"][0]["tiles"][0][0] = -5         # an offset before the file: no seek may be tried
+        assert run(before) == 1, "a negative offset must fail --check"
+        (d / "ground_L128.gpack").write_bytes((d / "ground_L128.gpack").read_bytes() + b"tail")
+        assert run(side) == 1, "a pack longer than its last tile must fail --check"
+        (d / "ground_L128.gpack").write_bytes(b"x" * (d / "ground_L128.gpack").stat().st_size)
+        assert run(side) == 1, "a pack that is not WebP must fail --check"
+
+
+def _selftest_ncei_tile() -> None:
+    """The tile's registration guard: the right tile passes, each way of being off exits."""
+    side, scale = 15 * NATIVE_PPD, (1.0 / NATIVE_PPD, 1.0 / NATIVE_PPD, 0.0)
+    tp = (0.0, 0.0, 0.0, 0.0, 30.0, 0.0)
+    assert_ncei_tile("t", (side, side), tp, scale, True, 0, 30)
+    for shape, tie, sc, area in (((side, side - 1), tp, scale, True),
+                                 ((side, side), (0, 0, 0, 0.5 / NATIVE_PPD, 30.0, 0), scale, True),
+                                 ((side, side), tp, scale, False),
+                                 ((side, side), tp, (1.0 / 120, 1.0 / 120, 0.0), True)):
+        try:
+            assert_ncei_tile("t", shape, tie, sc, area, 0, 30)
+        except SystemExit:
+            continue
+        raise AssertionError("a mis-registered NCEI tile passed: %s %s %s %s" % (shape, tie, sc, area))
+
+
 def selftest() -> int:
     """No data, no network: the predictor round trip, tiles equal to the one-window bake, the
-    pack's dedupe and index."""
+    pack's dedupe and index, --check on a synthetic pyramid, the NCEI tile guard."""
     rng = np.random.default_rng(7)
     arr = (rng.standard_normal((5, 37)) * 900.0).astype(np.float32)
     assert np.array_equal(unpredict_f32(predict_f32(arr), 37), arr), "predictor round trip"
@@ -674,6 +777,8 @@ def selftest() -> int:
         p = Path(tmp) / "x.gpack"
         idx = write_pack(p, [b"aaa", b"bbbb", b"aaa"])
         assert idx == [[0, 3], [3, 4], [0, 3]] and p.read_bytes() == b"aaabbbb", idx
+    _selftest_check_pyramid()
+    _selftest_ncei_tile()
     names = [n for n, _l, _t in tile15_names((-31, 51, 28, 78))]
     assert len(names) == 35 and names[0].endswith("N90W045_surface.tif") and names[-1].endswith("N30E045_surface.tif"), names
     print("selftest ok")
