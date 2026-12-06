@@ -31,7 +31,7 @@ and here.
 | **INTERRUPT** | stopped; settled, stays stopped | an interrupt (arrival, month end, load, leaving a scene) |
 | **PROGRAMME** | stopped; settled, stays stopped. Offer *unseen* or *seen* on the Folder | an unchosen term-start programme |
 | **SCENE** | stopped; closed, stays stopped | audience, state visit, polls closed and the result |
-| **MODAL** | stopped; closed, **gives back** what it found | Save / Load, settings, pause menu (`system`), finance bill, phone |
+| **MODAL** | stopped; closed, **gives back** what it found (one exception for the finance bill and the phone: "Things settling") | Save / Load, settings, pause menu (`system`), finance bill, phone |
 
 Holds stack: the clock runs only when the set is empty. One scene-type or interrupt hold makes the whole stack
 stay stopped.
@@ -88,8 +88,9 @@ The press that opens the offer drops an armed placement first.
 | its card closed with X | an ordinary decision's hold goes, stays stopped; an interrupt's stays |
 | one of several decisions answered | hold stays until none holds and no interrupt is pending |
 | scene closed with a decision or interrupt still holding | the decision hold is raised again, also over a player who had played past the interrupt |
-| system screen closed | holds again only if the clock is already stopped |
-| modal closed, no other hold | gives back RUN or STOP |
+| finance bill or phone closed, interrupt pending | the same: both sit at the stack's scene rank, so the clock stays stopped, also if it was running when they opened |
+| Save / Load, settings or pause menu closed, interrupt pending | raised again only if the clock is stopped; a player who ran past the interrupt keeps running |
+| modal closed, no other hold, no interrupt pending | gives back RUN or STOP |
 | election result dismissed, defeat | to the menu |
 
 The clock's line ("Paused: … needs an answer.") shows only while the decision hold stands. The programme's line
@@ -103,7 +104,7 @@ shows while its hold does. A player's pause has no line.
 | load that reads | new main: STOP at the saved speed, then INTERRUPT / PROGRAMME if pending. An owed speed is lost |
 | load that fails | only the Save / Load hold, which gives back |
 | window close during a month close | waits for the month, then the pause menu (MODAL) |
-| dev console `pause on/off` | the named state, and what open modals give back |
+| dev console `pause on/off` | the named state, and what open modals give back. `off` under a scene or a modal runs the clock with that hold still set: the dev tool's own state |
 | dev console `speed n`, month advance, staged event | a hand-picked speed; days advance by hand; a staged event is an arrival |
 
 ## Outside the owner

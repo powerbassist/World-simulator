@@ -672,7 +672,7 @@ The embassies, the capitals and the runner's verdict; two items measured and lef
 
 Below the V5.1 bar, from `code-review 33 high` (none met it):
 
-- **`message_stack.clear()` runs the `card_dismissed` handler for every card**, plain ones included, before the load resets `_paused_for_decision` and `_unseen_events`: a load from a decision-paused game can briefly set `_clock.paused = false` until the load's own `paused = true` a few lines on. No tick runs between, and the old event-card loop had the same order; moving the flag resets above the clear would remove the ordering.
+- ~~**A load clears the desk's cards before it resets the decision pause**, so the clock could briefly run.~~ **Closed:** a load now builds a new game scene (`src/ui/game_reload.gd`), and the clock's pause has one owner ([clock states](design/clock-states.md)).
 - **`test_load_hygiene` asserts the ribbon's title only**, not its cells (same dirty flag), and reads `message_stack._cards` and `ribbon._title` (private), as `test_statute_surfaces` already does.
 - **A loaded game never gets the "Your term" card** (by the existing comment: "a loaded save never receives it"); an in-game load used to keep, and refresh, the discarded game's card by accident. Not a regression, but the one-line "win the vote by MAY 2027" reminder is gone for loaded games.
 
