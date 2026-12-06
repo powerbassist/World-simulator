@@ -128,6 +128,10 @@ func _run() -> void:
 	legend.show()
 	if sheet.river_sample_px(0.0) < 1.0 or sheet.river_sample_px(22.2) < 1.0:
 		_fail("the River sample is under 1 px: at interface size 1.0 it covers no pixel row and reads as an absent line")
+	for id: String in legend._buttons:  # picked and not: the spec's 13 px, as the sheet's rows
+		var px: int = (legend._buttons[id] as Button).get_theme_font_size("font_size")
+		if px != 13:
+			_fail("the plate's %s row is %d px, the spec says 13" % [id, px])
 	_row_words_keep_their_size(sheet)
 	_samples_follow_camera(sheet)
 	_strip_width(legend)
