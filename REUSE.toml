@@ -327,6 +327,8 @@ SPDX-License-Identifier = "LicenseRef-PublicDomain"
 # both public domain. Declared after the Blue Marble block so it wins for these.
 path = [
   "assets/map/ground_europe.*",
+  "assets/map/ground_L*.gpack",
+  "assets/map/ground_pyramid.json",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["NOAA NCEI (ETOPO 2022)", "Natural Earth (geometry)"]
