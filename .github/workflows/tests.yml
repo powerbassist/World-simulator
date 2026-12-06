@@ -198,6 +198,8 @@ jobs:
           pip install --quiet numpy scipy pillow==10.4.0
           python tools/ground_generate.py --selftest
           python tools/ground_generate.py --check
+      - name: Region geometry selftest (dissolve, shared-border simplify, NUTS 2021 codes; no data)
+        run: python tools/geo_shapes.py --selftest
       - name: Voice pipeline selftest (no network)
         run: python tools/voice_pipeline.py --selftest
       - name: Element catalogue selftest (synthetic frames, no Godot)

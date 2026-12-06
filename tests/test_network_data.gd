@@ -24,7 +24,7 @@ func _init() -> void:
 	var roads := _lines("roads_egm.geojson", "LineString")
 	var roads_ne := _lines("roads_ne.geojson", "LineString")
 	var rail := _lines("rail_ne.geojson", "LineString")
-	_check(roads["edges"].size() == 554, "EGM roads route 554 edges, got %d" % roads["edges"].size())
+	_check(roads["edges"].size() == 551, "EGM roads route 551 edges, got %d" % roads["edges"].size())
 	var union := {}
 	for row in roads["edges"] + roads_ne["edges"]:
 		var key := "%s %s" % [row[0], row[1]]
@@ -32,8 +32,8 @@ func _init() -> void:
 		_check(not union.has(key), "road edge %s is in one road file only" % key)
 		_check(float(row[2]) > 0.0, "road edge %s has a length" % key)
 		union[key] = true
-	_check(union.size() == 598, "the two road files carry 598 edges, got %d" % union.size())
-	_check(rail["edges"].size() == 504, "NE rail routes 504 edges, got %d" % rail["edges"].size())
+	_check(union.size() == 595, "the two road files carry 595 edges, got %d" % union.size())
+	_check(rail["edges"].size() == 501, "NE rail routes 501 edges, got %d" % rail["edges"].size())
 	# The file table of docs/network-data-gate.md: a layer cut short is as wrong as a lost edge.
 	_size("roads_egm.geojson", roads, 863, 22085)
 	_size("roads_ne.geojson", roads_ne, 62, 1931)
@@ -118,7 +118,7 @@ func _points(name: String, count: int, nations: int) -> void:
 
 ## OpenStreetMap's attributes, ODbL, in their own file: edges inside the nations imported,
 ## each with its shares. From the Europe extract of 2026-12-04, so every nation of the regions
-## is named and 456 of the 640 edges have a row. #472 routed 28, 20 and 31 edges inside DEU,
+## is named and 453 of the 638 edges have a row. #472 routed 28, 20 and 31 edges inside DEU,
 ## FRA and POL, and the Europe build keeps them.
 func _speeds() -> void:
 	var file := _json(DIR + "rail_speed_osm.json")
@@ -131,7 +131,7 @@ func _speeds() -> void:
 		_check(roster.has(nation), "speeds: %s is a nation of the regions" % nation)
 		named[nation] = true
 	_check(named.size() == 41, "the speed file names 41 nations, got %d" % named.size())
-	_check(file.get("edges", []).size() == 456, "OSM gives 456 edges a speed, got %d" % file.get("edges", []).size())
+	_check(file.get("edges", []).size() == 453, "OSM gives 453 edges a speed, got %d" % file.get("edges", []).size())
 	var inside := {}
 	for row in file.get("edges", []):
 		var key := "%s %s" % [row["a"], row["b"]]
