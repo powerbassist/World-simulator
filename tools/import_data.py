@@ -1047,19 +1047,24 @@ def build_geo(region_geo):
     national line and the region edges are the same vertices -- the map draws the home mark
     and every border from this file and the regions from that one, and when the two came from
     different sources (NE 1:50m against EuroGlobalMap) the line ran beside the edge it
-    outlines. Natural Earth supplies only each nation's label anchor, which stays as it was.
+    outlines. Natural Earth supplies each nation's label anchor, which stays as it was, and the
+    outlying islands no region reaches (Jan Mayen: its NUTS code is outside the game's regions):
+    a 1:50m ring of the nation, DRAWN_MIN_AREA or larger, whose box touches no region of anyone.
     """
     path = SOURCES / "ne_50m_admin_0_countries.geojson"
     with open(path, encoding="utf-8") as f:
         ne = json.load(f)
 
-    labels = {}
+    labels, rings = {}, {}
     for feature in ne["features"]:
         # Never ISO_A3 -- it is "-99" for France in this dataset.
         adm0 = feature["properties"].get("ADM0_A3")
         adm0 = GEO_ALIASES.get(adm0, adm0)
         if adm0 in NATIONS:
             labels[adm0] = label_point(feature["properties"])
+            geom = feature["geometry"]
+            parts = geom["coordinates"] if geom["type"] == "MultiPolygon" else [geom["coordinates"]]
+            rings[adm0] = [part[0] for part in parts if not bbox_outside(part[0])]
 
     polygons = {}
     for feature in region_geo["features"]:
@@ -1069,16 +1074,27 @@ def build_geo(region_geo):
     if missing:
         sys.exit(f"missing regions or label anchor for: {missing}")
 
+    boxes = [ring_box(poly[0]) for parts in polygons.values() for poly in parts]
     features = []
     for nid in sorted(NATIONS):
         props = {"id": nid}
         props.update(labels.get(nid, {}))
+        outlying = [[clean_ring(ring)] for ring in rings.get(nid, ())
+                    if bbox_area(ring) >= DRAWN_MIN_AREA and not any(boxes_touch(ring_box(ring), b) for b in boxes)]
         features.append({
             "type": "Feature",
             "properties": props,
-            "geometry": {"type": "MultiPolygon", "coordinates": dissolve(polygons[nid])},
+            "geometry": {"type": "MultiPolygon", "coordinates": dissolve(polygons[nid]) + outlying},
         })
     return {"type": "FeatureCollection", "features": features}
+
+
+def ring_box(ring):
+    return (min(p[0] for p in ring), min(p[1] for p in ring), max(p[0] for p in ring), max(p[1] for p in ring))
+
+
+def boxes_touch(a, b):
+    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
 def build_world():
