@@ -1118,15 +1118,17 @@ func _draw_raster(canvas: CanvasItem) -> void:
 	# panned to where the ground feathers out -- the photograph is what shows
 	# through, so it draws.
 	var core := _ground_bounds.grow(-_ground_feather_deg)
-	if not (a >= 1.0 and (core.encloses(visible_lonlat_rect()) or MapGround.flat_alpha(_zoom) >= 1.0)):
+	if not (a >= 1.0 and core.encloses(visible_lonlat_rect())):
 		if _texture == null:
 			canvas.draw_rect(Rect2(Vector2.ZERO, size), SEA)
 		else:
 			var top_left := _lonlat_to_screen(MapRaster.LON_MIN, MapRaster.LAT_MAX)
 			var bottom_right := _lonlat_to_screen(MapRaster.LON_MAX, MapRaster.LAT_MIN)
 			canvas.draw_texture_rect(_texture, Rect2(top_left, bottom_right - top_left), false)
+	# Every frame, not only with the ground: the photograph draws through this material
+	# too, and a stale 1.0 would paper it over after a deep zoom and a jump out.
+	_ground_material.set_shader_parameter("flat_amount", MapGround.flat_alpha(_zoom))
 	if a > 0.0:
-		_ground_material.set_shader_parameter("flat_amount", MapGround.flat_alpha(_zoom))
 		var g_tl := _lonlat_to_screen(_ground_bounds.position.x, _ground_bounds.end.y)
 		var g_br := _lonlat_to_screen(_ground_bounds.end.x, _ground_bounds.position.y)
 		canvas.draw_texture_rect(_ground, Rect2(g_tl, g_br - g_tl), false, Color(1.0, 1.0, 1.0, a))

@@ -773,9 +773,19 @@ func _check_roads_staged() -> bool:
 				_fail("MAX_ZOOM is not reachable: zoom %s, want 32" % map.zoom())
 			if not net.layer_node("waterway").visible:
 				_fail("waterways are not drawn at zoom 32")
+			var flat: float = (map.get("_ground_material") as ShaderMaterial).get_shader_parameter("flat_amount")
+			if not is_equal_approx(flat, 1.0):
+				_fail("the ground is not flat at zoom 32 (flat_amount %s)" % flat)
+			map.set_zoom_for_test(1.0)
 			_stage = 4
-			return true
 		4:
+			# A stale 1.0 here would paper the photograph over after a deep zoom.
+			var back: float = (map.get("_ground_material") as ShaderMaterial).get_shader_parameter("flat_amount")
+			if not is_equal_approx(back, 0.0):
+				_fail("flat_amount stayed %s after zooming back out" % back)
+			_stage = 5
+			return true
+		5:
 			return true
 	return false
 
