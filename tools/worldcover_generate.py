@@ -11,7 +11,7 @@ Source: ESA WorldCover 10 m 2021 v200 (CC BY 4.0), the public esa-worldcover buc
 ESA_WorldCover_10m_2021_v200_<tile>_Map.tif per 3 x 3 degree land tile. Each is a cloud-optimised
 GeoTIFF: the header and its overviews come first, the 10 m level last. Level 4 of 7 (2250 px per tile,
 750 px/deg, 148 m) is read by two range requests (the first 512 KiB, then the rest up to the end of
-that level's last tile): about 0.94 MB a tile instead of 74 MB. What is written to --src is that
+that level's last tile): 0.04 to 1.26 MB a tile (0.5 on average) instead of 74 MB. What is written to --src is that
 PREFIX of the file under <tile>_Map.l4.tif; it is not a whole TIFF and only its level 4 can be read.
 --src is a folder outside the repo, of its own; read it with `python -I`, so a planted module in it
 cannot be imported.
@@ -59,6 +59,7 @@ HEAD_BYTES = 524288         # the first range: every IFD of the file fits in it
 PPD = 128                   # the ground's level 128
 CAP_MB = 400                # stop above this many MB written to --src
 WORKERS = 4
+MANIFEST = "manifest.json"  # the tiles --download expects, so --bake can tell an interrupted download
 
 CLASSES = ["not tinted", "trees", "open", "built-up", "bare", "snow and ice"]
 # WorldCover code -> class; anything not listed (80 water, 90 herbaceous wetland, 0 no data) is 0.
@@ -110,6 +111,8 @@ def list_tiles(extent) -> list[tuple[str, int]]:
 def _range(key: str, a: int, b: int) -> bytes:
     req = urllib.request.Request(BUCKET + key, headers={"Range": "bytes=%d-%d" % (a, b)})
     with urllib.request.urlopen(req, timeout=120) as resp:
+        if urllib.parse.urlsplit(resp.geturl()).netloc != urllib.parse.urlsplit(BUCKET).netloc:
+            sys.exit("%s was redirected off the bucket's host: refusing" % key)
         if resp.status != 206:
             sys.exit("%s: the server ignored the range request (%d)" % (key, resp.status))
         return resp.read()
@@ -127,9 +130,12 @@ def overview_end(head: bytes) -> int:
     """First byte past the 148 m level's last tile, from the IFDs in the first range."""
     import io
     import tifffile
-    with tifffile.TiffFile(io.BytesIO(head)) as tif:
-        page = overview_page(tif)
-        return max(o + n for o, n in zip(page.dataoffsets, page.databytecounts))
+    try:
+        with tifffile.TiffFile(io.BytesIO(head)) as tif:
+            page = overview_page(tif)
+            return max(o + n for o, n in zip(page.dataoffsets, page.databytecounts))
+    except tifffile.TiffFileError as err:
+        sys.exit("the IFDs do not fit in the first %d bytes (%s): raise HEAD_BYTES" % (len(head), err))
 
 
 def read_overview(path: Path):
@@ -161,6 +167,7 @@ def download(extent, src: Path, cap_mb: int) -> None:
     tiles = list_tiles(extent)
     have = sum(f.stat().st_size for f in src.glob("*_Map.l4.tif"))
     print("%d tiles, %.0f MB already in %s" % (len(tiles), have / 1e6, src))
+    (src / MANIFEST).write_text(json.dumps([k for k, _s in tiles], indent=0) + "\n", encoding="utf-8", newline="\n")
     todo = [k for k, _s in tiles if not (src / (k.split("/")[-1][:-len("_Map.tif")] + "_Map.l4.tif")).exists()]
     total = have
     with ThreadPoolExecutor(WORKERS) as pool:
@@ -210,8 +217,12 @@ def bake(extent, src: Path) -> None:
     lon_min, lon_max, lat_min, lat_max = extent
     out = np.zeros(((lat_max - lat_min) * PPD, (lon_max - lon_min) * PPD), dtype=np.uint8)
     files = sorted(src.glob("*_Map.l4.tif"))
-    if not files:
-        sys.exit("no *_Map.l4.tif in %s -- run --download first" % src)
+    if not (src / MANIFEST).exists():
+        sys.exit("no %s in %s -- run --download first" % (MANIFEST, src))
+    want = {k.split("/")[-1][:-len("_Map.tif")] + "_Map.l4.tif" for k in json.loads((src / MANIFEST).read_text(encoding="utf-8"))}
+    missing = sorted(want - {f.name for f in files})
+    if missing:
+        sys.exit("%d of %d tiles missing (%s ...): run --download again" % (len(missing), len(want), missing[0]))
     for f in files:
         ll = parse_key(f.name.replace("_Map.l4.tif", "_Map.tif"))
         if ll is None or not in_extent(ll[0], ll[1], extent):
@@ -263,7 +274,7 @@ def check() -> int:
 
 def selftest() -> int:
     """No data, no network: the name and extent filter, the fold, the area vote, the tile's place on
-    the ground's grid, and the byte cap's arithmetic."""
+    the ground's grid."""
     assert parse_key("v200/2021/map/ESA_WorldCover_10m_2021_v200_N48E000_Map.tif") == (48, 0)
     assert parse_key("v200/2021/map/ESA_WorldCover_10m_2021_v200_S03W045_Map.tif") == (-3, -45)
     assert parse_key("v200/2021/map/ESA_WorldCover_10m_2021_v200_N48E000_Map.tif.aux.xml") is None
@@ -320,7 +331,7 @@ def main() -> int:
         return check()
     if args.count:
         tiles = list_tiles(ground_extent())
-        print("%d tiles, %.1f GB of full-resolution files; the level read is about 0.94 MB of each"
+        print("%d tiles, %.1f GB of full-resolution files; the level read is about 0.5 MB of each on average"
               % (len(tiles), sum(s for _k, s in tiles) / 1e9))
         return 0
     if (args.download or args.bake) and args.src is None:
