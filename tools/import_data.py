@@ -1784,6 +1784,18 @@ REGION_NAME_FIX = {
 }
 
 
+def geometry_source(nid):
+    """What the drawing of a nation's regions is from, for the register's _source: the
+    licence audit reads it, so each nation says its own."""
+    ne = {cc for _, cc, _ in NE_NUTS.values()}
+    if nid in ADMIN1_NATIONS or nid in SINGLE_REGION:
+        return "Natural Earth admin-1 10m (public domain)"
+    if NUTS_COUNTRY[nid] in ne:
+        return ("Natural Earth admin-1 10m (public domain) grouped to NUTS %d regions"
+                % REGION_NUTS_VINTAGE)
+    return "EuroGlobalMap 2026 NUTS3 as NUTS %d" % REGION_NUTS_VINTAGE
+
+
 def load_region_names():
     """{NUTS code: name} from the Eurostat population tables' own geo labels, 2022 over
     2019. Eurostat tags a label "(NUTS 2021)" where the same name exists in two vintages."""
@@ -1852,10 +1864,15 @@ def inject_ne_nuts(nuts, names):
             sys.exit(f"{cc}: NE_NUTS groups {len(mine)} of {count} admin-1 units, each once")
 
 
-@cache
 def load_nuts():
-    """{level: {NUTS 2021 code: feature}} for the levels REGION_LEVEL uses. Cached: the
-    dissolve takes about a minute and build_region_graph reads the same geometry."""
+    """{level: {NUTS 2021 code: feature}} for the levels REGION_LEVEL uses, a fresh dict
+    each call: inject_admin1 adds to it, and the next reader must not see that."""
+    return {level: dict(regions) for level, regions in _load_nuts().items()}
+
+
+@cache
+def _load_nuts():
+    # Cached: the dissolve takes about a minute and build_region_graph reads the same geometry.
     path = SOURCES / EGM_SOURCE
     if not path.exists():
         sys.exit(f"missing {path.relative_to(ROOT)} -- see docs/data-sources.md")
@@ -2052,6 +2069,8 @@ def build_region_graph(registers, nuts):
         for a, b in itertools.combinations(sorted(owners), 2):
             pairs.add((a, b))
 
+    pairs |= ADJACENCY_LAND
+
     # The features are already resolved per code for the vertex pass; kept so
     # the principal-point fallback reads the same geometry the adjacency did.
     features_by_code = {
@@ -2129,7 +2148,7 @@ def build_region_graph(registers, nuts):
         sys.exit("tran_r_net returned no rows for the register's codes")
 
     payload = {
-        "_source": (f"EuroGlobalMap 2026 NUTS3 as NUTS {REGION_NUTS_VINTAGE} shared-vertex adjacency "
+        "_source": (f"EuroGlobalMap 2026 NUTS3 and Natural Earth admin-1 as NUTS {REGION_NUTS_VINTAGE}, shared-vertex adjacency "
                     f"(every ring, holes included); great-circle km between principal "
                     f"cities; Eurostat tran_r_net {TRANSPORT_BRANCH} {TRANSPORT_UNIT} "
                     f"{TRANSPORT_YEAR}; {len(SEA_LINKS)} sea links authored"),
@@ -2423,7 +2442,15 @@ ADJACENCY_HITS = 10
 # the north-west of Romania against Chernivtsi, which meet at the Ukrainian tripoint only
 # (the pair the sweep above already kept out at ten, back at eleven). A strait is a sea
 # link's job (SEA_LINKS), and the graph keeps its component count.
-ADJACENCY_NOT_LAND = {("EL42", "TR3"), ("EL42", "TR6"), ("RO11", "UA77")}
+ADJACENCY_NOT_LAND = {("EL42", "TR3"), ("EL42", "TR6"), ("RO11", "UA77"), ("HU23", "RS12")}
+# HU23 (Baranya) against Vojvodina: EuroGlobalMap's Hungary and Natural Earth's Serbia come
+# within 4.7 km at the nearest and 4 vertices lie under the tolerance -- Baranya touches
+# Croatia only (checked at full resolution, review of #529).
+# The one border the shared-vertex rule misses: Bacs-Kiskun (HU33) and Croatia's Pannonian
+# region (HR02) meet at the Hercegszanto tripoint, which EuroGlobalMap draws 0.005 deg
+# (about 400 m) apart on each side, so no vertex is shared. GISCO had it as one edge and it
+# is a real, short border (checked at full resolution, same review).
+ADJACENCY_LAND = {("HR02", "HU33")}
 
 # Region per admin-1 unit for these, dissolved to ONE region for the single-region
 # two (the LUX precedent). Moldova is dissolved from its 40 admin-1 units rather
@@ -2750,9 +2777,9 @@ def build_regions():
         nat_window = natural[nid]["window"]
         files[nid] = {
             "_source": ("Eurostat demo_r_pjangrp3 NUTS %d (%d); "
-                        "EuroGlobalMap 2026 NUTS3 as NUTS %d; GeoNames cities15000; "
+                        "%s; GeoNames cities15000; "
                         "%s%s%s"
-                        % (entry["level"], entry["year"], REGION_NUTS_VINTAGE,
+                        % (entry["level"], entry["year"], geometry_source(nid),
                            ("population proxy -- %s, so gdp_share is the "
                             "population share, unemployment_rel is 1.0 and the mix is the "
                             "national mix" % PROXY_SERIES[nid]["why"]

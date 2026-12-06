@@ -354,8 +354,10 @@ def _wkb(b, o=0):
     """(polygons, next offset) of one WKB Polygon or MultiPolygon, 2D or Z."""
     e = "<" if b[o] == 1 else ">"
     t = struct.unpack_from(e + "I", b, o + 1)[0]
+    if t >= 4000:  # EWKB flag bits (Z, M, SRID): not what a GeoPackage stores
+        raise ValueError("WKB type %#x is EWKB" % t)
     o += 5
-    dims = 3 if t // 1000 in (1, 3) else 2
+    dims = (2, 3, 3, 4)[t // 1000]  # ISO: plain, Z, M, ZM
     if t % 1000 == 3:
         n = struct.unpack_from(e + "I", b, o)[0]
         o += 4
@@ -381,6 +383,8 @@ def _wkb(b, o=0):
 def gpkg_polygons(blob):
     """The polygons of a GeoPackage geometry blob: an 8-byte header, an envelope the
     flags size, then WKB."""
+    if blob[3] & 0x10:  # the header's empty-geometry flag
+        return []
     envelope = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[(blob[3] >> 1) & 7]
     return _wkb(blob, 8 + envelope)[0]
 
@@ -497,6 +501,18 @@ def selftest():
     twin = _unpinch([[0, 0], [4, 0], [6, -1], [6, 1], [4, 0], [4, 4], [0, 4], [0, 0]])
     assert len(twin) == 2 and twin[1] == [[4, 0], [6, -1], [6, 1], [4, 0]], twin
     assert _unpinch(_square(0, 0)[0]) == _square(0, 0)
+    # WKB: a polygon of every ISO dimension reads its x, y; EWKB and an empty blob are refused or empty
+    for kind, dims in ((3, 2), (1003, 3), (2003, 3), (3003, 4)):
+        corners = [(0, 0), (1, 0), (1, 1), (0, 0)]
+        wkb = struct.pack("<BIII", 1, kind, 1, 4) + b"".join(
+            struct.pack("<%dd" % dims, x, y, *([9.0] * (dims - 2))) for x, y in corners)
+        assert _wkb(wkb)[0] == [[[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]]]], kind
+    try:
+        _wkb(struct.pack("<BII", 1, 0x80000003, 0))
+        raise AssertionError("EWKB accepted")
+    except ValueError:
+        pass
+    assert gpkg_polygons(b"GP" + bytes([0, 0x11, 0, 0, 0, 0])) == []
     print("geo_shapes selftest ok")
 
 
