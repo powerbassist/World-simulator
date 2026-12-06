@@ -915,6 +915,16 @@ def cmd_selftest(w: World, args) -> int:
     assert _crossings(a, b, segs) == (3, 2), _crossings(a, b, segs)
     assert _classify(float("nan")) == "water" and _classify(1.9) == "plain" and _classify(12.0) == "mountain"
     assert _hm(2.5) == "2:30" and _hm(3.996) == "4:00"
+    # The import's keep-faster rule, on an NE-only edge and an OSM-priced one: a slower re-route
+    # never replaces what the edge had, a faster one does.
+    w.region_nation.update({"ZZ3": "ZZZ", "ZZ4": "ZZZ"})
+    w.rail_ne[("ZZ3", "ZZ4")] = 100.0
+    fast = {"km": 100.0, "speed": {">=250": 1.0}, "electrified": 1.0}
+    slow = {"km": 100.0, "speed": {"0-100": 1.0}, "electrified": 0.0}
+    w.merge_rows({"one_hop": {"ZZ3-ZZ4": slow, "ZZ1-ZZ2": slow}, "express": []})
+    assert ("ZZ3", "ZZ4") not in w.rail_osm and w.rail_osm[("ZZ1", "ZZ2")]["speed"] == {">=250": 0.5, "none": 0.5}
+    w.merge_rows({"one_hop": {"ZZ3-ZZ4": fast}, "express": []})
+    assert w.rail_osm[("ZZ3", "ZZ4")]["speed"] == {">=250": 1.0}
     print("selftest OK")
     return 0
 
