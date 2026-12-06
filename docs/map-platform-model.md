@@ -30,8 +30,8 @@ stepping would have been a defect here: game speed would scale with monitor refr
 of a 1.0 day/sec clock reads whole days: 1.12 = 9/8 and 0.99 = 8/8 are quantization, not
 rate. The 0.50 = 4/8 means the clock ran ~4 of the 8 sampled seconds — something paused
 or starved it, and render cost is not a candidate. The likeliest biter is the V2.9
-decision-arrival pause (`_paused_for_decision`), which fires whenever an event lands on an
-idle run; P4's instrument did not record pause state.
+decision-arrival pause (today the decision hold, [clock states](design/clock-states.md)), which
+fires whenever an event lands on an idle run; P4's instrument did not record pause state.
 
 **Measured under P4's exact regime** (vsync ON, 1440p, speed 1, clock running, days
 counted from the clock's own signal, pause state logged): **0.999 days/sec at the opening
