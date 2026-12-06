@@ -111,6 +111,22 @@ static func _choice(action: Dictionary, label: String, short: String, tags: Arra
 		"disabled": bool(action.get("disabled", false)), "tip": String(action.get("tooltip", ""))}
 
 
+## EventPoints.of costs up to 17.7 ms on the heaviest event (QA #514 R2) and this page is read on every redraw, so it is
+## asked once per (game, month, event). A static, as proposal_note's: the month's key drops the last month's answers.
+static var _points := {}
+static var _points_month := ""
+
+
+static func _booked(main, event_id: String) -> Dictionary:
+	var month := "%d|%d|%d" % [main._state.get_instance_id(), main._state.year, main._state.month]
+	if month != _points_month:
+		_points.clear()
+		_points_month = month
+	if not _points.has(event_id):
+		_points[event_id] = EventPoints.of(main._state, main._loader, event_id)
+	return _points[event_id]
+
+
 static func _event(main, id: String, event_id: String, file: Dictionary) -> Dictionary:
 	var ns = main._state.player()
 	var ev = Events.event_by_id(main._loader, event_id)
@@ -132,7 +148,7 @@ static func _event(main, id: String, event_id: String, file: Dictionary) -> Dict
 		who = _who(main, speaker, quote)
 	var choices: Array = []
 	var actions: Array = file["actions"]
-	var booked := EventPoints.of(main._state, main._loader, event_id)
+	var booked := _booked(main, event_id)
 	for i in mini(actions.size(), ev.choices.size()):
 		var choice: Dictionary = ev.choices[i]
 		var tags := EffectTags.of(choice, EffectTags.booked(main._state, main._loader, choice))

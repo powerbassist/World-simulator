@@ -545,6 +545,7 @@ func _check_the_folder_and_the_other_rows() -> void:
 	ns.event_queue.clear()
 	_check_a_carded_file_in_the_folder()
 	_check_the_revenue_rows()
+	_check_the_points_are_asked_once_a_month()
 
 
 ## A carded event on the Folder is answered through the card's own door and main's handler, not _on_choose.
@@ -572,6 +573,18 @@ func _check_a_carded_file_in_the_folder() -> void:
 	folder._process(0.0)
 	if folder.selected() != "file:" + other:
 		_fail("answering another file shows the last event's answer: %s" % folder.selected())
+
+
+## EventPoints.of is 5 to 18 ms and the page is read on every redraw (QA #514 R2): one answer a month and event.
+func _check_the_points_are_asked_once_a_month() -> void:
+	var event_id: String = _main._loader.events[0].id
+	var first: Dictionary = FileRead._booked(_main, event_id)
+	first["probe"] = true
+	if not FileRead._booked(_main, event_id).has("probe"):
+		_fail("the points of an event were worked out again within the month")
+	_main._state.month = _main._state.month % 12 + 1
+	if FileRead._booked(_main, event_id).has("probe"):
+		_fail("last month's points answered the next month")
 
 
 ## A tax and the other revenue say their own sentence (no event is needed: the rows read the query's money alone).
