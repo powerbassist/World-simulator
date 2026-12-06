@@ -81,6 +81,7 @@ const QuietMonth = preload("res://src/sim/quiet_month.gd")
 const Speakers = preload("res://src/sim/speakers.gd")
 const FrontPage = preload("res://src/sim/front_page.gd")
 const FrontPageK = preload("res://src/sim/front_page_constants.gd")
+const EventPoints = preload("res://src/sim/event_points.gd")
 
 
 ## Runs for every nation so the register shape is uniform and duplicate_state()
@@ -668,7 +669,9 @@ static func _resolve(state, ns, loader, ev, choice: Dictionary, defaulted: bool,
 		applied = choice.get("effects", {}).duplicate()
 		for fiscal_key in ["tax_rates_pct", "spending_pct_gdp", "company", "other_revenue_pct_gdp"]:
 			applied.erase(fiscal_key)
-	Legislature.apply_effects(state, ns, applied, loader, "events")
+	# Through EventPoints, the one helper the card's figures come from: what each group's Events
+	# line moved is the record's "booked" below, the same number the card showed.
+	var booked: Dictionary = EventPoints.apply(state, ns, applied, loader)
 
 	# The same one-month floor as _deliver's, applied at the other end of the
 	# occasion: a desk entry that DEFAULTS this tick (_tick_countdowns runs first)
@@ -712,6 +715,7 @@ static func _resolve(state, ns, loader, ev, choice: Dictionary, defaulted: bool,
 		"year": int(state.year),
 		"month": int(state.month),
 		"category": ev.category,
+		"booked": booked,  # {bloc: points} on the Events line; absent on a row saved before it: no figure
 	}
 	# Only for a sited event, and only when the name resolved: an absent key is what
 	# every record before V3.5 carried, and a missing figure is an em dash, never "".

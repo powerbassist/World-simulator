@@ -49,16 +49,16 @@ scan() {  # ALL_PATTERNS PLACES_PATTERNS, run from the repository's top level
   #   guards content.
   # - The vendored Impeccable design skill (Apache-2.0, see REUSE.toml): its font
   #   index lists real typefaces by name. Agent tooling, not game content.
-  # - V3.7 Phase B3: the portrait reference attribution is the ONE committed
-  #   file where real names must appear -- the Commons photo licences for the
-  #   img2img references require crediting the source works. The
-  #   fictionalization rule still guards every other file, and the names here
-  #   are source-credits, not content. See docs/fictionalization.md.
+  # - V3.7 Phase B3: the portrait reference attribution, and the credits made from
+  #   it that the game ships (PORTRAIT_CREDITS.txt), are where real names must
+  #   appear -- the Commons photo licences for the img2img references require
+  #   crediting the source works. The fictionalization rule still guards every
+  #   other file. See docs/fictionalization.md.
   rc=0
   git --no-pager grep -I -n -F -w -f "$1" -- . \
     ':(exclude)tools/banned_names.txt' ':(exclude)tools/check_names.sh' \
     ':(exclude).obsidian' ':(exclude).claude/skills/impeccable' \
-    ':(exclude)docs/portrait-attribution.md' || rc=$?
+    ':(exclude)docs/portrait-attribution.md' ':(exclude)PORTRAIT_CREDITS.txt' || rc=$?
   case "$rc" in 0) found=1 ;; 1) ;; *) echo "check_names: git grep failed ($rc)" >&2; return 2 ;; esac
   if [ -s "$2" ]; then
     rc=0
@@ -86,6 +86,7 @@ selftest() (  # a subshell: its cd and its trap end with it
   echo "Vexmont Draal in minified JS" > .obsidian/plugins/main.js
   echo "Vexmont Draal, a typeface" > .claude/skills/impeccable/fonts.md
   echo "credit: Vexmont Draal" > docs/portrait-attribution.md
+  echo "credit: Vexmont Draal" > PORTRAIT_CREDITS.txt
   echo "Vexmont Draal" > tools/banned_names.txt
   echo '{"name": "Quellport Steel"}' > data/companies/firm.json
   echo "the harbour of Quellport" > docs/city.md

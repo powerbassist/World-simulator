@@ -1,0 +1,139 @@
+"""PORTRAIT_CREDITS.txt, the photo credits the game ships, from docs/portrait-attribution.md.
+
+Dev only, never shipped, stdlib only. Each photo is credited by author, licence with its link,
+"modified" and its Commons page by page id, so the credits screen carries them and works
+offline. Left out (parent's licence call, 2026-12-05): the character each photo became, and the
+file title or any link that spells it, because those name the person the character plays on.
+Rows are sorted by page id, so their order says nothing either.
+
+  python tools/portrait_credits.py --write | --check | --selftest
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+RECORD = ROOT / "docs" / "portrait-attribution.md"
+OUT = ROOT / "PORTRAIT_CREDITS.txt"
+
+# The one link shipped: by page id, so it spells no file name.
+LINK = r"https://commons\.wikimedia\.org/w/index\.php\?curid=(?P<page>\d+)"
+ROW = re.compile(r'^`\w+` \(as [^)]*\): "File:.+?" — (?P<author>.+?), '
+                 r'(?P<licence>cc0|public domain|pdm-owner|cc by(?:-sa)? \d\.\d(?: [a-z]{2})?)\. '
+                 r'(?P<link>' + LINK + r')$')
+# A derived work's author field can open with the original's file name.
+LEADING_FILE = re.compile(r"^\S+\.(?:jpe?g|png): ", re.I)
+FILE_NAME = re.compile(r"\.(?:jpe?g|png)\b|File:", re.I)
+# Page ids shipped without an author: CC0 owes none, and this one's author field names the
+# person pictured (parent's licence call, 2026-12-05).
+UNNAMED = frozenset({192772751})
+
+HEAD = """PORTRAIT PHOTOGRAPHS
+
+Many portraits in this game are AI-generated pictures made with one of the photographs
+credited below as the starting image. Each photograph was modified: redrawn image to image
+into a new bust (also in other expressions), its background removed, cropped and resized.
+The portraits made this way are licensed CC BY-SA 4.0,
+https://creativecommons.org/licenses/by-sa/4.0/. No photographer or person pictured
+endorses this game. Each photograph is on Wikimedia Commons; the source link after its
+credit opens its page.
+"""
+
+
+def licence(tag):
+    """The licence's name and its link."""
+    if tag == "cc0":
+        return "CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/"
+    if not tag.startswith("cc "):
+        return "public domain"
+    kind, version, *country = tag[3:].split(" ")
+    path = "/".join([kind, version, *country])
+    name = " ".join(["CC", kind.upper(), version, *(c.upper() for c in country)])
+    return "%s, https://creativecommons.org/licenses/%s/" % (name, path)
+
+
+def build(record, unnamed=UNNAMED):
+    """The shipped text. A row that does not parse stops it: a photo is never left uncredited."""
+    rows = {}
+    for chunk in re.split(r"(?m)^- (?=`)", record)[1:]:
+        # A row ends at a blank line or a heading; what follows the last row is not part of it.
+        flat = " ".join(re.split(r"(?m)^(?:[ \t]*\r?$|#)", chunk)[0].split())
+        m = ROW.match(flat)
+        if not m:
+            raise ValueError("unreadable credit row, or no Commons page-id link at its end: " + flat[:160])
+        author = LEADING_FILE.sub("", m["author"])
+        if FILE_NAME.search(author):
+            raise ValueError("a file name in the author of: " + flat[:160])
+        page = int(m["page"])
+        by = "By %s. " % author
+        if page in unnamed:
+            if m["licence"].startswith("cc "):
+                raise ValueError("a licence that asks for the author, on an unnamed row: " + flat[:160])
+            by = ""
+        rows[page] = (by, licence(m["licence"]), m["link"])
+    return HEAD + "".join("\n%s%s. Modified. Source: %s" % rows[page] for page in sorted(rows)) + "\n"
+
+
+def selftest():
+    link = "https://commons.wikimedia.org/w/index.php?curid="
+    rows = ['- `BBB_y` (as Vex Draal): "File:Zed_Person.jpg" — Ann, cc by-sa 2.0. %s40' % link,
+            '- `AAA_x` (as Mo Quell): "File:Amber_(cropped).jpg" — Original: Bo',
+            'derivative work: Cy, cc by 2.5 se. %s9' % link,
+            '- `CCC_z` (as Ru V): "File:Mid.jpg" — Zed_Person.jpg: Dee, cc0. %s100' % link,
+            '- `DDD_w` (as Al Po): "File:Nil.jpg" — Eve, pdm-owner. %s7' % link]
+    record = "\n".join(["# T", "", "Intro.", "", *rows, "", "A footnote after the last row.", "", "## A heading", ""])
+    text = build(record)
+    assert text.startswith(HEAD)
+    # Sorted by page id.
+    assert text[len(HEAD):].split("\n") == [
+        "",
+        "By Eve. public domain. Modified. Source: %s7" % link,
+        "By Original: Bo derivative work: Cy. CC BY 2.5 SE, https://creativecommons.org/licenses/by/2.5/se/."
+        " Modified. Source: %s9" % link,
+        "By Ann. CC BY-SA 2.0, https://creativecommons.org/licenses/by-sa/2.0/. Modified. Source: %s40" % link,
+        "By Dee. CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/. Modified. Source: %s100" % link,
+        ""]
+    # No character, no person id, no file title -- not even one an author field repeats.
+    assert not any(s in text for s in ("Draal", "Quell", "AAA_x", "(as ", "Zed", "Amber", ".jpg"))
+    # A CC0 photo may go without its author; a licence that asks for the credit may not.
+    assert "\nCC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/. Modified. Source: %s100\n" % link in build(
+        record, unnamed={100})
+    try:
+        build(record, unnamed={40})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a CC BY-SA author was dropped")
+    for bad in ("Bo, all rights reserved. %s1" % link,  # an unknown licence
+                "Bo, cc0. ",  # no source link
+                "Bo, cc0. https://commons.wikimedia.org/wiki/File:Zed_Person.jpg",  # a link that spells it
+                "see Zed.png here, cc0. %s1" % link):  # a file name left in the author
+        try:
+            build('- `AAA_x` (as Mo Quell): "File:A.jpg" — %s\n' % bad)
+        except ValueError:
+            continue
+        raise AssertionError("passed: " + bad)
+    print("selftest ok")
+
+
+def main():
+    if sys.argv[1:] == ["--selftest"]:
+        selftest()
+        return 0
+    if sys.argv[1:] not in (["--write"], ["--check"]):
+        print(__doc__)
+        return 2
+    text = build(RECORD.read_text(encoding="utf-8"))
+    if sys.argv[1] == "--write":
+        OUT.write_text(text, encoding="utf-8", newline="\n")
+        print("wrote %s, %d lines" % (OUT.name, text.count("\n")))
+        return 0
+    if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
+        print("%s is stale: python tools/portrait_credits.py --write" % OUT.name)
+        return 1
+    print("portrait credits current")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
