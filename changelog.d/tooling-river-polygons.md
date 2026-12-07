@@ -1,1 +1,1 @@
-None: river widths and river surfaces are imported; nothing draws them to scale yet.
+Changed: Rivers are drawn to their real width where it is known.
