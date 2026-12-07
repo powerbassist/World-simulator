@@ -302,6 +302,25 @@ func _check_nation_mask() -> void:
 	var wet = RouteSearch.new(_nation_grid(false, true))
 	if not _run(wet, {"points": ends, "mode": PROBE_MODE, "home": "N1", "region_nation": nations}).get("ok", false):
 		_fail("a line whose only way round is by sea found no route: the sea must stay passable")
+	# A home island across the sea (the fixed link, spec 2): reached, its sea km priced x 10.
+	var island := {}
+	for j in 20:
+		for i in range(10, 20):
+			island[Vector2i(i, j)] = RK.WATER
+	var iso := _flat_grid(30, 20, 100, island)
+	var irg := PackedByteArray()
+	irg.resize(30 * 20 * 2)
+	for j in 20:
+		for i in 30:
+			irg.encode_u16((j * 30 + i) * 2, 1 if i < 10 else (0 if i < 20 else 2))
+	iso["region"] = irg
+	iso["region_ids"] = ["A", "E"]
+	var ferry := _run(RouteSearch.new(iso), {"points": ends, "mode": PROBE_MODE, "home": "N1",
+		"region_nation": {"A": "N1", "E": "N1"}})
+	if not ferry.get("ok", false) or float(ferry["km"]["water"]) <= 0.0:
+		_fail("a home island across the sea was not reached by a fixed link: %s" % [ferry.get("reason")])
+	elif absf(float(ferry["km"]["plain"]) + float(ferry["km"]["water"]) * RK.WATER_MULT - float(ferry["cost_km"])) > 1e-3:
+		_fail("the island line's sea km are not priced x %.0f: %s against cost %.3f" % [RK.WATER_MULT, ferry["km"], ferry["cost_km"]])
 	var shut = RouteSearch.new(_nation_grid(false))
 	var none := _run(shut, {"points": ends, "mode": PROBE_MODE, "home": "N1", "region_nation": nations})
 	if none.get("ok", true) or none.get("reason", "") != "no_route":
