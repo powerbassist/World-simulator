@@ -20,7 +20,8 @@ covers every nation (ALL).
 NE_DIR holds Natural Earth v5.1.2's railroads, rivers_lake_centerlines, lakes, ports and
 airports GeoJSON. --osm takes tools/osm_rail_extract.py's output, one per nation or one
 for them all (ALL, the Europe extract), with the extract's replication date. The same inputs
-give the same bytes. With the Europe extract the build peaks at 6.5 GB of memory and takes
+give the same bytes. `build` writes rivers_ne.geojson bare: run
+tools/river_polygons.py build after it, which puts the widths back. With the Europe extract the build peaks at 6.5 GB of memory and takes
 about 8 minutes.
 """
 import argparse

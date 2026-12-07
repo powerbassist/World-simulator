@@ -104,6 +104,24 @@ SPDX-FileCopyrightText = "EuroGeographics and the European National Mapping and 
 SPDX-License-Identifier = "LicenseRef-EuroGeographics-OpenData"
 
 [[annotations]]
+# V5.4b rivers to scale: EuroGlobalMap's river surfaces (WatrcrsA), made by tools/river_polygons.py.
+path = [
+  "data/network/rivers_egm_poly.geojson",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "EuroGeographics and the European National Mapping and Cadastral Authorities"
+SPDX-License-Identifier = "LicenseRef-EuroGeographics-OpenData"
+
+[[annotations]]
+# V5.4b rivers to scale: OpenStreetMap river surfaces where EuroGlobalMap has none, a Derivative Database of OpenStreetMap (L6).
+path = [
+  "data/network/rivers_osm_poly.geojson",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "OpenStreetMap contributors"
+SPDX-License-Identifier = "ODbL-1.0"
+
+[[annotations]]
 # V5.4b: navigable watercourses (EuroGlobalMap NVS=3).
 path = [
   "data/network/waterways_egm.geojson",
@@ -133,12 +151,20 @@ SPDX-License-Identifier = "LicenseRef-PublicDomain"
 [[annotations]]
 # V5.4b: Natural Earth, public domain.
 path = [
-  "data/network/rivers_ne.geojson",
   "data/network/waterways_ne.geojson",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "Natural Earth"
 SPDX-License-Identifier = "LicenseRef-PublicDomain"
+
+[[annotations]]
+# V5.4b rivers to scale: Natural Earth's river lines (public domain) with EuroGlobalMap's widths; the stricter source's licence governs the file.
+path = [
+  "data/network/rivers_ne.geojson",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "EuroGeographics and the European National Mapping and Cadastral Authorities"
+SPDX-License-Identifier = "LicenseRef-EuroGeographics-OpenData"
 
 [[annotations]]
 # V5.4b: Natural Earth, public domain.
