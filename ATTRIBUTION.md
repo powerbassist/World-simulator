@@ -24,7 +24,7 @@ Credit: NASA Blue Marble
 
 ## NOAA ETOPO 2022
 
-Relief from NOAA National Centers for Environmental Information, ETOPO 2022 Global Relief Model (https://doi.org/10.25921/fd45-gt74), public domain. It shades the map's ground (`assets/map/ground_*`), and since V5.4d its 1 arc-minute heights, rounded to 10 m with water marked, are committed as `assets/map/elevation_1min.gpack`. No credit is required; named so the source of the files is recoverable.
+Relief from NOAA National Centers for Environmental Information, ETOPO 2022 Global Relief Model (https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/), public domain. It shades the map's ground (`assets/map/ground_*`), and since V5.4d its 1 arc-minute heights, rounded to 10 m with water marked, are committed as `assets/map/elevation_1min.gpack`. No credit is required; named so the source of the files is recoverable.
 
 ## ESA WorldCover (V5.4b)
 
