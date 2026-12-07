@@ -159,6 +159,8 @@
    "tests/test_regions.gd",
    "tests/test_network.gd",
    "tests/test_network_data.gd",
+   "tests/test_national_outline.gd",
+   "tests/test_world_overlap.gd",
    "tests/test_credits.gd",
    "tests/test_sound.gd",
    "tests/test_map_glyphs.gd",

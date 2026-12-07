@@ -462,7 +462,10 @@ func _check_projection_and_hit_test(map) -> void:
 				if naive != "":
 					break
 				for naive_ring: PackedVector2Array in map._polygons[id]:
-					if naive_ring.size() >= 3 and Geometry2D.is_point_in_polygon(pt, naive_ring):
+					# A ring's own box guards the engine's ray cast: its parity flips when the
+					# ray runs through a vertex, and at 13.00,42.50 it reports Croatia's main
+					# ring (box 13.49..19.45, 42.94..46.54) as holding a point in Abruzzo.
+					if naive_ring.size() >= 3 and _ring_box(naive_ring).has_point(pt) and Geometry2D.is_point_in_polygon(pt, naive_ring):
 						naive = id
 						break
 			if rejected != naive:
@@ -828,6 +831,13 @@ func _collect_text(node) -> String:
 	for child in node.get_children():
 		out += _collect_text(child)
 	return out
+
+
+func _ring_box(ring: PackedVector2Array) -> Rect2:
+	var box := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		box = box.expand(p)
+	return box
 
 
 func _fail(message: String) -> void:
