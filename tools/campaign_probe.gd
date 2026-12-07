@@ -399,7 +399,8 @@ func _table_d_window() -> void:
 	])
 	# V2.6b2: the rail clause reads the run's own MEASURED accumulator peak, not the
 	# rate x d formula -- under siting the two disagree in both directions (the formula
-	# misses month 1's full-fresh spike at a x6.63 capital and overstates the faded
+	# misses month 1's full-fresh spike at a x4.72 capital (x6.70 before V5.4c's
+	# network hours) and overstates the faded
 	# tail). _max_stack_rate() stays for its other readers.
 	var stack_rate := _max_stack_rate()
 	var passing: Array = []

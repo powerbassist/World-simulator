@@ -17,7 +17,7 @@ const MapCredits = preload("res://src/ui/map_credits.gd")
 const GroundCover = preload("res://src/ui/ground_cover.gd")
 
 ## What the files hold (data/network/, V5.4a): lines per layer, points per glyph.
-const COUNTS := {"road": 917, "railway": 794, "waterway": 3616, "river": 269, "lake": 170}
+const COUNTS := {"road": 917, "railway": 794, "waterway": 3616, "river": 916, "lake": 170}
 const GLYPHS := {"port": 325, "airport": 142}
 
 var _failures: Array[String] = []
@@ -125,24 +125,20 @@ func _check_widths_and_ground() -> void:
 		_fail("the ground's fade does not hold at the ends")
 
 
-## Two branches. A river with a width: rule B, to scale (the spec's table: the Rhine, the Loire, the lower Danube at
-## zoom 32, 384 px per degree). A river with none: the stroke it had before legend C, 0.9 to 1.3 px in the whole ink.
+## Rivers to scale, rule B (the spec's table: the Rhine, the Loire, the lower Danube at zoom 32, 384 px per degree).
+## A river with no width on the file takes the floor at the minimum opacity.
 func _check_rivers() -> void:
 	var ppd := 12.0 * 32.0
-	for case in [[300.0, 1.036, 1.0], [200.0, 0.75, 0.923], [1500.0, 5.18, 1.0], [1.0, 0.75, 0.30], [90000.0, MapNet.RIVER_MAX_PX, 1.0]]:
-		var stroke := MapNet.river_stroke(case[0], ppd, 32.0)
+	for case in [[300.0, 1.036, 1.0], [200.0, 0.75, 0.923], [1500.0, 5.18, 1.0], [0.0, 0.75, 0.50], [90000.0, MapNet.RIVER_MAX_PX, 1.0]]:
+		var stroke := MapNet.river_stroke(case[0], ppd)
 		if absf(stroke.x - case[1]) > 0.01 or absf(stroke.y - case[2]) > 0.01:
 			_fail("a %s m river at zoom 32 draws %s, want %.3f px at %.3f" % [case[0], stroke, case[1], case[2]])
 	# Under the floor the width never shrinks and the opacity never passes its minimum, from the planet to the ceiling.
 	for ppd_try in [12.0, 24.0, 100.0, 384.0]:
-		for w in [5.0, 60.0, 400.0]:
-			var s := MapNet.river_stroke(w, ppd_try, ppd_try / 12.0)
+		for w in [0.0, 5.0, 60.0, 400.0]:
+			var s := MapNet.river_stroke(w, ppd_try)
 			if s.x < MapNet.RIVER_FLOOR_PX - 0.0001 or s.y < MapNet.RIVER_MIN_OPACITY - 0.0001 or s.y > 1.0:
 				_fail("a %s m river at %s px/deg draws %s, outside the floor and the minimum opacity" % [w, ppd_try, s])
-	for case in [[1.0, 0.9], [1.85, 0.9], [8.0, 1.3], [32.0, 1.3]]:
-		var bare := MapNet.river_stroke(0.0, 12.0 * case[0], case[0])
-		if not is_equal_approx(bare.x, case[1]) or bare.y != 1.0:
-			_fail("a river with no width at zoom %s draws %s, want %s px in the whole ink" % [case[0], bare, case[1]])
 	# The hook: the class's midpoint, the one bound, a plain width, or 0.
 	var hook := {
 		"both": [{"width_lo_m": 3, "width_hi_m": 5}, 4.0], "only hi": [{"width_lo_m": -32768, "width_hi_m": 15}, 15.0],
@@ -152,18 +148,15 @@ func _check_rivers() -> void:
 			_fail("river_width_m (%s) = %s, want %s" % [name, MapNet.river_width_m(hook[name][0]), hook[name][1]])
 	if MapNet.river_class(0.0) != 0 or MapNet.river_class(20.0) != 1 or MapNet.river_class(300.0) != 5 or MapNet.river_class(5000.0) != MapNet.RIVER_CLASS_M.size() - 1:
 		_fail("river_class does not cut 0 / 20 / 300 / 5000 m into classes 0, 1, 5 and the last")
-	# The palette the map's rivers read: the class-0 column is the plain stroke, a width's column is B's.
+	# The palette the map's rivers read: the class-0 column is the floor at the minimum opacity.
 	var host := Control.new()
 	var net := MapNet.new()
 	net.attach(host)
 	net.build()
 	net.project(Transform2D(Vector2(24, 0), Vector2(0, -24), Vector2.ZERO), 24.0, 2.0, 0.5)
-	var column: Color = (net._layer("river")["image"] as Image).get_pixel(0, 0)
 	var image: Image = net._layer("river")["image"]
-	if absf(column.a - MapNet.water_color(0.5).a) > 0.001 or absf(image.get_pixel(0, 1).r - MapNet.width_at("river", 2.0)) > 0.001:
-		_fail("a river with no width on the file is not drawn as the plain stroke in the whole ink")
-	if absf(image.get_pixel(1, 0).a - MapNet.water_color(0.5).a * 0.30) > 0.001 or image.get_pixel(1, 1).r != MapNet.RIVER_FLOOR_PX:
-		_fail("a 20 m river at zoom 2 is not B's floor stroke at the minimum opacity")
+	if absf(image.get_pixel(0, 0).a - MapNet.water_color(0.5).a * 0.50) > 0.001 or image.get_pixel(0, 1).r != MapNet.RIVER_FLOOR_PX:
+		_fail("a river with no width on the file is not drawn as the floor stroke at the minimum opacity")
 	host.free()
 
 

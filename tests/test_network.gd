@@ -8,6 +8,7 @@ const Network = preload("res://src/sim/network.gd")
 const Regions = preload("res://src/sim/regions.gd")
 const NetworkTime = preload("res://src/sim/network_time.gd")
 const NetworkLoader = preload("res://src/core/loaders/network_loader.gd")
+const RegionsLoader = preload("res://src/core/loaders/regions_loader.gd")
 const NK = preload("res://src/sim/network_constants.gd")
 
 var _failures: Array[String] = []
@@ -364,11 +365,30 @@ func _check_pass2_guards() -> void:
 	NetworkLoader.check_gaps(probe, NK.GAP_EDGES_MAX + 1)
 	if probe.errors.size() != 1:
 		_fail("%d gap edges loaded with no error" % (NK.GAP_EDGES_MAX + 1))
+	_check_empty_graph_refused()
 	var rows := [{"a": "A", "b": "Z", "km": 10.0, "speed": {"160-200": 1.0}}]
 	var profiles := NetworkTime._nation_profiles(rows, {"A": "X"})
 	if profiles.has(""):
 		_fail("a region in no nation built the '' profile: %s" % [profiles.keys()])
 
 
+## A graph file with `edges: []` is refused at load, where the absent file is: before
+## #537's follow-up it loaded clean and only a priced trip push_error'd (city_hours).
+func _check_empty_graph_refused() -> void:
+	var path := "user://test_network_graph.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))  # an interrupted run's
+	# A bad row errors once and not again as "no edges"; a good row loads clean.
+	for case in [[[], 1], [[["A"]], 1], [[["A", "B", 10.0, "land"]], 0]]:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(JSON.stringify({"edges": case[0], "endowment": {"A": 1.0, "B": 1.0}}))
+		f.close()
+		var probe := FaultLoader.new()
+		RegionsLoader.load_region_graph(probe, path)
+		if probe.errors.size() != int(case[1]):
+			_fail("a graph of %d edges loaded with errors %s" % [(case[0] as Array).size(), probe.errors])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
 class FaultLoader extends RefCounted:
 	var errors: Array[String] = []
+	var region_graph: Dictionary = {}
