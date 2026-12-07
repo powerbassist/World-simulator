@@ -15,6 +15,8 @@ in place of the shipped ones, for pairs, edges, decay, diary and graph.
   python tools/network_time_probe.py graph OUT.json   region_graph with edge km replaced by
                                                       km-equivalents (the balance run's input)
   python tools/network_time_probe.py relief --etopo DIR   the three worked lines + grid sizes
+  python tools/network_time_probe.py elevation OUT_DIR --etopo DIR   the 1' elevation grid V5.4d's
+                                                      route search reads (tools/route_search_probe.gd)
   python tools/network_time_probe.py rivers           river and navigable km per region
   python tools/network_time_probe.py diary            the president's travel days, today and by network
   python tools/network_time_probe.py express --osm F [OUT.json]   finding 1's fix: time-routed rows
@@ -615,6 +617,36 @@ def cmd_relief(w: World, args) -> int:
     return 0
 
 
+def cmd_elevation(w: World, args) -> int:
+    """V5.4d's search grid, Q21's bake: ETOPO's 60" (1') heights over the map box, uint16 little-
+    endian, round(z / 10) + 100 (10 m steps, -1000 m reads 0), water (z < -5 m, the relief rule)
+    65535. Writes OUT/grid.bin and OUT/meta.json (w, h, lon0, lat0, step: row 0 is the southmost)
+    for tools/route_search_probe.gd, and prints the sizes a shipped file would weigh. Never commit
+    the output: the bake that ships is 5.4d's, beside tools/ground_generate.py."""
+    import numpy as np
+    import zlib
+    if not args.out:
+        sys.exit("elevation needs OUT_DIR")
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    lons, lats, z = _load_dem(Path(args.etopo))
+    box = _read(ROOT / "assets/map/ground_europe.json")
+    i0, i1 = np.searchsorted(lons, box["lon_min"]), np.searchsorted(lons, box["lon_max"])
+    j0, j1 = np.searchsorted(lats, box["lat_min"]), np.searchsorted(lats, box["lat_max"])
+    lons, lats, z = lons[i0:i1], lats[j0:j1], z[j0:j1, i0:i1]
+    water = z < -5.0
+    q = np.where(water, 65535, np.clip(np.round(z / 10.0) + 100, 0, 65534)).astype("<u2")
+    raw = q.tobytes()
+    (out / "grid.bin").write_bytes(raw)
+    (out / "meta.json").write_text(json.dumps({"w": int(q.shape[1]), "h": int(q.shape[0]),
+        "lon0": float(lons[0]), "lat0": float(lats[0]), "step": float(lons[1] - lons[0])}), encoding="utf-8")
+    delta = np.diff(q.astype(np.int32), axis=1, prepend=0).astype("<i2").tobytes()
+    print("grid %d x %d, land %.1f %%: raw %.2f MB, zlib %.2f MB, zlib on row deltas %.2f MB -> %s" % (
+        q.shape[1], q.shape[0], 100.0 * (1.0 - water.mean()), len(raw) / 1e6,
+        len(zlib.compress(raw, 9)) / 1e6, len(zlib.compress(delta, 9)) / 1e6, out))
+    return 0
+
+
 def cmd_rivers(w: World, args) -> int:
     """River km (NE, drawn) and navigable km (EGM NVS=3) per region, by segment midpoint, and
     the edges whose two regions share a navigable component (joined at 2 km)."""
@@ -955,7 +987,7 @@ def main(argv=None) -> int:
         w.use_rows(args.rows)
     print("[probe] loaded in %.1f s" % (time.time() - t0), flush=True)
     cmds = {"pairs": cmd_pairs, "edges": cmd_edges, "decay": cmd_decay, "graph": cmd_graph,
-            "relief": cmd_relief, "rivers": cmd_rivers, "diary": cmd_diary,
+            "relief": cmd_relief, "elevation": cmd_elevation, "rivers": cmd_rivers, "diary": cmd_diary,
             "selftest": cmd_selftest, "express": cmd_express, "index": cmd_index}
     if args.cmd not in cmds:
         p.error("unknown command " + args.cmd)
