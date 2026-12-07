@@ -27,6 +27,21 @@ static func at_lonlat(polygons: Dictionary, ring_boxes: Dictionary, pt: Vector2)
 	return ""
 
 
+## Per-ring bounding boxes, index-aligned with the outline rings the hover test
+## walks. A negative-size Rect2 marks a ring under three points, which never drew.
+static func ring_boxes(polys: Array) -> Array:
+	var out: Array = []
+	for ring: PackedVector2Array in polys:
+		if ring.size() < 3:
+			out.append(Rect2(0, 0, -1, -1))
+			continue
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for i in range(1, ring.size()):
+			box = box.expand(ring[i])
+		out.append(box)
+	return out
+
+
 static func name_of(loader, id: String) -> String:
 	return String(loader.outlines.get(id, {}).get("name", ""))  # i18n: row-ok not in TRANSLATABLE: a country outside the roster
 

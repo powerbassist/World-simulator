@@ -19,6 +19,7 @@ var _frame := 0
 var _stage: int = 0
 var _layer_stage: int = 0
 var _layer_gens: Dictionary = {}
+var _layer_played := ""
 var _layer_origin := Vector2.ZERO
 var _hover_target := ""
 
@@ -64,6 +65,7 @@ func _run() -> void:
 	_check_ground_band(map)
 	_check_border_kinds(loader, map)
 	_check_projected_layers(map)
+	_check_outline_lod(map)
 	_check_city_labels(map)
 	_check_nation_names_survive(map)
 	_check_hover_label_reserved(map)
@@ -246,7 +248,7 @@ func _check_projected_layers(map) -> void:
 		if child is Node2D and child.show_behind_parent:
 			names.append(String(child.name))
 	# V5.4b: the network's seven layers follow the roster's lines, under every mark.
-	if names != ["RasterLayer", "GroundLayer", "WorldLines", "RosterFills", "RosterLines", "Net_lake", "Net_river", "Net_waterway", "Net_road", "Net_railway", "Net_port", "Net_airport"]:
+	if names != ["RasterLayer", "GroundLayer", "WorldLines", "RosterFills", "RosterLines", "Net_lake", "Net_river", "Net_waterway", "HomeOutline", "Net_road", "Net_railway", "Net_port", "Net_airport"]:
 		_fail("projected layers are %s, expected raster, ground, world lines, fills, roster lines, then the network lakes to airports" % [names])
 	if map._fill_mesh == null:
 		_fail("the roster built no fill mesh")
@@ -320,8 +322,37 @@ func _check_layers_staged() -> bool:
 			if not map._roster_line_image.get_pixel(home, 0).is_equal_approx(map.UiTheme.accent()):
 				_fail("the home nation's line texel is not the accent")
 			map._hovered_id = ""
+			map.set_zoom_for_test(2.0)
+			_layer_stage = 5
+		5:
+			_check_outline_shown(map, 2.0)
+			map.set_zoom_for_test(map.MAX_ZOOM)
+			_layer_stage = 6
+		6:
+			_check_outline_shown(map, map.MAX_ZOOM)
+			var played: String = map._state.player_nation_id
+			map._state.player_nation_id = "DEU"
+			map.queue_redraw()
+			_layer_played = played
+			_layer_stage = 7
+		7:
+			if map._outline.home_index() != map._palette_ids.find("DEU"):
+				_fail("the home line did not follow the viewer to DEU")
+			map._state.player_nation_id = _layer_played
+			map.queue_redraw()
 			return true
 	return false
+
+
+func _check_outline_shown(map, zoom: float) -> void:
+	var band: int = map._outline.band_of(zoom)
+	for b in map._outline.nodes.size():
+		if map._outline.nodes[b].visible != (b == band):
+			_fail("at zoom %.1f the outline band %d is %s" % [zoom, b, "shown" if map._outline.nodes[b].visible else "hidden"])
+	if not map._outline.home.visible or map._outline.home.transform != map._lines_node.transform:
+		_fail("at zoom %.1f the home line is hidden or off the camera" % zoom)
+	if map._outline.home_index() != map._palette_ids.find(map.viewer_id()):
+		_fail("the home line is not the viewer's")
 
 
 func _gens(map) -> Dictionary:
@@ -331,6 +362,57 @@ func _gens(map) -> Dictionary:
 		"fills": map._fill_node.generation,
 		"lines": map._lines_node.generation,
 	}
+
+
+## The national strokes by zoom band (map_outline_lod.gd): fewer vertices from far away, the
+## file's own rings -- the region edges, test_national_outline.gd -- at depth, a shared border
+## the same line from both sides, and the home line drawn again above the water.
+func _check_outline_lod(map) -> void:
+	var lod = map._outline
+	var ids: Array = map._palette_ids
+	var fra: int = ids.find("FRA")
+	var full: int = lod.band_of(map.MAX_ZOOM)
+	var far: int = lod.band_of(2.0)
+	if lod.rings[full][fra] != map._polygons["FRA"]:
+		_fail("at max zoom France's outline is not the file's own rings")
+	var whole := _points(lod.rings[full][fra])
+	var thin := _points(lod.rings[far][fra])
+	if thin >= whole * 0.6 or thin < 100:
+		_fail("at zoom 2 France's outline has %d of %d vertices" % [thin, whole])
+	# A shared vertex one side keeps, every other side keeps too: no doubled border.
+	var whole_at: Array = lod.rings[full].map(_point_set)
+	var kept_at: Array = lod.rings[far].map(_point_set)
+	var shared := 0
+	var lone := 0
+	for n in ids.size():
+		for p in kept_at[n]:
+			for m in ids.size():
+				if m != n and whole_at[m].has(p):
+					shared += 1
+					if not kept_at[m].has(p):
+						lone += 1
+	if lone > 0 or shared < 100:
+		_fail("shared borders at zoom 2: %d of %d kept vertices are on one side only" % [lone, shared])
+	for n in ids.size():
+		if lod.rings[0][n].is_empty():
+			_fail("%s has no outline at all at the far band" % ids[n])
+	if lod.rings[0][fra].size() >= lod.rings[full][fra].size():
+		_fail("no ring too small to see was skipped at the far band")
+
+
+func _points(rings: Array) -> int:
+	var n := 0
+	for ring: PackedVector2Array in rings:
+		n += ring.size()
+	return n
+
+
+func _point_set(rings: Array) -> Dictionary:
+	var out := {}
+	for ring: PackedVector2Array in rings:
+		for p in ring:
+			out[p] = true
+	return out
 
 
 ## V4.10b. City names at depth. Over Paris at max zoom the placer must name
