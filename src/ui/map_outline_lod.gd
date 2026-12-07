@@ -162,9 +162,13 @@ static func _simplified(ring: PackedVector2Array, tolerance: float, junctions: D
 			areas[i] = INF if junctions.has(points[i]) else absf((points[i] - a).cross(c - a)) * 0.5
 		var kept := PackedVector2Array()
 		for i in n:
-			var drop := areas[i] < least
-			for j: int in [(i + n - 1) % n, (i + 1) % n]:
-				drop = drop and (areas[i] < areas[j] or (areas[i] == areas[j] and points[i] < points[j]))
+			var area := areas[i]
+			var drop := area < least
+			if drop:
+				var l := (i + n - 1) % n
+				var r := (i + 1) % n
+				drop = (area < areas[l] or (area == areas[l] and points[i] < points[l])) \
+						and (area < areas[r] or (area == areas[r] and points[i] < points[r]))
 			if not drop:
 				kept.append(points[i])
 		if kept.size() == n or kept.size() < 3:
