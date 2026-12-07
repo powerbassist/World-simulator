@@ -339,6 +339,8 @@ func _check_layers_staged() -> bool:
 		7:
 			if map._outline.home_index() != map._palette_ids.find("DEU"):
 				_fail("the home line did not follow the viewer to DEU")
+			if not map._outline._home_meshes.has(map._outline._home_key):
+				_fail("the new viewer's home line was never drawn")
 			map._state.player_nation_id = _layer_played
 			map.queue_redraw()
 			return true
@@ -404,8 +406,41 @@ func _check_outline_lod(map) -> void:
 	for n in ids.size():
 		if lod.rings[0][n].is_empty():
 			_fail("%s has no outline at all at the far band" % ids[n])
-	if lod.rings[0][fra].size() >= lod.rings[full][fra].size():
-		_fail("no ring too small to see was skipped at the far band")
+	_check_outline_keeps(map, lod)
+
+
+## Which rings are stroked is decided by the size they have in the file: per band, exactly the
+## rings MIN_RING_PX wide at the band's top, and each still as wide as it is there.
+func _check_outline_keeps(map, lod) -> void:
+	var skipped := 0
+	for b in lod.BANDS.size():
+		var min_deg: float = lod.MIN_RING_PX / (map.BASE_SCALE * float(lod.BANDS[b][0]))
+		var wrong := 0
+		for n in map._palette_ids.size():
+			var file: Array = lod.rings[lod.BANDS.size()][n].map(_box)
+			var want: Array = file.filter(func(box: Rect2) -> bool: return maxf(box.size.x, box.size.y) >= min_deg)
+			skipped += file.size() - want.size()
+			var got: Array = lod.rings[b][n].map(_box)
+			# To 0.001 deg: float sums, and MapFillMesh._clean drops points that all but coincide.
+			var same := got.size() == want.size()
+			for i in mini(got.size(), want.size()):
+				same = same and (got[i].position - want[i].position).length() < 0.001 and (got[i].end - want[i].end).length() < 0.001
+			if not same:
+				wrong += 1
+		if wrong > 0:
+			_fail("band %d: %d nations do not stroke their rings of %.3f deg and over, at full width" % [b, wrong, min_deg])
+	if skipped == 0:
+		_fail("no ring is small enough to be skipped")
+	var speck := PackedVector2Array([Vector2(0, 0), Vector2(0.01, 0), Vector2(0.01, 0.01)])
+	if lod._thinned([speck], 0.05, 1.0, {}).size() != 1:
+		_fail("a nation made of one speck has no outline")
+
+
+func _box(ring: PackedVector2Array) -> Rect2:
+	var box := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		box = box.expand(p)
+	return box
 
 
 func _points(rings: Array) -> int:

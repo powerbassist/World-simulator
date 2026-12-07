@@ -6,8 +6,11 @@ extends RefCounted
 ## one: from far out the coast reads rough and rings of a pixel or two speckle it. Below the last
 ## band each ring is simplified (Visvalingam-Whyatt; Geometry2D has none, and Douglas-Peucker keeps
 ## the tips of the very spikes that read rough); past it the file's own rings draw, so at depth the
-## line is still the region edges. The vertices where three lines meet are never dropped, so two
-## neighbours simplify the same chain between the same ends and a shared border stays one line.
+## line is still the region edges. Two kinds of vertex are never dropped, whichever ring they are
+## met on: where three lines meet, so two neighbours simplify the same chain between the same ends
+## and a shared border stays one line; and each ring's westmost, eastmost, southmost and northmost,
+## so a thin ring (a spit has next to no area) keeps its width in every band, and the size that
+## decides whether it is stroked.
 ## Every band is built once per setup(), each from the one above; a zoom only picks a node.
 ## Degrees are pixels over one scale on both axes, so a tolerance in degrees needs no cos(lat).
 
@@ -51,12 +54,12 @@ func attach(host: Control, lines: Node2D, material: Material, above: Node) -> vo
 
 ## `polygons`: each nation's rings, in palette-index order.
 func build(polygons: Array, px_per_deg: float) -> void:
-	var junctions := _junctions(polygons)
+	var pins := _pins(polygons)
 	rings.resize(BANDS.size() + 1)
 	rings[BANDS.size()] = polygons
 	for b in range(BANDS.size() - 1, -1, -1):
 		var min_deg: float = MIN_RING_PX / (px_per_deg * float(BANDS[b][0]))
-		rings[b] = rings[b + 1].map(func(nation: Array) -> Array: return _thinned(nation, float(BANDS[b][1]), min_deg, junctions))
+		rings[b] = rings[b + 1].map(func(nation: Array) -> Array: return _thinned(nation, float(BANDS[b][1]), min_deg, pins))
 	_meshes.clear()
 	_home_meshes.clear()
 	for b in rings.size():
@@ -108,9 +111,11 @@ func _draw_home(canvas: CanvasItem) -> void:
 		canvas.draw_mesh(_home_meshes[_home_key], null)
 
 
-## The vertices with more than two neighbours over all the rings: where a shared border begins and ends.
-static func _junctions(polygons: Array) -> Dictionary:
+## The vertices no band drops: those with more than two neighbours over all the rings (where a shared
+## border begins and ends) and the four extremes of every ring.
+static func _pins(polygons: Array) -> Dictionary:
 	var neighbours := {}
+	var out := {}
 	for nation: Array in polygons:
 		for raw: PackedVector2Array in nation:
 			var ring := MapFillMesh._clean(raw)
@@ -119,14 +124,26 @@ static func _junctions(polygons: Array) -> Dictionary:
 				var b := ring[(i + 1) % ring.size()]
 				neighbours.get_or_add(a, {})[b] = true
 				neighbours.get_or_add(b, {})[a] = true
-	var out := {}
+			if ring.is_empty():
+				continue
+			var south := ring[0]
+			var north := ring[0]
+			var west := ring[0]
+			var east := ring[0]
+			for p in ring:
+				west = p if p < west else west
+				east = p if p > east else east
+				south = p if Vector2(p.y, p.x) < Vector2(south.y, south.x) else south
+				north = p if Vector2(p.y, p.x) > Vector2(north.y, north.x) else north
+			for p: Vector2 in [west, east, south, north]:
+				out[p] = true
 	for p: Vector2 in neighbours:
 		if neighbours[p].size() > 2:
 			out[p] = true
 	return out
 
 
-static func _thinned(nation: Array, tolerance: float, min_deg: float, junctions: Dictionary) -> Array:
+static func _thinned(nation: Array, tolerance: float, min_deg: float, pins: Dictionary) -> Array:
 	var spans := PackedFloat32Array()
 	var largest := 0.0
 	for ring: PackedVector2Array in nation:
@@ -138,14 +155,14 @@ static func _thinned(nation: Array, tolerance: float, min_deg: float, junctions:
 	var out: Array = []
 	for i in nation.size():
 		if spans[i] >= min_deg or spans[i] >= largest:
-			out.append(_simplified(MapFillMesh._clean(nation[i]), tolerance, junctions))
+			out.append(_simplified(MapFillMesh._clean(nation[i]), tolerance, pins))
 	return out
 
 
 ## Visvalingam-Whyatt over a closed ring, in passes: every vertex whose triangle is under
 ## tolerance² and smaller than both neighbours' goes. The order is total (area, then the point) and
 ## reads the same in either direction, so a chain two nations share thins identically.
-static func _simplified(ring: PackedVector2Array, tolerance: float, junctions: Dictionary) -> PackedVector2Array:
+static func _simplified(ring: PackedVector2Array, tolerance: float, pins: Dictionary) -> PackedVector2Array:
 	var points := ring
 	var least := tolerance * tolerance
 	while points.size() > 3:
@@ -159,7 +176,7 @@ static func _simplified(ring: PackedVector2Array, tolerance: float, junctions: D
 				var swap := a
 				a = c
 				c = swap
-			areas[i] = INF if junctions.has(points[i]) else absf((points[i] - a).cross(c - a)) * 0.5
+			areas[i] = INF if pins.has(points[i]) else absf((points[i] - a).cross(c - a)) * 0.5
 		var kept := PackedVector2Array()
 		for i in n:
 			var area := areas[i]
