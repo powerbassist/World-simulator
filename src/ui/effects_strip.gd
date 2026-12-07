@@ -180,6 +180,12 @@ static func money_text(bn: float, places := MONEY_PLACES) -> String:
 	return _sum(PanelKit.Strings.t("%s bn €"), PanelKit.Num.fs(bn, places))
 
 
+## A sum whole to the euro, "18,427,500,000 €" (the author, 2026-12-06: a drawn line's cost is exact, V5.4d). A price,
+## not a change: a minus is kept, no "+".
+static func euros_text(bn: float) -> String:
+	return _sum(PanelKit.Strings.t("%s €"), PanelKit.Num.grouped(bn * 1e9))
+
+
 ## A sum that may be small, its unit scaling by itself (the author, 2026-11-28):
 ## billions, under a tenth of one millions ("-23 m €"; QA's TAKE on #270: a third of
 ## the playable majors' buyer searches cost under 0.05 bn), under half a million
