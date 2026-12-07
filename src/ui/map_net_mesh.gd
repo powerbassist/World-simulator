@@ -28,7 +28,7 @@ const ALONG_STEP := 0.001
 ## ferry leg across open water, and the line ends at each coast instead of crossing it.
 ## hands: one hand code per line, or empty for none.
 static func build(lines: Array, palette_index := 0, max_hop := 0.0, hands: Array = []) -> ArrayMesh:
-	assert(palette_index < 256, "the palette index is one byte of COLOR")
+	assert(palette_index < 256)  # one byte of COLOR
 	var verts := PackedVector2Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
