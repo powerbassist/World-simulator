@@ -9,6 +9,8 @@
     python tools/ground_generate.py --pyramid      # bake the 128 and 240 px/deg tile levels (V5.4b)
     python tools/ground_generate.py --selftest     # no data: tiles equal the one-image bake (CI)
 
+    python tools/ground_generate.py --elevation    # bake the 1' elevation grid (V5.4d)
+
 Bakes ONE plate-carree texture the map draws at depth in place of the satellite:
 land is a paper tone times a multiply hillshade, sea is the map's own flat sea
 lightened over the shelves, and alpha feathers to 0 at the extent's edge so the
@@ -39,6 +41,7 @@ asset is re-baked and by nothing else.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import math
 import sys
@@ -371,6 +374,8 @@ TILE_PX = 512
 PYRAMID_QUALITY = 90
 OUT_PYRAMID = ROOT / "assets" / "map" / "ground_pyramid.json"
 PAD15_DEG = 1.0
+ELEV_PPD = 60  # the DEM's own 1' grid
+OUT_ELEVATION = ROOT / "assets" / "map" / "elevation_1min.gpack"
 
 
 def _pack_path(ppd: int) -> Path:
@@ -550,7 +555,6 @@ def level_tiles(z, extent, ppd, rings, tile=TILE_PX):
 
 
 def encode_tile(rgba) -> bytes:
-    import io
     buf = io.BytesIO()
     Image.fromarray(rgba, "RGBA").save(buf, "WEBP", quality=PYRAMID_QUALITY, method=6)
     return buf.getvalue()
@@ -737,6 +741,75 @@ def _selftest_ncei_tile() -> None:
         raise AssertionError("a mis-registered NCEI tile passed: %s %s %s %s" % (shape, tie, sc, area))
 
 
+def _elevation_meta(extent) -> dict:
+    lon_min, lon_max, lat_min, lat_max = extent
+    return {
+        "source": SOURCE_NAME, "generator": "tools/ground_generate.py",
+        "lon_min": float(lon_min), "lon_max": float(lon_max),
+        "lat_min": float(lat_min), "lat_max": float(lat_max),
+        "cells_per_deg": ELEV_PPD,
+        "width": int(round((lon_max - lon_min) * ELEV_PPD)),
+        "height": int(round((lat_max - lat_min) * ELEV_PPD)),
+        "file": OUT_ELEVATION.name,
+        "format": "png, grey + alpha: the decoded bytes are uint16 little-endian, row 0 southmost",
+        "value": "round(metres / 10) + 100; 65535 is water (below -5 m)",
+    }
+
+
+def quantise_elevation(z):
+    """Metres -> the grid's uint16: 10 m steps from -1000 m, water by the relief rule (z < -5 m,
+    so land below it, the Caspian lowland and the deepest polders, reads as water too)."""
+    q = np.clip(np.round(z / 10.0) + 100, 0, 65534)
+    return np.where(z < -5.0, 65535, q).astype("<u2")
+
+
+def encode_elevation(q) -> bytes:
+    # Godot's PNG loader cuts a 16-bit channel to 8 bits, so the two bytes are two 8-bit channels.
+    buf = io.BytesIO()
+    Image.fromarray(np.frombuffer(q.tobytes(), np.uint8).reshape(q.shape + (2,))).save(buf, "PNG", compress_level=9)
+    return buf.getvalue()
+
+
+def bake_elevation() -> None:
+    extent = derive_extent()
+    meta = _elevation_meta(extent)
+    lons, lats, z = load_dem()
+    i, j = np.searchsorted(lons, extent[0]), np.searchsorted(lats, extent[2])
+    half = 0.5 / ELEV_PPD
+    # The DEM's cell centres are the grid's: no resample, or the cache is not the 60 s one.
+    if abs(lons[i] - extent[0] - half) > 1e-6 or abs(lats[j] - extent[2] - half) > 1e-6:
+        sys.exit("the DEM's cells do not sit on the grid: %s %s" % (lons[i], lats[j]))
+    q = quantise_elevation(z[j:j + meta["height"], i:i + meta["width"]])
+    if q.shape != (meta["height"], meta["width"]):
+        sys.exit("the DEM does not cover the extent: %s" % (q.shape,))
+    OUT_ELEVATION.write_bytes(encode_elevation(q))
+    OUT_ELEVATION.with_suffix(".json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8", newline="\n")
+    print("elevation %d x %d, land %.1f %%, %d bytes -> %s" % (
+        meta["width"], meta["height"], 100.0 * (q != 65535).mean(), OUT_ELEVATION.stat().st_size, OUT_ELEVATION))
+
+
+def check_elevation() -> int:
+    side = json.loads(OUT_ELEVATION.with_suffix(".json").read_text(encoding="utf-8"))
+    want = _elevation_meta(derive_extent())
+    bad = [k for k in want if want[k] != side.get(k)]
+    with Image.open(OUT_ELEVATION) as img:
+        if img.size != (want["width"], want["height"]) or img.mode != "LA":
+            bad.append("image %s %s" % (img.size, img.mode))
+    if bad:
+        print("elevation grid out of step with the geometry:", ", ".join(bad))
+    return 1 if bad else 0
+
+
+def _selftest_elevation() -> None:
+    """The value rule (10 m steps, water below -5 m) and the PNG round trip: the decoded bytes
+    are the little-endian grid, the grey byte kept where the alpha byte is 0 (below 1560 m)."""
+    z = np.array([[-10000.0, -5.01, -5.0, 0.0], [14.9, 1560.0, 8849.0, 1e7]], dtype=np.float32)
+    q = quantise_elevation(z)
+    assert q.dtype == np.dtype("<u2") and q.tolist() == [[65535, 65535, 100, 100], [101, 256, 985, 65534]], q
+    with Image.open(io.BytesIO(encode_elevation(q))) as img:
+        assert img.mode == "LA" and img.size == (4, 2) and img.tobytes() == q.tobytes(), img.mode
+
+
 def selftest() -> int:
     """No data, no network: the predictor round trip, tiles equal to the one-window bake, the
     pack's dedupe and index, --check on a synthetic pyramid, the NCEI tile guard."""
@@ -779,6 +852,7 @@ def selftest() -> int:
         assert idx == [[0, 3], [3, 4], [0, 3]] and p.read_bytes() == b"aaabbbb", idx
     _selftest_check_pyramid()
     _selftest_ncei_tile()
+    _selftest_elevation()
     names = [n for n, _l, _t in tile15_names((-31, 51, 28, 78))]
     assert len(names) == 35 and names[0].endswith("N90W045_surface.tif") and names[-1].endswith("N30E045_surface.tif"), names
     print("selftest ok")
@@ -786,7 +860,7 @@ def selftest() -> int:
 
 
 def check() -> int:
-    if check_pyramid():
+    if check_pyramid() or check_elevation():
         return 1
     side = json.loads(OUT_SIDECAR.read_text(encoding="utf-8"))
     extent = derive_extent()
@@ -814,6 +888,7 @@ def main() -> int:
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--download15", action="store_true", help="fetch the 35 NCEI 15 s tiles into sources/etopo15/")
     ap.add_argument("--pyramid", action="store_true", help="bake the 128 and 240 px/deg tile levels")
+    ap.add_argument("--elevation", action="store_true", help="bake assets/map/elevation_1min.*")
     args = ap.parse_args()
     if args.selftest:
         return selftest()
@@ -821,6 +896,9 @@ def main() -> int:
         return check()
     if args.download15:
         download15(derive_extent())
+        return 0
+    if args.elevation:
+        bake_elevation()
         return 0
     if args.pyramid:
         bake_pyramid()

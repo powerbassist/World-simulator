@@ -22,6 +22,10 @@ Committed at `assets/map/blue_marble_5400x2700.jpg`. NASA imagery requires no at
 
 Credit: NASA Blue Marble
 
+## NOAA ETOPO 2022
+
+Relief from NOAA National Centers for Environmental Information, ETOPO 2022 Global Relief Model (https://doi.org/10.25921/fd45-gt74), public domain. It shades the map's ground (`assets/map/ground_*`), and since V5.4d its 1 arc-minute heights, rounded to 10 m with water marked, are committed as `assets/map/elevation_1min.gpack`. No credit is required; named so the source of the files is recoverable.
+
 ## ESA WorldCover (V5.4b)
 
 Land-cover classes from the ESA WorldCover 10 m 2021 v200 map (https://esa-worldcover.org), licensed CC BY 4.0 (the text is committed at `LICENSES/CC-BY-4.0.txt`): © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Changes made: `tools/worldcover_generate.py` reads the 148 m overview of the map's tiles, folds its eleven classes into five (trees, open land, built-up, bare, snow and ice) and resamples them to the ground's grid at 128 px/deg; the result is committed at `assets/map/worldcover_classes.gpack`. Simplified for the game and not an official product of ESA or the ESA WorldCover consortium.

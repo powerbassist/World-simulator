@@ -145,6 +145,7 @@ reason anyone predicted.
 - **Used for:** `assets/map/ground_europe.webp` (V4.10a), the paper-and-hillshade ground the map draws at depth in place of the satellite. The DEM only SHADES: the coast is rasterised from the game's own `data/geo/` rings, so the paper coast and the stroked coast agree by construction. Baked by `tools/ground_generate.py`, which also writes the bounds sidecar `assets/map/ground_europe.json` that `src/ui/map_ground.gd` reads — the extent is derived from the roster geometry, never authored.
 - **Fetched once, never streamed:** the tier doc refuses a streamed tile source by name. The download is a flag on the generator, not a build step; the committed asset is what the game draws, under the Blue Marble entry's "committed, not downloaded" note.
 - **The finer levels (V5.4b):** the same product at its 15 arc-second native grid, `ETOPO_2022_v1_15s_<N..><W|E..>_surface.tif` (35 tiles of 15 x 15 degrees, N90..N30 by W045..E045, 753 MB, deflate + floating-point predictor, read by the generator without imagecodecs), fetched once from `https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/15s/15s_surface_elev_gtif/` (v1, files dated 2022-10-04) into the gitignored `sources/etopo15/`. Baked, with the same palette, hillshade and coast, to a 128 and a 240 px/deg level of 512 px tiles: `assets/map/ground_L128.gpack`, `ground_L240.gpack` (the tiles' WebP bytes back to back, identical tiles once) and the index `assets/map/ground_pyramid.json`. A pack, not one file per tile, so no per-tile `.import` file is committed and the loader reads a tile with one seek. Each level is good to 2x its density by V4.10a's softness rule: zoom 21 and zoom 40. Level 0 is still `ground_europe.webp`. Same licence and same record as above; the tile files themselves are not committed.
+- **The elevation grid (V5.4d):** `assets/map/elevation_1min.gpack` and its index `elevation_1min.json`, baked by `tools/ground_generate.py --elevation` from the same 60 arc-second cache, no download: 4920 x 3000 cells over the ground's extent, row 0 southmost, one uint16 per cell, `round(metres / 10) + 100`, 65535 for water (below -5 m). The file is a PNG, grey + alpha, whose decoded bytes are the little-endian grid (Godot cuts a 16-bit PNG to 8 bits), 3 679 414 bytes. The rule is the DEM's alone, not the game's coast: land below -5 m reads as water, 1.65 % of the cells wholly inside the game's land, about half of them in the Caspian lowland. Nothing in `src/` reads it yet; `tests/test_elevation_grid.gd` pins its size, checksum and decoded values.
 
 ### ESA WorldCover 2021 v200 — the land-cover tint (V5.4b)
 
@@ -764,6 +765,12 @@ python tools/ground_generate.py
 
 ```bash
 python tools/ground_generate.py --check
+```
+
+The elevation grid (V5.4d) bakes from the same `sources/etopo/` cache:
+
+```bash
+python tools/ground_generate.py --elevation
 ```
 
 The finer levels (V5.4b) read the 15 arc-second tiles instead: fetch them once (753 MB, into
