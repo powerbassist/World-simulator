@@ -31,7 +31,7 @@ func _init() -> void:
 	_check("fr fs", Num.fs(0.45, 2), "+0,45")
 	_check("fr no places keeps no separator", Num.f(12.6, 0), "13")
 	_check("fr integer-valued", Num.f(3.0, 2), "3,00")
-	_check_euros("fr", " ")
+	_check_euros("fr", "\u00a0")
 	Strings.set_language("en")
 	_check("back to en", Num.f(7.4, 2), "7.40")
 	if Strings.decimal() != ".":
@@ -46,7 +46,7 @@ func _check_euros(language: String, apart: String) -> void:
 	for pair in [[18.4275, "18_427_500_000"], [0.0, "0"], [-18.4275, "-18_427_500_000"], [1000.0, "1_000_000_000_000"],
 			[0.000000999, "999"], [0.000001, "1_000"], [0.000100005, "100_005"], [-0.0000000004, "0"]]:
 		_check("%s euros of %s bn" % [language, pair[0]], EffectsStrip.euros_text(float(pair[0])),
-			String(pair[1]).replace("_", apart) + " €")
+			String(pair[1]).replace("_", apart) + "\u00a0€")
 
 
 func _check(what: String, got: String, want: String) -> void:

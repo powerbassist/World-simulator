@@ -27,7 +27,7 @@ static func fs(value: float, places: int) -> String:
 ## shortcut: read off the decimal separator; a language that groups with "." needs its own field in languages.json.
 static func grouped(value: float) -> String:
 	var whole := roundi(value)
-	var apart := "," if Strings.decimal() == "." else " "
+	var apart := "," if Strings.decimal() == "." else "\u00a0"
 	var text := str(absi(whole))
 	var out := ""
 	while text.length() > 3:
