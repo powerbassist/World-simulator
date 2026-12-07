@@ -204,8 +204,10 @@ static func load_region_graph(loader, path: String) -> void:
 			continue
 		edges.append([String(entry[0]), String(entry[1]), float(entry[2]), String(entry[3])])
 	if edges.is_empty():
-		# No edge is the absent file again: refused here, at load, not when a trip is priced.
-		loader.errors.append("geo/region_graph.json: no edges")
+		# No edge is the absent file again: refused here, at load, not when a trip is
+		# priced. A file of bad rows has already said so once a row.
+		if (raw_edges as Array).is_empty():
+			loader.errors.append("geo/region_graph.json: no edges")
 		return
 	var endowment: Dictionary = {}
 	for key in (raw_endowment as Dictionary).keys():

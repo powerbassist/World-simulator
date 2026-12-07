@@ -333,8 +333,8 @@ static func factor_of(ns, loader, region_id: String) -> float:
 ## calibration band EMPTY: with the capital at x2.37, the tour clauses and V1.7a's
 ## lower edge are jointly infeasible in every saturation strength and every window the
 ## emulator can express (tools/campaign_probe.gd's table (d), worst move 0.176 against
-## a 0.3415 edge). Uniform put the capital at x6.63 (x4.72 on V5.4c's network hours)
-## and the band refits at [1, 10].
+## a 0.3415 edge). Uniform put the capital at x6.70 on the great-circle pace (x4.72 on
+## V5.4c's network hours) and the band refits at [1, 10].
 ## The idiom does not transfer, and the reason is worth stating: V2.6b1's output price
 ## is lost WHERE THE PEOPLE ARE, so population weights anchor it; reach is delivered
 ## WHERE THE PLAYER GOES, so the choice distribution anchors it. The cost, recorded:

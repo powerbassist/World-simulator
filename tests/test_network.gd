@@ -376,7 +376,9 @@ func _check_pass2_guards() -> void:
 ## #537's follow-up it loaded clean and only a priced trip push_error'd (city_hours).
 func _check_empty_graph_refused() -> void:
 	var path := "user://test_network_graph.json"
-	for case in [[[], 1], [[["A", "B", 10.0, "land"]], 0]]:
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))  # an interrupted run's
+	# A bad row errors once and not again as "no edges"; a good row loads clean.
+	for case in [[[], 1], [[["A"]], 1], [[["A", "B", 10.0, "land"]], 0]]:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		f.store_string(JSON.stringify({"edges": case[0], "endowment": {"A": 1.0, "B": 1.0}}))
 		f.close()
