@@ -142,6 +142,7 @@ Panels added to a rank (`<stack>.add(ScreenStack.RANK, panel, ...)`) and cards w
 | rank | panel file | added in |
 |---|---|---|
 | `INBOX` | `approval_card.gd` | `portrait_card.gd` |
+| `INBOX` | `map_details_sheet.gd` | `map_legend.gd` |
 | `SCENE` | `briefing.gd` | `main.gd` |
 | `SCENE` | `election_panel.gd` | `main.gd` |
 | `SCENE` | `finance_sheet.gd` | `finances_driver.gd` |
@@ -176,4 +177,4 @@ The window hotkeys are in the table above.
 
 ### Right-click
 
-Files that handle `MOUSE_BUTTON_RIGHT`: `country_box.gd`, `election_panel.gd`, `order_slot.gd`, `roster_line.gd`, `verb_block.gd`.
+Files that handle `MOUSE_BUTTON_RIGHT`: `country_box.gd`, `election_panel.gd`, `map_details_sheet.gd`, `order_slot.gd`, `roster_line.gd`, `verb_block.gd`.

@@ -46,7 +46,7 @@ data/
 ├── pledges/           binding promises (V1.7b)
 ├── events/            occasions, choices and deadlines (V1.8)
 ├── regions/           one file per nation — regions and the cities under them (V2.2a)
-├── geo/               europe.geojson — borders from Natural Earth
+├── geo/               europe.geojson — each nation's outline, the dissolve of its regions
 │                      regions.geojson — NUTS regions (GISCO at V2.2a; EuroGlobalMap 2026 + Natural Earth since the L8 swap)
 └── eu_parliament.json     EU membership, EP seats, EP election schedule (S6)
 ```

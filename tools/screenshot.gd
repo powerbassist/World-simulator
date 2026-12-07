@@ -131,6 +131,12 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 6 --center 5.5 51.5 --net-off
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 8 46.5 --cover-on
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 8 46.5 --net-none
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --details --cover-on
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --details --zoom 3 --center 10 48
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --details --zoom 5 --center 10 48
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --details --zoom 7 --center 10 48.5
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --details --zoom 17 --center 4.9 51.85
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --details --zoom 20 --center 4.5 51.9
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 10 --center 3.5 54
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 14 --center 3.5 54
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 10 --center 15.5 43.5
@@ -139,6 +145,15 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 1.5 --center 2.5 46.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 1.7 --center 2.5 46.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 1.9 --center 2.5 46.5
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2 --center 2.5 46.5   (the national line against the regions: France whole)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 0.5 42.8   (France border: the Pyrenees)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 7.6 48.6   (France border: the Rhine)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 7.0 45.9   (France border: the Alps)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 8 --center 1.0 50.5   (France border: the Channel coast)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 1.7 42.5   (France border: the Pyrenees, closest)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 7.6 48.0   (France border: the Rhine, closest)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 7.0 45.9   (France border: the Alps, closest)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 1.8 51.0   (France border: the Channel coast, closest)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2.1 --center 2.5 46.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2.3 --center 2.5 46.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2.5 --center 2.5 46.5
@@ -598,6 +613,7 @@ var _nation := ""
 var _lang := ""  ## --lang CODE: the interface language of the staged game (default English)
 var _net_off := false  ## --net-off: the legend's road and river switches off (V5.4b)
 var _net_none := false  ## --net-none: every network switch off, the ground alone (V5.4b)
+var _details := false  ## --details: the legend's "Map details" sheet open (V5.4b legend C)
 var _cover_on := false  ## --cover-on: the land-cover wash forced on (it is off by default until the legend's switch lands, V5.4b)
 var _text := 100  ## --text PCT: the text size (V5.1-c2.4), 90 / 100; anything else is refused
 var _play := ""  ## --play ID: the played nation of the staged game (default France)
@@ -1517,6 +1533,8 @@ func _init() -> void:
 			_net_none = true
 		elif args[i] == "--cover-on":
 			_cover_on = true
+		elif args[i] == "--details":
+			_details = true
 		elif args[i] == "--glass-off":
 			UiTheme.set_glass(false)  # before the first theme is built, as the setting does at boot
 
@@ -2028,17 +2046,21 @@ func _apply_view() -> void:
 			_main._map_view.layer(), _main._state, _main._map_view.viewer_id(),
 			_main._loader.nation_name(_main._map_view.viewer_id())
 		)
+	var switches: Dictionary = _main._hud.map_legend.switches()
 	if _cover_on:
 		GroundCover.on = true
+		(switches["cover"] as CheckBox).button_pressed = true  # the sheet's box and words agree with it
 		# The class map decodes in ~600 ms on a worker; 150 frames can pass faster than that, so wait.
 		GroundCover.finish_now()
 	if _net_none:
-		var switches: Dictionary = _main._hud.map_legend.get("_network_buttons")
 		for row_id in switches:
-			(switches[row_id] as Button).button_pressed = false
+			if row_id != "cover":
+				(switches[row_id] as CheckBox).button_pressed = false
 	if _net_off:
 		for row_id in ["road", "river"]:
-			(_main._hud.map_legend.get("_network_buttons")[row_id] as Button).button_pressed = false
+			(switches[row_id] as CheckBox).button_pressed = false
+	if _details:
+		_main._hud.map_legend.sheet.open_beside(_main._hud.map_legend)
 	# EVERY setup flag above writes sim state behind panels that have already
 	# refreshed, and a panel refreshes once per dirty flag. Hiding a window frame
 	# does NOT clear the child panel's own `visible`, so every panel consumes its

@@ -51,6 +51,13 @@ const POINTS_FLAT := "PointsFlat"  # i18n: ok a variation name
 const DOOR := "Door"  # i18n: ok a variation name
 ## A screen's headline that marks a term (a RichTextLabel): the lead size at the bold cut.
 const RICH_LEAD := "RichLead"  # i18n: ok a variation name
+## Legend C (the map's plate). A layer on the plate is a row of words, not a button: dim at 400, and the picked one at
+## the bold cut in the text tone with the accent bar at its left edge ("you are here"); no box either way.
+const LAYER_ROW := "LayerRow"  # i18n: ok a variation name
+const LAYER_ROW_ON := "LayerRowOn"  # i18n: ok a variation name
+## The credit strip along the map's foot (map_credits.gd): the plate's dark at 80 %, its words at the micro size.
+const CREDIT_PANEL := "CreditPanel"  # i18n: ok a variation name
+const CREDIT_LINE := "CreditLine"  # i18n: ok a variation name
 const RingScroll = preload("res://src/ui/ring_scroll.gd")
 
 
@@ -168,6 +175,7 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 	for state in ["font_pressed_color", "font_hover_pressed_color"]:
 		theme.set_color(state, picked_name, t["text"])
 
+	_legend_c(theme, box, t)
 	var small := String(names["small"])
 	theme.set_type_variation(small, "Button")  # i18n: ok
 	var states := {"normal": [t["control"], Color(0, 0, 0, 0)], "hover": [t["hover"], Color(0, 0, 0, 0)],
@@ -230,6 +238,41 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 		plate.content_margin_bottom = 3
 		plate.set_corner_radius_all(99)  # a pill: half its height, whatever the text size
 		theme.set_stylebox("panel", String(pair[0]), plate)
+
+
+## The plate's layer rows and the credit strip. The bar is the row's own left border pulled 2 px in at the ends
+## (a negative expand margin), so it stands 18 tall in a 22 row.
+static func _legend_c(theme: Theme, box: Callable, t: Dictionary) -> void:
+	for name in [LAYER_ROW, LAYER_ROW_ON]:
+		var on: bool = name == LAYER_ROW_ON
+		theme.set_type_variation(name, "Button")  # i18n: ok
+		for state in ["normal", "hover", "pressed", "hover_pressed"]:
+			var row := box.call(t["control"] if state == "hover" and not on else Color(0, 0, 0, 0)) as StyleBoxFlat
+			row.content_margin_left = 10
+			row.content_margin_right = 4
+			row.content_margin_top = 2
+			row.content_margin_bottom = 2
+			if on:
+				row.set_corner_radius_all(0)
+				row.border_width_left = 3
+				row.border_color = t["accent"]
+				row.expand_margin_top = -2
+				row.expand_margin_bottom = -2
+			theme.set_stylebox(state, name, row)
+		theme.set_stylebox("focus", name, t["ring"])
+		theme.set_color("font_color", name, t["text"] if on else t["dim"])
+		for state in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			theme.set_color(state, name, t["text"])
+		if t["bold"] != null:
+			theme.set_font("font", name, t["bold"] if on else t["body"])
+	theme.set_type_variation(CREDIT_PANEL, "PanelContainer")  # i18n: ok
+	var strip := box.call(Color(15.0 / 255.0, 18.0 / 255.0, 20.0 / 255.0, 0.8)) as StyleBoxFlat
+	strip.set_corner_radius_all(6)
+	strip.set_content_margin_all(6)
+	theme.set_stylebox("panel", CREDIT_PANEL, strip)
+	theme.set_type_variation(CREDIT_LINE, "Label")  # i18n: ok
+	theme.set_font_size("font_size", CREDIT_LINE, int(t["micro_px"]))
+	theme.set_color("font_color", CREDIT_LINE, t["dim"])
 
 
 static func _tight(b: StyleBoxFlat) -> StyleBoxFlat:
