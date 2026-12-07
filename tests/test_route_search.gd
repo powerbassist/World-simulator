@@ -1,0 +1,311 @@
+extends SceneTree
+
+## V5.4d S1. The 1' elevation grid's loader and the sliced route search, on synthetic grids
+## built here (no file needed): the pin against tools/route_search_probe.gd, the slicing,
+## the latest-request-wins rule, the waypoint order, the relief classes and the tunnel
+## choice. The real-grid pin waits on T1's data/network/elevation_1m.png.
+
+const RouteSearch = preload("res://src/sim/route_search.gd")
+const RK = preload("res://src/sim/route_constants.gd")
+const ElevationLoader = preload("res://src/core/loaders/elevation_loader.gd")
+const Region = preload("res://src/core/region.gd")
+
+## The probe's own rule, passed explicitly so the pin does not move the day T4's real
+## grades replace the stand-ins in route_constants.gd.
+const PROBE_MODE := {"max_grade": 0.10, "tunnel": 6.0}
+
+## tools/route_search_probe.gd's _search() on _pin_grid() (scratch copy run at main 08521176,
+## 2026-12-07): [from, to, cost-km as the probe's float32 g, cells expanded].
+const PINS := [
+	[Vector2i(10, 10), Vector2i(150, 100), 434.612609863, 13349],
+	[Vector2i(5, 60), Vector2i(155, 60), 488.620819092, 16379],
+	[Vector2i(80, 5), Vector2i(80, 115), 342.918060303, 9051],
+	[Vector2i(15, 40), Vector2i(45, 40), 108.530998230, 1133],
+	[Vector2i(100, 20), Vector2i(112, 20), 43.001827240, 224],
+]
+
+var _failures: Array[String] = []
+
+
+func _init() -> void:
+	_check_leaf()
+	_check_relief_classes()
+	_check_probe_pins()
+	_check_slices()
+	_check_latest_wins()
+	_check_waypoint_order()
+	_check_tunnel_or_round()
+	_check_tally()
+	_check_regions()
+	_check_outside()
+	_check_loader()
+	_report()
+
+
+func _check_leaf() -> void:
+	var text := FileAccess.get_file_as_string("res://src/sim/route_search.gd")
+	for forbidden in ["game_state.gd", "data_loader.gd", "src/ui/", "loaders/"]:
+		if text.contains(forbidden):
+			_fail("src/sim/route_search.gd names %s -- it is a leaf and takes the grid as data" % forbidden)
+
+
+## The probe's grid, as tools/route_search_probe.gd's pin run baked it: hills rising from a
+## valley at column 90, a lake of radius 10 around (30, 40), 160 x 120 cells at 1'.
+func _pin_grid() -> Dictionary:
+	var w := 160
+	var h := 120
+	var q := PackedByteArray()
+	q.resize(w * h * 2)
+	for j in h:
+		for i in w:
+			var v := 100 + absi(i - 90) * 6 + (i * 31 + j * 17) % 23 + (j % 40) * 2
+			if (i - 30) * (i - 30) + (j - 40) * (j - 40) < 100:
+				v = RK.WATER
+			q.encode_u16((j * w + i) * 2, v)
+	return {"w": w, "h": h, "lon0": 5.0, "lat0": 45.0, "step": 1.0 / 60.0, "q": q}
+
+
+## A flat grid at `z` (raw quantised value), with `cells` overwritten: {Vector2i: value}.
+func _flat_grid(w: int, h: int, z: int, cells: Dictionary) -> Dictionary:
+	var q := PackedByteArray()
+	q.resize(w * h * 2)
+	for k in w * h:
+		q.encode_u16(k * 2, z)
+	for c in cells:
+		q.encode_u16((c.y * w + c.x) * 2, int(cells[c]))
+	return {"w": w, "h": h, "lon0": 5.0, "lat0": 45.0, "step": 1.0 / 60.0, "q": q}
+
+
+func _run(search, request: Dictionary, budget_usec: int = 1000000) -> Dictionary:
+	var handle: int = search.start(request)
+	var guard := 0
+	while not search.step(handle, budget_usec):
+		guard += 1
+		if guard > 10000000:
+			_fail("search never finished")
+			return {}
+	return search.result(handle)
+
+
+## The class bounds: < 2 % plain, < 5 % rolling, < 10 % hills, past the mode's maximum a
+## tunnel. Each edge is tested on both sides, so a moved bound or a swapped multiplier dies.
+func _check_relief_classes() -> void:
+	var mode := {"max_grade": 0.035, "tunnel": 6.0}
+	var cases := [[0.0, 1.0, PROBE_MODE], [0.0199, 1.0, PROBE_MODE], [0.02, 1.4, PROBE_MODE],
+		[0.0499, 1.4, PROBE_MODE], [0.05, 2.5, PROBE_MODE], [0.0999, 2.5, PROBE_MODE],
+		[0.10, 6.0, PROBE_MODE], [0.5, 6.0, PROBE_MODE],
+		[0.0349, 1.4, mode], [0.035, 6.0, mode]]
+	for c in cases:
+		var cls: int = RouteSearch.relief_class(float(c[0]), float(c[2]["max_grade"]))
+		var got: float = float(c[2]["tunnel"]) if cls == RK.TUNNEL else float(RK.CLASS_MULTS[cls])
+		if got != float(c[1]):
+			_fail("relief_class(%.4f, max %.3f) = %.2f, expected %.2f" % [c[0], c[2]["max_grade"], got, c[1]])
+
+
+func _check_probe_pins() -> void:
+	var search = RouteSearch.new(_pin_grid())
+	for pin in PINS:
+		var r := _run(search, {"points": [pin[0], pin[1]], "mode": PROBE_MODE})
+		if not r.get("ok", false):
+			_fail("pin %s -> %s: no route (%s)" % [pin[0], pin[1], r.get("reason", "")])
+			continue
+		if absf(float(r["cost_km"]) - float(pin[2])) > 1e-4:
+			_fail("pin %s -> %s: cost %.9f, the probe's %.9f" % [pin[0], pin[1], r["cost_km"], pin[2]])
+		if int(r["expanded"]) != int(pin[3]):
+			_fail("pin %s -> %s: %d cells expanded, the probe's %d" % [pin[0], pin[1], r["expanded"], pin[3]])
+		var cells: Array = r["cells"]
+		if cells.front() != pin[0] or cells.back() != pin[1]:
+			_fail("pin %s -> %s: the path runs %s -> %s" % [pin[0], pin[1], cells.front(), cells.back()])
+		for k in range(1, cells.size()):
+			var d: Vector2i = cells[k] - cells[k - 1]
+			if maxi(absi(d.x), absi(d.y)) != 1:
+				_fail("pin %s -> %s: path jumps %s -> %s" % [pin[0], pin[1], cells[k - 1], cells[k]])
+				break
+
+
+## At 0 us a slice does exactly one unit of work (a leg's setup, one expansion, or one step of
+## the path's tally), the precedent of Network.warm_step; the answer does not depend on the budget.
+func _check_slices() -> void:
+	var search = RouteSearch.new(_pin_grid())
+	var request := {"points": [Vector2i(100, 20), Vector2i(112, 20), Vector2i(120, 40)], "mode": PROBE_MODE}
+	var whole := _run(search, request)
+	var handle: int = search.start(request)
+	var steps := 1
+	while not search.step(handle, 0):
+		steps += 1
+	var sliced: Dictionary = search.result(handle)
+	var expected := int(whole["expanded"]) + 2 + (whole["cells"] as Array).size() - 1  # two setups, the tally
+	if steps != expected:
+		_fail("at 0 us the search took %d slices, expected one per unit (%d)" % [steps, expected])
+	if sliced["cells"] != whole["cells"] or sliced["cost_km"] != whole["cost_km"] or sliced["km"] != whole["km"]:
+		_fail("a sliced search found another path than a whole one")
+
+
+## A newer request replaces a running one: the old handle finishes empty at once, and never
+## returns the new job's result.
+func _check_latest_wins() -> void:
+	var search = RouteSearch.new(_pin_grid())
+	var old: int = search.start({"points": [Vector2i(10, 10), Vector2i(150, 100)], "mode": PROBE_MODE})
+	search.step(old, 1)
+	var new: int = search.start({"points": [Vector2i(100, 20), Vector2i(112, 20)], "mode": PROBE_MODE})
+	if not search.step(old, 1000000):
+		_fail("a superseded handle did not finish at once")
+	var stale: Dictionary = search.result(old)
+	if stale.get("ok", true) or stale.get("reason", "") != "superseded":
+		_fail("a superseded handle returned %s, expected {ok: false, reason: superseded}" % [stale])
+	while not search.step(new, 1000000):
+		pass
+	if absf(float(search.result(new)["cost_km"]) - 43.001827240) > 1e-4:
+		_fail("the newer request's result is not its own")
+
+
+## The line passes through every point in the order given.
+func _check_waypoint_order() -> void:
+	var search = RouteSearch.new(_pin_grid())
+	var a := Vector2i(100, 20)
+	var b := Vector2i(112, 20)
+	var c := Vector2i(106, 50)
+	var acb := _run(search, {"points": [a, c, b], "mode": PROBE_MODE})
+	var ac := _run(search, {"points": [a, c], "mode": PROBE_MODE})
+	var cb := _run(search, {"points": [c, b], "mode": PROBE_MODE})
+	if not (acb["cells"] as Array).has(c):
+		_fail("the path a-c-b does not pass through c")
+	var sum := float(ac["cost_km"]) + float(cb["cost_km"])
+	if absf(float(acb["cost_km"]) - sum) > 1e-3:
+		_fail("a-c-b costs %.4f, its two legs %.4f" % [acb["cost_km"], sum])
+	var abc := _run(search, {"points": [a, b, c], "mode": PROBE_MODE})
+	if absf(float(abc["cost_km"]) - float(acb["cost_km"])) < 1.0:
+		_fail("a-b-c costs the same as a-c-b: the waypoint order is not read")
+	if (acb["cells"] as Array).find(c) > (acb["cells"] as Array).find(b):
+		_fail("the path a-c-b reaches b before c")
+
+
+## A ridge too steep to climb across a flat plain. With its pass far away, the line tunnels
+## (one item); with the pass beside the straight line, it goes round (no tunnel).
+func _check_tunnel_or_round() -> void:
+	for gap in [[50, true], [21, false]]:
+		var ridge := {}
+		for j in 60:
+			if j != int(gap[0]):
+				ridge[Vector2i(10, j)] = 600  # 5 km up over one cell: past any grade
+		var search = RouteSearch.new(_flat_grid(21, 60, 100, ridge))
+		var r := _run(search, {"points": [Vector2i(2, 20), Vector2i(18, 20)], "mode": PROBE_MODE})
+		var tunnels: Array = (r["items"] as Array).filter(func(it): return it["kind"] == "tunnel")
+		if bool(gap[1]) and (tunnels.size() != 1 or float(r["km"]["tunnel"]) <= 0.0):
+			_fail("pass at row %d: expected one tunnel, items %s" % [gap[0], r["items"]])
+		if not bool(gap[1]) and not tunnels.is_empty():
+			_fail("pass at row %d: expected the line round, it tunnels: %s" % [gap[0], r["items"]])
+
+
+## The tally re-prices the path the search found: km by class times each class's
+## multiplier is the search's cost, and each tunnel item's km sum to the tunnel class.
+func _check_tally() -> void:
+	var search = RouteSearch.new(_pin_grid())
+	var r := _run(search, {"points": [Vector2i(10, 10), Vector2i(150, 100)], "mode": PROBE_MODE})
+	var km: Dictionary = r["km"]
+	var priced: float = float(km["plain"]) * 1.0 + float(km["rolling"]) * 1.4 + float(km["hills"]) * 2.5 \
+		+ float(km["tunnel"]) * 6.0 + float(km["water"]) * RK.WATER_MULT
+	if absf(priced - float(r["cost_km"])) > 1e-2:
+		_fail("km by class price to %.4f, the search's cost is %.4f" % [priced, r["cost_km"]])
+	var tunnel_km := 0.0
+	for it in r["items"]:
+		if it["kind"] == "tunnel":
+			tunnel_km += float(it["km"])
+	if absf(tunnel_km - float(km["tunnel"])) > 1e-6:
+		_fail("tunnel items sum to %.4f km, the tunnel class holds %.4f" % [tunnel_km, km["tunnel"]])
+
+
+## km per region and per nation, from rings passed in the request: two square regions split
+## at longitude 5.5; every km lands in one of them.
+func _check_regions() -> void:
+	var west := [[PackedVector2Array([Vector2(4.0, 44.0), Vector2(5.5, 44.0), Vector2(5.5, 48.0), Vector2(4.0, 48.0)])]]
+	var east := [[PackedVector2Array([Vector2(5.5, 44.0), Vector2(8.0, 44.0), Vector2(8.0, 48.0), Vector2(5.5, 48.0)])]]
+	var search = RouteSearch.new(_flat_grid(60, 10, 100, {}))
+	var r := _run(search, {"points": [Vector2i(2, 5), Vector2i(58, 5)], "mode": PROBE_MODE,
+		"rings": {"W1": west, "E1": east}, "region_nation": {"W1": "NAT_W", "E1": "NAT_E"}})
+	var by_region: Dictionary = r["km_region"]
+	var total := 0.0
+	for k in r["km"].values():
+		total += float(k)
+	if absf(float(by_region.get("W1", 0.0)) + float(by_region.get("E1", 0.0)) - total) > 1e-6:
+		_fail("km per region %s do not sum to the line's %.3f km" % [by_region, total])
+	if float(by_region.get("W1", 0.0)) <= 0.0 or float(by_region.get("E1", 0.0)) <= 0.0:
+		_fail("a line across two regions credits only %s" % [by_region])
+	if r["km_nation"].get("NAT_W", -1.0) != by_region.get("W1") or r["km_nation"].get("NAT_E", -1.0) != by_region.get("E1"):
+		_fail("km per nation %s do not follow the regions %s" % [r["km_nation"], by_region])
+	# The boxed lookup gives Region.region_at_lonlat()'s answer, an enclave in a host's hole
+	# included (the host's id sorts first, so a box test that skipped the hole would return it).
+	var host := [[PackedVector2Array([Vector2(4.0, 44.0), Vector2(8.0, 44.0), Vector2(8.0, 48.0), Vector2(4.0, 48.0)]),
+		PackedVector2Array([Vector2(5.0, 45.0), Vector2(6.0, 45.0), Vector2(6.0, 46.0), Vector2(5.0, 46.0)])]]
+	var enclave := [[PackedVector2Array([Vector2(5.0, 45.0), Vector2(6.0, 45.0), Vector2(6.0, 46.0), Vector2(5.0, 46.0)])]]
+	var rings := {"A_host": host, "Z_enclave": enclave}
+	_run(search, {"points": [Vector2i(2, 5), Vector2i(58, 5)], "mode": PROBE_MODE, "rings": rings})
+	for x in range(0, 50):
+		for y in range(0, 50):
+			var at := Vector2(3.9 + x * 0.09, 43.9 + y * 0.09)
+			var want := Region.region_at_lonlat(rings, at.x, at.y)
+			if search._region_at(rings, at) != want:
+				_fail("the boxed lookup at %s gives %s, region_at_lonlat %s" % [at, search._region_at(rings, at), want])
+				return
+
+
+func _check_outside() -> void:
+	var search = RouteSearch.new(_flat_grid(10, 10, 100, {}))
+	var r := _run(search, {"points": [Vector2i(2, 2), Vector2i(12, 2)], "mode": PROBE_MODE})
+	if r.get("ok", true) or r.get("reason", "") != "outside":
+		_fail("a point off the grid returned %s, expected {ok: false, reason: outside}" % [r])
+
+
+## The grid file: an 8-bit grey+alpha PNG whose bytes are little-endian u16 (grey the low
+## byte, alpha the high one), because Godot strips a 16-bit PNG to 8 bits on load
+## (drivers/png/png_driver_common.cpp, "convert 16 bit components to 8 bit"; measured on 4.7.2).
+func _check_loader() -> void:
+	var dir := OS.get_user_data_dir().path_join("test_route_search")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var samples := [1, 256, 300, RK.WATER]
+	var data := PackedByteArray()
+	data.resize(8)
+	for k in samples.size():
+		data.encode_u16(k * 2, samples[k])
+	var img := Image.create_from_data(2, 2, false, Image.FORMAT_LA8, data)
+	var png := dir.path_join("grid.png")
+	var meta := dir.path_join("grid.json")
+	FileAccess.open(png, FileAccess.WRITE).store_buffer(img.save_png_to_buffer())
+	FileAccess.open(meta, FileAccess.WRITE).store_string(JSON.stringify({"w": 2, "h": 2, "lon0": 5.0, "lat0": 45.0, "step": 1.0 / 60.0}))
+	var errors: Array[String] = []
+	var grid: Dictionary = ElevationLoader.load_grid(png, meta, errors)
+	if not errors.is_empty() or grid.is_empty():
+		_fail("a good grid did not load: %s" % [errors])
+	else:
+		for k in samples.size():
+			if (grid["q"] as PackedByteArray).decode_u16(k * 2) != samples[k]:
+				_fail("cell %d reads %d, written %d" % [k, grid["q"].decode_u16(k * 2), samples[k]])
+		if int(grid["w"]) != 2 or float(grid["lat0"]) != 45.0:
+			_fail("the grid's meta did not carry: %s" % [grid])
+	# A 16-bit grey PNG (1 x 4: 1, 256, 300, 65535), which Godot would read as its high bytes.
+	FileAccess.open(png, FileAccess.WRITE).store_buffer(Marshalls.base64_to_raw(
+		"iVBORw0KGgoAAAANSUhEUgAAAAQAAAABEAAAAACMx4xSAAAAEUlEQVR4nGNgYGRkYNT5/x8AA5sCLuFR4VQAAAAASUVORK5CYII="))
+	errors.clear()
+	if not ElevationLoader.load_grid(png, meta, errors).is_empty() or errors.is_empty():
+		_fail("a 16-bit grey PNG loaded without an error")
+	# A meta that disagrees with the picture's size.
+	FileAccess.open(png, FileAccess.WRITE).store_buffer(img.save_png_to_buffer())
+	FileAccess.open(meta, FileAccess.WRITE).store_string(JSON.stringify({"w": 3, "h": 2, "lon0": 5.0, "lat0": 45.0, "step": 1.0 / 60.0}))
+	errors.clear()
+	if not ElevationLoader.load_grid(png, meta, errors).is_empty() or errors.is_empty():
+		_fail("a meta of 3 x 2 over a 2 x 2 picture loaded without an error")
+	errors.clear()
+	if not ElevationLoader.load_grid(dir.path_join("missing.png"), meta, errors).is_empty() or errors.is_empty():
+		_fail("a missing grid file loaded without an error")
+
+
+func _fail(message: String) -> void:
+	_failures.append(message)
+
+
+func _report() -> void:
+	for message in _failures:
+		printerr("FAIL: %s" % message)
+	if _failures.is_empty():
+		print("test_route_search: all checks passed")
+	quit(1 if not _failures.is_empty() else 0)

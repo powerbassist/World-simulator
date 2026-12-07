@@ -1,0 +1,37 @@
+extends RefCounted
+
+## V5.4d: the 1' elevation grid the route search reads (src/sim/route_search.gd), from
+## data/network/elevation_1m.png and its meta JSON (w, h, lon0, lat0, step; row 0 is the
+## southmost), as tools/network_time_probe.py `elevation` bakes it.
+##
+## READ AS BYTES, never load(): the fresh-clone rule (AGENTS.md, Gotchas), as the map's
+## rasters are. And an 8-bit GREY+ALPHA PNG, grey the low byte and alpha the high one, so
+## Image.get_data() is the bake's little-endian u16 grid byte for byte: Godot strips a 16-bit
+## PNG to 8 bits on load (drivers/png/png_driver_common.cpp, "convert 16 bit components to
+## 8 bit"; measured on 4.7.2, 2026-12-07), which would keep only each height's high byte.
+##
+## Not called by DataLoader.load_all() yet: the file is T1's and does not exist until it
+## lands. The caller passes an errors array and gets {} on any refusal.
+
+static func load_grid(png_path: String, meta_path: String, errors: Array[String]) -> Dictionary:
+	if not FileAccess.file_exists(png_path) or not FileAccess.file_exists(meta_path):
+		errors.append("elevation grid: %s or %s is missing" % [png_path, meta_path])
+		return {}
+	var meta = JSON.parse_string(FileAccess.get_file_as_string(meta_path))
+	if typeof(meta) != TYPE_DICTIONARY or not (meta.has("w") and meta.has("h") and meta.has("lon0") \
+			and meta.has("lat0") and meta.has("step")):
+		errors.append("elevation grid: %s is not {w, h, lon0, lat0, step}" % meta_path)
+		return {}
+	var img := Image.new()
+	if img.load_png_from_buffer(FileAccess.get_file_as_bytes(png_path)) != OK:
+		errors.append("elevation grid: %s is not a PNG" % png_path)
+		return {}
+	if img.get_format() != Image.FORMAT_LA8:
+		errors.append("elevation grid: %s is format %d, expected grey+alpha 8-bit (LA8)" % [png_path, img.get_format()])
+		return {}
+	if img.get_width() != int(meta["w"]) or img.get_height() != int(meta["h"]):
+		errors.append("elevation grid: %s is %d x %d, its meta says %d x %d"
+			% [png_path, img.get_width(), img.get_height(), int(meta["w"]), int(meta["h"])])
+		return {}
+	return {"w": int(meta["w"]), "h": int(meta["h"]), "lon0": float(meta["lon0"]),
+		"lat0": float(meta["lat0"]), "step": float(meta["step"]), "q": img.get_data()}
