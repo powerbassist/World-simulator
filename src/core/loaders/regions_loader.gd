@@ -203,6 +203,10 @@ static func load_region_graph(loader, path: String) -> void:
 			loader.errors.append("geo/region_graph.json: edges[%d] is not [a, b, km, kind]" % i)
 			continue
 		edges.append([String(entry[0]), String(entry[1]), float(entry[2]), String(entry[3])])
+	if edges.is_empty():
+		# No edge is the absent file again: refused here, at load, not when a trip is priced.
+		loader.errors.append("geo/region_graph.json: no edges")
+		return
 	var endowment: Dictionary = {}
 	for key in (raw_endowment as Dictionary).keys():
 		endowment[String(key)] = float(raw_endowment[key])

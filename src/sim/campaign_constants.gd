@@ -141,11 +141,12 @@ const CAMPAIGN_WINDOW_MONTHS := 10
 ## -- no clamp to set wrong, docs/cycle-model.md's V1.6a argument.
 ##
 ## *** THE LEVEL IS THE RE-BASELINE'S INPUT, RECORDED SO IT IS NOT REDISCOVERED. ***
-## The uniform anchor (see Campaign.fresh_factor()) leaves the capital at x6.70 of
-## the authored rate (France) -- a Paris month accrues 6.7x the authored
-## mobilisation, which is why the measured accumulator peak is the criterion the
-## window selection reads, and why it BOUND the joint selection at W 10 rather than
-## the tour clauses. The re-baseline's tables are docs/campaign-model.md section 18.
+## The uniform anchor (see Campaign.fresh_factor()) leaves the capital at x4.72 of
+## the authored rate (France, V5.4c's network hours; x6.70 under the great-circle
+## pace it replaced) -- a Paris month accrues 4.7x the authored mobilisation, which
+## is why the measured accumulator peak is the criterion the window selection reads,
+## and why it BOUND the joint selection at W 10 (measured at x6.70) rather than the
+## tour clauses. The re-baseline's tables are docs/campaign-model.md section 18.
 const SATURATION_HALF_LIFE_MONTHS := 6.5
 
 # --- Content limits -------------------------------------------------------------
