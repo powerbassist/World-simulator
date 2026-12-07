@@ -75,6 +75,10 @@ const UK = preload("res://src/sim/unrest_constants.gd")
 const EK = preload("res://src/sim/economy_constants.gd")
 const Clock = preload("res://src/core/clock.gd")
 const Address = preload("res://src/sim/address.gd")
+const Lines = preload("res://src/sim/lines.gd")
+const LinesK = preload("res://src/sim/lines_constants.gd")
+const UnitPrice = preload("res://src/sim/unit_price.gd")
+const UnitBuild = preload("res://src/sim/unit_build.gd")
 
 const ROUNDTRIP_SLOT := "__test_save_load_roundtrip__"
 const SECOND_NATION_SLOT := "__test_save_load_roundtrip_deu__"
@@ -187,6 +191,7 @@ func _init() -> void:
 	_check_approval_causes_absent(loader)
 	_check_growth_terms_absent(loader)
 	_check_offset_by_source_absent(loader)
+	_check_line_row_absent(loader)
 	_check_passage_wait_round_trips(loader)
 	_run_character_roundtrip(loader)
 	_run_commodity_roundtrip(loader)
@@ -218,6 +223,34 @@ func _check_inbox_block(state, clock, loader, without: Dictionary) -> void:
 ## yet" (Opinion.bloc_causes_of -> {}); an entry from #465's build keeps its stored national
 ## split under `approval_causes` and reads it; one with neither reads {} for both, never a
 ## split of zeros. A present split survives the save.
+## V5.4d S2: a line is a register row with `kind` = line and its own fields (`sections`,
+## `path`, `partner`, `where`, `cost_share`, `estimate_eur`). They earn NO bump: every row
+## saved before V5.4d has none, and absent they read as what that row is -- a unit
+## programme (no kind), with no section to open (no sections). A line's fields survive the
+## save, its cells as whole numbers.
+func _check_line_row_absent(loader) -> void:
+	var state = GameState.new_game(loader, "FRA")
+	var ns = state.player()
+	var line := {"kind": LinesK.KIND_LINE, "type": "high_speed", "op": "build", "path": [3, 4],
+		"sections": [{"from": "FR1_a", "to": "FR1_b", "km": {"plain": 90.0}, "items": [], "km_region": {"FR1": 90.0},
+			"km_nation": {"FRA": 90.0}}]}
+	line["quote"] = UnitPrice.quote(state, ns, loader, line)
+	UnitBuild.open(state, ns, loader, line)
+	ns.unit_programmes.append({"id": "old:1", "type": "old", "op": "build", "state": "building", "rows": [], "months_left": 5})
+	var back = ns.from_dict(JSON.parse_string(JSON.stringify(ns.to_dict())))
+	var kept: Dictionary = back.unit_programmes[0]
+	for key in ["kind", "sections", "path", "partner", "where", "cost_share", "estimate_eur"]:
+		if not kept.has(key):
+			_fail("a line's %s did not survive the save" % key)
+	if not Lines.is_line(kept) or Array(kept.get("path", [])).map(func(c): return int(c)) != [3, 4]:
+		_fail("a saved line does not read back as a line on its cells: %s" % [kept.get("path")])
+	var old: Dictionary = back.unit_programmes[1]
+	var notes: Array = []
+	Lines.tick(old, 1, notes)
+	if Lines.is_line(old) or not notes.is_empty() or old.has("sections"):
+		_fail("a row saved before V5.4d (no kind, no sections) does not read as a unit programme with no section")
+
+
 func _check_approval_causes_absent(loader) -> void:
 	var state = GameState.new_game(loader, "FRA")
 	for _i in range(2):

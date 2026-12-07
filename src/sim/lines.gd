@@ -1,0 +1,210 @@
+extends RefCounted
+
+## V5.4d S2 (docs/design/v5.4d-route-drawing.md section 5, docs/design/v5.4d-words.md
+## sections 5.3 and 5.4): a line the player draws, as ONE row of the construction register
+## (`ns.unit_programmes`), its sections as stages. The register's machine runs it as it runs
+## a unit programme (UnitBuild.open, tick_month, UnitOverrun); this file is what differs.
+##
+## THE ROW. A bill row {kind: line, type: a mode of LK.MODES, op: build, path: the traced
+## cells, sections: [{from, to, km {plain, rolling, hills, tunnel, water}, items [{kind
+## tunnel|water|bridge, km | class}], km_region, km_nation}]}: the route search's result
+## per stretch, merged stop to stop by the caller. Voted, it gains the quote's figures and
+## `rows` = [] (no units: the register's capacity reads skip it, the shrink answer is never
+## offered), `partner`, `where`, `cost_share`, and its sections' `state` and `lead`.
+##
+## THE PRICE IS THE ITEMS (Q20). Each item is priced once, in whole euros: the open line
+## (its plain, rolling and hills km at their multipliers), each tunnel at the mode's
+## multiplier, each stretch of open water at WATER_MULT, each bridge at its class's plain
+## km, all x the mode's price per plain km. The estimate is their sum, so the items summed
+## back are the estimate to the euro; lo = hi = estimate, the contract drawn between them
+## is the estimate, and the overrun stays the seeded risk.
+##
+## ONE CLOCK. A section's build time is the longest of the floor, the open line's time
+## (the km from the LINE's start to its far stop: the works advance from the first city,
+## the author's pick A) and its longest tunnel's time (dug from the vote). The row's
+## `build_months` is the longest; a section's `lead` is the row's months less its own, and
+## it opens when the row's `months_left` reaches its lead. A delay answer adds months to
+## the row, so every section not yet open moves back by as many, with no second counter.
+## Literally the rule: a short plain section behind a long tunnel opens first.
+##
+## Rule 2: no UI. Who pays what (cost_share) is stored, never billed here: the whole
+## contract is the player's until card S6 splits it.
+
+const LK = preload("res://src/sim/lines_constants.gd")
+const UK = preload("res://src/sim/units_constants.gd")
+
+
+static func is_line(row: Dictionary) -> bool:
+	return String(row.get("kind", "")) == LK.KIND_LINE
+
+
+## Why the line cannot be tabled; "" when it can.
+static func refusal(row: Dictionary) -> String:
+	if not LK.MODES.has(String(row.get("type", ""))) or String(row.get("op", "")) != UK.OP_BUILD \
+			or (row.get("sections", []) as Array).is_empty():
+		return "A line is built in a mode with a price, from stop to stop."
+	return ""
+
+
+## Whether two bill rows are the same line: its mode, its sections' ends and its traced
+## cells, the numbers compared as whole numbers (a saved bill reads them back as floats).
+static func same(a: Dictionary, b: Dictionary) -> bool:
+	return String(a.get("type", "")) == String(b.get("type", "")) and _ends(a) == _ends(b) \
+		and _ints(a.get("path", [])) == _ints(b.get("path", []))
+
+
+## The budget line a row's capital is billed to: a line's, else its unit type's.
+static func budget_line(loader, row: Dictionary) -> String:
+	return LK.BUDGET_LINE if is_line(row) else String(loader.unit_types[String(row["type"])]["line"])
+
+
+## The share of what is left to pay an overrun card asks: a line's, else its unit type's.
+static func overrun_share(loader, p: Dictionary) -> float:
+	return LK.LINE_OVERRUN_SHARE if is_line(p) else float(loader.unit_types[String(p["type"])]["overrun_share"])
+
+
+## The quote of a legal line (refusal() empty), the shape UnitPrice.quote returns plus
+## `estimate_eur` (whole euros), `sections` (each with its items, `eur`, km and
+## `build_months`), `where`, `cost_share` and `partner`. `competence` is the minister's of
+## LK.BUDGET_LINE (UnitPrice reads it: this file does not reach the cabinet).
+static func quote(ns, loader, row: Dictionary, competence: float) -> Dictionary:
+	var mode: Dictionary = LK.MODES[String(row["type"])]
+	var price := float(mode["eur_m_per_km"]) * 1e6
+	var total := 0
+	var months := 0
+	var travelled := 0.0
+	var by_region := {}
+	var by_nation := {}
+	var sections: Array = []
+	for s in row["sections"]:
+		var km: Dictionary = s["km"]
+		var open_km := 0.0
+		var open_plain := 0.0
+		for c in LK.CLASS_MULTS:
+			open_km += float(km.get(c, 0.0))
+			open_plain += float(km.get(c, 0.0)) * float(LK.CLASS_MULTS[c])
+		var items: Array = []
+		if open_km > 0.0:
+			items.append({"kind": "open", "km": open_km, "eur": roundi(open_plain * price)})
+		var longest := 0.0
+		for item in s.get("items", []):
+			var it: Dictionary = (item as Dictionary).duplicate()
+			match String(it.get("kind", "")):
+				"tunnel":
+					longest = maxf(longest, float(it["km"]))
+					it["eur"] = roundi(float(it["km"]) * float(mode["tunnel"]) * price)
+				"water":
+					it["eur"] = roundi(float(it["km"]) * LK.WATER_MULT * price)
+				"bridge":
+					it["eur"] = roundi(float(LK.BRIDGE_PLAIN_KM[String(it["class"])]) * price)
+				_:
+					continue
+			items.append(it)
+		var eur := 0
+		for it in items:
+			eur += int(it["eur"])
+		for c in km:
+			travelled += float(km[c])
+		var built := maxi(LK.SECTION_FLOOR_MONTHS, maxi(_months(travelled, LK.OPEN_KM_A_YEAR), _months(longest, LK.TUNNEL_KM_A_YEAR)))
+		months = maxi(months, built)
+		total += eur
+		_add(by_region, s.get("km_region", {}))
+		_add(by_nation, s.get("km_nation", {}))
+		sections.append({"from": String(s["from"]), "to": String(s["to"]), "km": km.duplicate(),
+			"km_region": (s.get("km_region", {}) as Dictionary).duplicate(),
+			"km_nation": (s.get("km_nation", {}) as Dictionary).duplicate(),
+			"items": items, "eur": eur, "build_months": built, "state": LK.SECTION_PLANNED})
+	var estimate := float(total) / 1e6
+	var gdp_m := float(ns.gdp_eur_bn) * 1000.0
+	var capital := 100.0 * estimate / months * 12.0 / gdp_m if gdp_m > 0.0 else 0.0
+	var partner := ""
+	var nation_km := 0.0
+	for n in by_nation:
+		nation_km += float(by_nation[n])
+		if partner == "" and String(n) != String(ns.id):
+			partner = String(n)
+	var cost_share := {}
+	for n in by_nation:
+		cost_share[n] = float(by_nation[n]) / nation_km
+	return {"ok": true, "estimate_eur": total, "estimate_eur_m": estimate, "lo_eur_m": estimate, "hi_eur_m": estimate,
+		"width": 0.0, "odds": clampf(LK.LINE_OVERRUN_ODDS * (UK.UNIT_ODDS_BASE - competence), UK.UNIT_ODDS_MIN, UK.UNIT_ODDS_MAX),
+		"surcharge": {}, "build_months": months, "running_eur_m_year": 0.0, "capital_pct_gdp_year": capital,
+		"line_pct_gdp_year": capital, "sections": sections, "where": _where(loader, by_region, by_nation, travelled),
+		"cost_share": cost_share, "partner": partner}
+
+
+## At the vote (UnitBuild.open), the line's own fields on its new programme `p`.
+static func attach(p: Dictionary, row: Dictionary, q: Dictionary) -> void:
+	p["kind"] = LK.KIND_LINE
+	p["rows"] = []
+	p["estimate_eur"] = int(q["estimate_eur"])
+	p["path"] = _ints(row.get("path", []))
+	p["partner"] = String(q["partner"])
+	p["where"] = (q["where"] as Array).duplicate(true)
+	p["cost_share"] = (q["cost_share"] as Dictionary).duplicate()
+	var sections: Array = (q["sections"] as Array).duplicate(true)
+	for s in sections:
+		s["state"] = LK.SECTION_BUILDING
+		s["lead"] = int(q["build_months"]) - int(s["build_months"])
+	p["sections"] = sections
+
+
+## A month of a building line, after its months left counted down: each section whose
+## lead the row has reached opens, with a note.
+static func tick(p: Dictionary, month: int, notes: Array) -> void:
+	var sections: Array = p.get("sections", [])
+	for i in sections.size():
+		var s: Dictionary = sections[i]
+		if String(s["state"]) != LK.SECTION_DONE and int(p["months_left"]) <= int(s["lead"]):
+			s["state"] = LK.SECTION_DONE
+			s["opened"] = month
+			notes.append({"kind": LK.NOTE_SECTION_OPENED, "id": String(p["id"]), "section": i,
+				"from": String(s["from"]), "to": String(s["to"])})
+
+
+## Whether a section runs: the ONE read every effect of a line goes through (S3's network,
+## S5's jobs). True in V5.4d (spec section 7, Q15): a section runs the day its works end;
+## V5.4f's operators change what this returns, never its callers.
+static func served(_state, _p: Dictionary, _section: int) -> bool:
+	return true
+
+
+# --- internals ---------------------------------------------------------------
+
+## Whole months for `km` at `per_year` km a year; a quotient a hair above a whole number
+## in floats is whole.
+static func _months(km: float, per_year: float) -> int:
+	return int(ceilf(km / per_year * 12.0 - LK.WHOLE))
+
+
+static func _add(into: Dictionary, km: Dictionary) -> void:
+	for k in km:
+		into[k] = float(into.get(k, 0.0)) + float(km[k])
+
+
+## {nation, region, share} by the line's length, a region of the line's nations only; km
+## no region holds (sea) is in no row.
+static func _where(loader, by_region: Dictionary, by_nation: Dictionary, length: float) -> Array:
+	var nation_of := {}
+	for n in by_nation:
+		for r in loader.regions.get(n, []):
+			nation_of[r.id] = String(n)
+	var out: Array = []
+	for region in by_region:
+		out.append({"nation": String(nation_of.get(region, "")), "region": String(region),
+			"share": float(by_region[region]) / length if length > 0.0 else 0.0})
+	return out
+
+
+static func _ends(row: Dictionary) -> Array:
+	var out: Array = []
+	for s in row.get("sections", []):
+		out.append("%s|%s" % [String(s.get("from", "")), String(s.get("to", ""))])
+	return out
+
+
+static func _ints(values: Array) -> Array:
+	var out: Array = []
+	for v in values:
+		out.append(int(v))
+	return out

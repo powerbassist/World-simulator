@@ -83,7 +83,8 @@ static func left_eur_m(loader, ns, year: int) -> float:
 ## At the vote, before `p` joins the register: its reservation, when it has a Union line
 ## (none when nothing is left: a reservation of 0 is no Union money, and no line).
 static func reserve(loader, ns, p: Dictionary) -> void:
-	var t: Dictionary = loader.unit_types[String(p["type"])]
+	# A line is no catalogue type (V5.4d): its Union share is card S6's.
+	var t: Dictionary = loader.unit_types.get(String(p["type"]), {})
 	if String(p["op"]) != UK.OP_BUILD or not bool(t.get("cofinanced", false)):
 		return
 	var org_id := org_of(loader, ns)

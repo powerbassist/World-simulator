@@ -25,6 +25,8 @@ extends RefCounted
 const UK = preload("res://src/sim/units_constants.gd")
 const Cabinet = preload("res://src/sim/cabinet.gd")
 const Units = preload("res://src/sim/units.gd")
+const Lines = preload("res://src/sim/lines.gd")
+const LK = preload("res://src/sim/lines_constants.gd")
 
 
 static func now(state) -> int:
@@ -53,6 +55,9 @@ static func competence(state, ns, loader, line: String) -> float:
 ## The quote for one legal row ({type, op, rows: [{region, units}]}); `earlier` are the
 ## rows of the same bill tabled before it, whose units count toward concentration.
 static func quote(state, ns, loader, row: Dictionary, earlier: Array = []) -> Dictionary:
+	# V5.4d: a line is priced by its items, exactly (lines.gd), its odds by the minister of its line.
+	if Lines.is_line(row):
+		return Lines.quote(ns, loader, row, competence(state, ns, loader, LK.BUDGET_LINE))
 	var t: Dictionary = loader.unit_types[String(row["type"])]
 	var cost := float(t["cost_eur_m"][ns.id])
 	var running := float(t["running_eur_m"][ns.id])

@@ -38,6 +38,7 @@ const FK = preload("res://src/sim/finance_bill_constants.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const UnitBuild = preload("res://src/sim/unit_build.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
+const Lines = preload("res://src/sim/lines.gd")
 
 const CHANNELS := ["tax_rates_pct", "spending_pct_gdp"]
 const PROGRESSIVITY := "tax_progressivity"
@@ -108,7 +109,7 @@ static func drafted(state, loader, bill: Dictionary) -> Dictionary:
 		for row in merged[FinanceRows.UNITS]:
 			if not row.has("quote"):
 				row["quote"] = UnitPrice.quote(state, ns, loader, row, earlier)
-			var line := String(loader.unit_types[String(row["type"])]["line"])
+			var line := Lines.budget_line(loader, row)
 			lines[line] = float(lines.get(line, 0.0)) + float(row["quote"]["line_pct_gdp_year"])
 			earlier.append(row)
 		merged[FinanceRows.UNITS_COST] = lines

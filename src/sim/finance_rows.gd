@@ -18,6 +18,7 @@ const Investment = preload("res://src/sim/investment.gd")
 const RegionFunds = preload("res://src/sim/region_funds.gd")
 
 const UnitBuild = preload("res://src/sim/unit_build.gd")
+const Lines = preload("res://src/sim/lines.gd")
 
 const PROGRAMMES := "programmes"
 ## V5.3 c' (docs/design/v5.3-c-register.md section 4): unit programmes, a list of
@@ -71,6 +72,9 @@ static func merge(merged: Dictionary, bill: Dictionary) -> void:
 ## re-tabled row twice after a load. The one comparison of units rows (merge, and
 ## UnitBuild.refusal's two identical rows in one bill).
 static func same_units_row(a: Dictionary, b: Dictionary) -> bool:
+	# V5.4d: a line has no region rows; it is the same line by its own identity.
+	if Lines.is_line(a) or Lines.is_line(b):
+		return Lines.is_line(a) and Lines.is_line(b) and Lines.same(a, b)
 	if String(a.get("type", "")) != String(b.get("type", "")) or String(a.get("op", "")) != String(b.get("op", "")):
 		return false
 	var ra: Array = a.get("rows", [])
