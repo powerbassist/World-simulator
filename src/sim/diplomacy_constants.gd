@@ -162,8 +162,16 @@ const MAX_ACTION_BLOC_OFFSET := 0.15
 ## four days is ~280, and the sweep confirms it interior to its grid rather than
 ## pinned at an edge. Rail-and-road diplomacy pace, not an aeroplane's, because
 ## the number's job is to make Rome cost more than Brussels, not to model
-## transport.
+## transport. SUPERSEDED at V5.4c by TRAVEL_H_PER_DAY: nothing in src/ prices with it;
+## tools/day_probe.gd and tools/tour_probe.gd still print their old anchor tables on it.
 const TRAVEL_KM_PER_DAY := 280.0
+
+## Hours of travel per diary day, over the network -- V5.4c's rule A
+## (docs/design/v5.4c-network-spec.md 1.6; src/sim/diplomacy_travel.gd). A working
+## day's travel; Paris-Brussels (1.6 h) is one day, Paris-Rome (8.4 h) two, Athens
+## (22.7 h) three. The 8-hour line cuts close for Madrid, Vienna and Rome (8.0 to
+## 8.4 h), recorded in the spec: a different call charge moves them by a day.
+const TRAVEL_H_PER_DAY := 8.0
 
 ## Bounds on one leg's length in days. The floor exists so a neighbour's capital
 ## is still a day out -- a state visit to Brussels is not a commute. The ceiling

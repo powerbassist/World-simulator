@@ -13,6 +13,7 @@ const DiplomaticAction = preload("res://src/core/diplomatic_action.gd")
 const DK = preload("res://src/sim/diplomacy_constants.gd")
 const Travel = preload("res://src/sim/diplomacy_travel.gd")
 const Campaign = preload("res://src/sim/campaign.gd")
+const Capital = preload("res://src/core/capital.gd")
 const LK = preload("res://src/sim/legislature_constants.gd")
 const OpinionK = preload("res://src/sim/opinion_constants.gd")
 
@@ -60,6 +61,7 @@ func _init() -> void:
 	_check_agenda_record_is_bounded()
 	_check_meeting_gate()
 	_check_travel_table()
+	_check_travel_faults_are_loud()
 	_finish()
 
 
@@ -136,15 +138,23 @@ func _check_meeting_gate() -> void:
 ## V2.4a. Travel is real duration off the register's own coordinates, so the
 ## table is pinned on its SHAPE rather than on every number: the neighbour is
 ## the shortest trip, nobody is under a day, nobody is over the ceiling, and
-## Rome -- the tier doc's own example -- is four days out of Paris. The rate
-## itself was swept by tools/day_probe.gd and found interior to its grid; this
-## pins the shipped rate against drift.
+## Rome -- the tier doc's own example -- is two days out of Paris under V5.4c's
+## rule A (8.4 network hours at 8 a day; docs/design/v5.4c-network-spec.md 1.6;
+## it was four at 280 great-circle km a day). This pins the rule against drift.
 func _check_travel_table() -> void:
 	var rome := Diplomacy.travel_days(_loader, PLAYER, "ITA")
-	if rome != 4:
-		_failures.append("Paris-Rome prices at %d days, not the anchored 4 -- the rate or the register moved" % rome)
+	if rome != 2:
+		_failures.append("Paris-Rome prices at %d days, not rule A's 2 -- the network or the rule moved" % rome)
 	var belgium := Diplomacy.travel_days(_loader, PLAYER, "BEL")
 	var spain := Diplomacy.travel_days(_loader, PLAYER, "ESP")
+	# Madrid and Vienna sit on the 8 h line (8.04 and 8.06 network hours at the V5.4c
+	# import): a re-import or a rail row that moves them a few minutes flips them to
+	# one day, so they are pinned beside Rome (#537 pass 2).
+	if spain != 2:
+		_failures.append("Paris-Madrid prices at %d days, not rule A's 2 -- the network or the rule moved" % spain)
+	var vienna := Diplomacy.travel_days(_loader, PLAYER, "AUT")
+	if vienna != 2:
+		_failures.append("Paris-Vienna prices at %d days, not rule A's 2 -- the network or the rule moved" % vienna)
 	if belgium >= spain:
 		_failures.append("Brussels (%d) does not price below Madrid (%d) -- distance is not reaching the answer" % [belgium, spain])
 	for id in _loader.nations.keys():
@@ -171,6 +181,59 @@ func _check_travel_table() -> void:
 	if tour >= DK.TRAVEL_DAYS_MAX:
 		_failures.append("a Maltese campaign stop prices at %d days, the ceiling -- campaign.gd cannot find Valletta" % tour)
 
+
+
+## Hears the push_error a load fault raises (Godot's Logger, test_tax_library.gd's ear).
+class ErrorEar extends Logger:
+	var heard: Array[String] = []
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
+			_editor_notify: bool, _error_type: int, _script_backtraces: Array[ScriptBacktrace]) -> void:
+		heard.append(code + " " + rationale)
+
+
+class FaultLoader extends RefCounted:
+	var region_graph: Dictionary = {}
+	var regions: Dictionary = {}
+
+
+## #537 pass 2: an empty or unpriced graph and a city in no region are load faults
+## that must error, not read silently as TRAVEL_DAYS_MAX; a pair no route joins is
+## content and prices at the ceiling without a word. Runs last: the one-edge graph
+## below displaces the network's cached distance table.
+func _check_travel_faults_are_loud() -> void:
+	var paris = Capital.city(_loader, "FRA")
+	var rome = Capital.city(_loader, "ITA")
+	var fault := FaultLoader.new()
+	fault.regions = _loader.regions
+	var cases := [
+		["an empty graph", {}, "FRA", paris, "region graph is not loaded"],
+		["an unpriced graph", {"edges": _loader.region_graph["edges"]}, "FRA", paris, "region graph is not loaded"],
+		["a city in no region", _loader.region_graph, "ITA", paris, "lies in no region"],
+	]
+	for c in cases:
+		fault.region_graph = c[1]
+		var ear := ErrorEar.new()
+		OS.add_logger(ear)
+		## expects-error: travel: the region graph is not loaded or not priced
+		## expects-error: travel: city 'FR1_paris' of nation 'ITA' lies in no region
+		var hours := Travel.city_hours(fault, String(c[2]), c[3], "ITA", rome)
+		OS.remove_logger(ear)
+		if hours != INF:
+			_failures.append("%s priced a trip at %.2f h, not INF" % [c[0], hours])
+		if not ear.heard.any(func(h: String) -> bool: return h.contains(String(c[4]))):
+			_failures.append("%s read as %d days with no error (heard %s)" % [c[0], DK.TRAVEL_DAYS_MAX, ear.heard])
+	# A real unreachable pair: a loaded, priced graph with no route between the two.
+	var e0: Array = _loader.region_graph["edges"][0]
+	fault.region_graph = {"edges": [e0], "hours": [1.0]}
+	var quiet := ErrorEar.new()
+	OS.add_logger(quiet)
+	var none := Travel.city_hours(fault, "FRA", paris, "ITA", rome)
+	OS.remove_logger(quiet)
+	if none != INF or Travel.days_for_hours(none) != DK.TRAVEL_DAYS_MAX:
+		_failures.append("an unreachable pair priced at %.2f h, not INF and %d days" % [none, DK.TRAVEL_DAYS_MAX])
+	if not quiet.heard.is_empty():
+		_failures.append("an unreachable pair raised %s; it is content, not a fault" % [quiet.heard])
 
 func _action_by_id(id: String):
 	for action in _loader.diplomatic_actions:
