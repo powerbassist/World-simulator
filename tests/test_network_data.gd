@@ -10,6 +10,10 @@ extends SceneTree
 ## routes, filters or drops differently turns this red.
 
 const DIR := "res://data/network/"
+const LOD_MIN_WIDTH_M := [1737.0, 579.0, 217.0]  # the floor's 0.75 px at zoom 4, 12 and 32
+const POLYGONS := {"rivers_egm_poly.geojson": 490, "rivers_osm_poly.geojson": 171}
+const WIDTH_SHARE := 0.45  # 51 % measured; the rest is where EGM codes no width
+const OVERLAP := 0.25  # a sliver, on the simplified rings
 
 var _failures := 0
 var _graph_edges := {}
@@ -53,7 +57,7 @@ func _init() -> void:
 	_size("roads_ne.geojson", roads_ne, 62, 1931)
 	_size("rail_ne.geojson", rail, 794, 16949)
 	var rivers := _lines("rivers_ne.geojson", "MultiLineString")
-	_size("rivers_ne.geojson", rivers, 165, 11332)
+	_size("rivers_ne.geojson", rivers, 537, 12773)  # split where the width or the polygon changes
 	_km_table("rivers_ne.geojson", rivers, 210, 46896)
 	_size("lakes_ne.geojson", _lines("lakes_ne.geojson", ""), 170, 9280)
 	var water := _lines("waterways_egm.geojson", "LineString")
@@ -73,6 +77,7 @@ func _init() -> void:
 	_points("ports_ne.geojson", 325, 27)
 	_points("airports_ne.geojson", 142, 41)
 	_speeds()
+	_river_water(rivers)
 
 	if _failures == 0:
 		print("test_network_data: OK")
@@ -124,6 +129,87 @@ func _json(path: String) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	_check(typeof(parsed) == TYPE_DICTIONARY, "%s parses as an object" % path)
 	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
+
+
+## Rivers to scale (docs/design/v5.4b-legend-c.md 5): the lines carry EGM's width where it has one,
+## the polygons are filled only where wide enough for their level of detail, and OpenStreetMap
+## draws no water EuroGlobalMap already draws.
+func _river_water(rivers: Dictionary) -> void:
+	_check(rivers.get("licence", "") == "LicenseRef-EuroGeographics-OpenData", "rivers_ne carries EGM widths, so EGM's licence")
+	var km := 0.0
+	var with_width := 0.0
+	var line_reaches := {}
+	for feature in rivers["features"]:
+		var props: Dictionary = feature["properties"]
+		if props.has("width_m"):
+			var width := float(props["width_m"])
+			_check(width > 0.0 and width <= 1600.0, "%s: width %s m is within EGM's classes" % [props["name"], width])
+		if props.has("reach"):
+			line_reaches[props["reach"]] = true
+		for line in feature["geometry"]["coordinates"]:
+			for i in range(line.size() - 1):
+				var d := Vector2((line[i + 1][0] - line[i][0]) * cos(deg_to_rad(line[i][1])), line[i + 1][1] - line[i][1]).length()
+				km += d
+				if props.has("width_m"):
+					with_width += d
+	_check(with_width > WIDTH_SHARE * km, "the river lines have a width on %d%% of their length" % int(100.0 * with_width / km))
+
+	var egm := _lines("rivers_egm_poly.geojson", "Polygon")
+	var osm := _lines("rivers_osm_poly.geojson", "Polygon")
+	_check(egm.get("licence", "") == "LicenseRef-EuroGeographics-OpenData", "the EGM polygons say EGM's licence")
+	_check(osm.get("licence", "") == "ODbL-1.0" and osm.get("replication", "") == "2026-12-04T21:21:30Z",
+		"the OSM polygons say ODbL and the extract's date")
+	var reaches := {}
+	for pair in [["rivers_egm_poly.geojson", egm], ["rivers_osm_poly.geojson", osm]]:
+		var levels := [{}, {}, {}]
+		for feature in pair[1]["features"]:
+			var props: Dictionary = feature["properties"]
+			var lod := int(props["lod"])
+			_check(lod >= 1 and lod <= 3 and float(props["w_p10_m"]) >= LOD_MIN_WIDTH_M[lod - 1] - 1.0,
+				"%s: %s is wide enough for level %d" % [pair[0], props["reach"], lod])
+			_check(not levels[lod - 1].has(props["reach"]), "%s: %s once a level" % [pair[0], props["reach"]])
+			levels[lod - 1][props["reach"]] = true
+			reaches[props["reach"]] = true
+		for lod in 2:
+			for reach in levels[lod]:
+				_check(levels[lod + 1].has(reach), "%s: %s of level %d is in level %d" % [pair[0], reach, lod + 1, lod + 2])
+		_check(levels[2].size() == int(POLYGONS[pair[0]]), "%s: %d polygons, got %d" % [pair[0], POLYGONS[pair[0]], levels[2].size()])
+	for reach in line_reaches:
+		_check(reaches.has(reach), "the line's reach %s is a polygon" % reach)
+
+	var held := _rings(egm)
+	for water in _rings(osm):
+		var box: Rect2 = water["box"]
+		var total := 0
+		var both := 0
+		for j in 24:
+			for i in 24:
+				var at: Vector2 = box.position + box.size * Vector2((i + 0.5) / 24.0, (j + 0.5) / 24.0)
+				if not Geometry2D.is_point_in_polygon(at, water["ring"]):
+					continue
+				total += 1
+				for other in held:
+					if (other["box"] as Rect2).has_point(at) and Geometry2D.is_point_in_polygon(at, other["ring"]):
+						both += 1
+						break
+		_check(total == 0 or float(both) / total <= OVERLAP,
+			"%s: %d%% of an OSM polygon is EGM water" % [water["reach"], int(100.0 * both / maxi(total, 1))])
+
+
+## The finest level's outer rings with their boxes.
+func _rings(file: Dictionary) -> Array:
+	var out: Array = []
+	for feature in file["features"]:
+		if int(feature["properties"]["lod"]) != 3:
+			continue
+		var ring := PackedVector2Array()
+		for p in feature["geometry"]["coordinates"][0]:
+			ring.append(Vector2(p[0], p[1]))
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for p in ring:
+			box = box.expand(p)
+		out.append({"ring": ring, "box": box, "reach": feature["properties"]["reach"]})
+	return out
 
 
 ## A layer file: its header names source and licence, and every point is a lon/lat. Returns

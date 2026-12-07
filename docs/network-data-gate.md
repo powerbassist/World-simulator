@@ -426,7 +426,9 @@ input.
 | `roads_egm.geojson` | EGM `RoadL` + `FerryL` | 863 lines | 22 085 | 474 348 | 554 edges, each with its km by the line |
 | `roads_ne.geojson` | NE roads | 62 lines | 1 931 | 40 788 | 44 edges with an end in the five that EGM does not route |
 | `rail_ne.geojson` | NE railroads | 796 lines | 16 871 | 376 004 | 504 edges |
-| `rivers_ne.geojson` | NE rivers + lake centrelines | 166 rivers | 11 461 | 219 712 | name |
+| `rivers_ne.geojson` | NE rivers + lake centrelines, EGM widths (below) | 537 river stretches | 12 773 | 294 365 | name, `width_m`, `reach` |
+| `rivers_egm_poly.geojson` | EGM `WatrcrsA` (below) | 490 polygons | 19 111 | 408 585 | `reach`, `lod`, `w_p10_m` |
+| `rivers_osm_poly.geojson` | OSM river surfaces where EGM has none (below) | 171 polygons | 7 907 | 166 060 | `reach`, `lod`, `w_p10_m` |
 | `lakes_ne.geojson` | NE lakes | 170 lakes | 9 280 | 181 593 | name |
 | `waterways_egm.geojson` | EGM `WatrcrsL`, `NVS=3`, plus the Rhône (V5.4c) | 3 616 lines | 17 177 | 607 545 | from 12 416 source features |
 | `waterways_ne.geojson` | NE rivers, the Dnipro (V5.4c) | 2 lines | 366 | 7 148 | km per region |
@@ -434,7 +436,7 @@ input.
 | `airports_ne.geojson` | NE airports | 141 | 141 | 21 106 | name, type, region |
 | `rail_speed_osm.json` | OSM (Europe extract) | 456 edges | | 55 036 | km, speed-band shares, electrified share |
 
-**2.01 MB in all.** Road edges: 554 + 44 = **598 of 640**, as recommended above. An edge
+**2.81 MB in all.** Road edges: 554 + 44 = **598 of 640**, as recommended above. An edge
 is in one road file only.
 
 - **The speed file** comes from Geofabrik's `europe-latest` extract (the author's go,
@@ -522,3 +524,26 @@ user site, which `-I` hides. Run it from a directory outside the download folder
 
 A route run takes 10 s on Natural Earth and about 3 minutes on EGM roads (2.3 million
 vertices). The raw runs are in `F:/Dev/autoclaw-out/v54a/final3/`.
+
+## River widths and surfaces (rivers to scale, 2026-12-07)
+
+`tools/river_polygons.py` (after `network_import.py build`) writes what
+[[v5.4b-legend-c]] section 5 asks for, one source per file except the lines:
+
+- **Widths on the lines.** Each stretch of a Natural Earth river takes the widest EuroGlobalMap
+  `WatrcrsL` line running along it within 1.5 km: the midpoint of `WD7` and `WD8`, or the one
+  bound there is; no width held for under 10 km. The lines are split where the width or the
+  polygon changes, so `rivers_ne.geojson` carries EGM data and EGM's licence. The
+  `km_by_region` table is taken from the unsplit lines and did not move. EGM's top class is open
+  ("125 m and more"), so the Rhine reads 125 m; the polygons carry the true size of the wide ones.
+- **Left without a width: 24 628 of 50 779 km (49 %)**, 30 of 130 named rivers wholly. Where EGM
+  codes none or has no coverage: the Dnipro (1 559 of 1 635 km), the Danube (1 309 of 1 697),
+  the rivers of Turkey, the Donets, the Desna, the Mures, the Olt, the Swedish rivers, the
+  Daugava, the Dniester and Prut in part, the Shannon.
+- **Surfaces.** EGM `WatrcrsA` gives 490 polygons; OpenStreetMap (`water=river`, `riverbank`,
+  from the Europe extract of 2026-12-04, `tools/osm_river_extract.py`) gives 171 where EGM has
+  no water. A polygon is kept if it is at least 217 m wide (the map's 0.75 px floor at zoom 32),
+  and `w_p10_m` is the width a tenth of its water is narrower than: counted by bank length, side
+  creeks put the lower Danube under 50 m. Levels 1 and 2 hold the polygons 1 737 m and 579 m
+  wide, simplified to half a pixel.
+- Nothing draws the polygons yet. G2 must be run again when they are.
