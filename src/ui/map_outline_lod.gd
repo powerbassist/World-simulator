@@ -4,18 +4,20 @@ extends RefCounted
 ##
 ## Since #536 an outline is the dissolve of the nation's regions, twice the vertices of the 1:50m
 ## one: from far out the coast reads rough and rings of a pixel or two speckle it. Below the last
-## band each ring is simplified (Douglas-Peucker; Geometry2D has none) to about a pixel; past it the
-## file's own rings draw, so at depth the line is still the region edges. The vertices where three
-## lines meet are kept first, so two neighbours simplify the same chain between the same ends and a
-## shared border stays one line. Every band is built once per setup(); a zoom only picks a node.
+## band each ring is simplified (Visvalingam-Whyatt; Geometry2D has none, and Douglas-Peucker keeps
+## the tips of the very spikes that read rough); past it the file's own rings draw, so at depth the
+## line is still the region edges. The vertices where three lines meet are never dropped, so two
+## neighbours simplify the same chain between the same ends and a shared border stays one line.
+## Every band is built once per setup(), each from the one above; a zoom only picks a node.
 ## Degrees are pixels over one scale on both axes, so a tolerance in degrees needs no cos(lat).
 
 const MapFillMesh = preload("res://src/ui/map_fill_mesh.gd")
 const MapLineMesh = preload("res://src/ui/map_line_mesh.gd")
 const MapDrawLayer = preload("res://src/ui/map_draw_layer.gd")
 
-## [the zoom the band ends at, its tolerance in degrees]; past the last band, full detail.
-const BANDS := [[1.5, 0.07], [2.5, 0.035], [4.5, 0.022]]
+## [the zoom the band ends at, its tolerance in degrees: about 1.5 px mid-band]; past the last band,
+## full detail. A vertex goes while the triangle it makes with its neighbours is under tolerance².
+const BANDS := [[1.5, 0.12], [2.5, 0.063], [4.5, 0.036]]
 ## A ring narrower than this at the top of its band gets no stroke; a nation's largest always does.
 const MIN_RING_PX := 4.0
 
@@ -50,18 +52,17 @@ func attach(host: Control, lines: Node2D, material: Material, above: Node) -> vo
 ## `polygons`: each nation's rings, in palette-index order.
 func build(polygons: Array, px_per_deg: float) -> void:
 	var junctions := _junctions(polygons)
-	rings.clear()
+	rings.resize(BANDS.size() + 1)
+	rings[BANDS.size()] = polygons
+	for b in range(BANDS.size() - 1, -1, -1):
+		var min_deg: float = MIN_RING_PX / (px_per_deg * float(BANDS[b][0]))
+		rings[b] = rings[b + 1].map(func(nation: Array) -> Array: return _thinned(nation, float(BANDS[b][1]), min_deg, junctions))
 	_meshes.clear()
 	_home_meshes.clear()
-	for b in BANDS.size() + 1:
-		var band: Array = polygons
-		if b < BANDS.size():
-			var min_deg: float = MIN_RING_PX / (px_per_deg * float(BANDS[b][0]))
-			band = polygons.map(func(nation: Array) -> Array: return _thinned(nation, float(BANDS[b][1]), min_deg, junctions))
-		rings.append(band)
+	for b in rings.size():
 		var tagged: Array = []
-		for n in band.size():
-			for ring: PackedVector2Array in band[n]:
+		for n in rings[b].size():
+			for ring: PackedVector2Array in rings[b][n]:
 				tagged.append([n, ring])
 		_meshes.append(MapLineMesh.build(tagged))
 		nodes[b].queue_redraw()
@@ -141,48 +142,32 @@ static func _thinned(nation: Array, tolerance: float, min_deg: float, junctions:
 	return out
 
 
-## Douglas-Peucker over a closed ring, chain by chain between its anchors.
+## Visvalingam-Whyatt over a closed ring, in passes: every vertex whose triangle is under
+## tolerance² and smaller than both neighbours' goes. The order is total (area, then the point) and
+## reads the same in either direction, so a chain two nations share thins identically.
 static func _simplified(ring: PackedVector2Array, tolerance: float, junctions: Dictionary) -> PackedVector2Array:
-	var n := ring.size()
-	if n < 4:
-		return ring
-	var anchors: Array[int] = []
-	for i in n:
-		if junctions.has(ring[i]):
-			anchors.append(i)
-	if anchors.size() < 2:
-		var from := anchors[0] if not anchors.is_empty() else 0
-		var far := from
+	var points := ring
+	var least := tolerance * tolerance
+	while points.size() > 3:
+		var n := points.size()
+		var areas := PackedFloat64Array()
+		areas.resize(n)
 		for i in n:
-			if ring[i].distance_squared_to(ring[from]) > ring[far].distance_squared_to(ring[from]):
-				far = i
-		anchors = [mini(from, far), maxi(from, far)]
-	var keep := {}
-	for k in anchors.size():
-		var start := anchors[k]
-		var end := anchors[(k + 1) % anchors.size()]
-		if end <= start:
-			end += n
-		keep[start] = true
-		var chains: Array[Vector2i] = [Vector2i(start, end)]
-		while not chains.is_empty():
-			var chain: Vector2i = chains.pop_back()
-			var p := ring[chain.x % n]
-			var q := ring[chain.y % n]
-			var worst := tolerance
-			var at := -1
-			for i in range(chain.x + 1, chain.y):
-				var v := ring[i % n]
-				var d := v.distance_to(Geometry2D.get_closest_point_to_segment(v, p, q))
-				if d > worst:
-					worst = d
-					at = i
-			if at >= 0:
-				keep[at % n] = true
-				chains.append(Vector2i(chain.x, at))
-				chains.append(Vector2i(at, chain.y))
-	var out := PackedVector2Array()
-	for i in n:
-		if keep.has(i):
-			out.append(ring[i])
-	return out if out.size() >= 3 else ring
+			var a := points[(i + n - 1) % n]
+			var c := points[(i + 1) % n]
+			if c < a:
+				var swap := a
+				a = c
+				c = swap
+			areas[i] = INF if junctions.has(points[i]) else absf((points[i] - a).cross(c - a)) * 0.5
+		var kept := PackedVector2Array()
+		for i in n:
+			var drop := areas[i] < least
+			for j: int in [(i + n - 1) % n, (i + 1) % n]:
+				drop = drop and (areas[i] < areas[j] or (areas[i] == areas[j] and points[i] < points[j]))
+			if not drop:
+				kept.append(points[i])
+		if kept.size() == n or kept.size() < 3:
+			break
+		points = kept
+	return points

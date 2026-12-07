@@ -380,8 +380,15 @@ func _check_outline_lod(map) -> void:
 	if thin >= whole * 0.6 or thin < 100:
 		_fail("at zoom 2 France's outline has %d of %d vertices" % [thin, whole])
 	# A shared vertex one side keeps, every other side keeps too: no doubled border.
-	var whole_at: Array = lod.rings[full].map(_point_set)
 	var kept_at: Array = lod.rings[far].map(_point_set)
+	# Only the rings still drawn far out: one too small to see has no line to double.
+	var whole_at: Array = []
+	for n in ids.size():
+		whole_at.append(_point_set(lod.rings[full][n].filter(func(ring: PackedVector2Array) -> bool:
+			var inside := 0
+			for p in ring:
+				inside += 1 if kept_at[n].has(p) else 0
+			return inside >= 3)))
 	var shared := 0
 	var lone := 0
 	for n in ids.size():
