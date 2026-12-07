@@ -7,7 +7,9 @@ extends RefCounted
 ##
 ## Vertex encoding (map_net.gdshader reads it):
 ##   VERTEX    lon, lat
-##   COLOR.rg  palette index, low byte then high byte, each / 255
+##   COLOR.r   palette index / 255
+##   COLOR.g   the hand code / 255: 0 for a line drawn at every zoom, else the line
+##             leaves where its river polygon takes over (map_water.gd)
 ##   COLOR.ba  distance along the line from its start, in ALONG_STEP degrees, low byte
 ##             then high byte -- what the railway's ties are measured on
 ##   UV        the miter, signed for the side
@@ -24,16 +26,16 @@ const ALONG_STEP := 0.001
 ## distinct points. max_hop > 0 cuts a line at any segment longer than that many degrees
 ## (east-west scaled by cos latitude): a road's vertices are dense, so a long hop is a
 ## ferry leg across open water, and the line ends at each coast instead of crossing it.
-static func build(lines: Array, palette_index := 0, max_hop := 0.0) -> ArrayMesh:
+## hands: one hand code per line, or empty for none.
+static func build(lines: Array, palette_index := 0, max_hop := 0.0, hands: Array = []) -> ArrayMesh:
 	var verts := PackedVector2Array()
 	var colors := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
-	var lo := float(palette_index & 255) / 255.0
-	var hi := float(palette_index >> 8) / 255.0
-	for whole: PackedVector2Array in lines:
-		for pts in _runs(_clean(whole), max_hop):
-			_strip(pts, verts, colors, uvs, indices, lo, hi)
+	for n in lines.size():
+		var hand := float(hands[n]) / 255.0 if not hands.is_empty() else 0.0
+		for pts in _runs(_clean(lines[n]), max_hop):
+			_strip(pts, verts, colors, uvs, indices, palette_index / 255.0, hand)
 	if indices.is_empty():
 		return null
 	var arrays := []
@@ -65,7 +67,7 @@ static func _runs(pts: PackedVector2Array, max_hop: float) -> Array:
 
 
 static func _strip(pts: PackedVector2Array, verts: PackedVector2Array, colors: PackedColorArray,
-		uvs: PackedVector2Array, indices: PackedInt32Array, lo: float, hi: float) -> void:
+		uvs: PackedVector2Array, indices: PackedInt32Array, index: float, hand: float) -> void:
 	var count := pts.size()
 	if count < 2:
 		return
@@ -79,7 +81,7 @@ static func _strip(pts: PackedVector2Array, verts: PackedVector2Array, colors: P
 		if i > 0:
 			along += pts[i].distance_to(pts[i - 1])
 		var steps := int(roundf(along / ALONG_STEP)) % 65536
-		var tag := Color(lo, hi, float(steps & 255) / 255.0, float(steps >> 8) / 255.0)
+		var tag := Color(index, hand, float(steps & 255) / 255.0, float(steps >> 8) / 255.0)
 		var miter := _miter(normals, i)
 		verts.append(pts[i])
 		colors.append(tag)

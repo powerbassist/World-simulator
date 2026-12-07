@@ -12,7 +12,8 @@ extends RefCounted
 ## ties, never colour. No identity colour (the flag accent) and no status tone ever
 ## touches geography: the accent stays on what the player made.
 ##
-## ORDER, bottom to top: lakes, rivers, waterways, roads, railways, then the port and
+## ORDER, bottom to top: lakes, river lines, river polygons (map_water.gd; a reach shows
+## one or the other), waterways, roads, railways, then the port and
 ## airport badges -- all mesh layers behind map_view's own draw, after the roster's
 ## lines -- then every city, plant and project mark in that draw.
 ##
@@ -23,14 +24,16 @@ extends RefCounted
 ## segment over FERRY_HOP degrees (a sea leg) is cut out until the importer tags them,
 ## waterways have no rank (all are drawn), and
 ## high-speed rail waits for the importer's line-to-edge list, which does not exist
-## yet. The credit row for OpenStreetMap waits with it.
+## yet.
 
 const MapDrawLayer = preload("res://src/ui/map_draw_layer.gd")
 const MapNetMesh = preload("res://src/ui/map_net_mesh.gd")
 const MapFillMesh = preload("res://src/ui/map_fill_mesh.gd")
+const MapWater = preload("res://src/ui/map_water.gd")
 const NET_SHADER = preload("res://src/ui/map_net.gdshader")
 const FILL_SHADER = preload("res://src/ui/map_fill.gdshader")
 const BADGE_SHADER = preload("res://src/ui/map_badge.gdshader")
+const WATER_SHADER = preload("res://src/ui/map_net_water.gdshader")
 
 const DIR := "res://data/network/"
 
@@ -56,6 +59,7 @@ const FERRY_HOP := 0.53
 const LAYERS := [
 	{"id": "lake", "files": ["lakes_ne.geojson"]},
 	{"id": "river", "files": ["rivers_ne.geojson"]},
+	{"id": "river_poly", "files": [], "row": "river"},  # map_water.FILES, before "river" is built
 	{"id": "waterway", "files": ["waterways_egm.geojson"], "w": [1.6, 2.3]},
 	{"id": "road", "files": ["roads_egm.geojson", "roads_ne.geojson"], "w": [1.2, 1.9], "hop": FERRY_HOP},
 	{"id": "railway", "files": ["rail_ne.geojson"], "w": [1.7, 3.0]},
@@ -106,6 +110,8 @@ const M_PER_DEG := 111195.0
 const RIVER_FLOOR_PX := 0.75
 const RIVER_MIN_OPACITY := 0.50  # the author, 2026-12-07, from 0.30: thin rivers stay readable from afar
 const RIVER_MAX_PX := 32.0
+## The hand code's step in px per degree: 255 of them reach 408, past MAX_ZOOM's 384.
+const HAND_STEP := 1.6
 ## The width classes, one palette column each (class 0 = no width on the file): their metres, and the
 ## geometric midpoints a river's width is cut at.
 const RIVER_CLASS_M := [0.0, 20.0, 50.0, 100.0, 200.0, 400.0, 800.0, 1600.0]
@@ -117,6 +123,7 @@ var _on := {}            ## row id -> bool, the legend's switches (all on)
 var _badge_points := {}  ## badge row id -> PackedVector2Array lon/lat
 var _key := []
 var _lake_params_set := false
+var _water := {}         ## map_water.build()'s result
 var _px_per_deg := 12.0 * WIDTH_FROM  ## before the first project()
 ## The zoom as the last project() saw it: what the legend's samples are drawn at, so they preview the
 ## map's own lines without the legend knowing the map view.
@@ -149,21 +156,28 @@ func attach(host: Control) -> void:
 ## leave their layer empty (a fresh clone without data/network/ draws a bare map), and
 ## a count of what was drawn is kept for the test.
 func build() -> void:
+	_water = MapWater.build(DIR, hand_code)
 	for spec in LAYERS:
 		var id := String(spec["id"])
 		var layer := _layer(id)
 		var rings: Array = []
-		var widths: Array = []
+		var props: Array = []
 		for file in spec["files"]:
-			rings.append_array(_read(String(file), widths))
+			rings.append_array(_read(String(file), props))
 		layer["count"] = rings.size()
 		if id == "lake":
 			layer["mesh"] = _lake_mesh(rings)
 		elif id == "river":
-			layer["mesh"] = _river_mesh(rings, widths)
+			layer["mesh"] = _river_mesh(rings, props, _water["hand"])
+		elif id == "river_poly":
+			layer["count"] = _water["count"][2]
+			layer["mesh"] = _water["meshes"][2]
+			layer["material"].set_shader_parameter("hand_step", HAND_STEP)
 		else:
 			layer["mesh"] = MapNetMesh.build(rings, 0, float(spec.get("hop", 0.0)))
-		var side := 3 if id != "lake" else 1
+		if id == "river":
+			layer["material"].set_shader_parameter("hand_step", HAND_STEP)
+		var side := 1 if id in ["lake", "river_poly"] else 3
 		layer["image"] = Image.create(RIVER_CLASS_M.size() if id == "river" else 1, side, false, Image.FORMAT_RGBAF)
 		layer["texture"] = ImageTexture.create_from_image(layer["image"])
 		layer["material"].set_shader_parameter("palette", layer["texture"])
@@ -216,8 +230,13 @@ func project(transform: Transform2D, px_per_deg: float, zoom: float, ground_alph
 			continue
 		var node: Node2D = layer["node"]
 		node.transform = transform
-		node.visible = drawn and row_on(id) and (id != "waterway" or zoom >= WATERWAY_ZOOM)
+		node.visible = drawn and row_on(String(spec.get("row", id))) and (id != "waterway" or zoom >= WATERWAY_ZOOM)
 		layer["material"].set_shader_parameter("px_per_deg", px_per_deg)
+		if id == "river_poly" and not _water.is_empty():
+			var mesh: ArrayMesh = _water["meshes"][MapWater.level_for(zoom)]
+			if layer["mesh"] != mesh:
+				layer["mesh"] = mesh
+				node.queue_redraw()
 	var radius := lerpf(BADGE_RADIUS[0], BADGE_RADIUS[1], clampf((zoom - GLYPH_ZOOM) / (WIDTH_TO - GLYPH_ZOOM), 0.0, 1.0))
 	for spec in BADGES:
 		var id := String(spec["id"])
@@ -256,6 +275,14 @@ static func river_width_m(props: Dictionary) -> float:
 	if lo > 0.0 and hi > 0.0:
 		return (lo + hi) / 2.0
 	return maxf(maxf(lo, hi), maxf(float(props.get("width_m", 0.0)), 0.0))
+
+
+## The px per degree where a polygon of narrowest width w_p10_m takes its reach over from
+## the line (the spec's z_h: that width is then the floor stroke), in HAND_STEPs.
+static func hand_code(w_p10_m: float) -> int:
+	if w_p10_m <= 0.0:
+		return 0
+	return clampi(roundi(RIVER_FLOOR_PX * M_PER_DEG / w_p10_m / HAND_STEP), 1, 255)
 
 
 ## The class column a width belongs to: 0 for none, then the nearest of RIVER_CLASS_M's metres.
@@ -309,6 +336,8 @@ func _sync_palettes(zoom: float, ground_alpha: float) -> void:
 			continue
 		if id == "lake":
 			image.set_pixel(0, 0, Color(water, water.a * LAKE_SHARE))
+		elif id == "river_poly":
+			image.set_pixel(0, 0, water)  # a river's line past its floor, so the swap is not seen
 		elif id == "river":
 			for k in RIVER_CLASS_M.size():
 				var stroke := river_stroke(RIVER_CLASS_M[k], _px_per_deg)
@@ -346,13 +375,13 @@ static func badge(canvas: CanvasItem, at: Vector2, radius: float, kind: String) 
 func _layer(id: String) -> Dictionary:
 	if not _layers.has(id):
 		var material := ShaderMaterial.new()
-		material.shader = FILL_SHADER if id == "lake" else BADGE_SHADER if id in ["port", "airport"] else NET_SHADER
+		material.shader = WATER_SHADER if id == "river_poly" else FILL_SHADER if id == "lake" else BADGE_SHADER if id in ["port", "airport"] else NET_SHADER
 		_layers[id] = {"node": null, "material": material, "image": null, "texture": null, "mesh": null, "count": 0}
 	return _layers[id]
 
 
 ## Every line (a polygon's outer ring, for the lakes) of a GeoJSON file, lon/lat.
-static func _read(file: String, widths: Array = []) -> Array:
+static func _read(file: String, props_out: Array = []) -> Array:
 	var out: Array = []
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(DIR + file))
 	if not parsed is Dictionary:
@@ -363,16 +392,15 @@ static func _read(file: String, widths: Array = []) -> Array:
 		var before := out.size()
 		match String(geometry["type"]):
 			"LineString":
-				out.append(_points(coords))
+				out.append(MapWater.points(coords))
 			"MultiLineString":
 				for part in coords:
-					out.append(_points(part))
+					out.append(MapWater.points(part))
 			"Polygon":
-				out.append(bridged(coords))
+				out.append(MapWater.bridged(coords))
 		var props = feature.get("properties", {})
-		var w := river_width_m(props if props is Dictionary else {})
 		for i in range(before, out.size()):
-			widths.append(w)
+			props_out.append(props if props is Dictionary else {})
 	return out
 
 
@@ -386,66 +414,19 @@ static func _read_points(file: String) -> PackedVector2Array:
 	return out
 
 
-static func _points(coords: Array) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for c in coords:
-		out.append(Vector2(float(c[0]), float(c[1])))
-	return out
-
-
-## A polygon with its holes as ONE ring: each hole, wound against the outer ring, is
-## joined to it by a zero-width bridge between their two nearest vertices, so the
-## fill mesh (which triangulates one ring at a time) leaves the island dry. A hole it
-## cannot bridge cleanly is dropped, which only washes that island with water.
-static func bridged(coords: Array) -> PackedVector2Array:
-	var ring := _dedupe(_points(coords[0]))
-	for k in range(1, coords.size()):
-		var hole := _dedupe(_points(coords[k]))
-		if hole.size() < 3:
-			continue
-		if Geometry2D.is_polygon_clockwise(hole) == Geometry2D.is_polygon_clockwise(ring):
-			hole.reverse()
-		var best := INF
-		var i := 0
-		var j := 0
-		for a in ring.size():
-			for b in hole.size():
-				var d := ring[a].distance_squared_to(hole[b])
-				if d < best:
-					best = d
-					i = a
-					j = b
-		var joined := PackedVector2Array()
-		joined.append_array(ring.slice(0, i + 1))
-		joined.append_array(hole.slice(j))
-		joined.append_array(hole.slice(0, j + 1))
-		joined.append_array(ring.slice(i))
-		if not Geometry2D.triangulate_polygon(joined).is_empty():
-			ring = joined
-	return ring
-
-
-static func _dedupe(line: PackedVector2Array) -> PackedVector2Array:
-	var out := PackedVector2Array()
-	for p in line:
-		if out.is_empty() or not out[out.size() - 1].is_equal_approx(p):
-			out.append(p)
-	if out.size() > 1 and out[0].is_equal_approx(out[out.size() - 1]):
-		out.remove_at(out.size() - 1)
-	return out
-
-
 ## The rivers as one mesh of one surface per width class (the class is the palette column the shader reads).
-static func _river_mesh(rings: Array, widths: Array) -> ArrayMesh:
+## A line whose reach has a polygon (hand) also carries that polygon's hand code.
+static func _river_mesh(rings: Array, props: Array, hand: Dictionary) -> ArrayMesh:
 	var by_class := {}
 	for i in rings.size():
-		var k := river_class(float(widths[i]))
+		var k := river_class(river_width_m(props[i]))
 		if not by_class.has(k):
-			by_class[k] = []
-		by_class[k].append(rings[i])
+			by_class[k] = [[], []]
+		by_class[k][0].append(rings[i])
+		by_class[k][1].append(int(hand.get(String(props[i].get("reach", "")), 0)))
 	var out := ArrayMesh.new()
 	for k in by_class:
-		var part := MapNetMesh.build(by_class[k], k, 0.0)
+		var part := MapNetMesh.build(by_class[k][0], k, 0.0, by_class[k][1])
 		if part != null:
 			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part.surface_get_arrays(0))
 	return out if out.get_surface_count() > 0 else null

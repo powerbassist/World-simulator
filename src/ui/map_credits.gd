@@ -18,9 +18,6 @@ const SEPARATOR := " · "
 ## Layers drawn whatever the switches say (the photograph, the borders), and the sheet's switch ids the file names otherwise.
 const ALWAYS := ["ground", "border"]
 const LAYER_OF_SWITCH := {"cover": "landcover"}
-## Sources whose layer is not drawn yet, so the file's row stays out of the strip: the OSM river polygons come with the
-## draw step after legend C. Remove the id when they do.
-const NOT_DRAWN_YET := ["openstreetmap"]
 
 ## The rows in force; a test sets it to a stub, the game reads FILE once.
 static var table: Array = []
@@ -30,17 +27,14 @@ var _label: Label
 var _text := ""
 
 
-## The strip's words for these switches ({switch id: bool}, the sheet's eight). `drawn_all` is for the test that wants the
-## not-yet-drawn sources in.
-static func text_for(on: Dictionary, drawn_all := false) -> String:
+## The strip's words for these switches ({switch id: bool}, the sheet's eight).
+static func text_for(on: Dictionary) -> String:
 	var live := ALWAYS.duplicate()
 	for id: String in on:
 		if bool(on[id]):
 			live.append(String(LAYER_OF_SWITCH.get(id, id)))
 	var parts := PackedStringArray()
 	for row: Dictionary in credit_table():
-		if not drawn_all and String(row["id"]) in NOT_DRAWN_YET:
-			continue
 		for layer: String in row.get("layers", []):
 			if layer in live:
 				parts.append(String(row["credit"]))
