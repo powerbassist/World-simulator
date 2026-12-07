@@ -18,10 +18,11 @@ const LEVEL_TOPS := [4.0, 12.0]
 ## Triangulation runs in a local frame, degrees x LOCAL from the ring's first vertex: in raw
 ## lon/lat a small river polygon is under the engine's precision and comes back empty.
 const LOCAL := 1000.0
-## A ring the simplification left crossing itself is re-cut by an outward offset (Clipper
-## splits it), the smallest of these that triangulates: 0.3 is about 30 m, far under the
-## files' own tolerance.
-const REPAIR := [0.05, 0.15, 0.3]
+## A ring the simplification left crossing itself is re-cut, by the first of these that
+## triangulates. 0 is a union with nothing: cut at its crossings, no bank moved and no lobe
+## lost. The rest are outward offsets (0.3 is about 30 m), which keep only the lobes wound
+## like the ring: a last resort, not the cut.
+const REPAIR := [0.0, 0.001, 0.005, 0.02, 0.05, 0.15, 0.3]
 
 
 ## The index (0..2) of the level drawn at this zoom.
@@ -32,7 +33,8 @@ static func level_for(zoom: float) -> int:
 ## The polygons of `dir`'s files as one mesh per level (null where a level is empty).
 ## code_of turns a w_p10_m into its hand code. Returns {"meshes": [3], "count": [3],
 ## "hand": {reach: code}, "skipped": polygons that did not triangulate}. A reach is in
-## "hand" only if its finest polygon reached the mesh: a line never leaves for nothing.
+## "hand" only if every one of its finest polygons reached the mesh: a line never leaves
+## for a gap. Code 0 is never due, so its polygon is left out and the line stays.
 static func build(dir: String, code_of: Callable) -> Dictionary:
 	var verts := [PackedVector2Array(), PackedVector2Array(), PackedVector2Array()]
 	var colors := [PackedColorArray(), PackedColorArray(), PackedColorArray()]
@@ -40,6 +42,7 @@ static func build(dir: String, code_of: Callable) -> Dictionary:
 	var count := [0, 0, 0]
 	var hand := {}
 	var skipped := 0
+	var broken := {}  ## reach -> true: a finest part of it did not triangulate
 	for file: String in FILES:
 		var parsed = JSON.parse_string(FileAccess.get_file_as_string(dir + file))
 		if not parsed is Dictionary:
@@ -48,9 +51,13 @@ static func build(dir: String, code_of: Callable) -> Dictionary:
 			var props: Dictionary = feature["properties"]
 			var level := clampi(int(props["lod"]), 1, 3) - 1
 			var code: int = code_of.call(float(props["w_p10_m"]))
+			if code == 0:
+				continue
 			var parts := triangulated(bridged(feature["geometry"]["coordinates"]))
 			if parts.is_empty():
 				skipped += 1
+				if level == 2:
+					broken[String(props["reach"])] = true
 				continue
 			for part: Array in parts:
 				var base: int = verts[level].size()
@@ -62,6 +69,8 @@ static func build(dir: String, code_of: Callable) -> Dictionary:
 			count[level] += 1
 			if level == 2:
 				hand[String(props["reach"])] = code
+	for reach: String in broken:
+		hand.erase(reach)
 	var meshes: Array = [null, null, null]
 	for level in 3:
 		if indices[level].is_empty():
@@ -91,7 +100,7 @@ static func triangulated(ring: PackedVector2Array) -> Array:
 	for delta: float in REPAIR:
 		var out: Array = []
 		var whole := true
-		var offset := Geometry2D.offset_polygon(local, delta)
+		var offset := Geometry2D.merge_polygons(local, PackedVector2Array()) if delta == 0.0 else Geometry2D.offset_polygon(local, delta)
 		var outers := offset.filter(func(p: PackedVector2Array): return not Geometry2D.is_polygon_clockwise(p))
 		# Parts wound the other way are holes, left wet; all of them so wound are the shape itself.
 		for part: PackedVector2Array in (offset if outers.is_empty() else outers):

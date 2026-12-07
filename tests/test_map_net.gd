@@ -12,6 +12,7 @@ extends SceneTree
 const MapNet = preload("res://src/ui/map_net.gd")
 const MapNetMesh = preload("res://src/ui/map_net_mesh.gd")
 const MapWater = preload("res://src/ui/map_water.gd")
+const MapView = preload("res://src/ui/map_view.gd")
 const MapGround = preload("res://src/ui/map_ground.gd")
 const MapLegend = preload("res://src/ui/map_legend.gd")
 const MapCredits = preload("res://src/ui/map_credits.gd")
@@ -33,6 +34,8 @@ func _init() -> void:
 	_check_widths_and_ground()
 	_check_rivers()
 	_check_river_polygons()
+	_check_hand_over_edges()
+	_check_repair()
 	_check_mesh()
 	_check_lake_holes()
 	_check_spines_gone()
@@ -170,8 +173,11 @@ func _check_river_polygons() -> void:
 		var got: float = MapNet.hand_code(w) * MapNet.HAND_STEP / 12.0
 		if absf(got - z_h) > MapNet.HAND_STEP / 24.0 + 0.001:
 			_fail("a %s m reach hands over at zoom %.2f, the spec says %.2f" % [w, got, z_h])
-	if MapNet.hand_code(0.0) != 0 or MapNet.hand_code(1.0) != 255:
-		_fail("hand_code: no width must never hand over, and a tiny one must clamp to the last code")
+	# Past the map's closest zoom there is no hand-over to give: code 0, not a code nothing reaches.
+	if MapNet.HAND_REACH_PPD != MapView.BASE_SCALE * MapView.MAX_ZOOM:
+		_fail("HAND_REACH_PPD %s is not the map's closest scale %s" % [MapNet.HAND_REACH_PPD, MapView.BASE_SCALE * MapView.MAX_ZOOM])
+	if MapNet.hand_code(0.0) != 0 or MapNet.hand_code(216.0) != 0 or MapNet.hand_code(1.0) != 0 or MapNet.hand_code(217.0) * MapNet.HAND_STEP != MapNet.HAND_REACH_PPD:
+		_fail("hand_code: 217 m is due at the closest zoom, narrower or no width never (got %d, %d)" % [MapNet.hand_code(216.0), MapNet.hand_code(217.0)])
 
 	var water := MapWater.build(MapNet.DIR, MapNet.hand_code)
 	if water["skipped"] != 0:
@@ -224,7 +230,8 @@ func _check_river_polygons() -> void:
 	if not (net.layer_node("river").get_index() < node.get_index() and node.get_index() < net.layer_node("waterway").get_index()):
 		_fail("the river polygons are not between the river lines and the waterways")
 	for param in ["px_per_deg", "hand_step"]:
-		if node.material.get_shader_parameter(param) != net.layer_node("river").material.get_shader_parameter(param):
+		var value = node.material.get_shader_parameter(param)
+		if value == null or value != net.layer_node("river").material.get_shader_parameter(param):
 			_fail("line and polygon read a different %s: their hand-over would not be one threshold" % param)
 	net.set_row("river", false)
 	net.project(t, 96.0, 8.0, 1.0)
@@ -240,6 +247,44 @@ func _check_river_polygons() -> void:
 		if not poly.is_equal_approx(ink) or not lake.is_equal_approx(Color(ink, ink.a * MapNet.LAKE_SHARE)):
 			_fail("ground %s: polygon %s and lake %s are not water_color %s" % [ground, poly, lake, ink])
 	host.free()
+
+
+## A REACH LEAVES ITS LINE ONLY FOR A WHOLE POLYGON: one finest part that will not triangulate
+## keeps the line, and a reach too narrow to be due at any zoom draws no polygon over it.
+func _check_hand_over_edges() -> void:
+	var dir := "user://map_net_hand/"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var good := [[[0.0, 0.0], [0.1, 0.0], [0.1, 0.1], [0.0, 0.1], [0.0, 0.0]]]
+	var bad := [[[0.0, 0.0], [0.1, 0.0], [0.0, 0.0]]]
+	var features: Array = []
+	for row: Array in [["split", 300.0, good], ["split", 300.0, bad], ["whole", 300.0, good], ["narrow", 100.0, good]]:
+		features.append({"properties": {"reach": row[0], "w_p10_m": row[1], "lod": 3}, "geometry": {"type": "Polygon", "coordinates": row[2]}})
+	for k in MapWater.FILES.size():
+		FileAccess.open(dir + MapWater.FILES[k], FileAccess.WRITE).store_string(JSON.stringify({"features": features if k == 0 else []}))
+	var water := MapWater.build(dir, MapNet.hand_code)
+	if water["hand"] != {"whole": MapNet.hand_code(300.0)}:
+		_fail("hand-over %s: only the reach whose polygons all built may leave its line" % water["hand"])
+	if water["skipped"] != 1 or water["count"][2] != 2:
+		_fail("the synthetic set drew %d and skipped %d, want 2 (not the narrow one) and 1" % [water["count"][2], water["skipped"]])
+
+
+## A SELF-CROSSING RING KEEPS ITS WATER: both lobes of a bow-tie, and the body (not only the
+## hole) of a ring whose loop closes inside itself.
+func _check_repair() -> void:
+	var at := Vector2(10.0, 45.0)
+	for case: Array in [
+			["bow-tie", [Vector2(0, 0), Vector2(10, 10), Vector2(10, 0), Vector2(0, 10)], 50.0, 50.0],
+			["looped", [Vector2(0, 0), Vector2(10, 0), Vector2(10, 10), Vector2(0, 10), Vector2(0, 1), Vector2(3, 3), Vector2(7, 3), Vector2(7, 7), Vector2(3, 7), Vector2(0, -1)], 99.4, 99.4]]:
+		var ring := PackedVector2Array()
+		for p: Vector2 in case[1]:
+			ring.append(at + p / 1000.0)
+		var area := 0.0
+		for part: Array in MapWater.triangulated(ring):
+			for t in range(0, part[1].size(), 3):
+				var a: Vector2 = part[0][part[1][t]]
+				area += absf((part[0][part[1][t + 1]] - a).cross(part[0][part[1][t + 2]] - a)) * 0.5 * 1e6
+		if area < case[2] * 0.98 or area > case[3] * 1.02:
+			_fail("the repaired %s has area %.2f, want %.0f to %.0f" % [case[0], area, case[2], case[3]])
 
 
 ## A lake's island stays dry: the bridged ring triangulates to the outer area less the

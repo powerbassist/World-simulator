@@ -110,8 +110,10 @@ const M_PER_DEG := 111195.0
 const RIVER_FLOOR_PX := 0.75
 const RIVER_MIN_OPACITY := 0.50  # the author, 2026-12-07, from 0.30: thin rivers stay readable from afar
 const RIVER_MAX_PX := 32.0
-## The hand code's step in px per degree: 255 of them reach 408, past MAX_ZOOM's 384.
+## The hand code's step in px per degree, and the closest scale the map reaches (map_view
+## BASE_SCALE x MAX_ZOOM): a hand-over past it never happens.
 const HAND_STEP := 1.6
+const HAND_REACH_PPD := 384.0
 ## The width classes, one palette column each (class 0 = no width on the file): their metres, and the
 ## geometric midpoints a river's width is cut at.
 const RIVER_CLASS_M := [0.0, 20.0, 50.0, 100.0, 200.0, 400.0, 800.0, 1600.0]
@@ -278,11 +280,13 @@ static func river_width_m(props: Dictionary) -> float:
 
 
 ## The px per degree where a polygon of narrowest width w_p10_m takes its reach over from
-## the line (the spec's z_h: that width is then the floor stroke), in HAND_STEPs.
+## the line (the spec's z_h: that width is then the floor stroke), in HAND_STEPs. 0 = never:
+## no width, or a zoom the map does not reach.
 static func hand_code(w_p10_m: float) -> int:
 	if w_p10_m <= 0.0:
 		return 0
-	return clampi(roundi(RIVER_FLOOR_PX * M_PER_DEG / w_p10_m / HAND_STEP), 1, 255)
+	var code := maxi(roundi(RIVER_FLOOR_PX * M_PER_DEG / w_p10_m / HAND_STEP), 1)
+	return 0 if code * HAND_STEP > HAND_REACH_PPD else code
 
 
 ## The class column a width belongs to: 0 for none, then the nearest of RIVER_CLASS_M's metres.
