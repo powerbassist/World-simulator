@@ -38,6 +38,7 @@ func _init() -> void:
 	_check_tally()
 	_check_regions()
 	_check_outside()
+	_check_nation_mask()
 	_check_loader()
 	_report()
 
@@ -256,6 +257,59 @@ func _check_regions() -> void:
 			if search._region_at(rings, at) != want:
 				_fail("the boxed lookup at %s gives %s, region_at_lonlat %s" % [at, search._region_at(rings, at), want])
 				return
+
+
+## The line stays inside two nations: home and the nation of the first point outside it (the
+## parent's ruling, 2026-12-07). A third nation's cells are impassable, so the line goes round
+## a third nation's corridor by itself; sea stays passable; with no way round, no route.
+## Grid: 30 x 20 flat; columns 0-9 region A (N1), 20-29 region B (N2); columns 10-19 region C
+## (N3) on rows 0-14 and region D (N1) on rows 15-19, the way round.
+func _nation_grid(way_round: bool, by_sea: bool = false) -> Dictionary:
+	var sea := {}
+	if by_sea:
+		for j in range(15, 20):
+			for i in range(10, 20):
+				sea[Vector2i(i, j)] = RK.WATER
+	var grid := _flat_grid(30, 20, 100, sea)
+	var rg := PackedByteArray()
+	rg.resize(30 * 20 * 2)
+	for j in 20:
+		for i in 30:
+			var k := 1 if i < 10 else (2 if i >= 20 else (4 if j >= 15 and way_round else 3))
+			if by_sea and i >= 10 and i < 20 and j >= 15:
+				k = 0  # the sea: no region
+			rg.encode_u16((j * 30 + i) * 2, k)
+	grid["region"] = rg
+	grid["region_ids"] = ["A", "B", "C", "D"]
+	return grid
+
+
+func _check_nation_mask() -> void:
+	var nations := {"A": "N1", "B": "N2", "C": "N3", "D": "N1"}
+	var ends := [Vector2i(2, 5), Vector2i(27, 5)]
+	var search = RouteSearch.new(_nation_grid(true))
+	var free := _run(search, {"points": ends, "mode": PROBE_MODE})
+	var r := _run(search, {"points": ends, "mode": PROBE_MODE, "home": "N1", "region_nation": nations})
+	if not r.get("ok", false):
+		_fail("a line with a way round two nations found none: %s" % [r.get("reason")])
+		return
+	for c in r["cells"]:
+		if c.x >= 10 and c.x < 20 and c.y < 15:
+			_fail("the line crosses the third nation at %s" % [c])
+			break
+	if float(r["cost_km"]) <= float(free["cost_km"]):
+		_fail("the masked line costs %.3f, no more than the straight one's %.3f" % [r["cost_km"], free["cost_km"]])
+	var wet = RouteSearch.new(_nation_grid(false, true))
+	if not _run(wet, {"points": ends, "mode": PROBE_MODE, "home": "N1", "region_nation": nations}).get("ok", false):
+		_fail("a line whose only way round is by sea found no route: the sea must stay passable")
+	var shut = RouteSearch.new(_nation_grid(false))
+	var none := _run(shut, {"points": ends, "mode": PROBE_MODE, "home": "N1", "region_nation": nations})
+	if none.get("ok", true) or none.get("reason", "") != "no_route":
+		_fail("a line walled off by a third nation returned %s, expected no_route" % [none.get("reason")])
+	var third := _run(search, {"points": [ends[0], Vector2i(15, 5), ends[1]], "mode": PROBE_MODE,
+		"home": "N1", "region_nation": nations})
+	if third.get("ok", true) or third.get("reason", "") != "third_nation":
+		_fail("a point in a third nation returned %s, expected third_nation" % [third.get("reason")])
 
 
 func _check_outside() -> void:

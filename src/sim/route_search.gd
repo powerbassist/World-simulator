@@ -37,6 +37,9 @@ var _h := 0
 var _lon0 := 0.0
 var _lat0 := 0.0
 var _step := 0.0
+## Optional: each cell's region as an index into _region_ids (u16, 0 = none), for the mask.
+var _rg := PackedByteArray()
+var _region_ids: Array = []
 var _handle := 0
 var _job: Dictionary = {}
 ## Region bounding boxes for the tally's lookups, built a region per unit the first time a
@@ -53,6 +56,8 @@ func _init(grid: Dictionary) -> void:
 	_lon0 = float(grid["lon0"])
 	_lat0 = float(grid["lat0"])
 	_step = float(grid["step"])
+	_rg = grid.get("region", PackedByteArray())
+	_region_ids = grid.get("region_ids", [])
 
 
 func cell_of(lon: float, lat: float) -> Vector2i:
@@ -91,7 +96,33 @@ func start(request: Dictionary) -> int:
 		var c: Vector2i = p
 		if c.x < 0 or c.x >= _w or c.y < 0 or c.y >= _h:
 			_end({"ok": false, "reason": "outside"})
+	if _job["result"].is_empty() and request.has("home") and not _rg.is_empty():
+		_nation_mask(points, String(request["home"]), request.get("region_nation", {}))
 	return _handle
+
+
+## The line stays inside two nations (the parent's ruling, 2026-12-07): home and the partner,
+## the nation of the first point outside home. A point in a third nation, or on land no nation
+## holds, ends the job; otherwise a flag per region index marks the passable regions (the
+## sea, which no region holds, stays passable: _expand reads water first).
+func _nation_mask(points: Array, home: String, region_nation: Dictionary) -> void:
+	var partner := ""
+	for p in points:
+		var cell := ((p as Vector2i).y * _w + (p as Vector2i).x) * 2
+		var k := _rg.decode_u16(cell)
+		var n := "" if k == 0 else String(region_nation.get(_region_ids[k - 1], ""))
+		if n == home or (n == "" and _q.decode_u16(cell) == RK.WATER):
+			continue
+		if n == "" or (partner != "" and n != partner):
+			_end({"ok": false, "reason": "third_nation"})
+			return
+		partner = n
+	var flags := PackedByteArray()
+	flags.resize(_region_ids.size() + 1)
+	for k in _region_ids.size():
+		var n := String(region_nation.get(_region_ids[k], ""))
+		flags[k + 1] = 1 if n != "" and (n == home or n == partner) else 0
+	_job["flags"] = flags
 
 
 ## Runs units of work (a leg's setup, one cell's expansion, one step of the path's tally)
@@ -148,11 +179,15 @@ func _setup_leg() -> void:
 	var hh := jhi - jlo + 1
 	var n := ww * hh
 	var z := PackedByteArray()
+	var rg := PackedByteArray()
+	var masked: bool = _job.has("flags")
 	var kmx := PackedFloat32Array()
 	kmx.resize(hh)
 	for j in hh:
 		var row := ((jlo + j) * _w + ilo) * 2
 		z.append_array(_q.slice(row, row + ww * 2))
+		if masked:
+			rg.append_array(_rg.slice(row, row + ww * 2))
 		kmx[j] = RK.KM_LAT * cos(deg_to_rad(_lat0 + (jlo + j) * _step))
 	var g := PackedFloat32Array()
 	g.resize(n)
@@ -170,7 +205,8 @@ func _setup_leg() -> void:
 	var mode: Dictionary = _job["request"].get("mode", RK.MODES["rail"])
 	_job["s"] = {"z": z, "kmx": kmx, "g": g, "closed": closed, "parent": parent, "hk": hk, "hv": hv,
 		"ww": ww, "hh": hh, "ilo": ilo, "jlo": jlo, "goal": (b.y - jlo) * ww + (b.x - ilo),
-		"gi": b.x - ilo, "gj": b.y - jlo, "expanded": 0,
+		"gi": b.x - ilo, "gj": b.y - jlo, "expanded": 0, "rg": rg,
+		"flags": _job.get("flags", PackedByteArray()),
 		"max_grade": float(mode["max_grade"]), "tunnel": float(mode["tunnel"])}
 
 
@@ -204,6 +240,8 @@ func _expand() -> void:
 	var gj: int = s["gj"]
 	var max_grade: float = s["max_grade"]
 	var tunnel: float = s["tunnel"]
+	var rg: PackedByteArray = s["rg"]  # empty unless the line is masked to two nations
+	var flags: PackedByteArray = s["flags"]
 	var uj := u / ww
 	var ui := u % ww
 	var zu := z.decode_u16(u * 2)
@@ -224,6 +262,8 @@ func _expand() -> void:
 			var dy: float = dj * RK.KM_LAT
 			var d := sqrt(dx * dx + dy * dy)
 			var zv := z.decode_u16(v * 2)
+			if zv != RK.WATER and not rg.is_empty() and flags[rg.decode_u16(v * 2)] == 0:
+				continue  # a third nation's land: the line goes round
 			var mult := RK.WATER_MULT
 			if zv != RK.WATER and zu != RK.WATER:
 				var cls := relief_class(absf(float(zv - zu)) * RK.Q_STEP_M / (d * 1000.0), max_grade)
