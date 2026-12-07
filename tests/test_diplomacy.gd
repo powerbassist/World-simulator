@@ -155,6 +155,12 @@ func _check_travel_table() -> void:
 	var vienna := Diplomacy.travel_days(_loader, PLAYER, "AUT")
 	if vienna != 2:
 		_failures.append("Paris-Vienna prices at %d days, not rule A's 2 -- the network or the rule moved" % vienna)
+	# Warsaw-Kyiv sits mid-band, 7.46 network hours: one day at rule A's 8 h, two at
+	# 7, so it is the pin that holds TRAVEL_H_PER_DAY itself (every pin above reads
+	# two days at 7 h as at 8; QA's mutant on #537 survived them).
+	var kyiv := Diplomacy.travel_days(_loader, "POL", "UKR")
+	if kyiv != 1:
+		_failures.append("Warsaw-Kyiv prices at %d days, not rule A's 1 -- the network or the rule moved" % kyiv)
 	if belgium >= spain:
 		_failures.append("Brussels (%d) does not price below Madrid (%d) -- distance is not reaching the answer" % [belgium, spain])
 	for id in _loader.nations.keys():

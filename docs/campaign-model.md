@@ -550,14 +550,19 @@ stable fixed point:
 |---|---|---|---|
 | 5 | -- | tour band EMPTY | refused |
 | 9 | 6.00 | 20.2 % | tour (i) |
-| **10** | **6.50** | **23.0 %** | **measured peak 0.6927 against 0.90** |
+| **10** | **6.50** | **37.5 %** | **measured peak 0.5622 against 0.90** |
 | 11 | 6.50 | ~16 % | measured peak |
 | 12 | 6.50 | 9.4 % | measured peak |
 
 **`CAMPAIGN_WINDOW_MONTHS` is 10 and `SATURATION_HALF_LIFE_MONTHS` is 6.5** -- W 10
 interior (W 11 interpolates below it), D 6.50 interior of the tour band [4.75, 9.0],
 the two slacks crossing near D 6.55. The rail binds the selection and never the
-accrual: 23 % of real slack, the content is the lever.
+accrual: 37.5 % of real slack, the content is the lever.
+
+W 10's row is V5.4c's re-read on the network hours (`tools/campaign_probe.gd` table (d),
+which still selects W 10; the capital's fresh factor is x4.72, not x6.70). V2.6b2 read a
+peak of 0.6927 and 23.0 % of slack there. The other rows and the tour clauses are
+V2.6b2's, on the great-circle pace, and were not re-run.
 
 **The re-run held the prediction**: 46 of 49 common regimes bit-identical, the only
 content movers the two pre-existing campaign regimes (the ranking line now names its
