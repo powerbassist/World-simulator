@@ -6,8 +6,8 @@ extends RefCounted
 ## (data/i18n/languages.json `decimal`). A format string keeps a `%s` for it:
 ## `tr("Rate %s%%") % Num.f(rate, 2)`. tests/test_i18n_lint.gd fails a raw `%.Nf`.
 ##
-## No thousands separator: nothing in the interface prints one (2910 Bn, not 2,910 Bn),
-## so the formatter has none to localise.
+## No thousands separator in these two (2910 Bn, not 2,910 Bn). grouped() is for a sum
+## shown whole, where the digits cannot be counted without one.
 
 const Strings = preload("res://src/ui/strings.gd")
 
@@ -20,6 +20,20 @@ static func f(value: float, places: int) -> String:
 ## The same with a sign ("%+.2f").
 static func fs(value: float, places: int) -> String:
 	return _local(("%+." + str(places) + "f") % value, places)
+
+
+## `value` to the unit with its thousands apart: a comma where the decimal is a point, else a no-break space, so the
+## figure never wraps.
+## shortcut: read off the decimal separator; a language that groups with "." needs its own field in languages.json.
+static func grouped(value: float) -> String:
+	var whole := roundi(value)
+	var apart := "," if Strings.decimal() == "." else " "
+	var text := str(absi(whole))
+	var out := ""
+	while text.length() > 3:
+		out = apart + text.substr(text.length() - 3) + out
+		text = text.substr(0, text.length() - 3)
+	return ("-" if whole < 0 else "") + text + out
 
 
 ## Whether a deficit (spending minus revenue) prints as a surplus at `places` decimals: under half the last printed

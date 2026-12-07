@@ -5,9 +5,10 @@ extends SceneTree
 ##
 ## V5.1b2. Every figure with decimals goes through Num, so the decimal separator follows
 ## the language (a French "7,40 %", an English "7.40%"): `%.2f` prints a point in every
-## language and is a lint failure in src/ui. No thousands separator is shown anywhere
-## (figures print as 2910, not 2,910), so the formatter has none.
+## language and is a lint failure in src/ui. Figures print as 2910, not 2,910; the one
+## grouped form is a sum whole to the euro (V5.4d), pinned here through EffectsStrip.
 
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const Num = preload("res://src/ui/num.gd")
 const Strings = preload("res://src/ui/strings.gd")
 
@@ -23,18 +24,29 @@ func _init() -> void:
 	_check("en fs negative", Num.fs(-0.45, 2), "-0.45")
 	_check("en fs zero", Num.fs(0.0, 1), "+0.0")
 	_check("en no places", Num.f(12.6, 0), "13")
+	_check_euros("en", ",")
 	Strings.set_language("fr")
 	_check("fr f", Num.f(7.4, 2), "7,40")
 	_check("fr f negative", Num.f(-0.5, 1), "-0,5")
 	_check("fr fs", Num.fs(0.45, 2), "+0,45")
 	_check("fr no places keeps no separator", Num.f(12.6, 0), "13")
 	_check("fr integer-valued", Num.f(3.0, 2), "3,00")
+	_check_euros("fr", " ")
 	Strings.set_language("en")
 	_check("back to en", Num.f(7.4, 2), "7.40")
 	if Strings.decimal() != ".":
 		_fail("the English decimal separator should be a point, got '%s'" % Strings.decimal())
 	_finish()
 	quit(1 if not _failures.is_empty() else 0)
+
+
+## [sum in bn, its euros with "_" where the language groups them]. 18,427,500,000 is the spec's own line; the euro
+## stays right of the figure, behind a no-break space; a sum under half a euro prints no sign.
+func _check_euros(language: String, apart: String) -> void:
+	for pair in [[18.4275, "18_427_500_000"], [0.0, "0"], [-18.4275, "-18_427_500_000"], [1000.0, "1_000_000_000_000"],
+			[0.000000999, "999"], [0.000001, "1_000"], [0.000100005, "100_005"], [-0.0000000004, "0"]]:
+		_check("%s euros of %s bn" % [language, pair[0]], EffectsStrip.euros_text(float(pair[0])),
+			String(pair[1]).replace("_", apart) + " €")
 
 
 func _check(what: String, got: String, want: String) -> void:
