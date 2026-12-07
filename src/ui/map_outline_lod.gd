@@ -11,7 +11,8 @@ extends RefCounted
 ## and a shared border stays one line; and each ring's westmost, eastmost, southmost and northmost,
 ## so a thin ring (a spit has next to no area) keeps its width in every band, and the size that
 ## decides whether it is stroked.
-## Every band is built once per setup(), each from the one above; a zoom only picks a node.
+## Every band is built once per setup(), each from the one above, and the home line's meshes when the
+## viewer is first known: a zoom only picks a node.
 ## Degrees are pixels over one scale on both axes, so a tolerance in degrees needs no cos(lat).
 
 const MapFillMesh = preload("res://src/ui/map_fill_mesh.gd")
@@ -27,9 +28,10 @@ const MIN_RING_PX := 4.0
 var rings: Array = []  ## [band][nation index] -> Array of PackedVector2Array
 var nodes: Array = []  ## one per band, children of the roster's lines (their transform and visibility)
 var home: Node2D = null
+var home_nodes: Array = []  ## one per band, children of `home`
 var _meshes: Array = []
-var _home_meshes: Dictionary = {}
-var _home_key := Vector2i(0, -1)  ## band, nation index
+var _home_meshes: Array = []
+var _home_nation := -1
 
 
 static func band_of(zoom: float) -> int:
@@ -42,14 +44,17 @@ static func band_of(zoom: float) -> int:
 ## `above` is the first layer that must stay over the home line (the roads, so every water line is
 ## under it).
 func attach(host: Control, lines: Node2D, material: Material, above: Node) -> void:
+	home = _layer("HomeOutline", material, Callable())
+	home.show_behind_parent = true
+	host.add_child(home)
+	host.move_child(home, above.get_index())
 	for b in BANDS.size() + 1:
 		var node := _layer("Outline%d" % b, material, _draw_band.bind(b))
 		lines.add_child(node)
 		nodes.append(node)
-	home = _layer("HomeOutline", material, _draw_home)
-	home.show_behind_parent = true
-	host.add_child(home)
-	host.move_child(home, above.get_index())
+		var own := _layer("Home%d" % b, material, _draw_home.bind(b))
+		home.add_child(own)
+		home_nodes.append(own)
 
 
 ## `polygons`: each nation's rings, in palette-index order.
@@ -61,7 +66,7 @@ func build(polygons: Array, px_per_deg: float) -> void:
 		var min_deg: float = MIN_RING_PX / (px_per_deg * float(BANDS[b][0]))
 		rings[b] = rings[b + 1].map(func(nation: Array) -> Array: return _thinned(nation, float(BANDS[b][1]), min_deg, pins))
 	_meshes.clear()
-	_home_meshes.clear()
+	_home_nation = -1  # the rings moved: the next project() builds the home meshes again
 	for b in rings.size():
 		var tagged: Array = []
 		for n in rings[b].size():
@@ -69,23 +74,31 @@ func build(polygons: Array, px_per_deg: float) -> void:
 				tagged.append([n, ring])
 		_meshes.append(MapLineMesh.build(tagged))
 		nodes[b].queue_redraw()
-	home.queue_redraw()
 
 
 func project(transform: Transform2D, zoom: float, nation: int, shown: bool) -> void:
 	var band := band_of(zoom)
 	for b in nodes.size():
 		nodes[b].visible = b == band
+		home_nodes[b].visible = b == band
 	home.transform = transform
 	home.visible = shown and nation >= 0
-	var key := Vector2i(band, nation)
-	if key != _home_key:
-		_home_key = key
-		home.queue_redraw()
+	if nation != _home_nation and not rings.is_empty():
+		_home_nation = nation
+		_build_home()
 
 
 func home_index() -> int:
-	return _home_key.y
+	return _home_nation
+
+
+## Every band's home mesh at once, so crossing a band edge builds nothing.
+func _build_home() -> void:
+	_home_meshes.clear()
+	for b in rings.size():
+		var own: Array = [] if _home_nation < 0 else rings[b][_home_nation]
+		_home_meshes.append(MapLineMesh.build(own.map(func(ring: PackedVector2Array) -> Array: return [_home_nation, ring])))
+		home_nodes[b].queue_redraw()
 
 
 func _layer(layer_name: String, material: Material, painter: Callable) -> Node2D:
@@ -101,14 +114,9 @@ func _draw_band(canvas: CanvasItem, b: int) -> void:
 		canvas.draw_mesh(_meshes[b], null)
 
 
-func _draw_home(canvas: CanvasItem) -> void:
-	if _home_key.y < 0 or rings.is_empty():
-		return
-	if not _home_meshes.has(_home_key):
-		var tagged: Array = rings[_home_key.x][_home_key.y].map(func(ring) -> Array: return [_home_key.y, ring])
-		_home_meshes[_home_key] = MapLineMesh.build(tagged)
-	if _home_meshes[_home_key] != null:
-		canvas.draw_mesh(_home_meshes[_home_key], null)
+func _draw_home(canvas: CanvasItem, b: int) -> void:
+	if b < _home_meshes.size() and _home_meshes[b] != null:
+		canvas.draw_mesh(_home_meshes[b], null)
 
 
 ## The vertices no band drops: those with more than two neighbours over all the rings (where a shared

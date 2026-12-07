@@ -20,6 +20,8 @@ var _stage: int = 0
 var _layer_stage: int = 0
 var _layer_gens: Dictionary = {}
 var _layer_played := ""
+var _layer_home: Array = []
+var _layer_home_gen := 0
 var _layer_origin := Vector2.ZERO
 var _hover_target := ""
 
@@ -327,10 +329,14 @@ func _check_layers_staged() -> bool:
 			_layer_stage = 5
 		5:
 			_check_outline_shown(map, 2.0)
+			_layer_home = map._outline._home_meshes.duplicate()
 			map.set_zoom_for_test(map.MAX_ZOOM)
 			_layer_stage = 6
 		6:
 			_check_outline_shown(map, map.MAX_ZOOM)
+			if _layer_home.size() != map._outline.nodes.size() or map._outline._home_meshes != _layer_home:
+				_fail("crossing a band edge built the home line again")
+			_layer_home_gen = map._outline.home_nodes[-1].generation
 			var played: String = map._state.player_nation_id
 			map._state.player_nation_id = "DEU"
 			map.queue_redraw()
@@ -339,7 +345,7 @@ func _check_layers_staged() -> bool:
 		7:
 			if map._outline.home_index() != map._palette_ids.find("DEU"):
 				_fail("the home line did not follow the viewer to DEU")
-			if not map._outline._home_meshes.has(map._outline._home_key):
+			if map._outline._home_meshes == _layer_home or map._outline.home_nodes[-1].generation <= _layer_home_gen:
 				_fail("the new viewer's home line was never drawn")
 			map._state.player_nation_id = _layer_played
 			map.queue_redraw()
@@ -350,8 +356,8 @@ func _check_layers_staged() -> bool:
 func _check_outline_shown(map, zoom: float) -> void:
 	var band: int = map._outline.band_of(zoom)
 	for b in map._outline.nodes.size():
-		if map._outline.nodes[b].visible != (b == band):
-			_fail("at zoom %.1f the outline band %d is %s" % [zoom, b, "shown" if map._outline.nodes[b].visible else "hidden"])
+		if map._outline.nodes[b].visible != (b == band) or map._outline.home_nodes[b].visible != (b == band):
+			_fail("at zoom %.1f band %d of the outline or the home line has the wrong visibility" % [zoom, b])
 	if not map._outline.home.visible or map._outline.home.transform != map._lines_node.transform:
 		_fail("at zoom %.1f the home line is hidden or off the camera" % zoom)
 	if map._outline.home_index() != map._palette_ids.find(map.viewer_id()):
