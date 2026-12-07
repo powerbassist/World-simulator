@@ -45,6 +45,9 @@ const RELOCATE_HAZARD_YEARLY := 0.002
 ## the discount is a near-constant x0.85-0.98 -- companies-model section 37
 ## records it, and this comment now does too (the pass-8 fleet's find:
 ## a re-tuning session would have tuned an end that cannot fire).
+## V5.4c: the distance read is km-EQUIVALENT now (network hours x V_REF), not km over
+## the endowment. Re-measured (#537 pass 2): the nearest-region discount's mean went
+## 0.875 -> 0.935 (p10 0.68 -> 0.91), and the idle probe's relocations 10 -> 11, in band.
 const RELOCATE_KM_SCALE := 2000.0
 const RELOCATE_DISCOUNT_FLOOR := 0.1
 

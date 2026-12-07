@@ -89,6 +89,7 @@ func _init() -> void:
 	_test_the_fresh_factor_is_mean_one()
 	_test_the_factor_varies_and_saturation_bites()
 	_test_the_tour_leaves_the_capital()
+	_test_travel_anchors_under_rule_a()
 	_test_the_nine_never_campaign()
 	_test_the_register_carries_no_content()
 	_finish()
@@ -471,6 +472,11 @@ func _test_campaign_is_a_leaf() -> void:
 		# edge reaches no file that preloads this one.
 		if trimmed.contains("res://src/sim/party_money.gd"):
 			continue
+		# V5.4c: the journey's pricing is shared with the diary. diplomacy_travel.gd is a
+		# stateless reader whose one sim preload, network.gd, is a leaf of its own
+		# (tests/test_network.gd), so the edge reaches no file that preloads this one.
+		if trimmed.contains("res://src/sim/diplomacy_travel.gd"):
+			continue
 		_fail("campaign.gd preloads a system: `%s`" % trimmed)
 
 
@@ -549,6 +555,35 @@ func _test_the_factor_varies_and_saturation_bites() -> void:
 		_fail("the discount is not (1 - spoken): %f" % half)
 	if Campaign.factor_of(ns, _loader, rid) >= Campaign.fresh_factor(ns, _loader, rid):
 		_fail("saturation did not discount the site")
+
+
+## V5.4c's rule A moved every site's days and so every fresh factor (#537 pass 2):
+## pinned at four anchors, a near and a far region for two nations, so a re-import,
+## a rail row or a constant that moves them turns this red. Under rule A every
+## mainland French region is one day from Paris (at most 8 network hours) and Corsica
+## three (the ferry); every Polish region is one day from Warsaw. The fresh factor
+## then follows population alone except across the sea, which the low anchors show.
+const TRAVEL_ANCHORS := [  # [nation, region, days, fresh factor]
+	["FRA", "FR1", 1, 4.723575],
+	["FRA", "FRM", 3, 0.040019],
+	["POL", "PL91", 1, 3.841442],
+	["POL", "PL43", 1, 0.267276],
+]
+
+
+func _test_travel_anchors_under_rule_a() -> void:
+	var states := {}
+	for row in TRAVEL_ANCHORS:
+		var nid := String(row[0])
+		if not states.has(nid):
+			states[nid] = GameState.new_game(_loader, nid)
+		var ns = states[nid].nations[nid]
+		var days := Campaign.travel_days_to(ns, _loader, String(row[1]))
+		if days != int(row[2]):
+			_fail("%s's capital to %s prices at %d days, not rule A's %d" % [nid, row[1], days, row[2]])
+		var fresh: float = Campaign.fresh_factor(ns, _loader, String(row[1]))
+		if absf(fresh - float(row[3])) > 1e-5:
+			_fail("%s's fresh factor at %s is %.6f, not the pinned %.6f" % [nid, row[1], fresh, row[3]])
 
 
 ## THE TOUR, IN THE REAL MODEL. The capital camps, the register saturates, and after

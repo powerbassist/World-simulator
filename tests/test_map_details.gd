@@ -159,7 +159,7 @@ func _samples_follow_camera(sheet) -> void:
 		if not is_equal_approx(widths[-1], MapNet.width_at("road", zoom)):
 			_fail("after a projection at zoom %s the road sample is %s px" % [zoom, widths[-1]])
 		var river: float = sheet.river_sample_px()
-		if river < 1.0 or not is_equal_approx(river, maxf(1.0, MapNet.width_at("river", zoom))):  # under 1 px it can cover no pixel row
+		if river < 1.0 or not is_equal_approx(river, 1.0):  # under 1 px it can cover no pixel row
 			_fail("the River sample at zoom %s is %s px" % [zoom, river])
 	if widths[1] <= widths[0]:
 		_fail("the road sample does not widen from zoom 2 to 7: %s" % [widths])

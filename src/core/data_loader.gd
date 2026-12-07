@@ -30,6 +30,7 @@ const CompaniesLoader = preload("res://src/core/loaders/companies_loader.gd")
 const DomainsLoader = preload("res://src/core/loaders/domains_loader.gd")
 const UnitsLoader = preload("res://src/core/loaders/units_loader.gd")
 const RegionsLoader = preload("res://src/core/loaders/regions_loader.gd")
+const NetworkLoader = preload("res://src/core/loaders/network_loader.gd")
 const OutletsLoader = preload("res://src/core/loaders/outlets_loader.gd")
 const VerbActionsLoader = preload("res://src/core/loaders/verb_actions_loader.gd")
 const EnergyLoader = preload("res://src/core/loaders/energy_loader.gd")
@@ -296,6 +297,7 @@ var region_rings: Dictionary = {}
 ## U6b deleted src/core/people.gd before writing it and V2.5 kept the register an
 ## Array: the one reader takes it as DATA, U6a's Calendar.due() shape, and a type
 ## here would be a second record of a file that already states its own shape.
+## V5.4c: NetworkLoader adds `hours` (per edge) and `express` ([a, b, hours]).
 var region_graph: Dictionary = {}
 
 ## V5.3 a: the regional development fund's rule, one object
@@ -322,7 +324,7 @@ var unit_warnings: Array[String] = []
 var label_points: Dictionary = {}
 
 
-func load_all(nations_dir := "res://data/nations", geo_path := "res://data/geo/europe.geojson", parties_dir := "res://data/parties", laws_dir := "res://data/laws", political_systems_dir := "res://data/political-systems", scenarios_dir := "res://data/scenarios", diplomatic_actions_dir := "res://data/diplomatic-actions", world_path := "res://data/geo/world.geojson", bloc_proposals_dir := "res://data/bloc-proposals", people_dir := "res://data/people", companies_dir := "res://data/companies", company_actions_dir := "res://data/company-actions", outlets_dir := "res://data/outlets", investment_actions_dir := "res://data/investment-actions", project_actions_dir := "res://data/project-actions", campaign_actions_dir := "res://data/campaign-actions", pledges_dir := "res://data/pledges", events_dir := "res://data/events", regions_dir := "res://data/regions", regions_geo_path := "res://data/geo/regions.geojson", regions_graph_path := "res://data/geo/region_graph.json", summits_dir := "res://data/summits", energy_sources_path := "res://data/energy-sources.json", energy_actions_dir := "res://data/energy-actions", orgs_dir := "res://data/orgs", programme_dir := "res://data/programme", commodities_dir := "res://data/commodities", world_dir := "res://data/world", voices_path := "res://data/voices/archetypes.json", domains_dir := "res://data/domains", industry_dir := "res://data/industry", region_fund_path := "res://data/region-actions/fund.json", taxes_dir := "res://data/taxes", units_dir := "res://data/units", cause_families_path := "res://data/cause-families.json") -> void:
+func load_all(nations_dir := "res://data/nations", geo_path := "res://data/geo/europe.geojson", parties_dir := "res://data/parties", laws_dir := "res://data/laws", political_systems_dir := "res://data/political-systems", scenarios_dir := "res://data/scenarios", diplomatic_actions_dir := "res://data/diplomatic-actions", world_path := "res://data/geo/world.geojson", bloc_proposals_dir := "res://data/bloc-proposals", people_dir := "res://data/people", companies_dir := "res://data/companies", company_actions_dir := "res://data/company-actions", outlets_dir := "res://data/outlets", investment_actions_dir := "res://data/investment-actions", project_actions_dir := "res://data/project-actions", campaign_actions_dir := "res://data/campaign-actions", pledges_dir := "res://data/pledges", events_dir := "res://data/events", regions_dir := "res://data/regions", regions_geo_path := "res://data/geo/regions.geojson", regions_graph_path := "res://data/geo/region_graph.json", summits_dir := "res://data/summits", energy_sources_path := "res://data/energy-sources.json", energy_actions_dir := "res://data/energy-actions", orgs_dir := "res://data/orgs", programme_dir := "res://data/programme", commodities_dir := "res://data/commodities", world_dir := "res://data/world", voices_path := "res://data/voices/archetypes.json", domains_dir := "res://data/domains", industry_dir := "res://data/industry", region_fund_path := "res://data/region-actions/fund.json", taxes_dir := "res://data/taxes", units_dir := "res://data/units", cause_families_path := "res://data/cause-families.json", network_dir := "res://data/network") -> void:
 	nations.clear()
 	party_funding.clear()
 	parties.clear()
@@ -462,6 +464,7 @@ func load_all(nations_dir := "res://data/nations", geo_path := "res://data/geo/e
 	CompaniesLoader.validate_companies(self)
 	OutletsLoader.validate_outlets(self, outlets_dir)
 	RegionsLoader.validate_regions(self, regions_dir, regions_geo_path, regions_graph_path)
+	NetworkLoader.load_network(self, network_dir)
 	RegionsLoader.load_fund_rule(self, region_fund_path)
 	# After the regions, the domains, the orgs and the project actions it reads.
 	UnitsLoader.load_units(self, units_dir)

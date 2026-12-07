@@ -6,6 +6,9 @@ const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const Network = preload("res://src/sim/network.gd")
 const Regions = preload("res://src/sim/regions.gd")
+const NetworkTime = preload("res://src/sim/network_time.gd")
+const NetworkLoader = preload("res://src/core/loaders/network_loader.gd")
+const NK = preload("res://src/sim/network_constants.gd")
 
 var _failures: Array[String] = []
 
@@ -24,6 +27,8 @@ func _init() -> void:
 	_check_memo_holds_the_roster(loader)
 	_check_warm(loader)
 	_check_split_matches_reference(loader)
+	_check_probe_pins(loader)
+	_check_pass2_guards()
 	_report()
 
 
@@ -243,7 +248,7 @@ func _reference_accessibility(graph: Dictionary, weights: Dictionary, rows: Dict
 			var mass: float = float(weights.get(other, 0.0))
 			if mass <= 0.0:
 				mass = float(endowment.get(other, 0.0))
-			potential += mass * exp(-float(d) / maxf(NetK.DECAY_KM, 1.0))
+			potential += mass * exp(-float(d) / (NetK.DECAY_H * NetK.V_REF))
 		raw[region_id] = potential
 	var weighted: float = 0.0
 	var total: float = 0.0
@@ -257,6 +262,62 @@ func _reference_accessibility(graph: Dictionary, weights: Dictionary, rows: Dict
 	return out
 
 
+
+## V5.4c: the hours priced at load (src/sim/network_time.gd) against the reference,
+## tools/network_time_probe.py on the same committed files (2026-12-06): best-mode
+## shortest hours for the spec's ten timetable pairs (1e-6), the derived V_REF (the
+## edges' great-circle km over their hours, 1e-4), the express row count, and the
+## start-of-game index for France and Poland at DECAY_H (1e-3, the probe weighs the
+## authored gdp_share where the game weighs its output shares).
+const PROBE_PAIRS := [
+	["FR1", "FRK", 2.112618], ["FR1", "FRL", 3.583674], ["DE3", "DE2", 3.605079],
+	["PL91", "PL21", 2.147244], ["UKI", "UKM", 5.148904], ["ES30", "ES51", 2.932428],
+	["FR1", "BE1", 1.561307], ["FR1", "UKI", 2.795528], ["AT13", "DE2", 3.374191],
+	["DE3", "PL91", 4.503947],
+]
+const PROBE_INDEX := {
+	"FRA": {"FR1": 1.026174, "FRB": 1.002312, "FRC": 1.024415, "FRD": 0.982042, "FRE": 1.030995,
+		"FRF": 1.050256, "FRG": 0.970638, "FRH": 0.980393, "FRI": 0.970391, "FRJ": 0.935788,
+		"FRK": 1.00369, "FRL": 0.965236, "FRM": 0.631717},
+	"POL": {"PL21": 1.006703, "PL22": 1.016395, "PL41": 1.021494, "PL42": 1.021355,
+		"PL43": 1.020296, "PL51": 1.030305, "PL52": 1.023689, "PL61": 0.989697, "PL62": 0.964374,
+		"PL63": 0.971878, "PL71": 0.990458, "PL72": 0.984639, "PL81": 0.971605, "PL82": 0.988765,
+		"PL84": 0.960687, "PL91": 0.991608, "PL92": 0.982432},
+}
+
+func _check_probe_pins(loader) -> void:
+	var graph: Dictionary = loader.region_graph
+	var edges: Array = graph.get("edges", [])
+	var hours: Array = graph.get("hours", [])
+	if hours.size() != edges.size():
+		_fail("%d edge hours for %d edges -- NetworkLoader did not price the graph" % [hours.size(), edges.size()])
+		return
+	if (graph.get("express", []) as Array).size() != 817:
+		_fail("%d express rows, expected 817 (data/network/rail_speed_osm.json)" % (graph.get("express", []) as Array).size())
+	var km_sum := 0.0
+	var h_sum := 0.0
+	for i in edges.size():
+		km_sum += float(edges[i][2])
+		h_sum += float(hours[i])
+	if absf(km_sum / h_sum - 73.569202) > 0.0001:
+		_fail("V_REF by its own rule reads %.6f, the probe 73.569202" % (km_sum / h_sum))
+	for pair in PROBE_PAIRS:
+		var h := Network.hours_between(graph, pair[0], pair[1])
+		if absf(h - float(pair[2])) > 0.000001:
+			_fail("%s-%s reads %.6f h, the probe %.6f" % [pair[0], pair[1], h, pair[2]])
+	for nation_id in PROBE_INDEX.keys():
+		var state = GameState.new_game(loader, nation_id)
+		var ns = state.nations[nation_id]
+		var weights: Dictionary = {}
+		for region in loader.regions.get(nation_id, []):
+			weights[region.id] = Regions.share_of(ns, region.id)
+		var index: Dictionary = Network.accessibility(graph, weights)
+		for region_id in PROBE_INDEX[nation_id].keys():
+			var want := float(PROBE_INDEX[nation_id][region_id])
+			if absf(float(index.get(region_id, -1.0)) - want) > 0.001:
+				_fail("%s index reads %.6f, the probe %.6f" % [region_id, float(index.get(region_id, -1.0)), want])
+
+
 func _fail(message: String) -> void:
 	_failures.append(message)
 
@@ -267,3 +328,47 @@ func _report() -> void:
 	if _failures.is_empty():
 		print("test_network: all checks passed")
 	quit(1 if not _failures.is_empty() else 0)
+
+
+## #537 pass 2's guards, on hand-built inputs. (a) forget(): the caches key by identity,
+## so a graph written after it was read keeps its old adjacency until forget() runs --
+## NetworkLoader's call. (b) A short `hours` array costs every edge its km, loudly. (c)
+## price() counts the edges the gap rule priced and the loader refuses past the cap.
+## (d) A row endpoint with no nation feeds no "" profile.
+func _check_pass2_guards() -> void:
+	var g := {"endowment": {"A": 1.0, "B": 1.0, "C": 1.0},
+		"edges": [["A", "B", 100.0, "land"], ["B", "C", 50.0, "land"]], "hours": [1.0, 1.0]}
+	if not is_equal_approx(Network.hours_between(g, "A", "B"), 1.0):
+		_fail("a priced edge of 1 h reads %.4f h" % Network.hours_between(g, "A", "B"))
+	(g["hours"] as Array)[0] = 2.0
+	var other := {"endowment": {}, "edges": []}
+	Network.forget(other)  # not the cached instance: the stale table stays
+	if not is_equal_approx(Network.hours_between(g, "A", "B"), 1.0):
+		_fail("forget() of another graph dropped this one's table")
+	Network.forget(g)
+	if not is_equal_approx(Network.hours_between(g, "A", "B"), 2.0):
+		_fail("forget() kept a stale table: %.4f h, not 2" % Network.hours_between(g, "A", "B"))
+	var short := {"endowment": g["endowment"], "edges": g["edges"], "hours": [1.0]}
+	## expects-error: network: 1 edge hours for 2 edges; every edge costs its km
+	var km_cost := Network.hours_between(short, "A", "B") * NK.V_REF
+	if not is_equal_approx(km_cost, 100.0):
+		_fail("a misaligned hours array priced A-B at %.2f, not its 100 km" % km_cost)
+	var gc := 100.0
+	var priced := NetworkTime.price([["A", "B", gc, "land"]], {"A": "X", "B": "X"}, {}, {}, {}, [])
+	if int(priced["gaps"]) != 1 or not is_equal_approx(float(priced["hours"][0]), gc * NK.DETOUR / NK.ROAD_KMH):
+		_fail("an edge no data prices: gaps %s, hours %s" % [priced["gaps"], priced["hours"]])
+	var probe := FaultLoader.new()
+	NetworkLoader.check_gaps(probe, NK.GAP_EDGES_MAX)
+	if not probe.errors.is_empty():
+		_fail("the gap cap refused %d edges, the cap itself" % NK.GAP_EDGES_MAX)
+	NetworkLoader.check_gaps(probe, NK.GAP_EDGES_MAX + 1)
+	if probe.errors.size() != 1:
+		_fail("%d gap edges loaded with no error" % (NK.GAP_EDGES_MAX + 1))
+	var rows := [{"a": "A", "b": "Z", "km": 10.0, "speed": {"160-200": 1.0}}]
+	var profiles := NetworkTime._nation_profiles(rows, {"A": "X"})
+	if profiles.has(""):
+		_fail("a region in no nation built the '' profile: %s" % [profiles.keys()])
+
+
+class FaultLoader extends RefCounted:
+	var errors: Array[String] = []

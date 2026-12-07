@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""V5.4c's measuring probe: travel time by mode over the region graph's 640 edges.
+"""V5.4c's measuring probe: travel time by mode over the region graph's edges.
 
 Spec: docs/design/v5.4c-network-spec.md. Reads only committed data (data/geo,
 data/regions, data/nations, data/network) except the relief section, which reads the
@@ -324,7 +324,7 @@ def cmd_diary(w: World, args) -> int:
 
 
 def cmd_edges(w: World, args) -> int:
-    """Which rule priced each of the 640 edges, per mode: the coverage the spec's gap rules rest on."""
+    """Which rule priced each of the graph's edges, per mode: the coverage the spec's gap rules rest on."""
     from collections import Counter
     kw = _kw(args)
     for mode in ("road", "rail", "best"):
@@ -366,7 +366,7 @@ def cmd_decay(w: World, args) -> int:
         mn = sum(d_new[s][t] for s, t in pairs) / len(pairs)
         print("hops %2d  pairs %5d  old km %.1f  new hours %.2f" % (h, len(pairs), mo, mn))
     v_ref = _v_ref(w, new)
-    print("V_REF (great-circle km per network hour, ratio of sums over the 640 edges) = %.2f" % v_ref)
+    print("V_REF (great-circle km per network hour, ratio of sums over the %d edges) = %.2f" % (len(w.edges), v_ref))
     for h in (10, row):
         pairs = [(s, t) for s in hops for t, n in hops[s].items() if n == h]
         print("DECAY by the rule at the %d-hop row: %.2f hours = %.1f km-equivalent (shipped DECAY_KM 2924.9)"
@@ -903,6 +903,11 @@ def express_rows(w: World, osm: Path, max_hops: int, kw: dict):
     return found, express, adj
 
 
+def _ratio(after, real) -> float:
+    """after / real, NaN where the pair has no route (Dijkstra's .get() gives None)."""
+    return after / real if after else float("nan")
+
+
 def cmd_express(w: World, args) -> int:
     """Finding 1's fix measured (express_rows). Prints the pairs table after, the express row
     count and the file size; --out writes the rows."""
@@ -921,8 +926,7 @@ def cmd_express(w: World, args) -> int:
     for label, a, b, real in PAIRS:
         before = dijkstra(w.adjacency("rail", **kw)[0], a)[0].get(b)
         after = dijkstra(adj, a)[0].get(b)
-        print("%-17s  %-5s  %-6s  %-5s  %5.2f" % (label, _hm(real), _hm(before), _hm(after),
-                                                    after / real if after else float("nan")))
+        print("%-17s  %-5s  %-6s  %-5s  %5.2f" % (label, _hm(real), _hm(before), _hm(after), _ratio(after, real)))
     if args.out:
         Path(args.out).write_text(json.dumps({"express": express, "one_hop": {
             "%s-%s" % k: v for k, v in found.items() if v["hops"] == 1}}, indent=1), encoding="utf-8", newline="\n")
@@ -947,6 +951,8 @@ def cmd_selftest(w: World, args) -> int:
     assert _crossings(a, b, segs) == (3, 2), _crossings(a, b, segs)
     assert _classify(float("nan")) == "water" and _classify(1.9) == "plain" and _classify(12.0) == "mountain"
     assert _hm(2.5) == "2:30" and _hm(3.996) == "4:00"
+    # cmd_express's ratio on a pair the rows leave unreachable: NaN, never a TypeError.
+    assert math.isnan(_ratio(None, 2.0)) and _ratio(3.0, 2.0) == 1.5
     # The import's keep-faster rule, on an NE-only edge and an OSM-priced one: a slower re-route
     # never replaces what the edge had, a faster one does.
     w.region_nation.update({"ZZ3": "ZZZ", "ZZ4": "ZZZ"})
