@@ -316,6 +316,31 @@ func _print_inventory() -> void:
 		_main._map_view._cities.size(), _main._map_view._markers.size()])
 
 
+## What one mouse motion over the map costs on the CPU: the hit tests map_view runs for a
+## hover, over a fixed grid of screen points (no cursor is read or moved). Also the one-time
+## build of the outline bands, on a build that has them.
+func _print_hover() -> void:
+	var mv = _main._map_view
+	for zoom in [2.08, 8.0]:
+		mv._zoom = zoom
+		mv.center_on_lonlat(CENTER_LON, CENTER_LAT)
+		var calls := 0
+		var t0 := Time.get_ticks_usec()
+		for pass_index in 5:
+			for x in 40:
+				for y in 24:
+					var at := Vector2((x + 0.5) / 40.0 * mv.size.x, (y + 0.5) / 24.0 * mv.size.y)
+					if mv.nation_at_screen_point(at) == "":
+						mv._outline_at_lonlat(mv._screen_to_lonlat(at))
+					calls += 1
+		print("hover zoom %.2f: %.1f us per motion (%d motions)" % [zoom, float(Time.get_ticks_usec() - t0) / calls, calls])
+	if "_outline" in mv:
+		var polygons: Array = mv._palette_ids.map(func(id): return mv._polygons[id])
+		var t1 := Time.get_ticks_usec()
+		mv._outline.build(polygons, mv.BASE_SCALE)
+		print("outline bands built in %.1f ms" % ((Time.get_ticks_usec() - t1) / 1000.0))
+
+
 func _set_zoom(z: float) -> void:
 	_main._map_view.set_zoom_for_test(z)
 	_main._map_view.center_on_lonlat(CENTER_LON, CENTER_LAT)
@@ -572,6 +597,7 @@ func _process(delta: float) -> bool:
 			# documents for the same reason.
 			_main._clock.day_advanced.connect(func(_y: int, _m: int, _d: int): _clock_days += 1)
 			_print_inventory()
+			_print_hover()
 			_build_configs()
 			# PROBE_ONLY=<prefix>[,<prefix>] keeps the rows whose label starts with one of
 			# them: an iteration on one pass need not pay the whole ~10-minute sweep.
