@@ -758,7 +758,7 @@ def _elevation_meta(extent) -> dict:
 
 def quantise_elevation(z):
     """Metres -> the grid's uint16: 10 m steps from -1000 m, water by the relief rule (z < -5 m,
-    so land below it, the Caspian lowland and the deepest polders, reads as water too)."""
+    so land below it, as in the Caspian lowland, reads as water too)."""
     q = np.clip(np.round(z / 10.0) + 100, 0, 65534)
     return np.where(z < -5.0, 65535, q).astype("<u2")
 
@@ -793,6 +793,7 @@ def check_elevation() -> int:
     want = _elevation_meta(derive_extent())
     bad = [k for k in want if want[k] != side.get(k)]
     with Image.open(OUT_ELEVATION) as img:
+        img.load()  # open() reads the header alone: a cut file would pass
         if img.size != (want["width"], want["height"]) or img.mode != "LA":
             bad.append("image %s %s" % (img.size, img.mode))
     if bad:
