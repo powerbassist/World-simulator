@@ -104,7 +104,7 @@ const BADGE_RADIUS := [5.0, 6.5]
 ## never gone. THE ONE tuning constant is RIVER_MIN_OPACITY. A cap stops a bad datum painting a lake.
 const M_PER_DEG := 111195.0
 const RIVER_FLOOR_PX := 0.75
-const RIVER_MIN_OPACITY := 0.30
+const RIVER_MIN_OPACITY := 0.50  # the author, 2026-12-07, from 0.30: thin rivers stay readable from afar
 const RIVER_MAX_PX := 32.0
 ## The width classes, one palette column each (class 0 = no width on the file): their metres, and the
 ## geometric midpoints a river's width is cut at.

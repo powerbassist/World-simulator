@@ -129,7 +129,7 @@ func _check_widths_and_ground() -> void:
 ## A river with no width on the file takes the floor at the minimum opacity.
 func _check_rivers() -> void:
 	var ppd := 12.0 * 32.0
-	for case in [[300.0, 1.036, 1.0], [200.0, 0.75, 0.923], [1500.0, 5.18, 1.0], [0.0, 0.75, 0.30], [90000.0, MapNet.RIVER_MAX_PX, 1.0]]:
+	for case in [[300.0, 1.036, 1.0], [200.0, 0.75, 0.923], [1500.0, 5.18, 1.0], [0.0, 0.75, 0.50], [90000.0, MapNet.RIVER_MAX_PX, 1.0]]:
 		var stroke := MapNet.river_stroke(case[0], ppd)
 		if absf(stroke.x - case[1]) > 0.01 or absf(stroke.y - case[2]) > 0.01:
 			_fail("a %s m river at zoom 32 draws %s, want %.3f px at %.3f" % [case[0], stroke, case[1], case[2]])
@@ -155,7 +155,7 @@ func _check_rivers() -> void:
 	net.build()
 	net.project(Transform2D(Vector2(24, 0), Vector2(0, -24), Vector2.ZERO), 24.0, 2.0, 0.5)
 	var image: Image = net._layer("river")["image"]
-	if absf(image.get_pixel(0, 0).a - MapNet.water_color(0.5).a * 0.30) > 0.001 or image.get_pixel(0, 1).r != MapNet.RIVER_FLOOR_PX:
+	if absf(image.get_pixel(0, 0).a - MapNet.water_color(0.5).a * 0.50) > 0.001 or image.get_pixel(0, 1).r != MapNet.RIVER_FLOOR_PX:
 		_fail("a river with no width on the file is not drawn as the floor stroke at the minimum opacity")
 	host.free()
 
