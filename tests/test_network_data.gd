@@ -12,7 +12,10 @@ extends SceneTree
 const DIR := "res://data/network/"
 const LOD_MIN_WIDTH_M := [1737.0, 579.0, 217.0]  # the floor's 0.75 px at zoom 4, 12 and 32
 const POLYGONS := {"rivers_egm_poly.geojson": 490, "rivers_osm_poly.geojson": 171}
-const WIDTH_SHARE := 0.45  # 49 % measured; the rest is where EGM codes no width
+const WIDTH_SHARE := 0.45  # 52 % measured; the rest is where EGM codes no width
+# One line each of the Rhine (EGM's line says 125 m) and the Danube (none) inside a polygon: the
+# line carries the wider of the two, here the polygon's.
+const IN_POLYGON := {"Rhine egm-3995-0": 242, "Danube egm-2251-0": 361}
 const NE_RIVER_KM := 50778.0  # Natural Earth's unsplit lines, by the sum below
 const OVERLAP := 0.25  # a sliver, on the simplified rings
 
@@ -58,7 +61,7 @@ func _init() -> void:
 	_size("roads_ne.geojson", roads_ne, 62, 1931)
 	_size("rail_ne.geojson", rail, 794, 16949)
 	var rivers := _lines("rivers_ne.geojson", "MultiLineString")
-	_size("rivers_ne.geojson", rivers, 472, 12472)  # split where the width or the polygon changes
+	_size("rivers_ne.geojson", rivers, 482, 12470)  # split where the width or the polygon changes
 	_km_table("rivers_ne.geojson", rivers, 210, 46896)
 	_size("lakes_ne.geojson", _lines("lakes_ne.geojson", ""), 170, 9280)
 	var water := _lines("waterways_egm.geojson", "LineString")
@@ -140,15 +143,19 @@ func _river_water(rivers: Dictionary) -> void:
 	var km := 0.0
 	var with_width := 0.0
 	var line_reaches := {}
+	var in_polygon := {}
 	var wide_ends := {}
 	var narrow_ends := {}
 	for feature in rivers["features"]:
 		var props: Dictionary = feature["properties"]
 		if props.has("width_m"):
 			var width := float(props["width_m"])
-			_check(width > 0.0 and width <= 1600.0, "%s: width %s m is within EGM's classes" % [props["name"], width])
+			# EGM's line classes stop at 1600 m; a polygon's width reaches 2499 m (the Waal's mouth).
+			_check(width > 0.0 and width <= 2500.0, "%s: width %s m is a river's" % [props["name"], width])
 		if props.has("reach"):
 			line_reaches[props["reach"]] = true
+			var key := "%s %s" % [props["name"], props["reach"]]
+			in_polygon[key] = maxi(int(in_polygon.get(key, 0)), int(props.get("width_m", 0)))
 			# An OpenStreetMap reach here would put ODbL data in a Natural Earth and EGM file.
 			_check(String(props["reach"]).begins_with("egm-"), "%s: reach %s is not EGM's" % [props["name"], props["reach"]])
 		for line in feature["geometry"]["coordinates"]:
@@ -189,6 +196,13 @@ func _river_water(rivers: Dictionary) -> void:
 			for reach in levels[lod]:
 				_check(levels[lod + 1].has(reach), "%s: %s of level %d is in level %d" % [pair[0], reach, lod + 1, lod + 2])
 		_check(levels[2].size() == int(POLYGONS[pair[0]]), "%s: %d polygons, got %d" % [pair[0], POLYGONS[pair[0]], levels[2].size()])
+	for key in IN_POLYGON:
+		_check(int(in_polygon.get(key, 0)) == int(IN_POLYGON[key]),
+			"%s: the line carries its polygon's %d m, got %d" % [key, IN_POLYGON[key], in_polygon.get(key, 0)])
+		var reach: String = key.get_slice(" ", 1)
+		for feature in egm["features"]:
+			if feature["properties"]["reach"] == reach:
+				_check(int(feature["properties"]["w_p10_m"]) == int(IN_POLYGON[key]), "%s: the polygon is %d m" % [key, IN_POLYGON[key]])
 	for reach in line_reaches:
 		_check(reaches.has(reach), "the line's reach %s is a polygon" % reach)
 

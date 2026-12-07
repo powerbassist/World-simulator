@@ -426,7 +426,7 @@ input.
 | `roads_egm.geojson` | EGM `RoadL` + `FerryL` | 863 lines | 22 085 | 474 348 | 554 edges, each with its km by the line |
 | `roads_ne.geojson` | NE roads | 62 lines | 1 931 | 40 788 | 44 edges with an end in the five that EGM does not route |
 | `rail_ne.geojson` | NE railroads | 796 lines | 16 871 | 376 004 | 504 edges |
-| `rivers_ne.geojson` | NE rivers + lake centrelines, EGM widths (below) | 472 river stretches | 12 472 | 280 395 | name, `width_m`, `reach` |
+| `rivers_ne.geojson` | NE rivers + lake centrelines, EGM widths (below) | 482 river stretches | 12 470 | 282 293 | name, `width_m`, `reach` |
 | `rivers_egm_poly.geojson` | EGM `WatrcrsA` (below) | 490 polygons | 19 111 | 408 585 | `reach`, `lod`, `w_p10_m` |
 | `rivers_osm_poly.geojson` | OSM river surfaces where EGM has none (below) | 171 polygons | 7 907 | 166 060 | `reach`, `lod`, `w_p10_m` |
 | `lakes_ne.geojson` | NE lakes | 170 lakes | 9 280 | 181 593 | name |
@@ -536,11 +536,14 @@ vertices). The raw runs are in `F:/Dev/autoclaw-out/v54a/final3/`.
   that line codes none. A stretch under 10 km between stretches with no width loses its own, and
   so does a width under 20 m meeting one over 100 m on the same river. The lines are split
   where the width or an EGM polygon changes, so `rivers_ne.geojson` carries EGM data and EGM's
-  licence, and no OSM data. The `km_by_region` table is taken from the unsplit lines. EGM's top
-  class is open ("125 m and more"), so the Rhine reads 125 m.
-- **Left without a width: 25 746 of 50 779 km (51 %)**, 44 of 130 named rivers wholly. Where EGM
-  codes none or has no coverage: the Dnipro (1 624 of 1 635 km), the Danube (1 327 of 1 697),
-  the rivers of Turkey, the Donets, the Desna, the Prut, the Mures, the Olt, the Swedish rivers,
+  licence, and no OSM data. The `km_by_region` table is taken from the unsplit lines.
+- **Inside an EGM polygon** a line carries the wider of its own width and the polygon's
+  `w_p10_m` (Design's ruling at the gate, 2026-12-07): EGM's top line class is open ("125 m and
+  more"), so the Rhine's lines read 242 to 310 m there, and the lower Danube and Dnipro, whose
+  lines have none, 268 to 841 m. A run in a polygon under 3 km that does not make up a whole
+  line part keeps its own, so a tributary's mouth does not take the main river's width.
+- **Left without a width: 24 397 of 50 779 km (48 %)**, 36 of 130 named rivers wholly. Where EGM
+  codes none or has no coverage: the Dnipro (1 458 of 1 635 km), the rivers of Turkey, the Donets, the Desna, the Prut, the Mures, the Olt, the Swedish rivers,
   the Daugava and Dniester in part, the Shannon.
 - **Surfaces.** EGM `WatrcrsA` gives 490 polygons; OpenStreetMap (`water=river`, `riverbank`,
   from the Europe extract of 2026-12-04, `tools/osm_river_extract.py`) gives 171 where EGM has
