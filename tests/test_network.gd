@@ -341,7 +341,11 @@ func _check_pass2_guards() -> void:
 	if not is_equal_approx(Network.hours_between(g, "A", "B"), 1.0):
 		_fail("a priced edge of 1 h reads %.4f h" % Network.hours_between(g, "A", "B"))
 	(g["hours"] as Array)[0] = 2.0
-	Network.forget()
+	var other := {"endowment": {}, "edges": []}
+	Network.forget(other)  # not the cached instance: the stale table stays
+	if not is_equal_approx(Network.hours_between(g, "A", "B"), 1.0):
+		_fail("forget() of another graph dropped this one's table")
+	Network.forget(g)
 	if not is_equal_approx(Network.hours_between(g, "A", "B"), 2.0):
 		_fail("forget() kept a stale table: %.4f h, not 2" % Network.hours_between(g, "A", "B"))
 	var short := {"endowment": g["endowment"], "edges": g["edges"], "hours": [1.0]}

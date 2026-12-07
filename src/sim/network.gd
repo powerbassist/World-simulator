@@ -284,10 +284,18 @@ static func _same_graph(a: Dictionary, b: Dictionary) -> bool:
 	return true
 
 
-## Drops every cache. They key graphs by identity on the promise that content is
-## never mutated; the one writer that breaks it, NetworkLoader pricing hours and
-## express into the loaded graph, calls this after it writes (#537 pass 2).
-static func forget() -> void:
+## Drops every cache when one of them holds THIS graph instance. They key graphs by
+## identity on the promise that content is never mutated; the one writer that breaks
+## it, NetworkLoader pricing hours and express into the loaded graph, calls this after
+## it writes (#537 pass 2). Only on that instance: a second boot's fresh graph was
+## never cached, and dropping the warm table it equals would rebuild it for nothing
+## (test_boot_stages).
+static func forget(graph: Dictionary) -> void:
+	var held := is_same(graph, _matrix_graph) or is_same(graph, _adj_graph) 		or is_same(graph, _foreign_graph) or is_same(graph, _warm_graph) 		or is_same(graph, _equal_a) or is_same(graph, _equal_b)
+	for entry in _memo:
+		held = held or is_same(entry["graph"], graph)
+	if not held:
+		return
 	_matrix_graph = {}
 	_matrix_rows = {}
 	_equal_a = {}

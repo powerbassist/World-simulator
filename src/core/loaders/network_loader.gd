@@ -41,7 +41,7 @@ static func load_network(loader, network_dir: String) -> void:
 	var priced := NetworkTime.price(loader.region_graph["edges"], region_nation, km[0], km[1], km[2], rows)
 	loader.region_graph["hours"] = priced["hours"]
 	loader.region_graph["express"] = priced["express"]
-	Net.forget()  # the graph was just written; no cache may keep its unpriced self
+	Net.forget(loader.region_graph)  # just written: no cache may keep its unpriced self
 	check_gaps(loader, int(priced["gaps"]))
 
 
