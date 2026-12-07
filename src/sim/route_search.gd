@@ -29,6 +29,7 @@ extends RefCounted
 
 const RK = preload("res://src/sim/route_constants.gd")
 const Region = preload("res://src/core/region.gd")
+const Heap = preload("res://src/sim/route_heap.gd")
 
 var _q: PackedByteArray
 var _w := 0
@@ -84,6 +85,9 @@ func start(request: Dictionary) -> int:
 	if points.size() < 2:
 		_end({"ok": false, "reason": "too_few_points"})
 	for p in points:
+		if typeof(p) != TYPE_VECTOR2I:
+			_end({"ok": false, "reason": "bad_point"})
+			continue
 		var c: Vector2i = p
 		if c.x < 0 or c.x >= _w or c.y < 0 or c.y >= _h:
 			_end({"ok": false, "reason": "outside"})
@@ -113,8 +117,10 @@ func step(handle: int, budget_usec: int) -> bool:
 	return not _job["result"].is_empty()
 
 
-## {ok, reason, cells, cost_km, expanded, legs, km (by class), items, km_region, km_nation},
-## {} while the job runs. A superseded handle gets {ok: false, reason: "superseded"}, never
+## {ok, reason, cells, cost_km, expanded, legs, km (by class), items, km_region, km_nation,
+## km_unassigned (land no region holds: km_region sums with it to the line's land km)},
+## {} while the job runs. READ ONLY: it is the job's own Dictionary, returned again on the
+## next call. A superseded handle gets {ok: false, reason: "superseded"}, never
 ## the running job's answer.
 func result(handle: int) -> Dictionary:
 	if _job.is_empty() or int(_job["handle"]) != handle:
@@ -160,7 +166,7 @@ func _setup_leg() -> void:
 	var hk := PackedFloat32Array()
 	var hv := PackedInt32Array()
 	g[start] = 0.0
-	_push(hk, hv, 0.0, start)
+	Heap.push(hk, hv, 0.0, start)
 	var mode: Dictionary = _job["request"].get("mode", RK.MODES["rail"])
 	_job["s"] = {"z": z, "kmx": kmx, "g": g, "closed": closed, "parent": parent, "hk": hk, "hv": hv,
 		"ww": ww, "hh": hh, "ilo": ilo, "jlo": jlo, "goal": (b.y - jlo) * ww + (b.x - ilo),
@@ -176,7 +182,7 @@ func _expand() -> void:
 	var closed: PackedByteArray = s["closed"]
 	var u := -1
 	while hv.size() > 0:
-		u = _pop(hk, hv)
+		u = Heap.pop(hk, hv)
 		if closed[u] == 0:
 			break
 		u = -1
@@ -228,7 +234,7 @@ func _expand() -> void:
 				parent[v] = u
 				var hx: float = (gi - vi) * kmx[vj]
 				var hy: float = (gj - vj) * RK.KM_LAT
-				_push(hk, hv, nd + sqrt(hx * hx + hy * hy), v)
+				Heap.push(hk, hv, nd + sqrt(hx * hx + hy * hy), v)
 
 
 func _finish_leg(s: Dictionary) -> void:
@@ -257,7 +263,7 @@ func _finish_leg(s: Dictionary) -> void:
 	_job["tally"] = {"k": 1, "last": "", "max_grade": float(request.get("mode", RK.MODES["rail"])["max_grade"]),
 		"rings": request.get("rings", {}), "region_nation": request.get("region_nation", {}),
 		"r": {"ok": true, "reason": "", "cells": cells, "cost_km": _job["cost"], "expanded": _job["expanded"],
-			"legs": _job["legs"], "km": km, "items": [], "km_region": {}, "km_nation": {}}}
+			"legs": _job["legs"], "km": km, "items": [], "km_region": {}, "km_nation": {}, "km_unassigned": 0.0}}
 	if cells.size() < 2:
 		_end(_job["tally"]["r"])
 
@@ -309,6 +315,8 @@ func _tally_region(t: Dictionary, r: Dictionary, a: Vector2i, b: Vector2i, d: fl
 		last = _region_at(rings, mid)
 		t["last"] = last
 	if last == "":
+		if cls != RK.OPEN_WATER:
+			r["km_unassigned"] = float(r["km_unassigned"]) + d  # land with no region (Andorra): kept, not dropped
 		return
 	r["km_region"][last] = float(r["km_region"].get(last, 0.0)) + d
 	var nation := String((t["region_nation"] as Dictionary).get(last, ""))
@@ -349,48 +357,3 @@ func _region_at(rings: Dictionary, at: Vector2) -> String:
 		if (_boxes[id] as Rect2).has_point(at) and Region.contains(rings[id], at.x, at.y):
 			return String(id)
 	return ""
-
-
-## The heap: parallel packed arrays, which GDScript passes by reference (class_packedfloat32array:
-## "Packed arrays are always passed by reference"). The probe's, sift for sift.
-static func _push(k: PackedFloat32Array, v: PackedInt32Array, key: float, val: int) -> void:
-	k.append(key)
-	v.append(val)
-	var c := k.size() - 1
-	while c > 0:
-		var p := (c - 1) >> 1
-		if k[p] <= k[c]:
-			break
-		var tk := k[p]
-		k[p] = k[c]
-		k[c] = tk
-		var tv := v[p]
-		v[p] = v[c]
-		v[c] = tv
-		c = p
-
-
-static func _pop(k: PackedFloat32Array, v: PackedInt32Array) -> int:
-	var top := v[0]
-	var last := k.size() - 1
-	k[0] = k[last]
-	v[0] = v[last]
-	k.resize(last)
-	v.resize(last)
-	var c := 0
-	while true:
-		var l := 2 * c + 1
-		if l >= last:
-			break
-		var r := l + 1
-		var m := l if (r >= last or k[l] <= k[r]) else r
-		if k[c] <= k[m]:
-			break
-		var tk := k[m]
-		k[m] = k[c]
-		k[c] = tk
-		var tv := v[m]
-		v[m] = v[c]
-		v[c] = tv
-		c = m
-	return top

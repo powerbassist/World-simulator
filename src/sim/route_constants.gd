@@ -46,6 +46,7 @@ const CORRIDOR_MIN := 20
 ## `high_speed`'s tunnel is 5.4c's mountain class (x 6, the Lyon-Turin base tunnel at
 ## EUR 150 M a km against EUR 25 M a plain km, spec 2): P. Its 10 % grade is the probe's,
 ## not the TSI's, and no mode's figure here has been read from a source.
+## A max_grade above GRADE_HILLS reads as GRADE_HILLS: no class exists past hills but the tunnel.
 const MODES := {
 	"high_speed": {"max_grade": 0.10, "tunnel": 6.0},
 	"rail": {"max_grade": 0.10, "tunnel": 6.0},

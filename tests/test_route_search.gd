@@ -233,6 +233,15 @@ func _check_regions() -> void:
 		_fail("a line across two regions credits only %s" % [by_region])
 	if r["km_nation"].get("NAT_W", -1.0) != by_region.get("W1") or r["km_nation"].get("NAT_E", -1.0) != by_region.get("E1"):
 		_fail("km per nation %s do not follow the regions %s" % [r["km_nation"], by_region])
+	# Land no region holds is counted apart, never dropped: with the east region gone, its km
+	# are km_unassigned and the line's km still add up.
+	var half := _run(search, {"points": [Vector2i(2, 5), Vector2i(58, 5)], "mode": PROBE_MODE, "rings": {"W1": west}})
+	if float(half.get("km_unassigned", 0.0)) <= 0.0 			or absf(float(half["km_region"].get("W1", 0.0)) + float(half.get("km_unassigned", 0.0)) - total) > 1e-6:
+		_fail("a line half outside every region: W1 %s + unassigned %s, the line %.3f km"
+			% [half["km_region"].get("W1"), half.get("km_unassigned"), total])
+	var bad := _run(search, {"points": [Vector2(2, 5), Vector2i(58, 5)], "mode": PROBE_MODE})
+	if bad.get("ok", true) or bad.get("reason", "") != "bad_point":
+		_fail("a Vector2 point returned %s, expected {ok: false, reason: bad_point}" % [bad])
 	# The boxed lookup gives Region.region_at_lonlat()'s answer, an enclave in a host's hole
 	# included (the host's id sorts first, so a box test that skipped the hole would return it).
 	var host := [[PackedVector2Array([Vector2(4.0, 44.0), Vector2(8.0, 44.0), Vector2(8.0, 48.0), Vector2(4.0, 48.0)]),
