@@ -17,7 +17,7 @@ const MapCredits = preload("res://src/ui/map_credits.gd")
 const GroundCover = preload("res://src/ui/ground_cover.gd")
 
 ## What the files hold (data/network/, V5.4a): lines per layer, points per glyph.
-const COUNTS := {"road": 917, "railway": 794, "waterway": 3616, "river": 269, "lake": 170}
+const COUNTS := {"road": 917, "railway": 794, "waterway": 3616, "river": 916, "lake": 170}
 const GLYPHS := {"port": 325, "airport": 142}
 
 var _failures: Array[String] = []
