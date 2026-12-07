@@ -2,7 +2,9 @@ extends RefCounted
 
 ## V5.4d: the 1' elevation grid the route search reads (src/sim/route_search.gd), from
 ## data/network/elevation_1m.png and its meta JSON (w, h, lon0, lat0, step; row 0 is the
-## southmost), as tools/network_time_probe.py `elevation` bakes it.
+## southmost), as tools/network_time_probe.py `elevation` bakes it. T1b's region raster
+## (regions_1m.png: u16 1-based indices into its meta's region_ids, 0 = none) is the same
+## format and loads here too; the caller sets the search grid's `region` and `region_ids`.
 ##
 ## READ AS BYTES, never load(): the fresh-clone rule (AGENTS.md, Gotchas), as the map's
 ## rasters are. And an 8-bit GREY+ALPHA PNG, grey the low byte and alpha the high one, so
@@ -33,5 +35,8 @@ static func load_grid(png_path: String, meta_path: String, errors: Array[String]
 		errors.append("elevation grid: %s is %d x %d, its meta says %d x %d"
 			% [png_path, img.get_width(), img.get_height(), int(meta["w"]), int(meta["h"])])
 		return {}
-	return {"w": int(meta["w"]), "h": int(meta["h"]), "lon0": float(meta["lon0"]),
+	var grid := {"w": int(meta["w"]), "h": int(meta["h"]), "lon0": float(meta["lon0"]),
 		"lat0": float(meta["lat0"]), "step": float(meta["step"]), "q": img.get_data()}
+	if meta.has("region_ids"):
+		grid["region_ids"] = meta["region_ids"]  # T1b's region raster: q holds 1-based indices into it
+	return grid

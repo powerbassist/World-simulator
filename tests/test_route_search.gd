@@ -345,6 +345,13 @@ func _check_loader() -> void:
 				_fail("cell %d reads %d, written %d" % [k, grid["q"].decode_u16(k * 2), samples[k]])
 		if int(grid["w"]) != 2 or float(grid["lat0"]) != 45.0:
 			_fail("the grid's meta did not carry: %s" % [grid])
+	# The region raster (T1b) is the same format; its sidecar adds region_ids, which carry.
+	FileAccess.open(meta, FileAccess.WRITE).store_string(JSON.stringify({"w": 2, "h": 2, "lon0": 5.0, "lat0": 45.0,
+		"step": 1.0 / 60.0, "region_ids": ["A", "B"]}))
+	errors.clear()
+	var regions: Dictionary = ElevationLoader.load_grid(png, meta, errors)
+	if regions.get("region_ids", []) != ["A", "B"]:
+		_fail("a region raster's region_ids did not carry: %s %s" % [regions.get("region_ids"), errors])
 	# A 16-bit grey PNG (1 x 4: 1, 256, 300, 65535), which Godot would read as its high bytes.
 	FileAccess.open(png, FileAccess.WRITE).store_buffer(Marshalls.base64_to_raw(
 		"iVBORw0KGgoAAAANSUhEUgAAAAQAAAABEAAAAACMx4xSAAAAEUlEQVR4nGNgYGRkYNT5/x8AA5sCLuFR4VQAAAAASUVORK5CYII="))
