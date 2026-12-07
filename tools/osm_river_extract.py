@@ -18,7 +18,7 @@ import json
 import math
 import os
 
-MIN_AREA_M2 = 217.0 * 217.0  # the narrowest width the map ever fills (network_import.py RIVER_LODS)
+MIN_AREA_M2 = 217.0 * 217.0  # the narrowest width ever filled: river_polygons.MIN_WIDTH_M, held by its selftest
 M_PER_DEG = 111195.0
 
 
@@ -44,38 +44,42 @@ def main():
     ap.add_argument("pbf")
     ap.add_argument("out")
     args = ap.parse_args()
-    stamp = osmium.io.Reader(args.pbf, osmium.osm.NOTHING).header().get("osmosis_replication_timestamp")
+    with osmium.io.Reader(args.pbf, osmium.osm.NOTHING) as reader:
+        stamp = reader.header().get("osmosis_replication_timestamp")
     small = args.out + ".osm.pbf"
 
-    kinds = osmium.osm.WAY | osmium.osm.RELATION
-    matches = osmium.FileProcessor(args.pbf, kinds).with_filter(osmium.filter.KeyFilter("natural", "waterway"))
-    taken = 0
-    with osmium.BackReferenceWriter(small, ref_src=args.pbf, overwrite=True) as writer:
-        for obj in matches:
-            if is_bank(obj.tags) and (obj.is_way() or obj.tags.get("type") == "multipolygon"):
-                writer.add(obj)
-                taken += 1
-    print("bank ways and relations:", taken, flush=True)
+    try:
+        kinds = osmium.osm.WAY | osmium.osm.RELATION
+        matches = osmium.FileProcessor(args.pbf, kinds).with_filter(osmium.filter.KeyFilter("natural", "waterway"))
+        taken = 0
+        with osmium.BackReferenceWriter(small, ref_src=args.pbf, overwrite=True) as writer:
+            for obj in matches:
+                if is_bank(obj.tags) and (obj.is_way() or obj.tags.get("type") == "multipolygon"):
+                    writer.add(obj)
+                    taken += 1
+        print("bank ways and relations:", taken, flush=True)
 
-    polygons = 0
-    with open(args.out, "w", encoding="utf-8", newline="") as f:
-        f.write('{"type":"FeatureCollection","replication":%s,"features":[' % json.dumps(stamp))
-        for obj in osmium.FileProcessor(small).with_areas():
-            if not (obj.is_area() and is_bank(obj.tags)):
-                continue
-            oid = "%s%d" % ("w" if obj.from_way() else "r", obj.orig_id())
-            for outer in obj.outer_rings():
-                shell = points(outer)
-                holes = [points(inner) for inner in obj.inner_rings(outer)]
-                if area_m2(shell) - sum(area_m2(h) for h in holes) < MIN_AREA_M2:
+        polygons = 0
+        with open(args.out, "w", encoding="utf-8", newline="") as f:
+            f.write('{"type":"FeatureCollection","replication":%s,"features":[' % json.dumps(stamp))
+            for obj in osmium.FileProcessor(small).with_areas():
+                if not (obj.is_area() and is_bank(obj.tags)):
                     continue
-                f.write("%s\n%s" % ("," if polygons else "", json.dumps(
-                    {"type": "Feature", "properties": {"id": oid, "name": obj.tags.get("name", "")},
-                     "geometry": {"type": "Polygon", "coordinates": [shell] + holes}}, separators=(",", ":"))))
-                polygons += 1
-        f.write("\n]}\n")
-    print("polygons kept: %d, replication %s" % (polygons, stamp))
-    os.remove(small)
+                oid = "%s%d" % ("w" if obj.from_way() else "r", obj.orig_id())
+                for outer in obj.outer_rings():
+                    shell = points(outer)
+                    holes = [points(inner) for inner in obj.inner_rings(outer)]
+                    if area_m2(shell) - sum(area_m2(h) for h in holes) < MIN_AREA_M2:
+                        continue
+                    f.write("%s\n%s" % ("," if polygons else "", json.dumps(
+                        {"type": "Feature", "properties": {"id": oid, "name": obj.tags.get("name", "")},
+                         "geometry": {"type": "Polygon", "coordinates": [shell] + holes}}, separators=(",", ":"))))
+                    polygons += 1
+            f.write("\n]}\n")
+        print("polygons kept: %d, replication %s" % (polygons, stamp))
+    finally:
+        if os.path.exists(small):
+            os.remove(small)
 
 
 if __name__ == "__main__":

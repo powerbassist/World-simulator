@@ -13,17 +13,21 @@ hand-over zoom reads. A level holds only the polygons wide enough to be filled i
 to half a pixel at the level's top zoom. The same inputs give the same bytes.
 
 It also rewrites rivers_ne.geojson, the lines the map draws: network_import.py's lines, split
-where EGM's width (WatrcrsL WD7/WD8, the class's midpoint) changes and where a polygon takes the
-line over, each piece with `width_m` and `reach` where it has them. Run it after
-network_import.py build, which writes the lines bare.
+where EGM's width (WatrcrsL WD7/WD8, the class's midpoint) changes and where an EGM polygon
+takes the line over, each piece with `width_m` and `reach` where it has them. An OSM polygon
+never splits a line: that file stays Natural Earth and EGM. Run it after network_import.py
+build, which writes the lines bare.
 """
 import argparse
 import json
 import math
 import os
+import re
+import unicodedata
 from collections import defaultdict
 
 import network_gate_probe as net
+import osm_river_extract as extract
 import network_import as imp
 
 M_PER_DEG = 111195.0
@@ -41,6 +45,7 @@ ROSTER_PROBES = 24  # bank points asked whether the polygon touches a region
 NE_JOIN_KM = 1.5  # how far an EGM line may lie from the Natural Earth line it gives a width
 NE_ALIGN = 0.7  # cosine of the angle allowed between the two: a tributary's mouth is not the river
 PIECE_KM = 1.0  # the lines are read in pieces this long
+LEAK_M = (20.0, 100.0)  # a width under the first meeting one over the second is some other water
 RUN_KM = 10.0  # a width held for less than this is noise at 1:10m and takes its neighbour's
 GAP_KM = 3.0  # a polygon left or touched for less than this is the weave of two scales
 REACH_KM = 0.5  # a line this close to a polygon's water is that polygon's river
@@ -98,6 +103,8 @@ def inside_m(edges, x, y):
 def mean_width_m(rings):
     """2 x water area / bank length: cheap, and never far under the 10th percentile."""
     edges, _ = edges_m(rings)
+    if not edges:
+        return 0.0
     length = sum(math.hypot(x2 - x1, y2 - y1) for x1, y1, x2, y2 in edges)
     x0, y0 = edges[0][0], edges[0][1]
     area = 0.0
@@ -230,13 +237,14 @@ def select_egm(loc, items):
 
 def select_osm(loc, items, egm_water):
     """OSM only where EGM has no water, and each stretch once (a relation and its tagged outer
-    way are the same river): most width samples first, then widest; one lying on a kept one drops."""
+    way are the same river): largest shell first, then the one with its islands; one lying on a
+    kept one drops."""
     found = []
     for reach, name, rings in items:
         got = measure(loc, rings)
         if got and egm_water.share(got[1]) <= SLIVER:
             found.append((reach, name, got[0], rings, got[1]))
-    found.sort(key=lambda f: (-abs(len(f[4])), -f[2], f[0]))
+    found.sort(key=lambda f: (-round(extract.area_m2(f[3][0])), -len(f[3]), f[0]))
     mine, kept = Water(), []
     for reach, name, width, rings, middles in found:
         if mine.share(middles) <= 0.5:
@@ -300,12 +308,11 @@ def build(args):
             widest[river or "(unnamed)"] = max(widest[river or "(unnamed)"], width)
         report.append("%s rivers: %s" % (name, ", ".join(
             "%s %d" % (river, widest[river]) for river in sorted(widest, key=lambda r: (-widest[r], r)))))
-    waters = []
-    for kept in (egm, osm):
-        waters.append(Water())
-        for reach, _, _, rings in kept:
-            waters[-1].add(rings, reach)
-    river_report = build_rivers(args, loc, waters)
+    # EGM water only: an OSM reach on a line would put ODbL data in a Natural Earth + EGM file.
+    water = Water()
+    for reach, _, _, rings in egm:
+        water.add(rings, reach)
+    river_report = build_rivers(args, loc, [water])
     report += river_report
     print("\n".join([line for line in report if " lod " in line] + river_report[:1]))
     if args.report:
@@ -323,37 +330,53 @@ def cell(x, y):
     return (math.floor(x / WIDTH_CELL), math.floor(y / WIDTH_CELL))
 
 
+def words(name):
+    """A name's words, plain and lower case: "Río Ebro" holds "ebro"."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", name or "") if not unicodedata.combining(c))
+    return frozenset(re.findall(r"\w+", plain.lower()))
+
+
+def names_of(*names):
+    """The words an EGM line is known by; none for a canal, which borrows its river's name."""
+    found = frozenset().union(*(words(n) for n in names))
+    return frozenset() if any(c in w for w in found for c in ("canal", "kanal", "csatorna")) else found
+
+
 class Widths:
-    """EGM's lines with a width, kept only near the cells that will be asked."""
+    """EGM's lines, with their width or None, kept only near the cells that will be asked."""
 
     def __init__(self, wanted=None):
         self.grid, self.wanted = defaultdict(list), wanted
 
-    def add(self, points, width):
+    def add(self, points, width, *names):
+        known = names_of(*names)
         # In short pieces: a segment is filed by its middle, so a long one would be missed.
         for a, b, _, _ in densify(points):
             at = cell((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
             if self.wanted is None or at in self.wanted:
-                self.grid[at].append((a, b, width))
+                self.grid[at].append((a, b, width, known))
 
-    def at(self, a, b):
-        """The widest EGM line running along the piece a-b, or None."""
+    def at(self, a, b, names=()):
+        """The width of the EGM line running along the piece a-b: one bearing the river's name,
+        else the nearest. None where that line has no width, whatever its neighbours hold."""
+        mine = [w for w in map(words, names) if w]
         x, y = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
         k = math.cos(math.radians(y))
         ux, uy = (b[0] - a[0]) * k, b[1] - a[1]
         length = math.hypot(ux, uy) or 1.0
         cx, cy = cell(x, y)
         reach = int(NE_JOIN_KM / (111.32 * k * WIDTH_CELL)) + 1
-        best = None
+        best, near = None, (True, NE_JOIN_KM)
         for i in range(cx - reach, cx + reach + 1):
             for j in range(cy - 1, cy + 2):
-                for p, q, width in self.grid.get((i, j), ()):
-                    if best is not None and width <= best:
-                        continue
+                for p, q, width, known in self.grid.get((i, j), ()):
                     vx, vy = (q[0] - p[0]) * k, q[1] - p[1]
                     other = math.hypot(vx, vy)
-                    if other and abs(ux * vx + uy * vy) / length / other >= NE_ALIGN and net.seg_km((x, y), p, q) <= NE_JOIN_KM:
-                        best = width
+                    if other and abs(ux * vx + uy * vy) / length / other >= NE_ALIGN:
+                        # (another name, distance): smaller wins.
+                        off = (not any(w <= known for w in mine), net.seg_km((x, y), p, q))
+                        if off[1] <= NE_JOIN_KM and (off < near or off == near and (width or 0) > (best or 0)):
+                            best, near = width, off
         return best
 
 
@@ -396,7 +419,8 @@ def runs_of(values, km):
 
 def smooth_widths(widths, km):
     """A stretch under RUN_KM beside a known width takes the longer such neighbour's, the
-    shortest first, until none is left. "No width" never overwrites a width."""
+    shortest first, until none is left. What is then still short, between stretches with no
+    width, is a stub lent by some other water and goes; a whole line part keeps what it has."""
     widths = list(widths)
     while True:
         runs = runs_of(widths, km)
@@ -406,6 +430,9 @@ def smooth_widths(widths, km):
             if run[3] < RUN_KM and known:
                 short.append((run[3], n, max(known, key=lambda r: r[3])))
         if not short:
+            for value, first, last, length in runs:
+                if value is not None and length < RUN_KM and len(runs) > 1:
+                    widths[first:last] = [None] * (last - first)
             return widths
         _, n, near = min(short)
         if runs[n][0] is not None and near[3] < runs[n][3]:
@@ -415,23 +442,24 @@ def smooth_widths(widths, km):
 
 def smooth_reaches(reaches, km):
     """A line weaving in and out beside its polygon is one stretch of it: gaps under GAP_KM
-    between the same polygon close, then touches under GAP_KM are dropped."""
+    between the same polygon close, then touches under GAP_KM are dropped, unless they reach the
+    part's end: a short part inside a polygon is that polygon's river."""
     reaches = list(reaches)
     runs = runs_of(reaches, km)
     for n in range(1, len(runs) - 1):
         if runs[n][0] is None and runs[n][3] < GAP_KM and runs[n - 1][0] == runs[n + 1][0]:
             reaches[runs[n][1]:runs[n][2]] = [runs[n - 1][0]] * (runs[n][2] - runs[n][1])
     for value, first, last, length in runs_of(reaches, km):
-        if value is not None and length < GAP_KM:
+        if value is not None and length < GAP_KM and first > 0 and last < len(reaches):
             reaches[first:last] = [None] * (last - first)
     return reaches
 
 
-def split_line(points, widths, waters):
+def split_line(points, widths, waters, names=()):
     """A line as [(width, reach, points, km)], its own vertices plus one where either changes."""
     pieces = list(densify(points))
     km = [p[2] for p in pieces]
-    wide = smooth_widths([widths.at(a, b) for a, b, _, _ in pieces], km)
+    wide = smooth_widths([widths.at(a, b, names) for a, b, _, _ in pieces], km)
     water = smooth_reaches([reach_at(waters, a, b) for a, b, _, _ in pieces], km)
     out = []
     for (width, reach), first, last, length in runs_of(list(zip(wide, water)), km):
@@ -442,17 +470,22 @@ def split_line(points, widths, waters):
 
 
 def river_rows(rivers, widths, waters):
-    """rivers: (name, [lines]). One feature per river, width and polygon, and the km without a
+    """rivers: (name, [lines], its other names). One feature per river, width and polygon, and the km without a
     width by river name."""
     rows, km, bare = [], defaultdict(float), defaultdict(float)
-    for name, lines in rivers:
+    split = [(name, [part for points in lines for part in split_line(points, widths, waters, (name,) + aliases)])
+             for name, lines, aliases in rivers]
+    wide = {(name, tuple(end)) for name, pieces in split if name
+            for width, _, kept, _ in pieces if width and width > LEAK_M[1] for end in (kept[0], kept[-1])}
+    for name, pieces in split:
         parts = defaultdict(list)
-        for points in lines:
-            for width, reach, kept, length in split_line(points, widths, waters):
-                parts[(None if width is None else int(round(width)), reach)].append(kept)
-                km[name or "(unnamed)"] += length
-                if width is None:
-                    bare[name or "(unnamed)"] += length
+        for width, reach, kept, length in pieces:
+            if width and width < LEAK_M[0] and any((name, tuple(end)) in wide for end in (kept[0], kept[-1])):
+                width = None
+            parts[(None if width is None else int(round(width)), reach)].append(kept)
+            km[name or "(unnamed)"] += length
+            if width is None:
+                bare[name or "(unnamed)"] += length
         for (width, reach), coords in sorted(parts.items(), key=lambda p: (p[0][0] or 0, p[0][1] or "")):
             extra = {k: v for k, v in (("width_m", width), ("reach", reach)) if v is not None}
             rows.append(imp.feature("MultiLineString", coords, name=name, **extra))
@@ -460,17 +493,18 @@ def river_rows(rivers, widths, waters):
 
 
 def build_rivers(args, loc, waters):
-    rivers = [(p.get("name") or "", [imp.line(x) for x in net.lines_of(g)])
+    rivers = [(p.get("name") or "", [imp.line(x) for x in net.lines_of(g)],
+               (p.get("name_alt") or "", p.get("name_en") or ""))
               for p, g, _ in imp.in_roster(loc, args.ne_rivers)]
-    wanted = {(i + di, j + dj) for _, lines in rivers for pts in lines for a, b, _, _ in densify(pts)
+    wanted = {(i + di, j + dj) for _, lines, _ in rivers for pts in lines for a, b, _, _ in densify(pts)
               for i, j in [cell((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)] for di in (-1, 0, 1) for dj in (-1, 0, 1)}
     widths = Widths(wanted)
-    for props, geom in net.features(args.egm, "WatrcrsL", "WD7 > 0 OR WD8 > 0"):
+    for props, geom in net.features(args.egm, "WatrcrsL"):
         for points in net.lines_of(geom):
-            widths.add(points, egm_width(props))
+            widths.add(points, egm_width(props), props.get("NAMN1"), props.get("NAMA1"))
     rows, km, bare = river_rows(rivers, widths, waters)
     # The sim reads this table: taken from the lines as imported, so a split cannot move a km.
-    table = imp.km_by_region(loc, [imp.feature("MultiLineString", lines) for _, lines in rivers])
+    table = imp.km_by_region(loc, [imp.feature("MultiLineString", lines) for _, lines, _ in rivers])
     imp.write(args.out, "rivers_ne.geojson", {**RIVERS_EGM_NE, "sha256": imp.sha256(args.ne_rivers),
                                               "egm_sha256": imp.sha256(args.egm)}, rows, {"km_by_region": table})
     total, without = sum(km.values()), sum(bare.values())
@@ -528,8 +562,39 @@ def selftest():
     assert got[0][2][0] == [10.0, 50.0] and got[-1][2][-1] == [11.0, 50.0] and got[0][2][-1] == got[1][2][0]
     assert smooth_widths([5, 5, 9, 5, 5], [8, 8, 1, 8, 8]) == [5] * 5
     assert smooth_widths([None, 9, None, 5], [40, 1, 4, 8]) == [None, 5, 5, 5]
-    assert smooth_widths([None, 9, None], [40, 1, 40]) == [None, 9, None], "unknown never wins"
-    assert smooth_reaches(["p", None, "p", None, "q"], [5, 1, 5, 9, 1]) == ["p", "p", "p", None, None]
+    assert smooth_widths([None, 9, None], [40, 1, 40]) == [None] * 3, "a stub in a river with no width goes"
+    assert smooth_widths([None, 9, None], [40, 12, 40]) == [None, 9, None] and smooth_widths([9], [1]) == [9]
+    assert smooth_reaches(["p", None, "p", None, "q", None], [5, 1, 5, 9, 1, 9]) == ["p", "p", "p", None, None, None]
+    assert smooth_reaches(["p", None, "q"], [9, 9, 1]) == ["p", None, "q"], "a part that ends in its polygon keeps it"
+    # A tributary joining a main river that has no width lends it none: the river's own line is nearer.
+    widths = Widths()
+    widths.add([[10.0, 50.001], [10.5, 50.001]], None)
+    widths.add([[10.1, 50.012], [10.35, 50.002]], 15)
+    got = split_line([[10.0, 50.0], [10.5, 50.0]], widths, [])
+    assert [w for w, _, _, _ in got] == [None], got
+    # Nearer water loses to the line that bears the river's name (a canal along the Ebro).
+    widths = Widths()
+    widths.add([[10.0, 50.001], [10.5, 50.001]], 12, "Canal Imperial del Ebro")
+    widths.add([[10.0, 50.008], [10.5, 50.008]], 125, "Río Ebro")
+    for name, want in (("Ebro", 125), ("", 12)):  # no name, the nearest
+        got = split_line([[10.0, 50.0], [10.5, 50.0]], widths, [], (name,))
+        assert [w for w, _, _, _ in got] == [want], (name, got)
+    # A ditch's width where a river of its name is wide is the line gone astray: no width, in
+    # one part or across two of the same name.
+    widths = Widths()
+    widths.add([[10.0, 50.0], [10.5, 50.0]], 125)
+    widths.add([[10.5, 50.0], [11.0, 50.0]], 12)
+    for rivers in ([("Mur", [[[10.0, 50.0], [10.5, 50.0], [11.0, 50.0]]], ())],
+                   [("Mur", [[[10.0, 50.0], [10.5, 50.0]]], ()), ("Mur", [[[10.5, 50.0], [11.0, 50.0]]], ())]):
+        rows, _, _ = river_rows(rivers, widths, [])
+        assert sorted(r["properties"].get("width_m", 0) for r in rows) == [0, 125], rows
+    # A ring with no length has no width, and a river drawn as a way and as a relation keeps the islands.
+    assert mean_width_m([[[1.0, 1.0]] * 4]) == 0.0
+    shell, island = strip(16.0, 50.0, 0.2, 1000.0), strip(16.09, 50.0 + 450.0 / M_PER_DEG, 0.02, 100.0)
+    kept = select_osm(None, [("way", "", [shell]), ("rel", "", [shell, island])], Water())
+    assert [k[0] for k in kept] == ["rel"], kept
+    # The extract drops by area what could never reach the narrowest width filled here.
+    assert int(math.sqrt(extract.MIN_AREA_M2)) == int(MIN_WIDTH_M)
     print("river_polygons selftest: ok")
 
 
