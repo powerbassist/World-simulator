@@ -385,7 +385,7 @@ SPDX-License-Identifier = "LicenseRef-PublicDomain"
 [[annotations]]
 # V5.4d: the elevation grid -- NOAA's ETOPO 2022 heights (US federal work) at 10 m
 # steps, nothing else in it (tools/ground_generate.py --elevation).
-path = "assets/map/elevation_1min.*"
+path = "data/network/elevation_1m.*"
 precedence = "override"
 SPDX-FileCopyrightText = "NOAA NCEI (ETOPO 2022)"
 SPDX-License-Identifier = "LicenseRef-PublicDomain"

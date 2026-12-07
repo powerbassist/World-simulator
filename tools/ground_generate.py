@@ -41,6 +41,7 @@ asset is re-baked and by nothing else.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import math
@@ -375,7 +376,8 @@ PYRAMID_QUALITY = 90
 OUT_PYRAMID = ROOT / "assets" / "map" / "ground_pyramid.json"
 PAD15_DEG = 1.0
 ELEV_PPD = 60  # the DEM's own 1' grid
-OUT_ELEVATION = ROOT / "assets" / "map" / "elevation_1min.gpack"
+# Read as bytes by the sim; its committed .import says importer="keep", so Godot ships the file as it is.
+OUT_ELEVATION = ROOT / "data" / "network" / "elevation_1m.png"
 
 
 def _pack_path(ppd: int) -> Path:
@@ -742,18 +744,23 @@ def _selftest_ncei_tile() -> None:
 
 
 def _elevation_meta(extent) -> dict:
+    """The sidecar, with the keys of network_time_probe's meta.json: w, h, the first cell's
+    centre (lon0, lat0) and the step in degrees."""
     lon_min, lon_max, lat_min, lat_max = extent
     return {
         "source": SOURCE_NAME, "generator": "tools/ground_generate.py",
-        "lon_min": float(lon_min), "lon_max": float(lon_max),
-        "lat_min": float(lat_min), "lat_max": float(lat_max),
-        "cells_per_deg": ELEV_PPD,
-        "width": int(round((lon_max - lon_min) * ELEV_PPD)),
-        "height": int(round((lat_max - lat_min) * ELEV_PPD)),
-        "file": OUT_ELEVATION.name,
-        "format": "png, grey + alpha: the decoded bytes are uint16 little-endian, row 0 southmost",
+        "w": int(round((lon_max - lon_min) * ELEV_PPD)),
+        "h": int(round((lat_max - lat_min) * ELEV_PPD)),
+        "lon0": lon_min + 0.5 / ELEV_PPD, "lat0": lat_min + 0.5 / ELEV_PPD,
+        "step": 1.0 / ELEV_PPD,
+        "format": "png, grey + alpha: grey the low byte, alpha the high; the decoded bytes are uint16 little-endian, row 0 southmost",
         "value": "round(metres / 10) + 100; 65535 is water (below -5 m)",
     }
+
+
+def _file_pin(path: Path) -> dict:
+    data = path.read_bytes()
+    return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
 def quantise_elevation(z):
@@ -779,22 +786,23 @@ def bake_elevation() -> None:
     # The DEM's cell centres are the grid's: no resample, or the cache is not the 60 s one.
     if abs(lons[i] - extent[0] - half) > 1e-6 or abs(lats[j] - extent[2] - half) > 1e-6:
         sys.exit("the DEM's cells do not sit on the grid: %s %s" % (lons[i], lats[j]))
-    q = quantise_elevation(z[j:j + meta["height"], i:i + meta["width"]])
-    if q.shape != (meta["height"], meta["width"]):
+    q = quantise_elevation(z[j:j + meta["h"], i:i + meta["w"]])
+    if q.shape != (meta["h"], meta["w"]):
         sys.exit("the DEM does not cover the extent: %s" % (q.shape,))
     OUT_ELEVATION.write_bytes(encode_elevation(q))
+    meta.update(_file_pin(OUT_ELEVATION))
     OUT_ELEVATION.with_suffix(".json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8", newline="\n")
     print("elevation %d x %d, land %.1f %%, %d bytes -> %s" % (
-        meta["width"], meta["height"], 100.0 * (q != 65535).mean(), OUT_ELEVATION.stat().st_size, OUT_ELEVATION))
+        meta["w"], meta["h"], 100.0 * (q != 65535).mean(), meta["bytes"], OUT_ELEVATION))
 
 
 def check_elevation() -> int:
     side = json.loads(OUT_ELEVATION.with_suffix(".json").read_text(encoding="utf-8"))
-    want = _elevation_meta(derive_extent())
+    want = {**_elevation_meta(derive_extent()), **_file_pin(OUT_ELEVATION)}
     bad = [k for k in want if want[k] != side.get(k)]
     with Image.open(OUT_ELEVATION) as img:
         img.load()  # open() reads the header alone: a cut file would pass
-        if img.size != (want["width"], want["height"]) or img.mode != "LA":
+        if img.size != (want["w"], want["h"]) or img.mode != "LA":
             bad.append("image %s %s" % (img.size, img.mode))
     if bad:
         print("elevation grid out of step with the geometry:", ", ".join(bad))
@@ -889,7 +897,7 @@ def main() -> int:
     ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--download15", action="store_true", help="fetch the 35 NCEI 15 s tiles into sources/etopo15/")
     ap.add_argument("--pyramid", action="store_true", help="bake the 128 and 240 px/deg tile levels")
-    ap.add_argument("--elevation", action="store_true", help="bake assets/map/elevation_1min.*")
+    ap.add_argument("--elevation", action="store_true", help="bake data/network/elevation_1m.*")
     args = ap.parse_args()
     if args.selftest:
         return selftest()

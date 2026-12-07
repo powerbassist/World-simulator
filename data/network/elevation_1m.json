@@ -1,0 +1,13 @@
+{
+  "source": "ETOPO 2022 v1 60s surface",
+  "generator": "tools/ground_generate.py",
+  "w": 4920,
+  "h": 3000,
+  "lon0": -30.991666666666667,
+  "lat0": 28.008333333333333,
+  "step": 0.016666666666666666,
+  "format": "png, grey + alpha: grey the low byte, alpha the high; the decoded bytes are uint16 little-endian, row 0 southmost",
+  "value": "round(metres / 10) + 100; 65535 is water (below -5 m)",
+  "bytes": 3679414,
+  "sha256": "fbcaed5acb8169c28fce1088a175eb9fde7f2e8bdd8fca60c8a724fe3a02597d"
+}
