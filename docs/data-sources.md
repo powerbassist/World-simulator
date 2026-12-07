@@ -18,10 +18,10 @@ Which open datasets seed the game's content, what each one is licensed under, an
 
 - **License:** Public domain. No attribution required, no conditions.
 - **Provides:** Country borders (`admin_0_countries`), sub-national regions (`admin_1_states_provinces`), populated places. Available at 1:10m, 1:50m, and 1:110m detail.
-- **Used for:** The 2D map, at **two detail levels for two jobs**. The ten simulated nations come from 1:50m — enough detail that Belgium and Luxembourg read correctly, small enough that the whole of Europe is a manageable GeoJSON — into `data/geo/europe.geojson`. Every other country comes from **1:110m** into `data/geo/world.geojson`, added at U5b as the backdrop beyond the roster.
+- **Used for:** The 2D map, at **two detail levels for two jobs**. The simulated nations' outlines in `data/geo/europe.geojson` are, since the national-border fix of 2026-12-06, the dissolve of each nation's own regions (EuroGlobalMap, with Natural Earth admin-1 for the nations it lacks), so the national line and the region edges are the same vertices; before that they were 1:50m admin-0, which ran beside the region edges once the regions moved to EGM (`import_data.py build_geo`, `--geo-only`; `tests/test_national_outline.gd`). Every other country comes from **1:110m** into `data/geo/world.geojson`, added at U5b as the backdrop beyond the roster. Northern Cyprus is not drawn: the roster's Cyprus covers the whole island, as its region does (`tests/test_world_overlap.gd`).
 - **Why 1:110m for the world:** 242 countries at 1:50m is several megabytes of JSON parsed at every launch, larger than the satellite raster it is drawn over, to gain detail on borders nothing in the game can click. World coordinates are rounded to **2 decimals** (~1 km, below one screen pixel at every zoom the map offers) rather than the roster's 4, and rings whose bounding box is under 1 deg² are dropped — at the furthest zoom out such an island is about 2.5 px across, and the raster underneath still shows it.
 - **The two files never overlap.** `build_world()` excludes the ten in `NATIONS`. Drawn from both, they would be outlined twice and tinted over their own coastline.
-- **Label anchors:** Natural Earth's own `LABEL_X` / `LABEL_Y` are carried into both files as `label_lon` / `label_lat`. They are hand-placed and better than a polygon centroid — Norway's centroid is in Sweden.
+- **Label anchors:** Natural Earth's own `LABEL_X` / `LABEL_Y` (admin-0, 1:50m) are carried into both files as `label_lon` / `label_lat`. They are hand-placed and better than a polygon centroid — Norway's centroid is in Sweden.
 - **Note:** Sub-national regions are imported now but decorative at MVP. They exist so regional autonomy in [[v1]] doesn't require a second import pass.
 
 ### Natural Earth roads — measured at V3.4, and refused on ATTRIBUTION after passing coverage
@@ -398,7 +398,7 @@ balanced by construction, every nation "mining" every raw good in proportion to 
 industry. `tools/endowments_generate.py` writes two generated files from the sources
 below: `data/commodities/endowments.json` (each producer's SHARE of world production
 of each raw and agri good -- shares only, the volume is sized from requirement in the
-machine) and `data/world/outlines.json` (each of the 133 outlines' name and GDP).
+machine) and `data/world/outlines.json` (each of the 132 outlines' name and GDP).
 
 **Sources, and the routes taken when the first choice failed:**
 
@@ -418,8 +418,8 @@ machine) and `data/world/outlines.json` (each of the 133 outlines' name and GDP)
   Association's 2024 mine-production table, AUTHORED in the generator as public
   facts with the citation (the author's call: WNA's reuse policy was not readable).
 - **Outline GDP** -- World Bank `NY.GDP.MKTP.CD`, latest year 2019-2024; **Taiwan**
-  (absent from the World Bank) authored from DGBAS, USD 781 bn 2024. Ten outlines
-  carry no GDP at any year -- ATA, ATF, CYN, ERI, FLK, PRK, SAH, SDS (the World Bank
+  (absent from the World Bank) authored from DGBAS, USD 781 bn 2024. Nine outlines
+  carry no GDP at any year -- ATA, ATF, ERI, FLK, PRK, SAH, SDS (the World Bank
   carries no South Sudan GDP in the window), SOL, YEM -- and make demand nowhere: a bound.
 
 **Bounds recorded with their numbers:**
