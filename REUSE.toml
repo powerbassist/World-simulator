@@ -93,10 +93,11 @@ SPDX-FileCopyrightText = "EuroGeographics and the European National Mapping and 
 SPDX-License-Identifier = "LicenseRef-EuroGeographics-OpenData"
 
 [[annotations]]
-# The region geometry, from EuroGlobalMap 2026 NUTS3 (and Natural Earth admin-1, public domain, for the three nations it lacks) since the L8 swap away from GISCO; the licence of the stricter source governs the file. The region graph is the adjacency of those polygons, so it carries the same credit and licence (parent ruling 2026-12-06).
+# The region geometry, from EuroGlobalMap 2026 NUTS3 (and Natural Earth admin-1, public domain, for the three nations it lacks) since the L8 swap away from GISCO; the licence of the stricter source governs the file. The region graph is the adjacency of those polygons, so it carries the same credit and licence (parent ruling 2026-12-06). The national outlines (europe.geojson) are the dissolve of each nation's regions, so the same; only their label anchors are Natural Earth's (public domain).
 path = [
   "data/geo/regions.geojson",
   "data/geo/region_graph.json",
+  "data/geo/europe.geojson",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "EuroGeographics and the European National Mapping and Cadastral Authorities"
