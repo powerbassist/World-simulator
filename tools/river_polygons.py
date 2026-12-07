@@ -230,7 +230,7 @@ def select_egm(loc, items):
 
 def select_osm(loc, items, egm_water):
     """OSM only where EGM has no water, and each stretch once (a relation and its tagged outer
-    way are the same river): widest first, then dropped if it lies on one already kept."""
+    way are the same river): most width samples first, then widest; one lying on a kept one drops."""
     found = []
     for reach, name, rings in items:
         got = measure(loc, rings)
