@@ -109,17 +109,17 @@ func _check_draw_order_and_labels() -> void:
 		_fail("_draw_labels() still draws the old 1px offset shadow alongside the outline")
 
 
-## V5.4b: the legend's Network section takes its samples from MapNet, the map's own
-## colours, one switch per row. Read from source; the samples draw inside a lambda a
-## headless suite cannot inspect on a built control.
+## V5.4b: the Map details sheet takes its samples from MapNet, the map's own
+## colours, one switch per row, and the legend forwards the switch. Read from source; the samples draw
+## inside a lambda a headless suite cannot inspect on a built control.
 func _check_legend_key_samples() -> void:
-	var text := FileAccess.get_file_as_string("res://src/ui/map_legend.gd")
+	var text := FileAccess.get_file_as_string("res://src/ui/map_details_sheet.gd")
 	var start := text.find("func _draw_sample")
 	var stop := text.find("\nfunc ", start + 1)
 	var body := text.substr(start, stop - start if stop > start else -1)
 	if body.contains("MapNetwork") or not body.contains("MapNet.land_color") or not body.contains("MapNet.water_color"):
 		_fail("the legend's network samples do not draw the map's own MapNet colours")
-	if not text.contains("network_toggled.emit"):
+	if not FileAccess.get_file_as_string("res://src/ui/map_legend.gd").contains("network_toggled.emit"):
 		_fail("a network row has no switch")
 
 
@@ -462,7 +462,10 @@ func _check_projection_and_hit_test(map) -> void:
 				if naive != "":
 					break
 				for naive_ring: PackedVector2Array in map._polygons[id]:
-					if naive_ring.size() >= 3 and Geometry2D.is_point_in_polygon(pt, naive_ring):
+					# A ring's own box guards the engine's ray cast: its parity flips when the
+					# ray runs through a vertex, and at 13.00,42.50 it reports Croatia's main
+					# ring (box 13.49..19.45, 42.94..46.54) as holding a point in Abruzzo.
+					if naive_ring.size() >= 3 and _ring_box(naive_ring).has_point(pt) and Geometry2D.is_point_in_polygon(pt, naive_ring):
 						naive = id
 						break
 			if rejected != naive:
@@ -828,6 +831,13 @@ func _collect_text(node) -> String:
 	for child in node.get_children():
 		out += _collect_text(child)
 	return out
+
+
+func _ring_box(ring: PackedVector2Array) -> Rect2:
+	var box := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		box = box.expand(p)
+	return box
 
 
 func _fail(message: String) -> void:

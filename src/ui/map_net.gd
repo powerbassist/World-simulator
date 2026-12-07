@@ -98,12 +98,30 @@ const AIRPORT_BADGE := Color(0.17, 0.13, 0.09, 0.96)
 const BADGE_RIM := Color(0.93, 0.90, 0.78, 0.95)
 const BADGE_RADIUS := [5.0, 6.5]
 
+## Rivers to scale (legend C, the author's pick B, 2026-12-06). It applies where the file gives a width; a river with
+## none keeps its plain stroke (LAYERS "w", whole ink), or the whole network would fade for want of data. A true width w_m is drawn at the
+## map's scale, t = w_m * px_per_deg / M_PER_DEG pixels. Under RIVER_FLOOR_PX the stroke stays that wide and
+## its OPACITY carries the scale: t / RIVER_FLOOR_PX, never under RIVER_MIN_OPACITY, so a brook is faint and
+## never gone. THE ONE tuning constant is RIVER_MIN_OPACITY. A cap stops a bad datum painting a lake.
+const M_PER_DEG := 111195.0
+const RIVER_FLOOR_PX := 0.75
+const RIVER_MIN_OPACITY := 0.30
+const RIVER_MAX_PX := 32.0
+## The width classes, one palette column each (class 0 = no width on the file): their metres, and the
+## geometric midpoints a river's width is cut at.
+const RIVER_CLASS_M := [0.0, 20.0, 50.0, 100.0, 200.0, 400.0, 800.0, 1600.0]
+const RIVER_EDGES_M := [32.0, 71.0, 141.0, 283.0, 566.0, 1131.0]
+
 var _host: Control
 var _layers := {}        ## row id -> {node, material, image, texture, mesh}
 var _on := {}            ## row id -> bool, the legend's switches (all on)
 var _badge_points := {}  ## badge row id -> PackedVector2Array lon/lat
 var _key := []
 var _lake_params_set := false
+var _px_per_deg := 12.0 * WIDTH_FROM  ## before the first project()
+## The zoom as the last project() saw it: what the legend's samples are drawn at, so they preview the
+## map's own lines without the legend knowing the map view.
+static var view_zoom := WIDTH_FROM
 
 
 func _init() -> void:
@@ -136,12 +154,18 @@ func build() -> void:
 		var id := String(spec["id"])
 		var layer := _layer(id)
 		var rings: Array = []
+		var widths: Array = []
 		for file in spec["files"]:
-			rings.append_array(_read(String(file)))
+			rings.append_array(_read(String(file), widths))
 		layer["count"] = rings.size()
-		layer["mesh"] = _lake_mesh(rings) if id == "lake" else MapNetMesh.build(rings, 0, float(spec.get("hop", 0.0)))
+		if id == "lake":
+			layer["mesh"] = _lake_mesh(rings)
+		elif id == "river":
+			layer["mesh"] = _river_mesh(rings, widths)
+		else:
+			layer["mesh"] = MapNetMesh.build(rings, 0, float(spec.get("hop", 0.0)))
 		var side := 3 if id != "lake" else 1
-		layer["image"] = Image.create(1, side, false, Image.FORMAT_RGBAF)
+		layer["image"] = Image.create(RIVER_CLASS_M.size() if id == "river" else 1, side, false, Image.FORMAT_RGBAF)
 		layer["texture"] = ImageTexture.create_from_image(layer["image"])
 		layer["material"].set_shader_parameter("palette", layer["texture"])
 		if layer["node"] != null:
@@ -206,6 +230,8 @@ func project(transform: Transform2D, px_per_deg: float, zoom: float, ground_alph
 		node.visible = drawn and row_on(id) and zoom >= GLYPH_ZOOM
 		layer["material"].set_shader_parameter("px_per_deg", px_per_deg)
 		layer["material"].set_shader_parameter("radius_px", radius)
+	view_zoom = zoom
+	_px_per_deg = px_per_deg
 	var key := [roundi(zoom * 20.0), roundi(ground_alpha * 40.0), zoom >= TIE_ZOOM]
 	if key != _key:
 		_key = key
@@ -220,6 +246,39 @@ static func width_at(id: String, zoom: float) -> float:
 			var w: Array = spec["w"]
 			return lerpf(float(w[0]), float(w[1]), clampf((zoom - WIDTH_FROM) / (WIDTH_TO - WIDTH_FROM), 0.0, 1.0))
 	return 0.0
+
+
+## The feature's width in metres, or 0 when the file gives none (class 0): the midpoint of the width class's
+## bounds `width_lo_m` / `width_hi_m`, the one bound when only one is there, or a plain `width_m`. The ONLY place
+## that changes when the data or the rule does; nothing names a river.
+static func river_width_m(props: Dictionary) -> float:
+	var lo := float(props.get("width_lo_m", 0.0))
+	var hi := float(props.get("width_hi_m", 0.0))
+	if lo > 0.0 and hi > 0.0:
+		return (lo + hi) / 2.0
+	return maxf(maxf(lo, hi), maxf(float(props.get("width_m", 0.0)), 0.0))
+
+
+## The class column a width belongs to: 0 for none, then the nearest of RIVER_CLASS_M's metres.
+static func river_class(w_m: float) -> int:
+	if w_m <= 0.0:
+		return 0
+	var k := 1
+	for edge: float in RIVER_EDGES_M:
+		if w_m >= edge:
+			k += 1
+	return k
+
+
+## The stroke of a river of `w_m` metres: x the width in pixels, y the opacity. Rule B at `px_per_deg`; with no width
+## (w_m 0) the plain stroke of `zoom`.
+static func river_stroke(w_m: float, px_per_deg: float, zoom: float) -> Vector2:
+	if w_m <= 0.0:
+		return Vector2(width_at("river", zoom), 1.0)
+	var t := w_m * px_per_deg / M_PER_DEG
+	if t >= RIVER_FLOOR_PX:
+		return Vector2(minf(t, RIVER_MAX_PX), 1.0)
+	return Vector2(RIVER_FLOOR_PX, maxf(RIVER_MIN_OPACITY, t / RIVER_FLOOR_PX))
 
 
 ## The ink SWITCHES between the grounds, it does not blend: any mix of cream and brown
@@ -253,6 +312,12 @@ func _sync_palettes(zoom: float, ground_alpha: float) -> void:
 			continue
 		if id == "lake":
 			image.set_pixel(0, 0, Color(water, water.a * LAKE_SHARE))
+		elif id == "river":
+			for k in RIVER_CLASS_M.size():
+				var stroke := river_stroke(RIVER_CLASS_M[k], _px_per_deg, zoom)
+				image.set_pixel(k, 0, Color(water, water.a * stroke.y))
+				image.set_pixel(k, 1, Color(stroke.x, 0, 0, 1))
+				image.set_pixel(k, 2, Color(tie, 0.0))
 		else:
 			var is_rail := id == "railway"
 			image.set_pixel(0, 0, land if (id == "road" or is_rail) else water)
@@ -290,7 +355,7 @@ func _layer(id: String) -> Dictionary:
 
 
 ## Every line (a polygon's outer ring, for the lakes) of a GeoJSON file, lon/lat.
-static func _read(file: String) -> Array:
+static func _read(file: String, widths: Array = []) -> Array:
 	var out: Array = []
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(DIR + file))
 	if not parsed is Dictionary:
@@ -298,6 +363,7 @@ static func _read(file: String) -> Array:
 	for feature in parsed.get("features", []):
 		var geometry: Dictionary = feature["geometry"]
 		var coords = geometry["coordinates"]
+		var before := out.size()
 		match String(geometry["type"]):
 			"LineString":
 				out.append(_points(coords))
@@ -306,6 +372,10 @@ static func _read(file: String) -> Array:
 					out.append(_points(part))
 			"Polygon":
 				out.append(bridged(coords))
+		var props = feature.get("properties", {})
+		var w := river_width_m(props if props is Dictionary else {})
+		for i in range(before, out.size()):
+			widths.append(w)
 	return out
 
 
@@ -366,6 +436,22 @@ static func _dedupe(line: PackedVector2Array) -> PackedVector2Array:
 	if out.size() > 1 and out[0].is_equal_approx(out[out.size() - 1]):
 		out.remove_at(out.size() - 1)
 	return out
+
+
+## The rivers as one mesh of one surface per width class (the class is the palette column the shader reads).
+static func _river_mesh(rings: Array, widths: Array) -> ArrayMesh:
+	var by_class := {}
+	for i in rings.size():
+		var k := river_class(float(widths[i]))
+		if not by_class.has(k):
+			by_class[k] = []
+		by_class[k].append(rings[i])
+	var out := ArrayMesh.new()
+	for k in by_class:
+		var part := MapNetMesh.build(by_class[k], k, 0.0)
+		if part != null:
+			out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, part.surface_get_arrays(0))
+	return out if out.get_surface_count() > 0 else null
 
 
 ## The lakes as one fill mesh (map_fill_mesh.gd, one palette entry), holes bridged in.

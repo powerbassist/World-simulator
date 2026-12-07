@@ -1,8 +1,9 @@
 extends PanelContainer
 
-## The layer switcher and its legend -- U5c. One plate: three toggles, the active
-## layer's ramp read out as swatch-and-label rows, and a line naming whatever is
-## under the cursor.
+## The layer switcher and its legend -- U5c; legend C (V5.4b) shrank it. One plate: the layers as a column of words, the
+## picked one's ramp read out as swatch-and-label rows, one caption, a line naming whatever is under the cursor, and a
+## "Map details" button that opens the sheet with the eight switches (map_details_sheet.gd). The credit left the plate for
+## the strip along the map's foot (map_credits.gd).
 ##
 ## Placed bottom-left above the portrait card rather than in the clock cluster
 ## next to the minimap, which is where it spatially belongs. The cluster reserved
@@ -20,16 +21,21 @@ extends PanelContainer
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const MapLayers = preload("res://src/ui/map_layers.gd")
-const MapNet = preload("res://src/ui/map_net.gd")
-const Roster = preload("res://src/core/roster.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
+const GroundCover = preload("res://src/ui/ground_cover.gd")
+const MapCredits = preload("res://src/ui/map_credits.gd")
+const MapDetailsSheet = preload("res://src/ui/map_details_sheet.gd")
+const ScreenStack = preload("res://src/ui/screen_stack.gd")
 
 signal layer_selected(layer_id: String)
-## V5.4b. A network row's switch: proposes, never commands, like layer_selected.
+## V5.4b. One of the eight map switches (the sheet's): proposes, never commands, like layer_selected. The ground's
+## own is "cover", which the map view's handler ignores: GroundCover holds it.
 signal network_toggled(row_id: String, on: bool)
 
 const SWATCH_SIZE := Vector2(22, 12)
-
-const SAMPLE_SIZE := Vector2(22, 12)
+## A layer's row on the plate, and the gap the credit strip keeps below it.
+const ROW_H := 22.0
+const CREDIT_GAP := 8
 
 ## Wide enough that the hover readout's longest form -- "NLD  11.1% of FRA's
 ## demand" -- does not resize the plate as the cursor crosses the map. A legend
@@ -37,9 +43,11 @@ const SAMPLE_SIZE := Vector2(22, 12)
 const MIN_WIDTH := 196
 
 var _buttons := {}          ## layer id -> Button
-var _network_buttons := {}  ## network row id -> CheckBox
+var sheet: MapDetailsSheet
+var credits: MapCredits
+var _details: Button
+var _count: Label
 var _stops: VBoxContainer
-var _network: VBoxContainer
 var _caption: Label
 var _readout: Label
 var _layer := MapLayers.POLITICAL
@@ -55,7 +63,7 @@ func _ready() -> void:
 
 	var heading := Label.new()
 	heading.theme_type_variation = UiTheme.MICRO
-	heading.text = tr("MAP LAYER")
+	heading.text = tr("MAP")
 	column.add_child(heading)
 
 	# Built from MapLayers.ids() and from nothing else, so adding a layer to the
@@ -67,14 +75,15 @@ func _ready() -> void:
 	# plate stays on the Atlantic at every text size (tests/test_legend_clear.gd); its
 	# rows wrap rather than widen it.
 	var toggles := VBoxContainer.new()
-	toggles.add_theme_constant_override("separation", 2)
+	toggles.add_theme_constant_override("separation", 0)
 	column.add_child(toggles)
 
 	for id in MapLayers.ids():
 		var button := Button.new()
-		button.theme_type_variation = UiTheme.SUBROW_BUTTON
+		button.theme_type_variation = ControlStyle.LAYER_ROW
 		button.toggle_mode = true
-		button.text = MapLayers.label(id).to_upper()
+		button.text = MapLayers.label(id)
+		button.custom_minimum_size.y = ROW_H * UiTheme.text_scale()
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var layer_id := String(id)
 		button.pressed.connect(func(): layer_selected.emit(layer_id))
@@ -84,19 +93,6 @@ func _ready() -> void:
 	_stops = VBoxContainer.new()
 	_stops.add_theme_constant_override("separation", 2)
 	column.add_child(_stops)
-
-	# V5.4b. The network, on every layer because it is geography rather than a view of
-	# it, with one switch per row (all on): a map that cannot be stripped of its roads
-	# is a map some players cannot read. The credit line is the licences' (L3).
-	_network = VBoxContainer.new()
-	_network.add_theme_constant_override("separation", 2)
-	column.add_child(_network)
-	var net_heading := Label.new()
-	net_heading.theme_type_variation = UiTheme.MICRO
-	net_heading.text = tr("NETWORK")
-	_network.add_child(net_heading)
-	for row in MapNet.ROWS:
-		_network.add_child(_network_row(String(row["id"]), tr(String(row["label"])), String(row["kind"])))  # i18n: row-ok MapNet.ROWS is a const table of msgids, not a data row
 
 	_caption = Label.new()
 	_caption.theme_type_variation = UiTheme.CAPTION
@@ -109,16 +105,25 @@ func _ready() -> void:
 	# what keeps it off the land, and a hover must not move it there.
 	_readout.autowrap_mode = TextServer.AUTOWRAP_WORD
 	column.add_child(_readout)
-	# The credit last, apart from the roster sentence above (gate: one paragraph in one tone).
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 6)
-	column.add_child(gap)
-	# Two lines on purpose (the plate is 196 px: one line wrapped at "Natural" and left "Earth" alone).
-	column.add_child(_row_label(tr("© EuroGeographics,\nNatural Earth")))
+	column.add_child(_details_button())
+	# The sheet is the plate's own child (top_level, laid out by nothing); the strip is the plate's sibling in its column,
+	# which the column refuses while it is still adding the plate, so it comes a moment later.
+	sheet = MapDetailsSheet.new()
+	add_child(sheet)
+	sheet.switched.connect(_on_switched)
+	credits = MapCredits.new()
+	_mount.call_deferred()
+	visibility_changed.connect(func():
+		if credits.is_inside_tree():
+			credits.visible = visible and credits.has_text()
+		if not visible:
+			sheet.close()
+	)
 
 	# The re-show keeps whatever state the last caller handed in; without it the
 	# trade stops would revert to the empty literal table on every hover.
 	show_layer(_layer, _last_state, _last_viewer)
+	_refresh()
 
 
 ## Told, not asked. main.gd sets the map view's layer and then this, so the two
@@ -139,6 +144,7 @@ func show_layer(layer_id: String, state = null, viewer_id := "", viewer_name := 
 
 	for id in _buttons.keys():
 		_buttons[id].button_pressed = (id == _layer)
+		_buttons[id].theme_type_variation = ControlStyle.LAYER_ROW_ON if id == _layer else ControlStyle.LAYER_ROW
 
 	for child in _stops.get_children():
 		_stops.remove_child(child)
@@ -225,66 +231,84 @@ func _row_label(text: String) -> Label:
 	return label
 
 
-## One network row: the sample of the line it draws, and its switch. The sample is
-## the map's own colour (MapNet) at the legend's size, dimmed when the row is off.
-func _network_row(id: String, text: String, kind: String) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-
-	# The kit's option control, not a layer pill: seven pills in the layer list's own
-	# pressed look read as seven chosen layers (gate), and cost 30 px a row. The box
-	# first, then the sample, then the words: a solid box beside the sample read as a
-	# colour swatch.
-	var button := CheckBox.new()
-	button.theme_type_variation = UiTheme.OPTION_CHECK_ID
-	button.button_pressed = true
-	row.add_child(button)
-	_network_buttons[id] = button
-
-	var sample := Control.new()
-	sample.custom_minimum_size = SAMPLE_SIZE
-	sample.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sample.draw.connect(func(): _draw_sample(sample, kind))
-	row.add_child(sample)
-
-	var label := Label.new()
-	label.text = text
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.mouse_filter = Control.MOUSE_FILTER_STOP
-	label.gui_input.connect(func(e: InputEvent):
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			button.button_pressed = not button.button_pressed
-	)
-	row.add_child(label)
-	button.toggled.connect(func(on: bool):
-		sample.modulate.a = 1.0 if on else 0.35
-		label.theme_type_variation = "" if on else UiTheme.CAPTION  # off: the dim tone
-		network_toggled.emit(id, on)
-	)
-	return row
+## The hairline, then the button that opens the sheet: "Map details" and, at its right, how many of the eight switches are on.
+func _details_button() -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	box.add_child(MapDetailsSheet.rule())
+	_details = Button.new()
+	_details.text = tr("Map details")
+	_details.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_details.custom_minimum_size.y = 28.0 * UiTheme.text_scale()
+	_details.pressed.connect(func(): sheet.toggle(self))
+	box.add_child(_details)
+	# A count is not "you are here": the caption tone, never the accent.
+	_count = Label.new()
+	_count.theme_type_variation = UiTheme.CAPTION
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_count.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_count.offset_right = -12
+	_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_details.add_child(_count)
+	return box
 
 
-func _draw_sample(sample: Control, kind: String) -> void:
-	var mid := SAMPLE_SIZE / 2.0
-	var land := MapNet.land_color(0.0)
-	var water := MapNet.water_color(0.0)
-	match kind:
-		"land":
-			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE_SIZE.x, mid.y), land, 2.0)
-		"rail":
-			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE_SIZE.x, mid.y), land, 3.0)
-			var x := 1.0
-			while x < SAMPLE_SIZE.x:
-				sample.draw_line(Vector2(x, mid.y - 1.5), Vector2(x, mid.y + 1.5), MapNet.TIE_PHOTO, 1.5)
-				x += 6.0
-		"water":
-			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE_SIZE.x, mid.y), water, 2.0)
-		"river":
-			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE_SIZE.x, mid.y), water, 1.6)
-		"lake":
-			sample.draw_rect(Rect2(Vector2(2, 2), SAMPLE_SIZE - Vector2(4, 4)), Color(water, water.a * MapNet.LAKE_SHARE))
-		_:
-			MapNet.badge(sample, mid, 5.0, kind)
+## The strip joins the column once it is built, and the sheet is watched by the screen stack (no stack, as in a bare
+## test: Escape is then the caller's).
+func _mount() -> void:
+	var column := get_parent()
+	if column == null or not is_inside_tree():  # a test frees its scene before the deferred call comes
+		return
+	# The strip's gap is its own slot's margin: the column is not the legend's to restyle.
+	var slot := MarginContainer.new()
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	slot.add_theme_constant_override("margin_top", CREDIT_GAP - column.get_theme_constant("separation", "VBoxContainer"))
+	slot.add_child(credits)
+	column.add_child(slot)
+	credits.visible = visible and credits.has_text()
+	var stack = get_tree().get_first_node_in_group(ScreenStack.GROUP)
+	if stack != null:
+		stack.watch(ScreenStack.INBOX, sheet, sheet.close)
+	_refresh()
+
+
+## The strip is the plate's sibling (or, never mounted, nobody's child), so the plate takes it with it.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE or not is_instance_valid(credits):
+		return
+	if credits.get_parent() == null:
+		credits.free()
+	else:
+		credits.get_parent().queue_free()
+
+
+func _on_switched(id: String, on: bool) -> void:
+	if id == "cover":
+		GroundCover.on = on
+	network_toggled.emit(id, on)
+	_refresh()
+
+
+## The eight switches as the sheet holds them: id -> CheckBox.
+func switches() -> Dictionary:
+	return sheet.buttons
+
+
+func switches_on() -> int:
+	var n := 0
+	for box: CheckBox in sheet.buttons.values():
+		n += 1 if box.button_pressed else 0
+	return n
+
+
+func _refresh() -> void:
+	_count.text = tr_n("%d on ›", "%d on ›", switches_on()) % switches_on()
+	var on := {}
+	for id in sheet.buttons:
+		on[id] = (sheet.buttons[id] as CheckBox).button_pressed
+	credits.show_for(on)
+	credits.visible = visible and credits.has_text()  # no words, no backing
 
 
 ## The value under the cursor, spelled out. This is what makes a ramp readable

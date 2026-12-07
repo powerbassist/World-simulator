@@ -111,7 +111,7 @@ func _check_degenerate_rings() -> void:
 
 
 ## The line mesh: a palette index past one byte survives the two-byte encoding
-## (the outlines number 133 today and the world more), every point has a vertex
+## (the outlines number 132 today and the world more), every point has a vertex
 ## each side of the line, and the rings keep the order they were given.
 func _check_line_mesh() -> void:
 	var a := _square(true)
