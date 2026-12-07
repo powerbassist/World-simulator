@@ -55,7 +55,7 @@ const ROWS := [
 const FERRY_HOP := 0.53
 const LAYERS := [
 	{"id": "lake", "files": ["lakes_ne.geojson"]},
-	{"id": "river", "files": ["rivers_ne.geojson"], "w": [0.9, 1.3]},
+	{"id": "river", "files": ["rivers_ne.geojson"]},
 	{"id": "waterway", "files": ["waterways_egm.geojson"], "w": [1.6, 2.3]},
 	{"id": "road", "files": ["roads_egm.geojson", "roads_ne.geojson"], "w": [1.2, 1.9], "hop": FERRY_HOP},
 	{"id": "railway", "files": ["rail_ne.geojson"], "w": [1.7, 3.0]},
@@ -98,8 +98,7 @@ const AIRPORT_BADGE := Color(0.17, 0.13, 0.09, 0.96)
 const BADGE_RIM := Color(0.93, 0.90, 0.78, 0.95)
 const BADGE_RADIUS := [5.0, 6.5]
 
-## Rivers to scale (legend C, the author's pick B, 2026-12-06). It applies where the file gives a width; a river with
-## none keeps its plain stroke (LAYERS "w", whole ink), or the whole network would fade for want of data. A true width w_m is drawn at the
+## Rivers to scale (legend C, the author's pick B, 2026-12-06). A river's true width w_m is drawn at the
 ## map's scale, t = w_m * px_per_deg / M_PER_DEG pixels. Under RIVER_FLOOR_PX the stroke stays that wide and
 ## its OPACITY carries the scale: t / RIVER_FLOOR_PX, never under RIVER_MIN_OPACITY, so a brook is faint and
 ## never gone. THE ONE tuning constant is RIVER_MIN_OPACITY. A cap stops a bad datum painting a lake.
@@ -270,11 +269,9 @@ static func river_class(w_m: float) -> int:
 	return k
 
 
-## The stroke of a river of `w_m` metres: x the width in pixels, y the opacity. Rule B at `px_per_deg`; with no width
-## (w_m 0) the plain stroke of `zoom`.
-static func river_stroke(w_m: float, px_per_deg: float, zoom: float) -> Vector2:
-	if w_m <= 0.0:
-		return Vector2(width_at("river", zoom), 1.0)
+## The stroke of a river of `w_m` metres at `px_per_deg`: x the width in pixels, y the opacity (rule B). A river with no
+## width (0) takes the floor at the minimum opacity: unmeasured must never look bolder than measured.
+static func river_stroke(w_m: float, px_per_deg: float) -> Vector2:
 	var t := w_m * px_per_deg / M_PER_DEG
 	if t >= RIVER_FLOOR_PX:
 		return Vector2(minf(t, RIVER_MAX_PX), 1.0)
@@ -314,7 +311,7 @@ func _sync_palettes(zoom: float, ground_alpha: float) -> void:
 			image.set_pixel(0, 0, Color(water, water.a * LAKE_SHARE))
 		elif id == "river":
 			for k in RIVER_CLASS_M.size():
-				var stroke := river_stroke(RIVER_CLASS_M[k], _px_per_deg, zoom)
+				var stroke := river_stroke(RIVER_CLASS_M[k], _px_per_deg)
 				image.set_pixel(k, 0, Color(water, water.a * stroke.y))
 				image.set_pixel(k, 1, Color(stroke.x, 0, 0, 1))
 				image.set_pixel(k, 2, Color(tie, 0.0))
