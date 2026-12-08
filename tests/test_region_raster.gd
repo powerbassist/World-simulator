@@ -57,7 +57,10 @@ func _load() -> bool:
 		return false
 	var keys: Array = meta.keys()
 	keys.sort()
-	_expect(keys == ["h", "lat0", "lon0", "region_ids", "step", "w"], "sidecar keys are %s" % [keys])
+	# A missing key read below would be a script error, which in _init never reaches quit().
+	if keys != ["h", "lat0", "lon0", "region_ids", "step", "w"]:
+		_failures.append("sidecar keys are %s" % [keys])
+		return false
 	_w = int(meta["w"])
 	_h = int(meta["h"])
 	_lon0 = float(meta["lon0"])
