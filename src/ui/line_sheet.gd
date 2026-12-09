@@ -254,28 +254,49 @@ func _cost(q: Dictionary, items: VBoxContainer) -> void:
 	figure.set_meta("cost_total", true)
 	var open_km := 0.0
 	var open_eur := 0
-	var rest: Array = []
+	# One row a region for its tunnels: a mountain line has dozens, and the Opening block
+	# stays in view. Filled in the order the line meets the regions.
+	var tunnels := {}
+	var water: Array = []
 	for section in q["sections"]:
 		for item in section["items"]:
-			if item["kind"] == "open":
-				open_km += float(item["km"])
-				open_eur += int(item["eur"])
-			else:
-				rest.append(item)
+			match String(item["kind"]):
+				"open":
+					open_km += float(item["km"])
+					open_eur += int(item["eur"])
+				"tunnel":
+					var at := String(item.get("at", ""))
+					var t: Dictionary = tunnels.get(at, {"n": 0, "km": 0.0, "longest": 0.0, "eur": 0})
+					t["n"] += 1
+					t["km"] += float(item["km"])
+					t["longest"] = maxf(t["longest"], float(item["km"]))
+					t["eur"] += int(item["eur"])
+					tunnels[at] = t
+				"water":
+					water.append(item)
 	if open_km > 0.0:
 		_item(items, tr("Open line, %s km") % Num.f(open_km, 0), open_eur)
-	for item in rest:
-		var km := Num.f(float(item["km"]), 0)
-		if item["kind"] == "tunnel":
-			var region := _region_name(String(item.get("at", "")))
-			_item(items, tr("Tunnel, %s km, %s") % [km, region] if region != "" else tr("Tunnel %s km") % km, int(item["eur"]))
-		elif item["kind"] == "water":
-			_item(items, tr("Water crossing, %s km") % km, int(item["eur"]))
+	for at in tunnels:
+		_item(items, _tunnel_words(tunnels[at], _region_name(at)), int(tunnels[at]["eur"]))
+	for item in water:
+		_item(items, tr("Water crossing, %s km") % Num.f(float(item["km"]), 0), int(item["eur"]))
 	var months := int(q["build_months"])
 	var years := ceili(months / 12.0)
 	PanelKit.plain_line(items, tr_n("Up to %s a year, for %d year.", "Up to %s a year, for %d years.", years)
 		% [EffectsStrip.euros_text(float(q["estimate_eur"]) / maxi(months, 1) * 12.0 / 1e9), years], PanelKit.Tone.DIM)
 	PanelKit.plain_line(items, tr("%s%% chance of one overrun ask during the build") % Num.f(100.0 * float(q["odds"]), 0), PanelKit.Tone.DIM)
+
+
+## One region's tunnels in words; `region` is "" where the tunnel's middle is on no region's ring.
+func _tunnel_words(t: Dictionary, region: String) -> String:
+	var km := Num.f(float(t["km"]), 0)
+	var n := int(t["n"])
+	if n == 1:
+		return tr("Tunnel, %s km, %s") % [km, region] if region != "" else tr("Tunnel %s km") % km
+	var longest := Num.f(float(t["longest"]), 0)
+	if region == "":
+		return tr_n("%d tunnel, %s km, the longest %s km", "%d tunnels, %s km, the longest %s km", n) % [n, km, longest]
+	return tr_n("%d tunnel, %s km, the longest %s km, %s", "%d tunnels, %s km, the longest %s km, %s", n) % [n, km, longest, region]
 
 
 func _item(into: VBoxContainer, what: String, eur: int) -> void:
@@ -299,8 +320,10 @@ func _opening(q: Dictionary, into: VBoxContainer) -> void:
 		var year := str(month / 12)
 		var inside: String = draft.region_of_city(section["from"])
 		var text := ""
-		# The path may swing into a neighbour between two cities of one region.
-		if inside != "" and section["km_region"].keys() == [inside] and inside == draft.region_of_city(section["to"]):
+		# The path may swing into a neighbour between two cities of one region. A line wholly
+		# in one region says it once, above the main action.
+		if _one_region(q) == "" and inside != "" and section["km_region"].keys() == [inside] \
+				and inside == draft.region_of_city(section["to"]):
 			text = tr("%s – %s opens in %s. Both ends are in %s, so no trip between regions changes.") % [from.city_name, to.city_name, year, _region_name(inside)]
 		elif month < election:
 			text = tr("%s – %s opens in %s, before the election.") % [from.city_name, to.city_name, year]

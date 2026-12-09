@@ -94,6 +94,8 @@ func _process(_delta: float) -> bool:
 			_check(items > 0 and items == int(quote["estimate_eur"]), "the items sum to the figure: %d, %s" % [items, quote.get("estimate_eur")])
 			_check(_labels("opening").size() == 1 and String(_labels("opening")[0]).begins_with("Lyon – Grenoble opens in "),
 				"the one section says when it opens: %s" % [_labels("opening")])
+			_check(not String(_labels("opening")[0]).contains("Both ends are in"),
+				"a line wholly in one region says so once, not at each section: %s" % [_labels("opening")])
 			_add = add
 			_hover("FRA", "Marseille")
 		10:
@@ -175,8 +177,48 @@ func _process(_delta: float) -> bool:
 			_check(_labels("warning").is_empty(), "no claim to stay inside it: %s" % [_labels("warning")])
 			_check(_labels("opening").size() == 1 and not String(_labels("opening")[0]).contains("Both ends are in"),
 				"nor that no trip changes: %s" % [_labels("opening")])
+			_lines.close()
+			_lines.open()
+		35:
+			_lines.draft.add_city(_city("FRA", "Lyon").id)
+			_lines.draft.add_city(_city("FRA", "Chambéry").id)
+			for k in 11:
+				_lines.draft.add_point(Vector2(4.5 + 0.18 * k, 45.0 + 0.12 * (k % 2)))
+			_lines.draft.add_city(_city("FRA", "Grenoble").id)
+		37:
+			_check_tunnel_rows()
 			_finish()
 	return false
+
+
+## A region's tunnels are one row; the rows still sum to the cost, and their km to the bar's.
+func _check_tunnel_rows() -> void:
+	var row: Dictionary = _lines.draft.row()
+	var quote: Dictionary = _lines.sheet.quote(row)
+	var regions := {}
+	var count := 0
+	var item_km := 0.0
+	for section in quote["sections"]:
+		for item in section["items"]:
+			if item["kind"] == "tunnel":
+				regions[item["at"]] = true
+				count += 1
+				item_km += float(item["km"])
+	var bar_km := 0.0
+	for section in row["sections"]:
+		bar_km += float(section["km"].get("tunnel", 0.0))
+	var rows := 0
+	var sum := 0
+	for node in _lines.sheet.find_children("*", "HBoxContainer", true, false):
+		if node.is_queued_for_deletion() or not node.has_meta("cost_item"):
+			continue
+		sum += int(node.get_meta("cost_item"))
+		if "unnel" in (node.get_child(0) as Label).text:
+			rows += 1
+	_check(count > regions.size(), "premise: several tunnels in a region: %d in %d" % [count, regions.size()])
+	_check(rows == regions.size(), "one tunnel row a region: %d for %d" % [rows, regions.size()])
+	_check(sum == int(quote["estimate_eur"]), "the rows sum to the cost: %d, %s" % [sum, quote["estimate_eur"]])
+	_check(absf(item_km - bar_km) < 0.5, "the tunnels' km are the bar's: %f, %f" % [item_km, bar_km])
 
 
 func _region_of(city_name: String) -> String:
