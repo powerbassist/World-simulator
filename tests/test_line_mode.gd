@@ -21,6 +21,7 @@ var _waited := 0
 var _lines: Node
 var _add: Button
 var _held := 0
+var _origin := Vector2.ZERO
 
 
 func _init() -> void:
@@ -190,6 +191,46 @@ func _process(_delta: float) -> bool:
 			_lines.draft.add_city(_city("FRA", "Grenoble").id)
 		37:
 			_check_tunnel_rows()
+			_lines.close()
+			_lines.open()
+		39:
+			_frame_on("Lyon")
+			_lines.draft.add_city(_city("FRA", "Lyon").id)
+			_lines.draft.add_city(_city("FRA", "Grenoble").id)
+		# A tab over the map takes the release: a point dragged, a point only pressed, the map panned.
+		41:
+			_push(_screen_of("FRA", "Grenoble"), true)
+			_push_move(_screen_of("FRA", "Marseille"), MOUSE_BUTTON_MASK_LEFT)
+			_check(_lines.layer._pressed and _lines.sheet.dragging, "premise: a pushed drag holds a point")
+			_main._windows.open("region")
+		43:
+			_push(_screen_of("FRA", "Marseille"), false)
+			_main._windows.close_all()
+		45:
+			_check(not _lines.sheet.dragging and not _sheet_says("Release to move the point. Escape puts it back.")
+				and _lines.draft.preview.is_empty(), "a covered drag is let go")
+			var key := InputEventKey.new()
+			key.keycode = KEY_BACKSPACE
+			key.pressed = true
+			root.push_input(key)
+		47:
+			_check(_lines.draft.points.size() == 1, "and Backspace works again: %d" % _lines.draft.points.size())
+			_push(_screen_of("FRA", "Lyon"), true)
+			_check(_lines.layer._pressed and _lines.layer._grabbed == 0, "premise: a pushed press holds the point")
+			_main._windows.open("region")
+		49:
+			_main._windows.close_all()
+		51:
+			_check(not _lines.layer._pressed and _lines.layer._grabbed < 0, "a covered press is let go")
+			_push(_screen_of("FRA", "Lyon") + Vector2(60, 60), true)
+			_check(_lines.layer._pressed and _lines.layer._grabbed < 0, "premise: a pushed press pans")
+			_main._windows.open("region")
+		53:
+			_main._windows.close_all()
+		55:
+			_origin = _main._map_view.lonlat_to_screen(0.0, 0.0)
+			_push_move(_screen_of("FRA", "Lyon") + Vector2(160, 120), 0)
+			_check(_main._map_view.lonlat_to_screen(0.0, 0.0) == _origin, "a covered pan is let go")
 			_finish()
 	return false
 
@@ -272,6 +313,22 @@ func _mouse(at: Vector2, pressed: bool) -> void:
 	click.pressed = pressed
 	click.position = at
 	_lines.layer._gui_input(click)
+
+
+## Through the real routing, which a call to _gui_input skips: it is where a release is lost.
+func _push(at: Vector2, pressed: bool) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = pressed
+	click.position = at
+	root.push_input(click, true)
+
+
+func _push_move(at: Vector2, held: int) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	move.button_mask = held
+	root.push_input(move, true)
 
 
 func _screen_of(nation: String, city_name: String) -> Vector2:

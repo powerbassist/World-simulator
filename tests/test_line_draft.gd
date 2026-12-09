@@ -110,6 +110,8 @@ func _test_the_latest_drag_wins() -> void:
 	_trace(draft)
 	_check(not draft.row_of(new).is_empty(), "the last drag is priced")
 	_check(draft.result_between(old[0], old[1]).is_empty(), "the one it replaced is never traced")
+	var path: Array = draft.result_between(new[0], new[1]).get("cells", [])
+	_check(not path.is_empty() and path[-1] == draft.cell(new[1]), "the path traced is the new drag's own")
 
 
 func _test_no_route_to_corsica() -> void:

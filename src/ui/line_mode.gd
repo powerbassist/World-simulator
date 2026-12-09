@@ -94,11 +94,7 @@ func close() -> void:
 ## Escape: a drag goes back first; two points or more are worth asking about (words E7).
 func escape() -> void:
 	if layer.drop_grab():
-		_grabbed = -1
-		sheet.dragging = false
-		_look([])
-		layer.show_tag(Vector2.ZERO, [])
-		sheet.refresh()
+		_let_go()
 		return
 	if draft.points.size() < 2:
 		close()
@@ -108,6 +104,17 @@ func escape() -> void:
 		_confirm.confirmed.connect(close)
 	_confirm.ask(tr("Drop this line?"), tr("Drop the line"))
 	(_confirm.find_child("Cancel", true, false) as Button).text = tr("Keep drawing")
+
+
+## Nothing held any more: no drag, no pointer's line.
+func _let_go() -> void:
+	_grabbed = -1
+	sheet.dragging = false
+	_next = {}
+	_refused = ""
+	_look([])
+	layer.show_tag(Vector2.ZERO, [])
+	sheet.refresh()
 
 
 func commit() -> void:
@@ -135,6 +142,9 @@ func _process(_delta: float) -> void:
 		_covered = covered
 		if covered:
 			_main._stack.release(ScreenStack.PLACEMENT)
+			# A hidden layer never gets the release (a tab's hotkey mid-drag).
+			layer.release()
+			_let_go()
 		else:
 			_main._stack.hold(ScreenStack.PLACEMENT, escape)
 	if covered:

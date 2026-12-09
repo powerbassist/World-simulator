@@ -136,9 +136,14 @@ func _gui_input(event: InputEvent) -> void:
 func drop_grab() -> bool:
 	var was := _pressed and _grabbed >= 0 and _moved
 	if was:
-		_pressed = false
-		_grabbed = -1
+		release()
 	return was
+
+
+## The press is over: its release is not coming, or must not count.
+func release() -> void:
+	_pressed = false
+	_grabbed = -1
 
 
 ## A pan or a zoom moves the map's transform: redraw only then.
