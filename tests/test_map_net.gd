@@ -240,14 +240,19 @@ func _check_river_polygons() -> void:
 	if node.visible:
 		_fail("the River switch leaves the polygons drawn")
 
-	# THE SAME WATER: the polygon asks MapNet.water_color, as the lake does (the lake takes its wash).
+	# THE SAME WATER: the polygon asks MapNet.water_color, as the lake does (the lake takes its wash: half over the photograph, full on the paper).
 	for ground in [0.0, 1.0]:
 		net.project(t, 96.0, 8.0 + ground, ground)
 		var poly: Color = (net._layer("river_poly")["image"] as Image).get_pixel(0, 0)
 		var lake: Color = (net._layer("lake")["image"] as Image).get_pixel(0, 0)
 		var ink := MapNet.water_color(ground)
-		if not poly.is_equal_approx(ink) or not lake.is_equal_approx(Color(ink, ink.a * MapNet.LAKE_SHARE)):
+		if not poly.is_equal_approx(ink) or not lake.is_equal_approx(Color(ink, ink.a * MapNet.lake_share(ground))):
 			_fail("ground %s: polygon %s and lake %s are not water_color %s" % [ground, poly, lake, ink])
+	# The wash rises with the paper: half at ground 0, the polygon's own strength at 1, never past it.
+	if not is_equal_approx(MapNet.lake_share(0.0), MapNet.LAKE_SHARE) or not is_equal_approx(MapNet.lake_share(1.0), 1.0):
+		_fail("the lake's wash is not half on the photograph and full on the paper: %s, %s" % [MapNet.lake_share(0.0), MapNet.lake_share(1.0)])
+	if MapNet.lake_share(0.78) <= MapNet.lake_share(0.74) or MapNet.lake_share(0.78) >= MapNet.lake_share(0.80):
+		_fail("the lake's wash does not rise with the ink's blend between 0.74 and 0.80")
 	host.free()
 
 

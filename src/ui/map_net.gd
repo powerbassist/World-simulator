@@ -90,7 +90,8 @@ const LAND_PAPER := Color(0.20, 0.14, 0.09, 0.92)
 const TIE_PHOTO := Color(0.20, 0.17, 0.13, 1.0)
 const TIE_PAPER := Color(0.93, 0.88, 0.74, 1.0)
 ## Water, the one hue: pale on the dark sea and photograph, slate on the paper. Lakes
-## take it washed at half.
+## take it washed at half over the photograph and rise to full on the paper, where the river
+## polygons draw at full strength, so a ribbon meets its lake in one strength (card B, #548).
 const WATER_PHOTO := Color(0.647, 0.847, 0.886, 0.95)  # look A's #A5D8E2: less saturated, off the accent's blue
 const WATER_PAPER := Color(0.078, 0.247, 0.314, 0.95)  # look A's #143F50, 4.8:1 on the paper
 const LAKE_SHARE := 0.5
@@ -322,6 +323,11 @@ static func ink_share(ground_alpha: float) -> float:
 	return smoothstep(INK_FROM, INK_TO, ground_alpha)
 
 
+## The lake's strength: the half wash over the photograph, full on the paper (the ink's own blend).
+static func lake_share(ground_alpha: float) -> float:
+	return lerpf(LAKE_SHARE, 1.0, ink_share(ground_alpha))
+
+
 static func land_color(ground_alpha: float) -> Color:
 	return LAND_PHOTO.lerp(LAND_PAPER, ink_share(ground_alpha))
 
@@ -341,7 +347,7 @@ func _sync_palettes(zoom: float, ground_alpha: float) -> void:
 		if image == null:
 			continue
 		if id == "lake":
-			image.set_pixel(0, 0, Color(water, water.a * LAKE_SHARE))
+			image.set_pixel(0, 0, Color(water, water.a * lake_share(ground_alpha)))
 		elif id == "river_poly":
 			image.set_pixel(0, 0, water)  # a river's line past its floor, so the swap is not seen
 		elif id == "river":

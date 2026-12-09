@@ -126,6 +126,8 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2 --center 10 49
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 3 --center 2.5 46.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 6 --center 5.5 51.5
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 24 --center 6.5 46.45   (the lake on the paper: Lake Geneva, the Rhone entering and leaving)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 20 --center 5.4 52.75   (the lake on the paper: the Dutch lakes, ribbons meeting them)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 2.35 48.86
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 12 --center 2.35 48.86 --glass-off
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 6 --center 5.5 51.5 --net-off
