@@ -56,6 +56,8 @@ from PIL import Image, ImageDraw
 from scipy.io import netcdf_file
 from scipy.ndimage import binary_opening, map_coordinates
 
+from grid_rule import WATER, as_ring, land_and_lakes, quantise_elevation, union_mask, water
+
 ROOT = Path(__file__).resolve().parent.parent
 GEO = ROOT / "data" / "geo"
 CACHE = ROOT / "sources" / "etopo"
@@ -754,7 +756,7 @@ def _elevation_meta(extent) -> dict:
         "lon0": lon_min + 0.5 / ELEV_PPD, "lat0": lat_min + 0.5 / ELEV_PPD,
         "step": 1.0 / ELEV_PPD,
         "format": "png, grey + alpha: grey the low byte, alpha the high; the decoded bytes are uint16 little-endian, row 0 southmost",
-        "value": "round(metres / 10) + 100; 65535 is water (below -5 m)",
+        "value": "round(metres / 10) + 100; 65535 is water (below -5 m outside the game's land rings, or in a drawn lake)",
     }
 
 
@@ -763,18 +765,19 @@ def _file_pin(path: Path) -> dict:
     return {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
-def quantise_elevation(z):
-    """Metres -> the grid's uint16: 10 m steps from -1000 m, water by the relief rule (z < -5 m,
-    so land below it, as in the Caspian lowland, reads as water too)."""
-    q = np.clip(np.round(z / 10.0) + 100, 0, 65534)
-    return np.where(z < -5.0, 65535, q).astype("<u2")
-
-
 def encode_elevation(q) -> bytes:
     # Godot's PNG loader cuts a 16-bit channel to 8 bits, so the two bytes are two 8-bit channels.
     buf = io.BytesIO()
     Image.fromarray(np.frombuffer(q.tobytes(), np.uint8).reshape(q.shape + (2,))).save(buf, "PNG", compress_level=9)
     return buf.getvalue()
+
+
+def _elevation_masks(meta):
+    """(land, lake) at the grid's cell centres."""
+    lons = meta["lon0"] + np.arange(meta["w"]) * meta["step"]
+    lats = meta["lat0"] + np.arange(meta["h"]) * meta["step"]
+    land, lakes = land_and_lakes()
+    return union_mask(land, lons, lats), union_mask(lakes, lons, lats)
 
 
 def bake_elevation() -> None:
@@ -786,35 +789,59 @@ def bake_elevation() -> None:
     # The DEM's cell centres are the grid's: no resample, or the cache is not the 60 s one.
     if abs(lons[i] - extent[0] - half) > 1e-6 or abs(lats[j] - extent[2] - half) > 1e-6:
         sys.exit("the DEM's cells do not sit on the grid: %s %s" % (lons[i], lats[j]))
-    q = quantise_elevation(z[j:j + meta["h"], i:i + meta["w"]])
-    if q.shape != (meta["h"], meta["w"]):
-        sys.exit("the DEM does not cover the extent: %s" % (q.shape,))
+    z = z[j:j + meta["h"], i:i + meta["w"]]
+    if z.shape != (meta["h"], meta["w"]):
+        sys.exit("the DEM does not cover the extent: %s" % (z.shape,))
+    land, lake = _elevation_masks(meta)
+    q = quantise_elevation(z, water(z, land, lake))
     OUT_ELEVATION.write_bytes(encode_elevation(q))
     meta.update(_file_pin(OUT_ELEVATION))
     OUT_ELEVATION.with_suffix(".json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8", newline="\n")
     print("elevation %d x %d, land %.1f %%, %d bytes -> %s" % (
-        meta["w"], meta["h"], 100.0 * (q != 65535).mean(), meta["bytes"], OUT_ELEVATION))
+        meta["w"], meta["h"], 100.0 * (q != WATER).mean(), meta["bytes"], OUT_ELEVATION))
 
 
 def check_elevation() -> int:
-    side = json.loads(OUT_ELEVATION.with_suffix(".json").read_text(encoding="utf-8"))
-    want = {**_elevation_meta(derive_extent()), **_file_pin(OUT_ELEVATION)}
+    """No DEM: the sidecar and the file against the geometry, and the water mask both ways where
+    the rule does not need a height (every lake cell wet, every other land cell dry), so a new
+    coast or lake file without a re-bake fails."""
+    try:
+        side = json.loads(OUT_ELEVATION.with_suffix(".json").read_text(encoding="utf-8"))
+        want = {**_elevation_meta(derive_extent()), **_file_pin(OUT_ELEVATION)}
+        with Image.open(OUT_ELEVATION) as img:
+            img.load()  # open() reads the header alone: a cut file would pass
+            size, mode, data = img.size, img.mode, img.tobytes()
+    except (OSError, ValueError, SyntaxError) as err:
+        print("elevation grid did not read:", err)
+        return 1
     bad = [k for k in want if want[k] != side.get(k)]
-    with Image.open(OUT_ELEVATION) as img:
-        img.load()  # open() reads the header alone: a cut file would pass
-        if img.size != (want["w"], want["h"]) or img.mode != "LA":
-            bad.append("image %s %s" % (img.size, img.mode))
+    if size != (want["w"], want["h"]) or mode != "LA":
+        bad.append("image %s %s" % (size, mode))
+    else:
+        wet = np.frombuffer(data, "<u2").reshape(want["h"], want["w"]) == WATER
+        land, lake = _elevation_masks(want)
+        for what, cells in (("lake cells dry", lake & ~wet), ("land cells wet", land & ~lake & wet)):
+            if cells.any():
+                bad.append("%d %s" % (cells.sum(), what))
     if bad:
         print("elevation grid out of step with the geometry:", ", ".join(bad))
     return 1 if bad else 0
 
 
 def _selftest_elevation() -> None:
-    """The value rule (10 m steps, water below -5 m) and the PNG round trip: the decoded bytes
-    are the little-endian grid, the grey byte kept where the alpha byte is 0 (below 1560 m)."""
+    """The value rule (10 m steps), the water rule (sea below -5 m outside the land, and a lake
+    anywhere) and the PNG round trip: the decoded bytes are the little-endian grid, the grey byte
+    kept where the alpha byte is 0 (below 1560 m)."""
     z = np.array([[-10000.0, -5.01, -5.0, 0.0], [14.9, 1560.0, 8849.0, 1e7]], dtype=np.float32)
-    q = quantise_elevation(z)
-    assert q.dtype == np.dtype("<u2") and q.tolist() == [[65535, 65535, 100, 100], [101, 256, 985, 65534]], q
+    land = np.zeros(z.shape, dtype=bool)
+    lake = np.zeros(z.shape, dtype=bool)
+    land[0, 1] = True  # a polder: below -5 m inside the rings
+    lake[1, 0] = True
+    q = quantise_elevation(z, water(z, land, lake))
+    assert q.dtype == np.dtype("<u2") and q.tolist() == [[65535, 99, 100, 100], [65535, 256, 985, 65534]], q
+    square = [[as_ring([[0, 0], [3, 0], [3, 3], [0, 3]]), as_ring([[1, 1], [2, 1], [2, 2], [1, 2]])]]
+    got = union_mask(square, np.arange(3) + 0.5, np.arange(3) + 0.5)
+    assert got.tolist() == [[True] * 3, [True, False, True], [True] * 3], got
     with Image.open(io.BytesIO(encode_elevation(q))) as img:
         assert img.mode == "LA" and img.size == (4, 2) and img.tobytes() == q.tobytes(), img.mode
 

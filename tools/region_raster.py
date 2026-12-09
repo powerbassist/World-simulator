@@ -26,6 +26,7 @@ import sys
 import numpy as np
 from PIL import Image
 
+from grid_rule import as_ring, polygon_window
 from ground_generate import GEO, ROOT, derive_extent
 
 PPD = 60
@@ -54,27 +55,6 @@ def load_regions() -> dict:
     return out
 
 
-def as_ring(points) -> np.ndarray:
-    return np.asarray(points, dtype=np.float64).reshape(-1, 2).astype(np.float32).astype(np.float64)
-
-
-def ring_mask(ring, lons, lats) -> np.ndarray:
-    """Region._in_ring at every (lat, lon) of the two axes: odd-even, ray to the east."""
-    out = np.zeros((len(lats), len(lons)), dtype=bool)
-    if len(ring) < 3:
-        return out
-    xi, yi = ring[:, 0], ring[:, 1]
-    xj, yj = np.roll(xi, 1), np.roll(yi, 1)
-    for row, lat in enumerate(lats):
-        c = (yi > lat) != (yj > lat)
-        if not c.any():
-            continue
-        cross = np.sort((xj[c] - xi[c]) * (lat - yi[c]) / (yj[c] - yi[c]) + xi[c])
-        # crossings with lon < cross, odd means inside
-        out[row] = (len(cross) - np.searchsorted(cross, lons, side="right")) % 2 == 1
-    return out
-
-
 def rasterise(regions: dict, meta: dict) -> tuple[list, np.ndarray]:
     lons = meta["lon0"] + np.arange(meta["w"]) * meta["step"]
     lats = meta["lat0"] + np.arange(meta["h"]) * meta["step"]
@@ -82,15 +62,10 @@ def rasterise(regions: dict, meta: dict) -> tuple[list, np.ndarray]:
     ids = sorted(regions)
     for k, rid in enumerate(ids, 1):
         for poly in regions[rid]:
-            if not poly or len(poly[0]) < 3:
+            found = polygon_window(poly, lons, lats)
+            if not found:
                 continue
-            (x0, y0), (x1, y1) = poly[0].min(axis=0), poly[0].max(axis=0)
-            i0, i1 = np.searchsorted(lons, x0, "left"), np.searchsorted(lons, x1, "right")
-            j0, j1 = np.searchsorted(lats, y0, "left"), np.searchsorted(lats, y1, "right")
-            inside = ring_mask(poly[0], lons[i0:i1], lats[j0:j1])
-            for hole in poly[1:]:
-                inside &= ~ring_mask(hole, lons[i0:i1], lats[j0:j1])
-            window = grid[j0:j1, i0:i1]
+            window, inside = grid[found[0]], found[1]
             window[inside & (window == 0)] = k  # ids are walked sorted: the first keeps the cell
     return ids, grid
 

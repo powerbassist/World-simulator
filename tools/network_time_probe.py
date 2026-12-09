@@ -619,14 +619,14 @@ def cmd_relief(w: World, args) -> int:
 
 def cmd_elevation(w: World, args) -> int:
     """V5.4d's search grid, Q21's bake: ETOPO's 60" (1') heights over the map box, uint16 little-
-    endian, round(z / 10) + 100 (10 m steps, -1000 m reads 0), water (z < -5 m, the relief rule)
-    65535. Writes OUT/grid.bin and OUT/meta.json (w, h, lon0, lat0, step: row 0 is the southmost)
+    endian, round(z / 10) + 100 (10 m steps, -1000 m reads 0), water by tools/grid_rule.py's rule
+    65535.
+    Writes OUT/grid.bin and OUT/meta.json (w, h, lon0, lat0, step: row 0 is the southmost)
     for tools/route_search_probe.gd, and prints the sizes a shipped file would weigh. Never commit
     the output: the file that ships is tools/ground_generate.py --elevation's, by the same rule."""
     import numpy as np
     import zlib
-    sys.path.insert(0, str(ROOT / "tools"))
-    from ground_generate import quantise_elevation
+    from grid_rule import land_and_lakes, quantise_elevation, union_mask, water
     if not args.out:
         sys.exit("elevation needs OUT_DIR")
     out = Path(args.out)
@@ -636,15 +636,16 @@ def cmd_elevation(w: World, args) -> int:
     i0, i1 = np.searchsorted(lons, box["lon_min"]), np.searchsorted(lons, box["lon_max"])
     j0, j1 = np.searchsorted(lats, box["lat_min"]), np.searchsorted(lats, box["lat_max"])
     lons, lats, z = lons[i0:i1], lats[j0:j1], z[j0:j1, i0:i1]
-    q = quantise_elevation(z)
-    water = q == 65535
+    land, lakes = land_and_lakes()
+    wet = water(z, union_mask(land, lons, lats), union_mask(lakes, lons, lats))
+    q = quantise_elevation(z, wet)
     raw = q.tobytes()
     (out / "grid.bin").write_bytes(raw)
     (out / "meta.json").write_text(json.dumps({"w": int(q.shape[1]), "h": int(q.shape[0]),
         "lon0": float(lons[0]), "lat0": float(lats[0]), "step": float(lons[1] - lons[0])}), encoding="utf-8")
     delta = np.diff(q.astype(np.int32), axis=1, prepend=0).astype("<i2").tobytes()
     print("grid %d x %d, land %.1f %%: raw %.2f MB, zlib %.2f MB, zlib on row deltas %.2f MB -> %s" % (
-        q.shape[1], q.shape[0], 100.0 * (1.0 - water.mean()), len(raw) / 1e6,
+        q.shape[1], q.shape[0], 100.0 * (1.0 - wet.mean()), len(raw) / 1e6,
         len(zlib.compress(raw, 9)) / 1e6, len(zlib.compress(delta, 9)) / 1e6, out))
     return 0
 
