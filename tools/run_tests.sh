@@ -386,6 +386,10 @@ tests=(
   tests/test_network.gd
   # V5.4b: the imported network layers against the data gate's measured counts.
   tests/test_network_data.gd
+  # V5.4d: the 1' elevation grid's loader and the sliced route search, pinned to the probe.
+  tests/test_route_search.gd
+  # V5.4d: the baked region raster against Region.region_at_lonlat.
+  tests/test_region_raster.gd
   # A nation's outline is the dissolve of its regions: the national line and the region edges are one set of vertices.
   tests/test_national_outline.gd
   # No world outline lies on a roster nation by more than a sliver (Northern Cyprus did).
@@ -460,6 +464,7 @@ tests=(
   tests/test_map_cities.gd
   tests/test_map_ground.gd
   tests/test_ground_pyramid.gd
+  tests/test_elevation_grid.gd
   tests/test_ground_cover.gd
   tests/test_map_net.gd
   tests/test_map_glyphs.gd

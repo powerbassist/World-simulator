@@ -14,14 +14,22 @@ uniform sampler2D palette : filter_nearest, repeat_disable;
 uniform float px_per_deg = 12.0;
 uniform float tie_px = 6.0;
 uniform float tie_share = 0.3;
+// map_net.gd's HAND_STEP: COLOR.g times it is the px_per_deg where a river polygon takes
+// this line's reach over (0 = never).
+uniform float hand_step = 1.6;
 
 varying float v_along_px;
 varying flat vec4 v_tie;
 
 void vertex() {
-	int index = int(round(COLOR.r * 255.0)) + 256 * int(round(COLOR.g * 255.0));
+	int index = int(round(COLOR.r * 255.0));
+	float hand = round(COLOR.g * 255.0) * hand_step;
 	float width_px = texelFetch(palette, ivec2(index, 1), 0).r;
 	VERTEX += UV * (0.5 * width_px / px_per_deg);
+	// Every vertex of a line carries one code, so a handed-over line collapses whole.
+	if (hand > 0.0 && px_per_deg >= hand) {
+		VERTEX = vec2(0.0);
+	}
 	float steps = round(COLOR.b * 255.0) + 256.0 * round(COLOR.a * 255.0);
 	v_along_px = steps * 0.001 * px_per_deg;
 	v_tie = texelFetch(palette, ivec2(index, 2), 0);

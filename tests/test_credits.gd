@@ -26,7 +26,7 @@ func _init() -> void:
 
 	var drawn: Array = []
 	for layer in MapNet.LAYERS:
-		drawn.append(String(layer["id"]))
+		drawn.append(String(layer.get("row", layer["id"])))  # a layer under another's switch is credited as that switch
 	for badge in MapNet.BADGES:
 		drawn.append(String(badge["id"]))
 	var known: Array = drawn + EXTRA_LAYERS

@@ -35,13 +35,6 @@ const MODES := {
 	"motorway": {"eur_m_per_km": 25.0, "tunnel": 6.0},
 }
 
-## TEMPORARY COPY of src/sim/route_constants.gd (#547, not on main when S2 branched):
-## CLASS_MULTS (plain, rolling, hills) and WATER_MULT, docs/design/v5.4c-network-spec.md
-## 2.2. Whichever of #547 and S2 merges second preloads route_constants.gd and deletes
-## these, so the search and the price read one table.
-const CLASS_MULTS := {"plain": 1.0, "rolling": 1.4, "hills": 2.5}
-const WATER_MULT := 10.0
-
 ## A bridge site, in plain km, by T3's river class: 5.4c's 4 for a navigable waterway, 1
 ## for any other drawn river. N (5.4c: no anchor).
 const BRIDGE_PLAIN_KM := {"navigable": 4.0, "other": 1.0}
@@ -67,3 +60,8 @@ const LINE_OVERRUN_SHARE := 0.3
 ## How far off a whole number a float quotient may land and still be read as whole
 ## (unit_overrun.gd's WHOLE, for the months a pace gives).
 const WHOLE := 1e-9
+
+## How far, km, a section's tunnel or water km may sit from its items' km summed and still
+## agree: the search adds the same steps twice in two orders (km by class, km by run), so
+## only a float's last bits may differ. A metre is far above that and far below any item.
+const KM_AGREE := 0.001

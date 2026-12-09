@@ -145,6 +145,7 @@ reason anyone predicted.
 - **Used for:** `assets/map/ground_europe.webp` (V4.10a), the paper-and-hillshade ground the map draws at depth in place of the satellite. The DEM only SHADES: the coast is rasterised from the game's own `data/geo/` rings, so the paper coast and the stroked coast agree by construction. Baked by `tools/ground_generate.py`, which also writes the bounds sidecar `assets/map/ground_europe.json` that `src/ui/map_ground.gd` reads — the extent is derived from the roster geometry, never authored.
 - **Fetched once, never streamed:** the tier doc refuses a streamed tile source by name. The download is a flag on the generator, not a build step; the committed asset is what the game draws, under the Blue Marble entry's "committed, not downloaded" note.
 - **The finer levels (V5.4b):** the same product at its 15 arc-second native grid, `ETOPO_2022_v1_15s_<N..><W|E..>_surface.tif` (35 tiles of 15 x 15 degrees, N90..N30 by W045..E045, 753 MB, deflate + floating-point predictor, read by the generator without imagecodecs), fetched once from `https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/15s/15s_surface_elev_gtif/` (v1, files dated 2022-10-04) into the gitignored `sources/etopo15/`. Baked, with the same palette, hillshade and coast, to a 128 and a 240 px/deg level of 512 px tiles: `assets/map/ground_L128.gpack`, `ground_L240.gpack` (the tiles' WebP bytes back to back, identical tiles once) and the index `assets/map/ground_pyramid.json`. A pack, not one file per tile, so no per-tile `.import` file is committed and the loader reads a tile with one seek. Each level is good to 2x its density by V4.10a's softness rule: zoom 21 and zoom 40. Level 0 is still `ground_europe.webp`. Same licence and same record as above; the tile files themselves are not committed.
+- **The elevation grid (V5.4d):** `data/network/elevation_1m.png` and its sidecar `elevation_1m.json` (`w`, `h`, `lon0` and `lat0` the first cell's centre, `step`, the file's size and SHA-256), baked by `tools/ground_generate.py --elevation` from the same 60 arc-second cache, no download: 4920 x 3000 cells over the ground's extent, row 0 southmost, one uint16 per cell, `round(metres / 10) + 100`, 65535 for water. Water is the water the map draws (`tools/grid_rule.py`): a cell below -5 m whose centre is outside the game's land rings (`data/geo/`), or one inside a lake of `data/network/lakes_ne.geojson`; so a polder or the Caspian lowland is land (111 907 such cells) and Lake Geneva is water (40 561 lake cells). The PNG is 8-bit grey + alpha, grey the low byte and alpha the high, so its decoded bytes are the little-endian grid: Godot cuts a 16-bit PNG to 8 bits. 3 714 723 bytes. Its committed `.import` says `importer="keep"`, so Godot ships the file as it is and it is read as bytes. Nothing in `src/` reads it yet; `tests/test_elevation_grid.gd` pins its size, checksum and decoded values, and `--check` (CI) the size, the checksum and the water mask against the coast and lake files.
 
 ### ESA WorldCover 2021 v200 — the land-cover tint (V5.4b)
 
@@ -247,6 +248,8 @@ re-pricing the council's first division.
 
 > [!warning] The geometry is no longer GISCO's (licence ruling L8, 2026-12-06)
 > `data/geo/regions.geojson` and the adjacency in `data/geo/region_graph.json` are made from **EuroGlobalMap 2026's NUTS3 layer** (`sources/egm/EuroGlobalMap_2026.gpkg`, EuroGeographics' open licence, the one the network files carry): `tools/geo_shapes.py` reads the layer (it holds several rows per NUTS3 code, so the polygons accumulate), renames the NUTS 2024 codes to the NUTS 2021 codes Eurostat's figures are in (`NUTS2_2021_OF_PREFIX`, `NUTS2_2021_OF_NUTS3`: two Dutch and three Portuguese codes; every other register code dissolves to within 7 % of GISCO's 2021 area, Ceuta and Melilla excepted) and dissolves the NUTS3 polygons to the level each nation uses. Montenegro, Serbia and Turkey are not in EuroGlobalMap: they are Natural Earth admin-1 (public domain) grouped to their NUTS regions (`NE_NUTS` in `tools/import_data.py`: the 81 provinces into twelve NUTS 1 regions, the 25 districts into four, Montenegro one). Region **names** are Eurostat's own labels (`demo_r_pjangrp3`), with a short fix table where the game's English short form differs. **Eurostat's figures stay**; only the geometry changed. The drawn geometry is simplified once per shared border (`simplify_shared`), so two neighbours draw one line. Fetch: accept the licence at https://www.mapsforeurope.org/access-data, download the GeoPackage, put `EuroGlobalMap_2026.gpkg` at `sources/egm/`.
+>
+> **The region raster (V5.4d):** `data/network/regions_1m.png` and its sidecar `regions_1m.json` are `regions.geojson` asked at every cell centre of the 1 arc-minute grid (4920 x 3000 over the ground's extent, row 0 southmost), by the rule of `Region.region_at_lonlat`: holes respected, the first id in sorted order winning. One uint16 per cell, 0 for no region, else the 1-based index into `region_ids`; the PNG is grey + alpha, grey the low byte. Baked by `python tools/region_raster.py`; `--check` (CI) re-rasterises and compares, so a change to the regions without a re-bake fails. Nothing in `src/` reads it yet.
 
 - **License:** Eurostat's re-use policy, equivalent to CC BY 4.0. Attribution required, and it goes into `ATTRIBUTION.md` at the same time as the fetch rather than at ship time.
 - **Provides:** Regional GDP (`nama_10r_2gdp`), regional population by age group (`demo_r_pjangrp3`), and NUTS 2 geometry from GISCO.
@@ -764,6 +767,12 @@ python tools/ground_generate.py
 
 ```bash
 python tools/ground_generate.py --check
+```
+
+The elevation grid (V5.4d) bakes from the same `sources/etopo/` cache:
+
+```bash
+python tools/ground_generate.py --elevation
 ```
 
 The finer levels (V5.4b) read the 15 arc-second tiles instead: fetch them once (753 MB, into

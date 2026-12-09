@@ -197,6 +197,11 @@ def audit(pck: Path) -> list[str]:
     # The font is the one asset load()ed as a resource, so it ships in its imported form.
     if not any(n.endswith(".fontdata") for n in names):
         problems.append("missing: the Archivo font (imported form)")
+    # The 1' grids are kept .png files, which the raw-extension list above cannot ask for; each needs its sidecar.
+    for grid in ("data/network/elevation_1m.png", "data/network/elevation_1m.json",
+                 "data/network/regions_1m.png", "data/network/regions_1m.json"):
+        if grid not in names:
+            problems.append("missing: " + grid)
     print("pck: %d entries, %d raw files audited" % (len(names), len(must)))
     return problems
 

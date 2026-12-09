@@ -155,6 +155,14 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 1.7 42.5   (France border: the Pyrenees, closest)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 7.6 48.0   (France border: the Rhine, closest)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 7.0 45.9   (France border: the Alps, closest)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 28 --center -0.60 45.04   (river polygons: the Gironde)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 24 --center 0.30 49.44   (river polygons: the Seine estuary)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 24 --center -2.06 47.29   (river polygons: the Loire estuary)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 9 --center 28.9 45.3   (river polygons: the lower Danube, lines)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 27 --center 28.9 45.3   (river polygons: the lower Danube, polygons)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 14 --center 30.5 50.55   (river polygons: the Kyiv reservoir outlet)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 6.15 51.85   (river polygons: the Rhine)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 24 --center 4.45 51.73   (river polygons: Hollandsch Diep under the waterways)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 32 --center 1.8 51.0   (France border: the Channel coast, closest)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2.1 --center 2.5 46.5
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --zoom 2.3 --center 2.5 46.5

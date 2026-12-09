@@ -31,6 +31,9 @@ extends RefCounted
 ## contract is the player's until card S6 splits it.
 
 const LK = preload("res://src/sim/lines_constants.gd")
+# The search's own class multipliers and open-water figure: the price reads the table the
+# search costs a route with, never a copy.
+const RK = preload("res://src/sim/route_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 
 
@@ -44,18 +47,30 @@ const UNPRICED := "A line is built in a mode with a price, from stop to stop."
 ## Why the line cannot be tabled by `ns`; "" when it can. A row quote() could not price is
 ## refused here, never crashed on there (pass 1 on #550): each section names its ends and its
 ## km, each item is one with a price (a tunnel or water with its km, a bridge of a priced
-## class). One partner per line (the parent's ruling, 2026-12-07), as the search masks it.
+## class). Every km, the section's, an item's, by region and by nation, is a finite number
+## >= 0 (pass 2: a negative or NaN km priced a line below nothing). A section's tunnel and
+## water km are its tunnel and water items' km summed (pass 2): the items set the price and
+## the km the build time, so a mismatch is refused, never re-derived, since either side
+## could be the wrong one. One partner per line (the parent's ruling, 2026-12-07), as the
+## search masks it.
 static func refusal(ns, row: Dictionary) -> String:
 	if not LK.MODES.has(String(row.get("type", ""))) or String(row.get("op", "")) != UK.OP_BUILD \
 			or (row.get("sections", []) as Array).is_empty():
 		return UNPRICED
 	var foreign := {}
 	for s in row["sections"]:
-		if typeof(s) != TYPE_DICTIONARY or typeof(s.get("km")) != TYPE_DICTIONARY \
+		if typeof(s) != TYPE_DICTIONARY or not _lengths(s.get("km")) or not _lengths(s.get("km_region", {})) \
+				or not _lengths(s.get("km_nation", {})) \
 				or String(s.get("from", "")) == "" or String(s.get("to", "")) == "":
 			return UNPRICED
+		var in_items := {"tunnel": 0.0, "water": 0.0}
 		for item in s.get("items", []):
 			if not _priced(item):
+				return UNPRICED
+			if in_items.has(String(item["kind"])):
+				in_items[item["kind"]] += float(item["km"])
+		for kind in in_items:
+			if absf(float(s["km"].get(kind, 0.0)) - float(in_items[kind])) > LK.KM_AGREE:
 				return UNPRICED
 		for n in s.get("km_nation", {}):
 			if String(n) != String(ns.id):
@@ -99,9 +114,10 @@ static func quote(ns, loader, row: Dictionary, competence: float) -> Dictionary:
 		var km: Dictionary = s["km"]
 		var open_km := 0.0
 		var open_plain := 0.0
-		for c in LK.CLASS_MULTS:
+		for i in RK.CLASS_MULTS.size():
+			var c: String = RK.CLASS_NAMES[i]
 			open_km += float(km.get(c, 0.0))
-			open_plain += float(km.get(c, 0.0)) * float(LK.CLASS_MULTS[c])
+			open_plain += float(km.get(c, 0.0)) * float(RK.CLASS_MULTS[i])
 		var items: Array = []
 		if open_km > 0.0:
 			items.append({"kind": "open", "km": open_km, "eur": roundi(open_plain * price)})
@@ -113,7 +129,7 @@ static func quote(ns, loader, row: Dictionary, competence: float) -> Dictionary:
 					longest = maxf(longest, float(it["km"]))
 					it["eur"] = roundi(float(it["km"]) * float(mode["tunnel"]) * price)
 				"water":
-					it["eur"] = roundi(float(it["km"]) * LK.WATER_MULT * price)
+					it["eur"] = roundi(float(it["km"]) * RK.WATER_MULT * price)
 				"bridge":
 					it["eur"] = roundi(float(LK.BRIDGE_PLAIN_KM[String(it["class"])]) * price)
 				_:
@@ -201,10 +217,25 @@ static func _priced(item) -> bool:
 		return false
 	match String(item.get("kind", "")):
 		"tunnel", "water":
-			return typeof(item.get("km")) == TYPE_FLOAT or typeof(item.get("km")) == TYPE_INT
+			return _length(item.get("km"))
 		"bridge":
 			return LK.BRIDGE_PLAIN_KM.has(String(item.get("class", "")))
 	return false
+
+
+## A km a line can be priced on: a finite number, never below nothing.
+static func _length(km) -> bool:
+	return (typeof(km) == TYPE_FLOAT or typeof(km) == TYPE_INT) and is_finite(float(km)) and float(km) >= 0.0
+
+
+## A dictionary of such km (a section's by class, by region, by nation).
+static func _lengths(km) -> bool:
+	if typeof(km) != TYPE_DICTIONARY:
+		return false
+	for k in km:
+		if not _length(km[k]):
+			return false
+	return true
 
 
 static func _add(into: Dictionary, km: Dictionary) -> void:

@@ -22,6 +22,10 @@ Committed at `assets/map/blue_marble_5400x2700.jpg`. NASA imagery requires no at
 
 Credit: NASA Blue Marble
 
+## NOAA ETOPO 2022
+
+Relief from NOAA National Centers for Environmental Information, ETOPO 2022 Global Relief Model (https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/), public domain. It shades the map's ground (`assets/map/ground_*`), and since V5.4d its 1 arc-minute heights, rounded to 10 m with water marked from the game's coast (EuroGlobalMap, below) and Natural Earth's lakes, are committed as `data/network/elevation_1m.png`. No credit is required; named so the source of the files is recoverable.
+
 ## ESA WorldCover (V5.4b)
 
 Land-cover classes from the ESA WorldCover 10 m 2021 v200 map (https://esa-worldcover.org), licensed CC BY 4.0 (the text is committed at `LICENSES/CC-BY-4.0.txt`): © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Changes made: `tools/worldcover_generate.py` reads the 148 m overview of the map's tiles, folds its eleven classes into five (trees, open land, built-up, bare, snow and ice) and resamples them to the ground's grid at 128 px/deg; the result is committed at `assets/map/worldcover_classes.gpack`. Simplified for the game and not an official product of ESA or the ESA WorldCover consortium.
@@ -143,7 +147,7 @@ Credit: (c) European Union, https://eur-lex.europa.eu and https://ec.europa.eu/e
 
 `data/network/`, made by `tools/network_import.py` and, for the river polygons, `tools/river_polygons.py`, from three sources, one source per file except `rivers_ne.geojson` (Natural Earth lines, EuroGlobalMap widths). Every layer is simplified for the game and is not an official product of EuroGeographics, the national mapping agencies or OpenStreetMap.
 
-**EuroGlobalMap 2026** (`roads_egm.geojson`, `waterways_egm.geojson`, `rivers_egm_poly.geojson`, the widths on `rivers_ne.geojson`'s lines, and the region geometry `data/geo/regions.geojson` with the national outlines dissolved from it, `data/geo/europe.geojson`). This dataset includes Intellectual Property from European National Mapping and Cadastral Authorities and is licensed on behalf of these by EuroGeographics. Original dataset is available for free at https://www.mapsforeurope.org. Terms of the licence available at https://www.mapsforeurope.org/licence. All attribution statements can be found at https://ome-download-data.s3.eu-west-1.amazonaws.com/euro-global-map/documents/EGM+Attribution+statements.pdf. (c) EuroGeographics 2026. Great Britain: contains Ordnance Survey data (c) Crown copyright and database right 2026, Open Government Licence v3.0. The licence text is committed at `LICENSES/LicenseRef-EuroGeographics-OpenData.txt`.
+**EuroGlobalMap 2026** (`roads_egm.geojson`, `waterways_egm.geojson`, `rivers_egm_poly.geojson`, the widths on `rivers_ne.geojson`'s lines, and the region geometry `data/geo/regions.geojson` with the national outlines dissolved from it, `data/geo/europe.geojson`, the same regions as a 1 arc-minute raster, `data/network/regions_1m.png`, and the coast marked in `data/network/elevation_1m.png`). This dataset includes Intellectual Property from European National Mapping and Cadastral Authorities and is licensed on behalf of these by EuroGeographics. Original dataset is available for free at https://www.mapsforeurope.org. Terms of the licence available at https://www.mapsforeurope.org/licence. All attribution statements can be found at https://ome-download-data.s3.eu-west-1.amazonaws.com/euro-global-map/documents/EGM+Attribution+statements.pdf. (c) EuroGeographics 2026. Great Britain: contains Ordnance Survey data (c) Crown copyright and database right 2026, Open Government Licence v3.0. The licence text is committed at `LICENSES/LicenseRef-EuroGeographics-OpenData.txt`.
 
 Credit: © EuroGeographics
 
