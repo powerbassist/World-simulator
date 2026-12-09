@@ -193,11 +193,13 @@ jobs:
         run: |
           python tools/portrait_credits.py --selftest
           python tools/portrait_credits.py --check
-      - name: Ground baker selftest and asset check (synthetic relief, committed pyramid; no data, no Godot)
+      - name: Ground baker and region raster selftests and asset checks (committed files; no data, no Godot)
         run: |
           pip install --quiet numpy scipy pillow==10.4.0
           python tools/ground_generate.py --selftest
           python tools/ground_generate.py --check
+          python tools/region_raster.py --selftest
+          python tools/region_raster.py --check
       - name: Region geometry selftest (dissolve, shared-border simplify, NUTS 2021 codes; no data)
         run: python tools/geo_shapes.py --selftest
       - name: River surfaces selftest (widths, smoothing, OSM against EGM; no data)
