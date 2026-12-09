@@ -103,8 +103,9 @@ func start(request: Dictionary) -> int:
 	if not (mode is Dictionary and _number(mode.get("max_grade")) and _number(mode.get("tunnel"))):
 		_end({"ok": false, "reason": "bad_mode"})
 	# Two nations need the region raster: without it the mask cannot be drawn, and a line that
-	# crossed a third nation would come back ok (pass 2 on #547).
-	if request.has("home") and _rg.is_empty():
+	# crossed a third nation would come back ok (pass 2 on #547). So do km per nation asked of a
+	# line with no home: with no raster they would come back empty, a line naming no nation.
+	if (request.has("home") or not (request.get("region_nation", {}) as Dictionary).is_empty()) and _rg.is_empty():
 		_end({"ok": false, "reason": "no_region_raster"})
 	if _job["result"].is_empty() and request.has("home"):
 		_nation_mask(points, String(request["home"]), request.get("region_nation", {}))
@@ -220,7 +221,7 @@ func _setup_leg() -> void:
 	var mode: Dictionary = _job["request"].get("mode", RK.MODES["rail"])
 	_job["s"] = {"z": z, "kmx": kmx, "g": g, "closed": closed, "parent": parent, "hk": hk, "hv": hv,
 		"ww": ww, "hh": hh, "ilo": ilo, "jlo": jlo, "goal": (b.y - jlo) * ww + (b.x - ilo),
-		"gi": b.x - ilo, "gj": b.y - jlo, "expanded": 0, "rg": rg,
+		"gi": b.x - ilo, "gj": b.y - jlo, "expanded": 0, "rg": rg, "margin": margin, "span": maxi(absi(b.y - a.y), absi(b.x - a.x)),
 		"flags": _job.get("flags", PackedByteArray()),
 		"max_grade": float(mode["max_grade"]), "tunnel": float(mode["tunnel"])}
 
@@ -240,8 +241,9 @@ func _expand() -> void:
 	if u < 0:
 		# Only a masked leg gets here (unmasked, every cell is passable): the way round may lie
 		# past the box, so one wider try, its cells counted in the job's expanded beside the
-		# leg's own (S2b (d)). The first try is untouched.
-		if not _job.get("wide", false):
+		# leg's own (S2b (d)). The first try is untouched. No wider box to try (both margins
+		# CORRIDOR_MIN, or the box already the whole grid): refused at once (pass 1 on #560).
+		if not _job.get("wide", false) and int(s["ww"]) * int(s["hh"]) < _w * _h and maxi(RK.CORRIDOR_MIN, int(RK.CORRIDOR_RETRY_SHARE * int(s["span"]))) > int(s["margin"]):
 			_job["wide"] = true
 			_job["expanded"] = int(_job["expanded"]) + int(s["expanded"])
 			_job["s"] = {}

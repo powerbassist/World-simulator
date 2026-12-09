@@ -381,6 +381,22 @@ func _check_city_cell() -> void:
 	ll = ring.lonlat_of(Vector2i(6, 10))
 	if ring.city_cell(ll.x, ll.y, "N1", rn) != Vector2i(2, 10):
 		_fail("the snap took %s, the first ring's home cell, not the nearest in km (2, 10)" % [ring.city_cell(ll.x, ll.y, "N1", rn)])
+	# A column is shorter at the row's own latitude: at 60 N two home cells 20 columns east and
+	# 20 rows north or south are not equally near, the northern one is (pass 1 on #560).
+	var high := _flat_grid(60, 60, 100, {})
+	high["lat0"] = 59.5
+	var hg := PackedByteArray()
+	hg.resize(60 * 60 * 2)
+	for k in 3600:
+		hg.encode_u16(k * 2, 3)
+	hg.encode_u16((50 * 60 + 30) * 2, 1)
+	hg.encode_u16((10 * 60 + 30) * 2, 1)
+	high["region"] = hg
+	high["region_ids"] = ["A", "B", "C"]
+	var north = RouteSearch.new(high)
+	ll = north.lonlat_of(Vector2i(10, 30))
+	if north.city_cell(ll.x, ll.y, "N1", rn) != Vector2i(30, 50):
+		_fail("the snap at 60 N took %s, not the nearer northern cell (30, 50)" % [north.city_cell(ll.x, ll.y, "N1", rn)])
 	# No raster: nothing to snap to, the plain cell.
 	var plain = RouteSearch.new(_flat_grid(10, 10, 100, {}))
 	ll = plain.lonlat_of(Vector2i(4, 4))
@@ -413,6 +429,21 @@ func _check_corridor_retry() -> void:
 			_fail("the retried line does not go round the wall's end")
 		if int(r["expanded"]) <= int(r["legs"][0]["expanded"]):
 			_fail("expanded %d does not count the failed first corridor's cells" % [r["expanded"]])
+	# No wider box to try: a short leg (both margins CORRIDOR_MIN) and a box that already holds
+	# the whole grid are refused at once, not searched twice over the same cells (pass 1 on #560).
+	for c in [[100, Vector2i(45, 50), Vector2i(55, 50)], [30, Vector2i(2, 15), Vector2i(28, 15)]]:
+		var n: int = c[0]
+		var walled := _flat_grid(n, n, 100, {})
+		var wall := PackedByteArray()
+		wall.resize(n * n * 2)
+		for k in n * n:
+			wall.encode_u16(k * 2, 3 if k % n == n / 2 else 1)
+		walled["region"] = wall
+		walled["region_ids"] = ["A", "B", "C"]
+		var search = RouteSearch.new(walled)
+		var shut := _run(search, {"points": [c[1], c[2]], "mode": PROBE_MODE, "home": "N1", "region_nation": rn})
+		if shut.get("ok", true) or int(search._job["expanded"]) != 0:
+			_fail("a leg with no wider box (%s to %s) returned %s and retried: expanded %d" % [c[1], c[2], shut.get("reason"), search._job["expanded"]])
 	# Unmasked, nothing is ever walled: the first corridor's answer, one attempt.
 	var free := _run(RouteSearch.new(grid), {"points": [Vector2i(2, 40), Vector2i(60, 40)], "mode": PROBE_MODE})
 	if int(free["expanded"]) != int(free["legs"][0]["expanded"]):
@@ -530,6 +561,11 @@ func _check_refusals() -> void:
 		"home": "N1", "region_nation": nations})
 	if bare.get("ok", true) or bare.get("reason", "") != "no_region_raster":
 		_fail("a two-nation request on a grid with no region raster returned %s, expected no_region_raster" % [bare.get("reason")])
+	# km per nation asked with no raster to read them from: refused too, never an ok line that
+	# names no nation (pass 1 on #560).
+	var asked := _run(RouteSearch.new(_flat_grid(30, 20, 100, {})), {"points": ends, "mode": PROBE_MODE, "region_nation": nations})
+	if asked.get("ok", true) or asked.get("reason", "") != "no_region_raster":
+		_fail("km per nation asked of a grid with no region raster returned %s, expected no_region_raster" % [asked.get("reason")])
 	var stale := _nation_grid(true)
 	var rg: PackedByteArray = stale["region"]
 	for j in 20:

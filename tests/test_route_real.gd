@@ -127,6 +127,8 @@ func _check_city_cells() -> void:
 
 ## "" for water or land of no region, else the cell's nation.
 func _nation_at(c: Vector2i) -> String:
+	if c.x < 0 or c.x >= int(_grid["w"]) or c.y < 0 or c.y >= int(_grid["h"]):
+		return ""  # off the grid: a decode error here, in _init, would never reach quit()
 	var off: int = (c.y * int(_grid["w"]) + c.x) * 2
 	var k: int = (_grid["region"] as PackedByteArray).decode_u16(off)
 	if k == 0 or (_grid["q"] as PackedByteArray).decode_u16(off) == RK.WATER:

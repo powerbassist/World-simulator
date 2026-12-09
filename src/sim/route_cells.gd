@@ -17,14 +17,18 @@ static func city_cell(grid: Dictionary, lon: float, lat: float, nation: String, 
 	var c := Vector2i(int(round((lon - float(grid["lon0"])) / step)), int(round((lat - float(grid["lat0"])) / step)))
 	if (grid.get("region", PackedByteArray()) as PackedByteArray).is_empty() or _home_land(grid, c, nation, region_nation):
 		return c
-	var kx := RK.KM_LAT * cos(deg_to_rad(lat))
+	# A column's km at the latitude half way to the candidate's row (pass 1 on #560: at the
+	# city's own, a northern and a southern cell tied that are not equally near). The bound
+	# below takes the narrowest column in reach, the poleward edge of the search.
+	var kx_min := RK.KM_LAT * cos(deg_to_rad(minf(absf(lat) + RK.CITY_SNAP_CELLS * step, 90.0)))
 	var best := c
 	var best_d := INF
 	for r in range(1, RK.CITY_SNAP_CELLS + 1):
 		# A cell on ring r is at least r columns or r rows away: past the best, nothing nearer.
-		if r * minf(kx, RK.KM_LAT) > best_d:
+		if r * minf(kx_min, RK.KM_LAT) > best_d:
 			break
 		for j in range(c.y - r, c.y + r + 1):
+			var kx := RK.KM_LAT * cos(deg_to_rad((lat + float(grid["lat0"]) + j * step) * 0.5))
 			var row_ring := absi(j - c.y) == r
 			for i in range(c.x - r, c.x + r + 1):
 				if not row_ring and absi(i - c.x) != r:
