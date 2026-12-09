@@ -16,13 +16,23 @@ water (tools/ground_generate.py --elevation, 65535). It decides one thing here, 
 cell centre can fall on land (the DEM's coast) outside every region ring (the simplified NUTS
 coast), so a coastal city or a harbour mole reads no region. A blob of such land cells (4-connected)
 that touches a region cell (8 neighbours) and holds at most FRINGE_MAX cells takes, cell by cell,
-the region of the nearest region cell (squared distance in cells; at a tie, the region first in
-sorted order, as the polygons' own overlap is settled; measured: 731 filled cells sit at a tie,
-so the rule is written here rather than left to a library's scan order). A larger
-blob, or one touching no region, stays 0: it is land of a nation the game does not simulate
-(Morocco around Ceuta and Melilla, Russia, Belarus), and a line must not cross it. Measured on the
-2026-12 bake: 11,313 touching blobs of at most 50 cells (32,357 cells); the largest touching blobs
-are 3.1M (the mainland outside the 41), 7,908, then 1,201, 931, 850 cells, so 50 is far from them.
+the nearest of the regions it touches, the distance WALKED over the blob's own land (walk_land):
+never across a strait, a fjord or the bay a blob wraps, and never a region the blob does not
+touch. At a tie, the region first in sorted order, as the polygons' own overlap is settled: the
+rule is written here rather than left to a library's scan order. A larger blob, or one touching
+no region, stays 0: it is land of a nation the game does not simulate (Morocco around Ceuta and
+Melilla, Russia, Belarus), and a line must not cross it. Measured on the 2026-12 bake: 11,313
+touching blobs of at most 50 cells (32,357 cells); the largest touching blobs are 3.1M (the
+mainland outside the 41), 7,908, then 1,201, 931, 850 cells, so 50 is far from them.
+
+The size cut does not know a nation: a microstate the game does not simulate, small enough and
+beside a region, is absorbed by it. Measured: Monaco (1 cell, FRL), San Marino (24, ITH5) and
+Gibraltar (3, ES61) take the region around them; the Vatican is already ITI4 by the polygons;
+Liechtenstein (63) and Andorra (192) stay 0. Accepted: a line through San Marino is a line
+through Italy at this grid's scale, and none of them is a place the game names.
+
+The fringe DEPENDS ON elevation_1m (its water): a re-bake of that grid can move the fringe, so
+re-bake this one after it and re-pin tests/test_region_raster.gd (its checksums, FRINGE_FILLED).
 
 The PNG is 8-bit grey + alpha, grey the LOW byte and alpha the high, so its decoded bytes are
 the little-endian uint16 grid: Godot cuts a 16-bit PNG to 8 bits.
@@ -30,6 +40,7 @@ the little-endian uint16 grid: Godot cuts a 16-bit PNG to 8 bits.
 from __future__ import annotations
 
 import argparse
+import heapq
 import io
 import json
 import sys
@@ -37,14 +48,15 @@ import sys
 import numpy as np
 from PIL import Image
 
-from scipy import ndimage
-
 from grid_rule import WATER, as_ring, polygon_window
 from ground_generate import GEO, OUT_ELEVATION, ROOT, derive_extent
 
 PPD = 60
 OUT = ROOT / "data" / "network" / "regions_1m.png"
 FRINGE_MAX = 50  # cells; see the module docstring for the measured blob sizes it sits below
+# The walk's steps: the 5-7 chamfer, near enough to 1 : sqrt(2) and exact in integers, so a tie
+# between two regions is a real tie and the sorted-order rule settles it, not a rounding.
+STEPS = [(dj, di, 7 if dj and di else 5) for dj in (-1, 0, 1) for di in (-1, 0, 1) if dj or di]
 
 
 def grid_meta(extent) -> dict:
@@ -85,8 +97,10 @@ def rasterise(regions: dict, meta: dict) -> tuple[list, np.ndarray]:
 
 
 def fill_fringe(grid: np.ndarray, wet: np.ndarray, max_cells: int = FRINGE_MAX) -> int:
-    """Give each small land blob of no region beside a region the nearest region; in place.
-    Returns the cells filled."""
+    """Give each small land blob of no region beside a region the nearest region it touches,
+    walked over its own land; in place. Returns the cells filled."""
+    from scipy import ndimage  # here: only the fringe needs scipy, and CI's checks job alone has it
+
     regioned = grid != 0
     bare = ~regioned & ~wet
     labels, n = ndimage.label(bare)  # 4-connected: a diagonal step between two blobs keeps them two
@@ -98,46 +112,40 @@ def fill_fringe(grid: np.ndarray, wet: np.ndarray, max_cells: int = FRINGE_MAX) 
     touching[np.unique(labels[near & bare])] = True
     keep = touching & (sizes <= max_cells)
     keep[0] = False
-    fill = keep[labels]
-    if not fill.any():
-        return 0
-    jj, ii = np.nonzero(fill)
-    grid[jj, ii] = nearest_region(grid, jj, ii, max_cells + 1)
-    return int(len(jj))
+    labels[~keep[labels]] = 0
+    return walk_land(grid, labels)
 
 
-def nearest_region(grid: np.ndarray, jj: np.ndarray, ii: np.ndarray, reach: int) -> np.ndarray:
-    """For each cell (jj, ii), the smallest region value among the region cells at the least
-    squared distance, looking out to `reach` cells (a blob of n cells touching a region is
-    never more than n + 1 from it). Rings of equal squared distance are read whole."""
+def walk_land(grid: np.ndarray, labels: np.ndarray) -> int:
+    """Dijkstra from the region cells beside each blob (labels > 0) into it, stepping to the 8
+    neighbours that are cells of the SAME blob (STEPS' costs): a cell takes the region of the
+    least (distance, region index). Only a region touching the blob can start a walk into it, and
+    the walk never leaves the blob's land. Writes the regions into grid; returns the cells."""
     h, w = grid.shape
-    out = np.zeros(len(jj), grid.dtype)
-    todo = np.ones(len(jj), bool)
-    span = np.arange(-reach, reach + 1)
-    dj, di = (a.ravel() for a in np.meshgrid(span, span, indexing="ij"))
-    d2 = dj * dj + di * di
-    order = np.argsort(d2, kind="stable")
-    dj, di, d2 = dj[order], di[order], d2[order]
-    starts = np.flatnonzero(np.r_[True, d2[1:] != d2[:-1]])
-    for a, b in zip(starts, np.r_[starts[1:], len(d2)]):
-        if d2[a] == 0:
+    jj, ii = np.nonzero(labels)
+    heap: list = []
+    for j, i in zip(jj.tolist(), ii.tolist()):
+        for dj, di, cost in STEPS:
+            y, x = j + dj, i + di
+            if 0 <= y < h and 0 <= x < w and grid[y, x]:
+                heap.append((cost, int(grid[y, x]), j, i))
+    heapq.heapify(heap)
+    got: dict = {}
+    while heap:
+        d, region, j, i = heapq.heappop(heap)
+        if (j, i) in got:
             continue
-        idx = np.flatnonzero(todo)
-        if len(idx) == 0:
-            break
-        best = np.full(len(idx), 65536, np.int64)
-        for k in range(a, b):
-            j, i = jj[idx] + dj[k], ii[idx] + di[k]
-            inside = (j >= 0) & (j < h) & (i >= 0) & (i < w)
-            v = np.zeros(len(idx), np.int64)
-            v[inside] = grid[j[inside], i[inside]]
-            best = np.where((v > 0) & (v < best), v, best)
-        found = best < 65536
-        out[idx[found]] = best[found]
-        todo[idx[found]] = False
-    if todo.any():
-        sys.exit("%d fringe cells found no region within %d cells" % (todo.sum(), reach))
-    return out
+        got[(j, i)] = region
+        blob = labels[j, i]
+        for dj, di, cost in STEPS:
+            y, x = j + dj, i + di
+            if 0 <= y < h and 0 <= x < w and labels[y, x] == blob and (y, x) not in got:
+                heapq.heappush(heap, (d + cost, region, y, x))
+    if len(got) != len(jj):
+        sys.exit("%d fringe cells were never reached from a region" % (len(jj) - len(got)))
+    for (j, i), region in got.items():
+        grid[j, i] = region
+    return len(got)
 
 
 def load_wet(meta: dict) -> np.ndarray:
@@ -250,6 +258,17 @@ def selftest() -> int:
     assert fill_fringe(tie, np.zeros((1, 3), bool), 5) == 1 and tie.tolist() == [[2, 1, 1]], tie.tolist()
     tie = np.array([[1, 0, 2]], dtype="<u2")  # either side: the rule, not the scan order
     assert fill_fringe(tie, np.zeros((1, 3), bool), 5) == 1 and tie.tolist() == [[1, 1, 2]], tie.tolist()
+    # A strait: region 2 sits two cells away across the water, region 1 touches the blob on its
+    # own shore four cells off. The blob's land reaches 1 alone, so every cell takes 1.
+    strait = np.array([[1, 0, 0, 0, 0], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2]], dtype="<u2")
+    sea = np.array([[False] * 5, [True] * 5, [False] * 5])
+    assert fill_fringe(strait, sea, 5) == 4 and strait.tolist()[0] == [1, 1, 1, 1, 1], strait.tolist()
+    # Two regions touch one blob that wraps a bay; distance is walked over the blob's land, not
+    # drawn across the bay: the corner cell (row 0, col 3) is nearer region 2 as the crow flies
+    # (d2 8 vs 9), nearer region 1 along the land (15 vs 17).
+    bay = np.array([[1, 0, 0, 0], [0, 0, 0, 0], [0, 2, 0, 0]], dtype="<u2")
+    wet = np.array([[False, False, False, False], [True, True, True, False], [True, False, False, False]])
+    assert fill_fringe(bay, wet, 6) == 6 and bay.tolist() == [[1, 1, 1, 1], [0, 0, 0, 2], [0, 2, 2, 2]], bay.tolist()
     lake = np.array([[1, 1], [1, 0]], dtype="<u2")  # a wet cell inside a region keeps its region
     assert fill_fringe(lake, np.array([[True, False], [False, True]]), 5) == 0 and lake.tolist() == [[1, 1], [1, 0]]
     wide = np.array([[0, 1, 255], [256, 277, 65535]], dtype="<u2")
