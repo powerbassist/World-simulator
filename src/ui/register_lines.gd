@@ -21,13 +21,19 @@ const Region = preload("res://src/core/region.gd")
 ## A line's mode in words (docs/design/v5.4d-words.md E4): its keys are LinesConstants.MODES'.
 const MODE_WORDS := {"motorway": "Motorway", "rail": "Railway", "high_speed": "High-speed"}  # i18n: msgid
 
+## The word for a mode that has none yet.
+const MODE_FALLBACK := "Line"  # i18n: msgid
+
 
 ## A drawn line's name, from a tabled bill row or a register programme: its two end cities and
 ## its mode (words L1). An end may be the partner's city, so every nation's regions are searched.
 static func drawn_name(loader, line: Dictionary) -> String:
-	var sections: Array = line["sections"]
-	return Strings.t("%s – %s, %s") % [_city(loader, String(sections[0]["from"])), _city(loader, String(sections[-1]["to"])),
-		Strings.t(MODE_WORDS[String(line["type"])])]
+	# A mode added to LinesConstants.MODES before its word, or a row with no sections, still reads as a line.
+	var mode := Strings.t(MODE_WORDS.get(String(line.get("type", "")), MODE_FALLBACK))
+	var sections: Array = line.get("sections", [])
+	if sections.is_empty():
+		return mode
+	return Strings.t("%s – %s, %s") % [_city(loader, String(sections[0]["from"])), _city(loader, String(sections[-1]["to"])), mode]
 
 
 static func _city(loader, id: String) -> String:
@@ -35,7 +41,7 @@ static func _city(loader, id: String) -> String:
 		var city = Region.find_city(regions, id)
 		if city != null:
 			return String(city.city_name)
-	return id
+	return Strings.t("Unknown")  # never the raw id: a city outside every loaded region
 
 
 ## The band (Units.band, read once by the caller) as the dot plot's range: from the worst

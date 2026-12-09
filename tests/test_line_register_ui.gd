@@ -15,6 +15,7 @@ const UK = preload("res://src/sim/units_constants.gd")
 const LK = preload("res://src/sim/lines_constants.gd")
 const ProposalNote = preload("res://src/ui/proposal_note.gd")
 const RegisterLines = preload("res://src/ui/register_lines.gd")
+const RegisterMoney = preload("res://src/ui/register_money.gd")
 const RegisterWarning = preload("res://src/ui/register_warning.gd")
 const Region = preload("res://src/core/region.gd")
 const ActsOn = preload("res://src/ui/acts_on.gd")
@@ -54,6 +55,8 @@ func _process(_delta: float) -> bool:
 			for mode in LK.MODES:
 				if not RegisterLines.MODE_WORDS.has(mode):
 					_fail("the mode '%s' has no word" % mode)
+			_check_readable_names()
+			_check_cash_tail()
 			var tabled := FinanceBill.table(_main._state, _main._loader, {FinanceRows.UNITS: [_row()]})
 			if not bool(tabled.get("tabled", false)):
 				_fail("premise: the line did not table: %s" % tabled)
@@ -80,6 +83,34 @@ func _process(_delta: float) -> bool:
 				_fail("the paid-by-default note does not name the line: '%s'" % _text_under(_main._hud.inbox).left(300))
 			_finish()
 	return false
+
+
+## A mode with no word, a row with no sections, and a city no region holds: the name still reads, no crash,
+## and never an internal id (pass 2 of #553).
+func _check_readable_names() -> void:
+	var loader = _main._loader
+	var unknown := RegisterLines.drawn_name(loader, {"type": "maglev", "sections": [_section(FROM, TO, {"plain": 1.0}, {}, {})]})
+	if unknown != "%s – %s, Line" % [Region.find_city(loader.regions.get("FRA", []), FROM).city_name, Region.find_city(loader.regions.get("ITA", []), TO).city_name]:
+		_fail("a mode with no word does not read as a line: '%s'" % unknown)
+	var bare := RegisterLines.drawn_name(loader, {"type": "rail", "sections": []})
+	if bare != "Railway":
+		_fail("a line with no sections is not named by its mode: '%s'" % bare)
+	var lost := RegisterLines.drawn_name(loader, {"type": "rail", "sections": [_section("NOWHERE_x", "NOWHERE_y", {"plain": 1.0}, {}, {})]})
+	if lost.contains("NOWHERE") or lost != "Unknown – Unknown, Railway":
+		_fail("a city in no loaded region shows an internal id: '%s'" % lost)
+
+
+## The chart's years after the opening are dropped for a line (an empty running legend entry) and only for it:
+## a unit programme whose running cost is 0 keeps them.
+func _check_cash_tail() -> void:
+	var unit = RegisterMoney.new()
+	unit.cash_of(25000, 24, 1.0, 0.0, ["Building", "Running cost", "The overrun, paid"])
+	var line = RegisterMoney.new()
+	line.cash_of(25000, 24, 1.0, 0.0, ["Building", "", "The overrun, paid"])
+	if unit.years().size() != line.years().size() + RegisterMoney.YEARS_AFTER:
+		_fail("a unit programme at running 0 lost its years after the opening: %d years against the line's %d" % [unit.years().size(), line.years().size()])
+	unit.free()
+	line.free()
 
 
 func _section(from: String, to: String, km: Dictionary, km_region: Dictionary, km_nation: Dictionary) -> Dictionary:

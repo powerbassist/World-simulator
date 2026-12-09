@@ -41,6 +41,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --play GBR --open register
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --warned --open register   (opened from a region warning)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --programmes --open programmes   (a programme building, its overrun card)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --programmes --line --open programmes   (V5.4d: a drawn rail line voted, its overrun card; a line is no unit)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open programmes   (G3 S4 Building in C: no programme building yet)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --inbox-away --open register   (G3 S4 Register in C: the bill's rail open beside it, the programme's dashed place)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --play DEU --open register   (pass 2 T6 on #447: the press in view with the inbox, a second register)
@@ -843,6 +844,8 @@ var _works_full := false
 ## a programme of that warning voted with its overrun card posted (the Programmes tab).
 var _warned := false
 var _programmes := false
+## V5.4d: with --programmes, the staged programme is a voted drawn line, not a unit order.
+var _line := false
 ## V5.1-d1a (G6): the energy tab's first order armed, through the panel's own signal.
 var _arm_energy := false
 ## V5.1-d1b (G10): a quiet event answered through the Events window, then its month
@@ -976,11 +979,41 @@ func _stage_the_warning() -> void:
 	if not _programmes:
 		return
 	var UK = preload("res://src/sim/units_constants.gd")
+	if _line:
+		_vote_a_line()
+		return
 	var row := {"type": String(note["type"]), "op": UK.OP_BUILD, "rows": [{"region": String(note["region"]), "units": 4}]}
 	var p: Dictionary = preload("res://src/sim/unit_build.gd").open(state, ns, _main._loader, row)
 	var now := int(state.year) * 12 + int(state.month)
 	p["ask"] = {"kind": "overrun", "posted": now, "due": now + UK.UNIT_OVERRUN_WINDOW_MONTHS, "default": UK.OVERRUN_PAY,
 		"eur_m": float(_main._loader.unit_types[String(note["type"])]["overrun_share"]) * float(p["capital_month_eur_m"]) * int(p["months_left"])}
+
+
+## A two-section high-speed line, tabled and voted, its overrun posted: the register's line row (V5.4d).
+func _vote_a_line() -> void:
+	var state = _main._state
+	var ns = state.player()
+	var UK = preload("res://src/sim/units_constants.gd")
+	var LK = preload("res://src/sim/lines_constants.gd")
+	var all := {"plain": 0.0, "rolling": 0.0, "hills": 0.0, "tunnel": 0.0, "water": 0.0}
+	var sections: Array = []
+	for leg in [["FRK_lyon", "FRK_chambery", {"plain": 88.0, "tunnel": 14.0}, {"FRK": 102.0}, {"FRA": 102.0}],
+			["FRK_chambery", "ITC1_turin", {"hills": 103.0, "tunnel": 57.0}, {"FRK": 80.0, "ITC1": 80.0}, {"FRA": 80.0, "ITA": 80.0}]]:
+		var km := all.duplicate()
+		km.merge(leg[2], true)
+		sections.append({"from": leg[0], "to": leg[1], "km": km, "items": [{"kind": "tunnel", "km": float(km["tunnel"])}],
+			"km_region": leg[3], "km_nation": leg[4]})
+	var row := {"kind": LK.KIND_LINE, "type": "high_speed", "op": UK.OP_BUILD, "path": [10, 11, 12], "sections": sections}
+	var FinanceBill = preload("res://src/sim/finance_bill.gd")
+	var FinanceRows = preload("res://src/sim/finance_rows.gd")
+	if not bool(FinanceBill.table(state, _main._loader, {FinanceRows.UNITS: [row]}).get("tabled", false)):
+		push_error("screenshot: --line did not table")
+		return
+	FinanceRows.apply(state, _main._loader, ns, ns.tabled_bill["finance"])
+	ns.tabled_bill = {}
+	var p: Dictionary = ns.unit_programmes[-1]
+	p["overrun"] = {"month": int(p["voted"])}
+	preload("res://src/ui/register_warning.gd").arrive(_main, {"units": preload("res://src/sim/unit_build.gd").tick_month(state, _main._loader)})
 
 
 func _stage_briefing() -> void:
@@ -1331,6 +1364,8 @@ func _init() -> void:
 			_works_full = true
 		elif args[i] == "--warned":
 			_warned = true
+		elif args[i] == "--line":
+			_line = true
 		elif args[i] == "--programmes":
 			_programmes = true
 		elif args[i] == "--arm-energy":

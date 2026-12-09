@@ -38,8 +38,11 @@ func cash_of(start_month: int, build_months: int, estimate_bn: float, running_bn
 	var s0 := start_month - 1
 	var first := s0 / 12
 	var open_at := s0 + build_months
-	# With no running cost the years after the opening would be empty.
-	var last := open_at / 12 + (YEARS_AFTER if running_bn_year > 0.0 else 0)
+	# A drawn line has no running cost, and its caller passes no legend word for one (the empty entry):
+	# the years after the opening would be empty. Keyed on that, never on a zero figure, which a unit
+	# programme can also have.
+	var no_running: bool = legend.size() > 1 and String(legend[1]) == ""
+	var last := open_at / 12 + (0 if no_running else YEARS_AFTER)
 	for year in range(first, last + 1):
 		var capital := 0.0
 		var running := 0.0
