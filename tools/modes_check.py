@@ -39,7 +39,7 @@ UNITS = {
     "station_edge": "EUR_M",
     "max_grade": "ratio",
     "min_radius": "m",
-    "months_per_km": "months_per_km",
+    "planning_to_operation_months_per_km": "months_per_km",
 }
 MARKS = ("V", "P", "N")
 MAX_GRADE = 0.15
