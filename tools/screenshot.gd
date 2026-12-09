@@ -42,6 +42,9 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --warned --open register   (opened from a region warning)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --programmes --open programmes   (a programme building, its overrun card)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --programmes --line --open programmes   (V5.4d: a drawn rail line voted, its overrun card; a line is no unit)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line start --zoom 8 --center 5.4 45.4   (V5.4d I2: the New line sheet, nothing placed)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line live --zoom 16 --center 5.4 45.4   (Lyon to Chambery, the pointer pricing a free point)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line whole --zoom 16 --center 5.4 45.4   (Lyon, Chambery, Grenoble: ready for the finance bill)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open programmes   (G3 S4 Building in C: no programme building yet)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --inbox-away --open register   (G3 S4 Register in C: the bill's rail open beside it, the programme's dashed place)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --play DEU --open register   (pass 2 T6 on #447: the press in view with the inbox, a second register)
@@ -857,6 +860,8 @@ var _warned := false
 var _programmes := false
 ## V5.4d: with --programmes, the staged programme is a voted drawn line, not a unit order.
 var _line := false
+## V5.4d I2: "start", "live" or "whole" -- a line being drawn.
+var _draw_line := ""
 ## V5.1-d1a (G6): the energy tab's first order armed, through the panel's own signal.
 var _arm_energy := false
 ## V5.1-d1b (G10): a quiet event answered through the Events window, then its month
@@ -998,6 +1003,30 @@ func _stage_the_warning() -> void:
 	var now := int(state.year) * 12 + int(state.month)
 	p["ask"] = {"kind": "overrun", "posted": now, "due": now + UK.UNIT_OVERRUN_WINDOW_MONTHS, "default": UK.OVERRUN_PAY,
 		"eur_m": float(_main._loader.unit_types[String(note["type"])]["overrun_share"]) * float(p["capital_month_eur_m"]) * int(p["months_left"])}
+
+
+## V5.4d I2: a line being drawn, its stretches traced here rather than over frames.
+func _stage_draw_line() -> void:
+	for node in _main.get_children():
+		if node.has_method("commit") and node.has_method("is_open"):
+			node.open()
+			var draft = node.draft
+			var city := func(id: String) -> void: draft.add_city(id)
+			if _draw_line != "start":
+				city.call("FRK_lyon")
+				city.call("FRK_chambery")
+			if _draw_line == "whole":
+				city.call("FRK_grenoble")
+			while not draft.step(1000000):
+				pass
+			if _draw_line == "live":
+				var at: Vector2 = _main._map_view.lonlat_to_screen(6.35, 45.52)
+				node._on_hovered(at)
+				while not draft.step(1000000):
+					pass
+				node._tag()
+			return
+	push_error("screenshot: --draw-line found no line mode")
 
 
 ## A two-section high-speed line, tabled and voted, its overrun posted: the register's line row (V5.4d).
@@ -1377,6 +1406,8 @@ func _init() -> void:
 			_warned = true
 		elif args[i] == "--line":
 			_line = true
+		elif args[i] == "--draw-line" and i + 1 < args.size():
+			_draw_line = args[i + 1]
 		elif args[i] == "--programmes":
 			_programmes = true
 		elif args[i] == "--arm-energy":
@@ -1947,6 +1978,8 @@ func _apply_view() -> void:
 		_break_ground(_build)
 	if _warned or _programmes:
 		_stage_the_warning()
+	if _draw_line != "":
+		_stage_draw_line()
 	if _region:
 		_open_the_partition()
 	if _election:

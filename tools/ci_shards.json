@@ -185,6 +185,8 @@
    "tests/test_register_panel.gd",
    "tests/test_register_follow.gd",
    "tests/test_line_register_ui.gd",
+   "tests/test_line_draft.gd",
+   "tests/test_line_mode.gd",
    "tests/test_works_page.gd",
    "tests/test_polling_panel.gd",
    "tests/test_approval_record.gd",

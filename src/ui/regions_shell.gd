@@ -20,6 +20,8 @@ const INBOX_WIDTH := Inbox.WIDTH
 const RegisterPanel = preload("res://src/ui/register_panel.gd")
 const RegisterFollow = preload("res://src/ui/register_follow.gd")
 const Strings = preload("res://src/ui/strings.gd")
+## V5.4d: drawing a line, opened from a region's sheet.
+const LineMode = preload("res://src/ui/line_mode.gd")
 
 
 static func panel(main) -> Control:
@@ -36,7 +38,13 @@ static func panel(main) -> Control:
 	# A load re-runs every registered panel's setup() (main.gd's _on_load_requested), and
 	# Continue is a load over the default game: the overlay follows it there, or a save of
 	# another nation kept the startup nation's regions (the retro review's item 1).
+	var lines = LineMode.new()
+	lines.setup(main)
+	main.add_child(lines)
+	tab.open_line = lines.open
 	tab.rebind = func():
+		# A load drops a line being drawn: its points are the discarded game's.
+		lines.close()
 		bind(main, overlay)
 		# A load with the tab open: the loaded nation framed, not the discarded one's view.
 		if tab.is_visible_in_tree():

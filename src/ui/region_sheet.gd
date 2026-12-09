@@ -19,6 +19,7 @@ const RegionRead = preload("res://src/sim/region_read.gd")
 const Migration = preload("res://src/sim/migration.gd")
 const CK = preload("res://src/sim/character_act_constants.gd")
 const RegionFund = preload("res://src/ui/region_fund.gd")
+const UK = preload("res://src/sim/units_constants.gd")
 const RegisterPanel = preload("res://src/ui/register_panel.gd")
 const RegionVoice = preload("res://src/ui/region_voice.gd")
 const RegionTint = preload("res://src/ui/region_tint.gd")
@@ -63,13 +64,25 @@ static func build(panel, box: Control, ns, region, regions: Array, access: Dicti
 		for text in happening:
 			PanelKit.plain_line(box, text, PanelKit.Tone.PLAIN)
 	# V5.3 c' slice 1: the register's door (section 9, row 0's "Build here").
+	var doors := PanelKit.buttons(box)
 	if panel.open_register.is_valid() and RegisterPanel.can_build_in(panel._loader, ns.id, String(region.id)):
 		var door := PanelKit.sized(Button.new())
 		door.text = Strings.t("Build here")
 		door.set_meta("register_door", true)
 		var id := String(region.id)
 		door.pressed.connect(func() -> void: panel.open_register.call(id))
-		PanelKit.buttons(box).add_child(door)
+		doors.add_child(door)
+	if panel.open_line.is_valid():
+		var new_line := PanelKit.sized(Button.new())
+		new_line.text = Strings.t("New line")
+		new_line.set_meta("new_line", true)
+		new_line.pressed.connect(func() -> void: panel.open_line.call())
+		var building: int = ns.unit_programmes.filter(func(p) -> bool: return p.get("state") == UK.STATE_BUILDING).size()
+		if building >= UK.UNIT_PROGRAMMES_MAX_OPEN:
+			new_line.disabled = true
+			var most := UK.UNIT_PROGRAMMES_MAX_OPEN
+			new_line.tooltip_text = Strings.tn("%d programme is already building, the most at once. A line can be added when one is finished.", "%d programmes are already building, the most at once. A line can be added when one is finished.", most) % most
+		doors.add_child(new_line)
 	RegionFund.build(panel, box, ns, region, regions, access)
 
 
