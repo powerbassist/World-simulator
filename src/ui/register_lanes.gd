@@ -8,7 +8,8 @@ extends Control
 ## ("answer by March 2026", the hourglass in an amber chip): a timeline says when (Design T1 on
 ## #448). Every month is the caller's (the register's).
 ##
-## Rows: [{label, start, opens, due, tag, sub, bar_text, after}] (`after`: other words for the open stretch) with absolute months (year x 12 + month); `sub` is a dim
+## Rows: [{label, start, opens, due, tag, sub, bar_text, after}] (`after`: other words for the open stretch)
+## with absolute months (year x 12 + month); `sub` is a dim
 ## second line under the label, `bar_text` is said inside the build bar, `due` (an absolute month, 0 for none) is
 ## where the ask's mark sits and `tag` its words. Opts (G3 S4, Building in C): label_w (0 for
 ## a chart with no name column), until (an absolute month the axis reaches at least: several small charts share one
