@@ -11,6 +11,8 @@ extends SceneTree
 
 const MapNet = preload("res://src/ui/map_net.gd")
 const MapNetMesh = preload("res://src/ui/map_net_mesh.gd")
+const MapWater = preload("res://src/ui/map_water.gd")
+const MapView = preload("res://src/ui/map_view.gd")
 const MapGround = preload("res://src/ui/map_ground.gd")
 const MapLegend = preload("res://src/ui/map_legend.gd")
 const MapCredits = preload("res://src/ui/map_credits.gd")
@@ -31,6 +33,11 @@ func _init() -> void:
 	_check_switches()
 	_check_widths_and_ground()
 	_check_rivers()
+	_check_river_polygons()
+	_check_hand_over_edges()
+	_check_repair()
+	_check_lines_hand_over()
+	_check_mouths()
 	_check_mesh()
 	_check_lake_holes()
 	_check_spines_gone()
@@ -160,6 +167,197 @@ func _check_rivers() -> void:
 	host.free()
 
 
+## THE HAND-OVER, per reach (legend C): a polygon takes over where its narrowest tenth is the floor
+## stroke, the reach's line carries the same code and leaves, and every other line stays at 0.
+func _check_river_polygons() -> void:
+	for w in [217.0, 423.0, 1170.0, 3027.0]:
+		var z_h: float = 0.75 * (111195.0 / 12.0) / w
+		var got: float = MapNet.hand_code(w) * MapNet.HAND_STEP / 12.0
+		if absf(got - z_h) > MapNet.HAND_STEP / 24.0 + 0.001:
+			_fail("a %s m reach hands over at zoom %.2f, the spec says %.2f" % [w, got, z_h])
+	# Past the map's closest zoom there is no hand-over to give: code 0, not a code nothing reaches.
+	if MapNet.HAND_REACH_PPD != MapView.BASE_SCALE * MapView.MAX_ZOOM:
+		_fail("HAND_REACH_PPD %s is not the map's closest scale %s" % [MapNet.HAND_REACH_PPD, MapView.BASE_SCALE * MapView.MAX_ZOOM])
+	if MapNet.hand_code(0.0) != 0 or MapNet.hand_code(216.0) != 0 or MapNet.hand_code(1.0) != 0 or MapNet.hand_code(217.0) * MapNet.HAND_STEP != MapNet.HAND_REACH_PPD:
+		_fail("hand_code: 217 m is due at the closest zoom, narrower or no width never (got %d, %d)" % [MapNet.hand_code(216.0), MapNet.hand_code(217.0)])
+
+	var water := MapWater.build(MapNet.DIR, MapNet.hand_code)
+	if water["skipped"] != 0:
+		_fail("%d river polygons did not triangulate" % water["skipped"])
+	# No reach loses its line with no polygon to show: it is on every level whose zooms reach its hand-over.
+	var levels := [{}, {}, {}]
+	var widths := {}
+	var features := 0
+	for file in MapWater.FILES:
+		for feature in JSON.parse_string(FileAccess.get_file_as_string(MapNet.DIR + file))["features"]:
+			var props: Dictionary = feature["properties"]
+			features += 1
+			levels[int(props["lod"]) - 1][props["reach"]] = true
+			widths[props["reach"]] = float(props["w_p10_m"])
+	if water["count"][0] + water["count"][1] + water["count"][2] != features:
+		_fail("the polygon meshes hold %s polygons, the files %d" % [water["count"], features])
+	var tops := [MapWater.LEVEL_TOPS[0], MapWater.LEVEL_TOPS[1], 32.0]
+	var gaps := 0
+	for reach in widths:
+		for level in 3:
+			if MapNet.hand_code(widths[reach]) * MapNet.HAND_STEP <= 12.0 * tops[level] and not levels[level].has(reach):
+				gaps += 1
+	if gaps != 0:
+		_fail("%d times a reach is due at a level that has no polygon for it" % gaps)
+
+	var host := Control.new()
+	var net := MapNet.new()
+	net.attach(host)
+	net.build()
+	var lines := {}  ## hand code -> true, off the river line mesh
+	var mesh := net.mesh_of("river")
+	for surface in mesh.get_surface_count():
+		for c: Color in mesh.surface_get_arrays(surface)[Mesh.ARRAY_COLOR]:
+			lines[roundi(c.g * 255.0)] = true
+	var want := {0: true}
+	for feature in JSON.parse_string(FileAccess.get_file_as_string(MapNet.DIR + "rivers_ne.geojson"))["features"]:
+		var reach := String(feature["properties"].get("reach", ""))
+		if widths.has(reach):
+			want[MapNet.hand_code(widths[reach])] = true
+	if want.size() < 2 or lines.size() != want.size() or not lines.has_all(want.keys()):
+		_fail("the river lines carry hand codes %s, want %s" % [lines.keys(), want.keys()])
+
+	# ONE LEVEL a zoom, over the lines and under the waterways, on the River switch.
+	var t := Transform2D(Vector2(36, 0), Vector2(0, -36), Vector2.ZERO)
+	var node := net.layer_node("river_poly")
+	for case in [[3.0, 0], [4.0, 0], [8.0, 1], [12.0, 1], [20.0, 2]]:
+		net.project(t, 12.0 * case[0], case[0], 1.0)
+		if not node.visible or net.mesh_of("river_poly") != net._water["meshes"][case[1]]:
+			_fail("zoom %s does not draw polygon level %d" % [case[0], case[1] + 1])
+	if not (net.layer_node("river").get_index() < node.get_index() and node.get_index() < net.layer_node("waterway").get_index()):
+		_fail("the river polygons are not between the river lines and the waterways")
+	for param in ["px_per_deg", "hand_step"]:
+		var value = node.material.get_shader_parameter(param)
+		if value == null or value != net.layer_node("river").material.get_shader_parameter(param):
+			_fail("line and polygon read a different %s: their hand-over would not be one threshold" % param)
+	net.set_row("river", false)
+	net.project(t, 96.0, 8.0, 1.0)
+	if node.visible:
+		_fail("the River switch leaves the polygons drawn")
+
+	# THE SAME WATER: the polygon asks MapNet.water_color, as the lake does (the lake takes its wash).
+	for ground in [0.0, 1.0]:
+		net.project(t, 96.0, 8.0 + ground, ground)
+		var poly: Color = (net._layer("river_poly")["image"] as Image).get_pixel(0, 0)
+		var lake: Color = (net._layer("lake")["image"] as Image).get_pixel(0, 0)
+		var ink := MapNet.water_color(ground)
+		if not poly.is_equal_approx(ink) or not lake.is_equal_approx(Color(ink, ink.a * MapNet.LAKE_SHARE)):
+			_fail("ground %s: polygon %s and lake %s are not water_color %s" % [ground, poly, lake, ink])
+	host.free()
+
+
+## A REACH LEAVES ITS LINE ONLY FOR A WHOLE POLYGON: one finest part that will not triangulate
+## keeps the line, and a reach too narrow to be due at any zoom draws no polygon over it.
+func _check_hand_over_edges() -> void:
+	var dir := "user://map_net_hand/"
+	DirAccess.make_dir_recursive_absolute(dir)
+	var good := [[[0.0, 0.0], [0.1, 0.0], [0.1, 0.1], [0.0, 0.1], [0.0, 0.0]]]
+	var bad := [[[0.0, 0.0], [0.1, 0.0], [0.0, 0.0]]]
+	var features: Array = []
+	for row: Array in [["split", 300.0, good], ["split", 300.0, bad], ["whole", 300.0, good], ["narrow", 100.0, good]]:
+		features.append({"properties": {"reach": row[0], "w_p10_m": row[1], "lod": 3}, "geometry": {"type": "Polygon", "coordinates": row[2]}})
+	for k in MapWater.FILES.size():
+		FileAccess.open(dir + MapWater.FILES[k], FileAccess.WRITE).store_string(JSON.stringify({"features": features if k == 0 else []}))
+	var water := MapWater.build(dir, MapNet.hand_code)
+	for file: String in MapWater.FILES:
+		DirAccess.remove_absolute(dir + file)
+	DirAccess.remove_absolute(dir)
+	if water["hand"] != {"whole": MapNet.hand_code(300.0)}:
+		_fail("hand-over %s: only the reach whose polygons all built may leave its line" % water["hand"])
+	if water["skipped"] != 1 or water["count"][2] != 2:
+		_fail("the synthetic set drew %d and skipped %d, want 2 (not the narrow one) and 1" % [water["count"][2], water["skipped"]])
+
+
+## A SELF-CROSSING RING KEEPS ITS WATER: both lobes of a bow-tie, and the body (not only the
+## hole) of a ring whose loop closes inside itself.
+func _check_repair() -> void:
+	var at := Vector2(10.0, 45.0)
+	for case: Array in [
+			["bow-tie", [Vector2(0, 0), Vector2(10, 10), Vector2(10, 0), Vector2(0, 10)], 50.0, 50.0],
+			["looped", [Vector2(0, 0), Vector2(10, 0), Vector2(10, 10), Vector2(0, 10), Vector2(0, 1), Vector2(3, 3), Vector2(7, 3), Vector2(7, 7), Vector2(3, 7), Vector2(0, -1)], 99.4, 99.4]]:
+		var ring := PackedVector2Array()
+		for p: Vector2 in case[1]:
+			ring.append(at + p / 1000.0)
+		var area := 0.0
+		for part: Array in MapWater.triangulated(ring):
+			for t in range(0, part[1].size(), 3):
+				var a: Vector2 = part[0][part[1][t]]
+				area += absf((part[0][part[1][t + 1]] - a).cross(part[0][part[1][t + 2]] - a)) * 0.5 * 1e6
+		if area < case[2] * 0.98 or area > case[3] * 1.02:
+			_fail("the repaired %s has area %.2f, want %.0f to %.0f" % [case[0], area, case[2], case[3]])
+
+
+## THE LINE THAT LEAVES IS THE RIGHT ONE, AT FULL INK: every code sits on its own reach's line,
+## whose class is by then at least the polygon's width (Design, #548: no pop). The two shaders
+## test that code from opposite sides; headless draws nothing, so their text is the pin.
+func _check_lines_hand_over() -> void:
+	var hand: Dictionary = MapWater.build(MapNet.DIR, MapNet.hand_code)["hand"]
+	var at := {}  ## data point -> {the codes the lines through it may carry}
+	for feature in JSON.parse_string(FileAccess.get_file_as_string(MapNet.DIR + "rivers_ne.geojson"))["features"]:
+		var geometry: Dictionary = feature["geometry"]
+		for line in (geometry["coordinates"] if geometry["type"] == "MultiLineString" else [geometry["coordinates"]]):
+			for p: Vector2 in MapWater.points(line):
+				at.get_or_add(p, {})[int(hand.get(String(feature["properties"].get("reach", "")), 0))] = true
+	var net := MapNet.new()
+	net.build()
+	var mesh := net.mesh_of("river")
+	var wrong := 0
+	var faint := 0
+	var kept := 0
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var verts: PackedVector2Array = arrays[Mesh.ARRAY_VERTEX]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in verts.size():
+			var code := roundi(colors[i].g * 255.0)
+			if code == 0:
+				if at.has(verts[i]) and not at[verts[i]].has(0):
+					kept += 1
+				continue
+			if at.has(verts[i]) and not at[verts[i]].has(code):
+				wrong += 1
+			if MapNet.river_stroke(MapNet.RIVER_CLASS_M[roundi(colors[i].r * 255.0)], code * MapNet.HAND_STEP).y < 0.6:
+				faint += 1
+	if wrong != 0:
+		_fail("%d line vertices carry another reach's hand code" % wrong)
+	if faint != 0:
+		_fail("%d line vertices are under 0.6 ink where their polygon takes over: a pop" % faint)
+	if kept == 0:
+		_fail("no handed line keeps a mouth on a lake: the Dnipro stops short of the Kyiv reservoir again")
+	for pin: Array in [["map_net.gdshader", "px_per_deg >= hand"], ["map_net_water.gdshader", "px_per_deg < round(COLOR.g * 255.0) * hand_step"]]:
+		if not FileAccess.get_file_as_string("res://src/ui/" + pin[0]).contains(pin[1]):
+			_fail("%s no longer tests '%s': line and polygon would not swap at one zoom" % pin)
+
+
+## A LINE ENDING ON A LAKE KEEPS ITS STRETCH TO THE BANK, from either end; the rest leaves.
+func _check_mouths() -> void:
+	var lake := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+	var bank := PackedVector2Array([Vector2(0.4, 1.2), Vector2(0.6, 1.2), Vector2(0.6, 3), Vector2(0.4, 3)])
+	var line := PackedVector2Array([Vector2(0.5, 0.99), Vector2(0.5, 2.0)])
+	var back := line.duplicate()
+	back.reverse()
+	for pts: PackedVector2Array in [line, back]:
+		var kept := PackedVector2Array()
+		var gone := PackedVector2Array()
+		for part: Array in MapWater.split_mouths(pts, MapWater.boxed([bank]), MapWater.boxed([lake])):
+			(gone if part[1] else kept).append_array(part[0])
+		if kept.is_empty() or gone.is_empty() or not (kept.has(Vector2(0.5, 0.99)) and gone.has(Vector2(0.5, 2.0))):
+			_fail("a line off a lake split into kept %s, handed %s" % [kept, gone])
+		elif absf(Array(kept).map(func(v: Vector2): return v.y).max() - 1.2) > 0.002:
+			_fail("the mouth ends at %s, not at the bank (y 1.2)" % [kept])
+	var dry: Array = MapWater.split_mouths(PackedVector2Array([Vector2(5, 1), Vector2(5, 2)]), MapWater.boxed([bank]), MapWater.boxed([lake]))
+	if dry.size() != 1 or not dry[0][1]:
+		_fail("a line that ends on no lake was cut: %s" % [dry])
+	var short: Array = MapWater.split_mouths(PackedVector2Array([Vector2(0.5, 0.99), Vector2(0.5, 1.1)]), MapWater.boxed([bank]), MapWater.boxed([lake]))
+	if short.size() != 1 or short[0][1]:
+		_fail("a line that never meets its polygon must stay a line: %s" % [short])
+
+
 ## A lake's island stays dry: the bridged ring triangulates to the outer area less the
 ## hole's, on a synthetic square and on every holed lake of the file.
 func _check_lake_holes() -> void:
@@ -176,7 +374,7 @@ func _check_lake_holes() -> void:
 
 	var square := func(x: float, y: float, s: float) -> Array:
 		return [[x, y], [x + s, y], [x + s, y + s], [x, y + s], [x, y]]
-	var ring := MapNet.bridged([square.call(0.0, 0.0, 10.0), square.call(4.0, 4.0, 2.0)])
+	var ring := MapWater.bridged([square.call(0.0, 0.0, 10.0), square.call(4.0, 4.0, 2.0)])
 	if absf(_area(ring) - 96.0) > 0.001:
 		_fail("a square with a 2x2 hole triangulates to area %f, want 96" % _area(ring))
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://data/network/lakes_ne.geojson"))
@@ -186,10 +384,10 @@ func _check_lake_holes() -> void:
 		if coords.size() < 2:
 			continue
 		holed += 1
-		var want := absf(_shoelace(MapNet._points(coords[0])))
+		var want := absf(_shoelace(MapWater.points(coords[0])))
 		for k in range(1, coords.size()):
-			want -= absf(_shoelace(MapNet._points(coords[k])))
-		var got := _area(MapNet.bridged(coords))
+			want -= absf(_shoelace(MapWater.points(coords[k])))
+		var got := _area(MapWater.bridged(coords))
 		if absf(got - want) > want * 0.02:
 			_fail("a holed lake triangulates to %f, want %f" % [got, want])
 	if holed == 0:
@@ -296,10 +494,9 @@ func _check_legend() -> void:
 		{"id": "esa_worldcover", "credit": "WC", "layers": ["landcover"]},
 		{"id": "european_union", "credit": "EU", "layers": []}]
 	var all_on := {"road": true, "river": true, "cover": true}
-	if MapCredits.text_for(all_on) != "BM · NE · EG · WC":
-		_fail("the strip with roads and cover on reads '%s'" % MapCredits.text_for(all_on))
-	if MapCredits.text_for(all_on, true) != "BM · NE · EG · OSM · WC":
-		_fail("the OSM credit is not in the strip when its polygons are drawn")
+	# The river switch draws the OSM polygons, so ODbL's credit comes with it.
+	if MapCredits.text_for(all_on) != "BM · NE · EG · OSM · WC":
+		_fail("the strip with roads, rivers and cover on reads '%s'" % MapCredits.text_for(all_on))
 	# The borders are always drawn, so Natural Earth and EuroGeographics (both draw them) are always in; the wash is not.
 	if MapCredits.text_for({}) != "BM · NE · EG":
 		_fail("with every switch off the strip is not the photograph and the border sources: '%s'" % MapCredits.text_for({}))
@@ -310,6 +507,8 @@ func _check_legend() -> void:
 	var real := MapCredits.text_for({"cover": true})
 	if not real.begins_with("NASA Blue Marble · Natural Earth") or not real.contains("ESA WorldCover") or real.contains("OpenStreetMap"):
 		_fail("the real data/credits.json gives the strip '%s'" % real)
+	if not MapCredits.text_for({"river": true}).contains("OpenStreetMap"):
+		_fail("the rivers are on and the strip does not credit OpenStreetMap")
 	var all_text := "\n".join(_texts())
 	if all_text.contains("EuroGeographics"):
 		_fail("the plate still carries the credit line; it left for the strip")
