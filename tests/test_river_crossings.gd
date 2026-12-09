@@ -12,8 +12,8 @@ extends SceneTree
 ## search's test can price: a west-east segment across each meets exactly one stretch.
 
 const DIR := "res://data/network/"
-const STRETCHES := 3717
-const KM_NAVIGABLE := 35891.8
+const STRETCHES := 3745
+const KM_NAVIGABLE := 35538.7
 const KM_OTHER := 34042.4
 const KM_LAKE := 2559.7
 const SURFACES_EGM := 490
@@ -109,7 +109,8 @@ func _check_surfaces(main: Dictionary, side: Dictionary) -> void:
 		_expect(table.keys().size() == reaches.size(), "%s: a surface without a class" % pair[1])
 		for r in reaches:
 			_expect(table.get(r, "") in CLASSES, "%s has no class" % r)
-	_expect(not main.has("reaches") and main["reach_class"].keys().all(func(k): return not str(k).begins_with("osm-")), "an OSM id in the EGM file")
+	_expect(main["reach_class"].keys().all(func(k): return not str(k).begins_with("osm-")), "an OSM id in the EGM file")
+	_expect(main["features"].all(func(f): return not str(f["properties"].get("reach", "")).begins_with("osm-")), "an OSM reach on a stretch")
 
 
 ## Two west-east segments, one across the Elbe (navigable) and one across the Ebro (other).

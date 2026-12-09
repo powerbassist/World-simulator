@@ -99,13 +99,15 @@ class Lakes:
                    for x0, y0, x1, y1, rings in self.polys)
 
 
-def flip_short(values, km):
-    """A run under SHORT_KM between two runs of one other value takes it, the first such first."""
+def flip_short(values, km, only=None):
+    """A run under SHORT_KM between two runs of one other value takes it, the first such first.
+    `only`: take it only when that is the value the run takes (the waterway pass merges a gap in
+    the cover, never turns river-covered water back into a second line)."""
     values = list(values)
     while True:
         runs = rp.runs_of(values, km)
         for n in range(1, len(runs) - 1):
-            if runs[n][3] < SHORT_KM and runs[n - 1][0] == runs[n + 1][0]:
+            if runs[n][3] < SHORT_KM and runs[n - 1][0] == runs[n + 1][0] and only in (None, runs[n - 1][0]):
                 values[runs[n][1]:runs[n][2]] = [runs[n - 1][0]] * (runs[n][2] - runs[n][1])
                 break
         else:
@@ -166,7 +168,7 @@ def make(rivers, waterways, navigable_names, lakes):
         for points in net.lines_of(f["geometry"]):
             pieces = list(rp.densify(points))
             km_each = [x[2] for x in pieces]
-            beside = flip_short([along_river.along(a, b) for a, b, _, _ in pieces], km_each)
+            beside = flip_short([along_river.along(a, b) for a, b, _, _ in pieces], km_each, only=True)
             states = ["lake" if lake.inside((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
                       else ("beside" if b_ else "navigable") for (a, b, _, _), b_ in zip(pieces, beside)]
             for state, kept, length in stretches(pieces, states):
@@ -301,6 +303,14 @@ def selftest():
     parts = [line(10.5, 50.004, 10.7, 50.004), line(10.83, 50.004, 10.92, 50.004)]
     rows, _ = make([river], parts, [], [])
     assert [r["properties"]["class"] for r in rows] == ["other", "navigable", "other"], rows
+    # A river-covered stretch of a waterway (a 6 km wander of the river line) is never written again as a
+    # second line, even between two uncovered runs: the gap in cover is merged, the cover is not undone.
+    # (the river leaves the waterway on both sides and runs along it for 6 km between).
+    wander = line(10.0, 50.0, 10.35, 50.0)
+    wander["geometry"]["coordinates"] = [[10.0, 50.1], [10.15, 50.0], [10.235, 50.0], [10.35, 50.1]]
+    rows, _ = make([wander], [line(10.0, 50.0, 10.35, 50.0)], [], [])
+    middle = [r for r in rows if r["properties"]["src"] == "egm" and min(x for x, _ in r["geometry"]["coordinates"]) < 10.2 < max(x for x, _ in r["geometry"]["coordinates"])]
+    assert not middle and any(r["properties"]["src"] == "egm" for r in rows), rows
     # A waterway named by the Natural Earth row (the Dnipro) is navigable whole, with no waterway line.
     rows, _ = make([line(30.0, 50.0, 30.5, 50.0, name="Dnipro")], [], ["Dnipro"], [])
     assert [r["properties"]["class"] for r in rows] == ["navigable"]
