@@ -251,8 +251,9 @@ func _check_river_polygons() -> void:
 	# The wash rises with the paper: half at ground 0, the polygon's own strength at 1, never past it.
 	if not is_equal_approx(MapNet.lake_share(0.0), MapNet.LAKE_SHARE) or not is_equal_approx(MapNet.lake_share(1.0), 1.0):
 		_fail("the lake's wash is not half on the photograph and full on the paper: %s, %s" % [MapNet.lake_share(0.0), MapNet.lake_share(1.0)])
-	if MapNet.lake_share(0.78) <= MapNet.lake_share(0.74) or MapNet.lake_share(0.78) >= MapNet.lake_share(0.80):
-		_fail("the lake's wash does not rise with the ink's blend between 0.74 and 0.80")
+	var mid := (MapNet.INK_FROM + MapNet.INK_TO) / 2.0
+	if MapNet.lake_share(mid) <= MapNet.lake_share(MapNet.INK_FROM) or MapNet.lake_share(mid) >= MapNet.lake_share(MapNet.INK_TO):
+		_fail("the lake's wash does not rise with the ink's blend between INK_FROM and INK_TO")
 	host.free()
 
 

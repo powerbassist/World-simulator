@@ -185,7 +185,8 @@ func _draw_sample(sample: Control, kind: String) -> void:
 			# The floor stroke at full opacity (the faint floor is nothing on a dark sheet), straight: no wave, no icon (the author, 2026-12-06).
 			sample.draw_line(Vector2(0, mid.y), Vector2(SAMPLE.x, mid.y), water, river_sample_px())
 		"lake":
-			sample.draw_rect(Rect2(Vector2(0, 0), SAMPLE), Color(water, water.a * MapNet.LAKE_SHARE))
+			# The sheet's samples are the photograph look (ground 0), so the half wash, read beside water_color(0.0).
+			sample.draw_rect(Rect2(Vector2(0, 0), SAMPLE), Color(water, water.a * MapNet.lake_share(0.0)))
 		"cover":
 			for i in 4:  # trees, open land, built-up, bare ground
 				sample.draw_rect(Rect2(Vector2(i * SAMPLE.x / 4.0, 0), Vector2(SAMPLE.x / 4.0, SAMPLE.y)), GroundCover.CLASSES[i]["swatch"])
