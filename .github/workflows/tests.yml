@@ -208,6 +208,10 @@ jobs:
         run: |
           python tools/river_crossings.py selftest
           python tools/river_crossings.py check
+      - name: Mode table (selftest, and data/network/modes.json has every cell, a unit and a mark; no Godot)
+        run: |
+          python tools/modes_check.py selftest
+          python tools/modes_check.py check
       - name: Register geometry sources (each data/regions _source names its real source; no data)
         run: python tools/import_data.py --check-sources
       - name: Voice pipeline selftest (no network)
