@@ -30,6 +30,8 @@ const FinanceRowsUi = preload("res://src/ui/finance_rows.gd")
 const WindowManager = preload("res://src/ui/window_manager.gd")
 const AnswerRow = preload("res://src/ui/answer_row.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const Lines = preload("res://src/sim/lines.gd")
+const RegisterLines = preload("res://src/ui/register_lines.gd")
 const HOURGLASS := "res://assets/icons/ui/hourglass.svg"
 
 ## The empty page's next step (Design T5 on #448): regions_shell opens Register on it.
@@ -125,7 +127,8 @@ func _refresh() -> void:
 		lede.text = tr_n("%d programme building.", "%d programmes building.", building.size()) % building.size()
 		if not asks.is_empty():
 			lede.text += " " + tr_n("%d question waits for you.", "%d questions wait for you.", asks.size()) % asks.size()
-		PanelKit.plain_line(words, tr("Every unit voted is built over its months, then open at a running cost for good."), PanelKit.Tone.DIM)
+		if building.any(func(p): return not Lines.is_line(p)):  # a drawn line has no units and no running cost
+			PanelKit.plain_line(words, tr("Every unit voted is built over its months, then open at a running cost for good."), PanelKit.Tone.DIM)
 	if not asks.is_empty():
 		# The one date on the page: amber is for a date to answer by (Building in C).
 		var first_due: int = asks.map(func(c): return _last_month(c)).min()  # the earliest: the one that lapses first
@@ -169,13 +172,18 @@ func _lane(p: Dictionary, due: int) -> Dictionary:
 	var left := int(p["months_left"])
 	var built := maxi(0, int(p.get("paid_month", int(p["voted"]) - 1)) - int(p["voted"]) + 1)
 	var paid := float(p["paid_eur_m"]) / 1000.0
-	return {"label": _name(p), "start": int(p["voted"]), "opens": UnitPrice.opens_at(p), "due": due,
+	var lane := {"label": _name(p), "start": int(p["voted"]), "opens": UnitPrice.opens_at(p), "due": due,
 		"tag": tr("answer by %s") % _month(due) if due > 0 else "",
 		"sub": tr("paid %s of %s") % [EffectsStrip.size_text(paid, 2), EffectsStrip.size_text(paid + float(p["capital_month_eur_m"]) * left / 1000.0, 2)],
 		"bar_text": tr("building · %d of %d months") % [built, built + left]}
+	if Lines.is_line(p):
+		lane["after"] = tr("open")  # no running cost to say
+	return lane
 
 
 func _name(p: Dictionary) -> String:
+	if Lines.is_line(p):
+		return RegisterLines.drawn_name(_loader, p)
 	var names: Array = []
 	var units := 0
 	for r in p.get("rows", []):
@@ -263,10 +271,11 @@ func _answer(row: Control, copy: Dictionary, a: Dictionary, until: int) -> Butto
 	var answer_id := String(a["id"])
 	col.move_child(PanelKit.heading(col, _answer_label(answer_id)), 0)
 	# The units each answer keeps, as squares (a Shrink outlines the ones it cuts).
-	var squares := RegisterUnits.new()
-	squares.set_meta("units_" + answer_id, true)
-	col.add_child(squares)
-	squares.setup(int(a["units"]), _units(copy))
+	if not Lines.is_line(copy):
+		var squares := RegisterUnits.new()
+		squares.set_meta("units_" + answer_id, true)
+		col.add_child(squares)
+		squares.setup(int(a["units"]), _units(copy))
 	var chart := RegisterLanes.new()
 	chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chart.set_meta("answer_chart_" + answer_id, true)
@@ -333,16 +342,20 @@ func _bill_if_paid(parent: Control, copy: Dictionary) -> void:
 		return
 	var left := int(pay["months_left"])
 	var capital := float(pay["capital_month_eur_m"]) * left
-	var q: Dictionary = UnitPrice.quote(_state, _state.player(), _loader, {"type": copy["type"], "op": copy["op"], "rows": copy["rows"]})
 	# Its programme in the title: two asks' bills are told apart (pass 2 T2 on #448).
 	var card := PanelKit.sheet(parent, tr("The year's bill if you pay · %s") % _name(copy))
 	var bill = RegisterMoney.new()
 	bill.set_meta("bill_if_paid", true)
-	# Its running cost lands on a spending line: that line's hue, never the accent (Diane's R4 on #443).
-	bill.running_color = FinanceRowsUi.line_color(String(Units.row(_loader, String(copy["type"])).get("line", "")))
+	var running := 0.0
+	var running_word := ""  # a drawn line has no running cost, so no legend entry for one
+	if not Lines.is_line(copy):
+		var q: Dictionary = UnitPrice.quote(_state, _state.player(), _loader, {"type": copy["type"], "op": copy["op"], "rows": copy["rows"]})
+		running = float(q.get("running_eur_m_year", 0.0)) / 1000.0
+		running_word = tr("Running cost")
+		# Its running cost lands on a spending line: that line's hue, never the accent (Diane's R4 on #443).
+		bill.running_color = FinanceRowsUi.line_color(String(Units.row(_loader, String(copy["type"])).get("line", "")))
 	card.add_child(bill)
-	bill.cash_of(UnitPrice.now(_state), left, capital / 1000.0, float(q.get("running_eur_m_year", 0.0)) / 1000.0,
-		[tr("Building"), tr("Running cost"), tr("The overrun, paid")])
+	bill.cash_of(UnitPrice.now(_state), left, capital / 1000.0, running, [tr("Building"), running_word, tr("The overrun, paid")])
 	bill.mark_overrun(float(copy["ask"]["eur_m"]) / maxf(capital, 1e-9))
 
 
@@ -371,7 +384,9 @@ func _answer_label(id: String) -> String:
 
 ## What an answer makes of the programme, from its outcome (UnitOverrun.outcome's fields): the units it keeps and
 ## when it opens (the figure over it says the money or the months); a lost Union share has its own line.
-func _answer_says(_copy: Dictionary, a: Dictionary) -> String:
+func _answer_says(copy: Dictionary, a: Dictionary) -> String:
+	if Lines.is_line(copy):
+		return tr("Opens %s.") % _month(int(a["opens"]))
 	return tr_n("%d unit, opens %s.", "%d units, opens %s.", int(a["units"])) % [int(a["units"]), _month(int(a["opens"]))]
 
 

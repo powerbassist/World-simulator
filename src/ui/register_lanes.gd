@@ -8,7 +8,7 @@ extends Control
 ## ("answer by March 2026", the hourglass in an amber chip): a timeline says when (Design T1 on
 ## #448). Every month is the caller's (the register's).
 ##
-## Rows: [{label, start, opens, due, tag, sub, bar_text}] with absolute months (year x 12 + month); `sub` is a dim
+## Rows: [{label, start, opens, due, tag, sub, bar_text, after}] (`after`: other words for the open stretch) with absolute months (year x 12 + month); `sub` is a dim
 ## second line under the label, `bar_text` is said inside the build bar, `due` (an absolute month, 0 for none) is
 ## where the ask's mark sits and `tag` its words. Opts (G3 S4, Building in C): label_w (0 for
 ## a chart with no name column), until (an absolute month the axis reaches at least: several small charts share one
@@ -151,7 +151,7 @@ func _draw() -> void:
 		draw_dashed_line(Vector2(b, mid - bar_h * 0.5), Vector2(end, mid - bar_h * 0.5), UiTheme.TEXT_DIM, 1.0, DASH)
 		draw_dashed_line(Vector2(b, mid + bar_h * 0.5), Vector2(end, mid + bar_h * 0.5), UiTheme.TEXT_DIM, 1.0, DASH)
 		if _label_w > 0.0:  # a small chart has no room for the words: its card says them
-			draw_string(font, Vector2(b + 6.0, mid + fs * 0.35), Strings.t("open, running cost"), HORIZONTAL_ALIGNMENT_LEFT,
+			draw_string(font, Vector2(b + 6.0, mid + fs * 0.35), String(r.get("after", Strings.t("open, running cost"))), HORIZONTAL_ALIGNMENT_LEFT,  # i18n: row-ok the caller translated it
 				maxf(end - b - 8.0, 0.0), fs, UiTheme.TEXT_DIM)
 		if int(r.get("due", 0)) > 0:
 			_tag(ask_x(i), top + tag_h * 0.5, String(r.get("tag", "")), font, fs)

@@ -26,6 +26,8 @@ const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const RegionFunds = preload("res://src/sim/region_funds.gd")
 const Units = preload("res://src/sim/units.gd")
+const Lines = preload("res://src/sim/lines.gd")
+const RegisterLines = preload("res://src/ui/register_lines.gd")
 const UnitsK = preload("res://src/sim/units_constants.gd")
 
 ## How many projects a list names before it counts the rest; one left over is named, never counted.
@@ -173,6 +175,9 @@ static func fell(state, loader, bill: Dictionary, withdrawn := false) -> String:
 		regions[String(region.id)] = String(region.region_name)
 	var names := PackedStringArray()
 	for programme in bill.get(FinanceRows.UNITS, []):
+		if Lines.is_line(programme):
+			names.append(RegisterLines.drawn_name(loader, programme))
+			continue
 		var where := PackedStringArray()
 		for row in programme.get("rows", []):
 			where.append(String(regions.get(String(row["region"]), row["region"])))
