@@ -36,6 +36,8 @@ func _init() -> void:
 	_check_waypoint_order()
 	_check_tunnel_or_round()
 	_check_tally()
+	_check_orientation()
+	_check_tie()
 	_check_regions()
 	_check_outside()
 	_check_nation_mask()
@@ -218,6 +220,45 @@ func _check_tally() -> void:
 			tunnel_km += float(it["km"])
 	if absf(tunnel_km - float(km["tunnel"])) > 1e-6:
 		_fail("tunnel items sum to %.4f km, the tunnel class holds %.4f" % [tunnel_km, km["tunnel"]])
+
+
+## QA on #547 (survivor): row 0 is the grid's SOUTH edge, as the bake and the loader lay it
+## (lat0 is the bottom row's latitude); a search that read rows from the north would put
+## every km by region and nation in the mirrored place, which north-south test regions hide.
+func _check_orientation() -> void:
+	var search = RouteSearch.new(_flat_grid(120, 60, 100, {}))
+	var step := 1.0 / 60.0
+	var checks := {Vector2i(0, 0): Vector2(5.0, 45.0), Vector2i(60, 30): Vector2(6.0, 45.5),
+		Vector2i(0, 59): Vector2(5.0, 45.0 + 59.0 * step)}
+	for cell in checks:
+		var at: Vector2 = search.lonlat_of(cell)
+		if not at.is_equal_approx(checks[cell]):
+			_fail("cell %s is at %s, not %s: row 0 is the south edge" % [cell, at, checks[cell]])
+		if search.cell_of(checks[cell].x, checks[cell].y) != cell:
+			_fail("%s is cell %s, not %s" % [checks[cell], search.cell_of(checks[cell].x, checks[cell].y), cell])
+
+
+## QA on #547 (survivor): on a tie the search's own expansion order picks the path, and
+## a pinned path is what keeps it the probe's. The grid straddles the equator (row 5 at 0
+## degrees), so the rows above and below have the same km a degree: a water cell on the row
+## forces a detour round it, north or south, at exactly the same cost (and in a column,
+## east or west). The pin is the side
+## the neighbour order and the heap's equal-key order choose today; reversed, the line goes
+## round the other side.
+func _check_tie() -> void:
+	var grid := _flat_grid(3, 11, 100, {Vector2i(1, 5): RK.WATER})
+	grid["lat0"] = -5.0 / 60.0
+	var search = RouteSearch.new(grid)
+	var r := _run(search, {"points": [Vector2i(0, 5), Vector2i(2, 5)], "mode": PROBE_MODE})
+	var cells: Array = r.get("cells", [])
+	if cells != [Vector2i(0, 5), Vector2i(1, 4), Vector2i(2, 5)]:
+		_fail("the tie round the water goes by %s, not (1, 4), its south side" % [cells])
+	# East or west round a water cell in a column: a degree of longitude has the same km on
+	# either side of it, so this tie needs no equator.
+	var column := RouteSearch.new(_flat_grid(11, 3, 100, {Vector2i(5, 1): RK.WATER}))
+	cells = _run(column, {"points": [Vector2i(5, 0), Vector2i(5, 2)], "mode": PROBE_MODE}).get("cells", [])
+	if cells != [Vector2i(5, 0), Vector2i(4, 1), Vector2i(5, 2)]:
+		_fail("the tie round the water in a column goes by %s, not (4, 1), its west side" % [cells])
 
 
 ## km per region and per nation, from rings passed in the request: two square regions split

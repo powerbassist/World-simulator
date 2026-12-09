@@ -31,6 +31,9 @@ extends RefCounted
 ## contract is the player's until card S6 splits it.
 
 const LK = preload("res://src/sim/lines_constants.gd")
+# The search's own class multipliers and open-water figure: the price reads the table the
+# search costs a route with, never a copy.
+const RK = preload("res://src/sim/route_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 
 
@@ -111,9 +114,10 @@ static func quote(ns, loader, row: Dictionary, competence: float) -> Dictionary:
 		var km: Dictionary = s["km"]
 		var open_km := 0.0
 		var open_plain := 0.0
-		for c in LK.CLASS_MULTS:
+		for i in RK.CLASS_MULTS.size():
+			var c: String = RK.CLASS_NAMES[i]
 			open_km += float(km.get(c, 0.0))
-			open_plain += float(km.get(c, 0.0)) * float(LK.CLASS_MULTS[c])
+			open_plain += float(km.get(c, 0.0)) * float(RK.CLASS_MULTS[i])
 		var items: Array = []
 		if open_km > 0.0:
 			items.append({"kind": "open", "km": open_km, "eur": roundi(open_plain * price)})
@@ -125,7 +129,7 @@ static func quote(ns, loader, row: Dictionary, competence: float) -> Dictionary:
 					longest = maxf(longest, float(it["km"]))
 					it["eur"] = roundi(float(it["km"]) * float(mode["tunnel"]) * price)
 				"water":
-					it["eur"] = roundi(float(it["km"]) * LK.WATER_MULT * price)
+					it["eur"] = roundi(float(it["km"]) * RK.WATER_MULT * price)
 				"bridge":
 					it["eur"] = roundi(float(LK.BRIDGE_PLAIN_KM[String(it["class"])]) * price)
 				_:
