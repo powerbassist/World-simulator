@@ -90,7 +90,8 @@ const LAND_PAPER := Color(0.20, 0.14, 0.09, 0.92)
 const TIE_PHOTO := Color(0.20, 0.17, 0.13, 1.0)
 const TIE_PAPER := Color(0.93, 0.88, 0.74, 1.0)
 ## Water, the one hue: pale on the dark sea and photograph, slate on the paper. Lakes
-## take it washed at half.
+## take it washed at half over the photograph and rise to full on the paper, where the river
+## polygons draw at full strength, so a ribbon meets its lake in one strength (card B, #548).
 const WATER_PHOTO := Color(0.647, 0.847, 0.886, 0.95)  # look A's #A5D8E2: less saturated, off the accent's blue
 const WATER_PAPER := Color(0.078, 0.247, 0.314, 0.95)  # look A's #143F50, 4.8:1 on the paper
 const LAKE_SHARE := 0.5
@@ -139,7 +140,9 @@ func _init() -> void:
 
 ## The mesh layers, as children of the map control in draw order. Called once, from
 ## map_view._ensure_layers(), so they sit behind its own draw and above the roster.
-func attach(host: Control) -> void:
+## `lines`, the roster's lines node, is moved to just above the lake: a lake is full water on the paper
+## ground, so a national border across it stays drawn (#555, Design T1). The rivers and the rest draw over it.
+func attach(host: Control, lines: Node2D = null) -> void:
 	_host = host
 	for spec in LAYERS + BADGES:
 		var layer := _layer(String(spec["id"]))
@@ -152,6 +155,8 @@ func attach(host: Control) -> void:
 		node.material = layer["material"]
 		layer["node"] = node
 		host.add_child(node)
+	if lines != null:
+		host.move_child(lines, _layer("lake")["node"].get_index())  # the lake shifts down one as the lines leave from under it
 
 
 ## Reads the files and builds every mesh and glyph list. Missing or unreadable files
@@ -322,6 +327,11 @@ static func ink_share(ground_alpha: float) -> float:
 	return smoothstep(INK_FROM, INK_TO, ground_alpha)
 
 
+## The lake's strength: the half wash over the photograph, full on the paper (the ink's own blend).
+static func lake_share(ground_alpha: float) -> float:
+	return lerpf(LAKE_SHARE, 1.0, ink_share(ground_alpha))
+
+
 static func land_color(ground_alpha: float) -> Color:
 	return LAND_PHOTO.lerp(LAND_PAPER, ink_share(ground_alpha))
 
@@ -341,7 +351,7 @@ func _sync_palettes(zoom: float, ground_alpha: float) -> void:
 		if image == null:
 			continue
 		if id == "lake":
-			image.set_pixel(0, 0, Color(water, water.a * LAKE_SHARE))
+			image.set_pixel(0, 0, Color(water, water.a * lake_share(ground_alpha)))
 		elif id == "river_poly":
 			image.set_pixel(0, 0, water)  # a river's line past its floor, so the swap is not seen
 		elif id == "river":

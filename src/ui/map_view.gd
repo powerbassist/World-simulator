@@ -495,7 +495,7 @@ func _ensure_layers() -> void:
 	_lines_node.material = _roster_line_material
 	_ground_material = MapGround.material()
 	_ground_node.material = _ground_material
-	_net.attach(self)
+	_net.attach(self, _lines_node)
 	_outline.attach(self, _lines_node, _roster_line_material, _net.layer_node("road"))
 
 
