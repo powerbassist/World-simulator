@@ -8,7 +8,6 @@ extends SceneTree
 const RouteSearch = preload("res://src/sim/route_search.gd")
 const RK = preload("res://src/sim/route_constants.gd")
 const ElevationLoader = preload("res://src/core/loaders/elevation_loader.gd")
-const Region = preload("res://src/core/region.gd")
 
 ## The probe's own rule, passed explicitly so the pin does not move the day T4's real
 ## grades replace the stand-ins in route_constants.gd.
@@ -43,13 +42,13 @@ func _init() -> void:
 	_check_nation_mask()
 	_check_inland_water()
 	_check_refusals()
-	_check_rings_rebuilt()
+	_check_no_graze()
 	_check_loader()
 	_report()
 
 
 func _check_leaf() -> void:
-	for path in ["res://src/sim/route_search.gd", "res://src/sim/route_regions.gd"]:
+	for path in ["res://src/sim/route_search.gd"]:
 		var text := FileAccess.get_file_as_string(path)
 		for forbidden in ["game_state.gd", "data_loader.gd", "src/ui/", "loaders/"]:
 			if text.contains(forbidden):
@@ -261,47 +260,88 @@ func _check_tie() -> void:
 		_fail("the tie round the water in a column goes by %s, not (4, 1), its west side" % [cells])
 
 
-## km per region and per nation, from rings passed in the request: two square regions split
-## at longitude 5.5; every km lands in one of them.
+## km per region and per nation, read off the region raster the mask reads (S2b: ONE geometry;
+## the polygon tally at step midpoints put a few km of a masked Dunkirk-Longwy line in Belgium).
+## Half of each step goes to each end cell's region. Grid 60 x 10, region W1 (NAT_W) left of
+## column `split`, then E1 (NAT_E), or land of no region (k 0), or the sea.
+func _split_grid(split: int, east: String) -> Dictionary:
+	var sea := {}
+	if east == "sea":
+		for j in 10:
+			for i in range(split, 60):
+				sea[Vector2i(i, j)] = RK.WATER
+	var grid := _flat_grid(60, 10, 100, sea)
+	var rg := PackedByteArray()
+	rg.resize(60 * 10 * 2)
+	for j in 10:
+		for i in 60:
+			rg.encode_u16((j * 60 + i) * 2, 1 if i < split else (2 if east == "region" else 0))
+	grid["region"] = rg
+	grid["region_ids"] = ["W1", "E1"]
+	return grid
+
+
 func _check_regions() -> void:
-	var west := [[PackedVector2Array([Vector2(4.0, 44.0), Vector2(5.5, 44.0), Vector2(5.5, 48.0), Vector2(4.0, 48.0)])]]
-	var east := [[PackedVector2Array([Vector2(5.5, 44.0), Vector2(8.0, 44.0), Vector2(8.0, 48.0), Vector2(5.5, 48.0)])]]
-	var search = RouteSearch.new(_flat_grid(60, 10, 100, {}))
-	var r := _run(search, {"points": [Vector2i(2, 5), Vector2i(58, 5)], "mode": PROBE_MODE,
-		"rings": {"W1": west, "E1": east}, "region_nation": {"W1": "NAT_W", "E1": "NAT_E"}})
+	var nations := {"W1": "NAT_W", "E1": "NAT_E"}
+	var ends := [Vector2i(2, 5), Vector2i(58, 5)]
+	var r := _run(RouteSearch.new(_split_grid(30, "region")), {"points": ends, "mode": PROBE_MODE, "region_nation": nations})
 	var by_region: Dictionary = r["km_region"]
+	var total := _line_km(r)
+	if absf(float(by_region.get("W1", 0.0)) + float(by_region.get("E1", 0.0)) - total) > 1e-6:
+		_fail("km per region %s do not sum to the line's %.3f km" % [by_region, total])
+	# Cells 2-29 are W1, 30-58 E1: 27 whole steps in W1, 28 in E1, the step across halved.
+	var step_km := total / 56.0
+	if absf(float(by_region.get("W1", 0.0)) - 27.5 * step_km) > 1e-6:
+		_fail("W1 holds %.4f km, expected 27.5 steps of %.4f: half of each step to each end cell" % [float(by_region.get("W1", 0.0)), step_km])
+	if r["km_nation"].get("NAT_W", -1.0) != by_region.get("W1") or r["km_nation"].get("NAT_E", -1.0) != by_region.get("E1"):
+		_fail("km per nation %s do not follow the regions %s" % [r["km_nation"], by_region])
+	# Land no region holds is counted apart, never dropped; the sea is no one's and is in the
+	# water class: region km + unassigned + the sea's km are the line's km.
+	var half := _run(RouteSearch.new(_split_grid(30, "none")), {"points": ends, "mode": PROBE_MODE, "region_nation": nations})
+	if float(half.get("km_unassigned", 0.0)) <= 0.0 \
+			or absf(float(half["km_region"].get("W1", 0.0)) + float(half.get("km_unassigned", 0.0)) - _line_km(half)) > 1e-6:
+		_fail("a line half on land of no region: W1 %s + unassigned %s, the line %.3f km"
+			% [half["km_region"].get("W1"), half.get("km_unassigned"), _line_km(half)])
+	var wet := _run(RouteSearch.new(_split_grid(30, "sea")), {"points": [ends[0], Vector2i(40, 5)], "mode": PROBE_MODE,
+		"region_nation": nations})
+	# 38 steps, cells 2-29 on land: 27.5 steps in W1 (the step to the shore is water class but
+	# half of it is the shore cell's), the rest at sea, nowhere.
+	if float(wet.get("km_unassigned", -1.0)) != 0.0 or float(wet["km"]["water"]) <= 0.0 \
+			or wet["km_region"].keys() != ["W1"] \
+			or absf(float(wet["km_region"]["W1"]) - 27.5 * _line_km(wet) / 38.0) > 1e-6:
+		_fail("a line out to sea: regions %s, sea %s, unassigned %s, the line %.3f km"
+			% [wet["km_region"], wet["km"]["water"], wet.get("km_unassigned"), _line_km(wet)])
+	# No raster: no region is known, so none is named (the mask refuses such a grid itself).
+	var bare := _run(RouteSearch.new(_flat_grid(60, 10, 100, {})), {"points": ends, "mode": PROBE_MODE})
+	if not (bare["km_region"] as Dictionary).is_empty() or not (bare["km_nation"] as Dictionary).is_empty():
+		_fail("a grid with no region raster named regions %s, nations %s" % [bare["km_region"], bare["km_nation"]])
+	var bad := _run(RouteSearch.new(_flat_grid(60, 10, 100, {})), {"points": [Vector2(2, 5), Vector2i(58, 5)], "mode": PROBE_MODE})
+	if bad.get("ok", true) or bad.get("reason", "") != "bad_point":
+		_fail("a Vector2 point returned %s, expected {ok: false, reason: bad_point}" % [bad])
+
+
+## The graze (QA's RECORD on #547): a masked line is tallied on the cells the mask let it use,
+## so it names no third nation, however close it runs. _nation_grid(true): the way round runs
+## along the third nation's edge, row 15 against row 14.
+func _check_no_graze() -> void:
+	var nations := {"A": "N1", "B": "N2", "C": "N3", "D": "N1"}
+	var r := _run(RouteSearch.new(_nation_grid(true)), {"points": [Vector2i(2, 5), Vector2i(27, 5)], "mode": PROBE_MODE,
+		"home": "N1", "region_nation": nations})
+	var on_edge := false
+	for c in r.get("cells", []):
+		on_edge = on_edge or (c.x >= 10 and c.x < 20 and c.y == 15)
+	if not on_edge:
+		_fail("the way round does not run along the third nation's edge: the graze pin pins nothing")
+	var by_nation: Dictionary = r.get("km_nation", {})
+	if by_nation.has("N3") or absf(float(by_nation.get("N1", 0.0)) + float(by_nation.get("N2", 0.0)) - _line_km(r)) > 1e-6:
+		_fail("a masked line names %s, the line %.3f km: only home and partner" % [by_nation, _line_km(r)])
+
+
+func _line_km(r: Dictionary) -> float:
 	var total := 0.0
 	for k in r["km"].values():
 		total += float(k)
-	if absf(float(by_region.get("W1", 0.0)) + float(by_region.get("E1", 0.0)) - total) > 1e-6:
-		_fail("km per region %s do not sum to the line's %.3f km" % [by_region, total])
-	if float(by_region.get("W1", 0.0)) <= 0.0 or float(by_region.get("E1", 0.0)) <= 0.0:
-		_fail("a line across two regions credits only %s" % [by_region])
-	if r["km_nation"].get("NAT_W", -1.0) != by_region.get("W1") or r["km_nation"].get("NAT_E", -1.0) != by_region.get("E1"):
-		_fail("km per nation %s do not follow the regions %s" % [r["km_nation"], by_region])
-	# Land no region holds is counted apart, never dropped: with the east region gone, its km
-	# are km_unassigned and the line's km still add up.
-	var half := _run(search, {"points": [Vector2i(2, 5), Vector2i(58, 5)], "mode": PROBE_MODE, "rings": {"W1": west}})
-	if float(half.get("km_unassigned", 0.0)) <= 0.0 			or absf(float(half["km_region"].get("W1", 0.0)) + float(half.get("km_unassigned", 0.0)) - total) > 1e-6:
-		_fail("a line half outside every region: W1 %s + unassigned %s, the line %.3f km"
-			% [half["km_region"].get("W1"), half.get("km_unassigned"), total])
-	var bad := _run(search, {"points": [Vector2(2, 5), Vector2i(58, 5)], "mode": PROBE_MODE})
-	if bad.get("ok", true) or bad.get("reason", "") != "bad_point":
-		_fail("a Vector2 point returned %s, expected {ok: false, reason: bad_point}" % [bad])
-	# The boxed lookup gives Region.region_at_lonlat()'s answer, an enclave in a host's hole
-	# included (the host's id sorts first, so a box test that skipped the hole would return it).
-	var host := [[PackedVector2Array([Vector2(4.0, 44.0), Vector2(8.0, 44.0), Vector2(8.0, 48.0), Vector2(4.0, 48.0)]),
-		PackedVector2Array([Vector2(5.0, 45.0), Vector2(6.0, 45.0), Vector2(6.0, 46.0), Vector2(5.0, 46.0)])]]
-	var enclave := [[PackedVector2Array([Vector2(5.0, 45.0), Vector2(6.0, 45.0), Vector2(6.0, 46.0), Vector2(5.0, 46.0)])]]
-	var rings := {"A_host": host, "Z_enclave": enclave}
-	_run(search, {"points": [Vector2i(2, 5), Vector2i(58, 5)], "mode": PROBE_MODE, "rings": rings})
-	for x in range(0, 50):
-		for y in range(0, 50):
-			var at := Vector2(3.9 + x * 0.09, 43.9 + y * 0.09)
-			var want := Region.region_at_lonlat(rings, at.x, at.y)
-			if search._regions.region_at(rings, at) != want:
-				_fail("the boxed lookup at %s gives %s, region_at_lonlat %s" % [at, search._regions.region_at(rings, at), want])
-				return
+	return total
 
 
 ## The line stays inside two nations: home and the nation of the first point outside it (the
@@ -417,27 +457,13 @@ func _check_refusals() -> void:
 		var r := _run(RouteSearch.new(stale), {"points": points, "mode": PROBE_MODE, "home": "N1", "region_nation": nations})
 		if r.get("ok", true) or r.get("reason", "") != "bad_region_raster":
 			_fail("a region index past region_ids (from %s) returned %s, expected bad_region_raster" % [points[0], r.get("reason")])
+	var unmasked := _run(RouteSearch.new(stale), {"points": ends, "mode": PROBE_MODE, "region_nation": nations})
+	if unmasked.get("ok", true) or unmasked.get("reason", "") != "bad_region_raster":
+		_fail("a region index past region_ids on a line with no home returned %s, expected bad_region_raster" % [unmasked.get("reason")])
 	for mode in [{"max_grade": 0.1}, {"tunnel": 6.0}, {"max_grade": "steep", "tunnel": 6.0}]:
 		var r := _run(RouteSearch.new(_flat_grid(10, 10, 100, {})), {"points": [Vector2i(1, 1), Vector2i(8, 8)], "mode": mode})
 		if r.get("ok", true) or r.get("reason", "") != "bad_mode":
 			_fail("the mode %s returned %s, expected bad_mode" % [mode, r.get("reason")])
-
-
-## The region boxes follow the rings a request brings, even one Dictionary changed in place at
-## its size (pass 2 on #547): with two regions swapped, every km still lands in a region.
-func _check_rings_rebuilt() -> void:
-	var west := [[PackedVector2Array([Vector2(4.0, 44.0), Vector2(5.5, 44.0), Vector2(5.5, 48.0), Vector2(4.0, 48.0)])]]
-	var east := [[PackedVector2Array([Vector2(5.5, 44.0), Vector2(8.0, 44.0), Vector2(8.0, 48.0), Vector2(5.5, 48.0)])]]
-	var rings := {"W1": west, "E1": east}
-	var search = RouteSearch.new(_flat_grid(60, 10, 100, {}))
-	var request := {"points": [Vector2i(2, 5), Vector2i(58, 5)], "mode": PROBE_MODE, "rings": rings}
-	var before := _run(search, request)
-	rings["W1"] = east
-	rings["E1"] = west
-	var after := _run(search, request)
-	if float(after.get("km_unassigned", -1.0)) != 0.0 \
-			or absf(float(after["km_region"].get("W1", 0.0)) - float(before["km_region"].get("E1", 0.0))) > 1e-9:
-		_fail("rings changed in place were read through old boxes: %s, unassigned %s" % [after.get("km_region"), after.get("km_unassigned")])
 
 
 func _check_outside() -> void:

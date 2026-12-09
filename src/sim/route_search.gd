@@ -10,7 +10,7 @@ extends RefCounted
 ##   while not search.step(h, 8000): (next frame)
 ##   var r: Dictionary = search.result(h)
 ##
-## A LEAF: it takes the grid and the rings as data and writes no state. ONE job runs at a
+## A LEAF: it takes the grid as data and writes no state. ONE job runs at a
 ## time: start() replaces the running one, whose handle then finishes at once, empty. The
 ## caller holds the newest handle; a drag that moves on simply starts again.
 ##
@@ -29,7 +29,6 @@ extends RefCounted
 
 const RK = preload("res://src/sim/route_constants.gd")
 const Heap = preload("res://src/sim/route_heap.gd")
-const RouteRegions = preload("res://src/sim/route_regions.gd")
 
 var _q: PackedByteArray
 var _w := 0
@@ -37,13 +36,12 @@ var _h := 0
 var _lon0 := 0.0
 var _lat0 := 0.0
 var _step := 0.0
-## Optional: each cell's region as an index into _region_ids (u16, 0 = none), for the mask.
+## Optional: each cell's region as an index into _region_ids (u16, 0 = none), for the mask
+## and the tally's km per region and nation (S2b: one geometry for both).
 var _rg := PackedByteArray()
 var _region_ids: Array = []
 var _handle := 0
 var _job: Dictionary = {}
-## The tally's km per region and nation, and its region boxes (route_regions.gd).
-var _regions = RouteRegions.new()
 
 
 func _init(grid: Dictionary) -> void:
@@ -77,8 +75,8 @@ static func relief_class(grade: float, max_grade: float) -> int:
 
 
 ## Starts a search through `request.points` (cells, in order) for `request.mode`
-## ({max_grade, tunnel}); optional `rings` (loader.region_rings' shape) and
-## `region_nation` ({region id: nation id}) give the result its km per region and nation.
+## ({max_grade, tunnel}); on a grid with a region raster, optional `region_nation`
+## ({region id: nation id}) gives the result its km per nation.
 func start(request: Dictionary) -> int:
 	_handle += 1
 	_job = {"handle": _handle, "request": request, "points": request.get("points", []),
@@ -102,7 +100,6 @@ func start(request: Dictionary) -> int:
 		_end({"ok": false, "reason": "no_region_raster"})
 	if _job["result"].is_empty() and request.has("home"):
 		_nation_mask(points, String(request["home"]), request.get("region_nation", {}))
-	_job["rings_key"] = (request.get("rings", {}) as Dictionary).hash()
 	return _handle
 
 
@@ -147,10 +144,7 @@ func step(handle: int, budget_usec: int) -> bool:
 	var t0 := Time.get_ticks_usec()
 	while _job["result"].is_empty():
 		if _job.has("tally"):
-			if _regions.pending(_job["tally"]["rings"], int(_job["rings_key"])):
-				_regions.box_unit(_job["tally"]["rings"], int(_job["rings_key"]))
-			else:
-				_tally_step()
+			_tally_step()
 		elif _job["s"].is_empty():
 			_setup_leg()
 		else:
@@ -319,8 +313,8 @@ func _finish_leg(s: Dictionary) -> void:
 	for name in RK.CLASS_NAMES:
 		km[name] = 0.0
 	var request: Dictionary = _job["request"]
-	_job["tally"] = {"k": 1, "last": "", "max_grade": float(request.get("mode", RK.MODES["rail"])["max_grade"]),
-		"rings": request.get("rings", {}), "region_nation": request.get("region_nation", {}),
+	_job["tally"] = {"k": 1, "max_grade": float(request.get("mode", RK.MODES["rail"])["max_grade"]),
+		"region_nation": request.get("region_nation", {}),
 		"r": {"ok": true, "reason": "", "cells": cells, "cost_km": _job["cost"], "expanded": _job["expanded"],
 			"legs": _job["legs"], "km": km, "items": [], "km_region": {}, "km_nation": {}, "km_unassigned": 0.0}}
 	if cells.size() < 2:
@@ -328,8 +322,11 @@ func _finish_leg(s: Dictionary) -> void:
 
 
 ## One step of the found path, re-priced under the search's own rule: km by class, one item
-## per run of tunnel or open-water steps, and km per region and nation by the step's midpoint
-## (route_regions.gd, sliced like the search).
+## per run of tunnel or open-water steps, and km per region and nation, half of the step to
+## each end cell's region in the raster the mask reads. ONE geometry (S2b): the polygons at
+## the step's midpoint, which this read before, put a few km of a masked line in the third
+## nation it skirted (Dunkirk-Longwy, 4.4 km in Belgium), and Lines.refusal() refuses a line
+## that names a third nation.
 func _tally_step() -> void:
 	var t: Dictionary = _job["tally"]
 	var r: Dictionary = t["r"]
@@ -354,8 +351,33 @@ func _tally_step() -> void:
 			items.back()["to"] = b
 		else:
 			items.append({"kind": kind, "km": d, "from": a, "to": b})
-	_regions.tally(t, r, (lonlat_of(a) + lonlat_of(b)) * 0.5, d, cls)
+	if not (_tally_cell(t, a, d * 0.5) and _tally_cell(t, b, d * 0.5)):
+		_job.erase("tally")
+		_end({"ok": false, "reason": "bad_region_raster"})  # a stale sidecar, on a line with no home
+		return
 	t["k"] = k + 1
 	if k + 1 == cells.size():
 		_job.erase("tally")
 		_end(r)
+
+
+## `d` km onto the tally for the cell `c`'s region and its nation; land no region holds is
+## km_unassigned, the sea is no one's. No raster, no region named. False on a stale sidecar.
+func _tally_cell(t: Dictionary, c: Vector2i, d: float) -> bool:
+	if _rg.is_empty():
+		return true
+	var r: Dictionary = t["r"]
+	var off := (c.y * _w + c.x) * 2
+	var k := _rg.decode_u16(off)
+	if k > _region_ids.size():
+		return false
+	if k == 0:
+		if _q.decode_u16(off) != RK.WATER:
+			r["km_unassigned"] = float(r["km_unassigned"]) + d
+		return true
+	var id := String(_region_ids[k - 1])
+	r["km_region"][id] = float(r["km_region"].get(id, 0.0)) + d
+	var nation := String((t["region_nation"] as Dictionary).get(id, ""))
+	if nation != "":
+		r["km_nation"][nation] = float(r["km_nation"].get(nation, 0.0)) + d
+	return true
