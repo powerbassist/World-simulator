@@ -28,6 +28,7 @@ func _init() -> void:
 		return
 	_test_two_cities_make_one_section()
 	_test_a_slice_stops_at_its_budget()
+	_test_a_dragged_pass_stays_a_pass()
 	_test_a_stop_splits_and_a_pass_does_not()
 	_test_a_line_must_end_in_a_city()
 	_test_a_point_outside_the_nation_is_refused()
@@ -83,6 +84,15 @@ func _test_two_cities_make_one_section() -> void:
 	_check(Lines.refusal(draft.ns(), row) == "", "Lines takes the row: %s" % Lines.refusal(draft.ns(), row))
 	var q := UnitPrice.quote(draft.state(), draft.ns(), _loader, row)
 	_check(bool(q.get("ok", false)) and int(q.get("estimate_eur", 0)) > 0, "the row is priced: %s" % q.get("ok"))
+
+
+func _test_a_dragged_pass_stays_a_pass() -> void:
+	var draft = _draft()
+	draft.add_city(_city("Lyon"))
+	draft.add_city(_city("Grenoble"))
+	draft.set_stop(1, false)
+	_check(draft.move(1, Vector2.ZERO, _city("Grenoble")) and not draft.points[1]["stop"], "a drag keeps a pass")
+	_check(draft.move(1, Vector2.ZERO, _city("Nice")) and not draft.points[1]["stop"], "on another city too")
 
 
 ## The search never runs whole inside a frame: a short budget leaves a long stretch unfinished.

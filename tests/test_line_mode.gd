@@ -72,6 +72,11 @@ func _process(_delta: float) -> bool:
 			_check(_main._stack.top() == ScreenStack.PLACEMENT, "on the placement rank")
 			_check(not _main._windows.is_open("region") and not _main._hud.inbox.visible, "the map is clear, the sheet in the inbox's place")
 			_frame_on("Lyon")
+			_main._map_view.set_zoom_for_test(1.0)
+			_click_city("FRA", "Lyon")
+			_check(_lines.draft.points.is_empty() and _lines.layer.tag_text() == ["Zoom in to pick a city."],
+				"too far out to pick a city, and says so: %s" % [_lines.layer.tag_text()])
+			_frame_on("Lyon")
 		7:
 			_click_city("ITA", "Turin")
 			_check(_lines.draft.points.is_empty(), "a foreign city is refused (the home-only ruling)")
@@ -97,7 +102,8 @@ func _process(_delta: float) -> bool:
 			_main._windows.open("region")
 		11:
 			_check(not _lines.sheet.visible and not _lines.layer.visible, "a tab covers the draft")
-			_main._windows.close_all()
+			_main._stack.cancel()
+			_check(_main._windows.open_ids().is_empty() and _lines.is_open(), "Escape closes the tab, not the draft")
 		13:
 			_check(_lines.sheet.visible and _lines.draft.points.size() == 2, "which waits behind it")
 			var key := InputEventKey.new()

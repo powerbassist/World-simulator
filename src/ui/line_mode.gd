@@ -30,6 +30,8 @@ var _key: PanelContainer
 var _confirm
 var _drawn := -1
 var _looked := -1
+var _month := -1
+var _covered := false
 ## The pointer, for the tag: its screen spot, the point it would make, the refusal if none.
 var _at := Vector2.ZERO
 var _next: Dictionary = {}
@@ -68,6 +70,7 @@ func open() -> void:
 	area.add_child(_key)
 	_wire()
 	_main._stack.hold(ScreenStack.PLACEMENT, escape)
+	_covered = false
 	_drawn = -1
 
 
@@ -127,6 +130,13 @@ func _process(_delta: float) -> void:
 	var covered: bool = not _main._windows.open_ids().is_empty()
 	for node in [layer, sheet, _key]:
 		node.visible = not covered
+	# Hidden, the draft holds no rank: Escape and the letters are the tab's.
+	if covered != _covered:
+		_covered = covered
+		if covered:
+			_main._stack.release(ScreenStack.PLACEMENT)
+		else:
+			_main._stack.hold(ScreenStack.PLACEMENT, escape)
 	if covered:
 		return
 	_main._hud.inbox.visible = false
@@ -136,6 +146,11 @@ func _process(_delta: float) -> void:
 		close()
 		return
 	draft.step(BUDGET_USEC)
+	# The price and the opening years are read against today.
+	var month: int = _main._state.year * 12 + _main._state.month
+	if month != _month:
+		_month = month
+		_drawn = -1
 	if draft.revision != _drawn:
 		_drawn = draft.revision
 		sheet.refusal = ""
@@ -199,7 +214,8 @@ func _would_click(at: Vector2) -> void:
 	if city != "" and draft.city(city) == null:
 		_refused = tr("Start in a city of %s.") % home if draft.points.is_empty() else tr("For now a line stays inside %s.") % home
 	elif draft.points.is_empty() and city == "":
-		_refused = tr("Start in a city.")
+		var near: bool = _main._map_view._zoom >= _main._map_view.CITY_MIN_ZOOM
+		_refused = tr("Start in a city.") if near else tr("Zoom in to pick a city.")
 	elif draft.index_of_city(city) >= 0:
 		return  # a city already on the line is not a target
 	else:
@@ -222,11 +238,12 @@ func _on_clicked(at: Vector2) -> void:
 	if _next.is_empty():
 		_tag()
 		return
-	_look([])
+	# The point first: clearing the pointer's line first would drop the stretch just traced.
 	if _next["city"] != "":
 		draft.add_city(_next["city"])
 	else:
 		draft.add_point(_next["lonlat"])
+	_look([])
 	_next = {}
 
 
@@ -242,14 +259,10 @@ func _on_dragged(index: int, at: Vector2) -> void:
 	_at = at
 	sheet.dragging = true
 	var under := _under(at)
-	var city: String = under[0]
-	var p: Dictionary = {} if city != "" and (draft.city(city) == null or draft.index_of_city(city) not in [-1, index]) \
-		else draft.point_at(under[1], city)
-	if p.is_empty() or (index == 0 and city == ""):
+	var p: Dictionary = draft.moved(index, under[1], under[0])
+	if p.is_empty():
 		_look([])
 	else:
-		if city != "" and index > 0:
-			p["stop"] = draft.points[index]["stop"] or draft.points[index]["city"] == ""
 		var through: Array = draft.points.duplicate()
 		through[index] = p
 		_look(through)
@@ -260,10 +273,9 @@ func _on_dropped(index: int, at: Vector2) -> void:
 	_grabbed = -1
 	sheet.dragging = false
 	var under := _under(at)
-	var through: Array = draft.preview
-	_look([])
-	if not through.is_empty():
+	if not draft.preview.is_empty():
 		draft.move(index, under[1], under[0])
+	_look([])
 	layer.show_tag(Vector2.ZERO, [])
 	_drawn = -1
 

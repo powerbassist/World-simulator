@@ -122,10 +122,20 @@ func index_of_city(city_id: String) -> int:
 	return -1
 
 
-func move(i: int, lonlat: Vector2, city_id := "") -> bool:
+## Point `i` as a drag to there would leave it, {} where it may not go: the start stays a
+## city, a city already on the line is not a target, and a passed city stays passed.
+func moved(i: int, lonlat: Vector2, city_id := "") -> Dictionary:
 	var p := point_at(lonlat, city_id)
-	# The start stays a city, and a city already on the line is not a target.
 	if p.is_empty() or (i == 0 and city_id == "") or (index_of_city(city_id) >= 0 and index_of_city(city_id) != i):
+		return {}
+	if i > 0 and city_id != "" and points[i]["city"] != "":
+		p["stop"] = points[i]["stop"]
+	return p
+
+
+func move(i: int, lonlat: Vector2, city_id := "") -> bool:
+	var p := moved(i, lonlat, city_id)
+	if p.is_empty():
 		return false
 	remember()
 	points[i] = p

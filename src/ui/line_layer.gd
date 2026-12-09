@@ -13,7 +13,6 @@ extends Control
 ## through the map's own pan_by().
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
-const PanelKit = preload("res://src/ui/panel_kit.gd")
 
 signal hovered(at: Vector2)
 signal left
@@ -155,7 +154,8 @@ func _process(_delta: float) -> void:
 func _draw() -> void:
 	if draft == null or _map == null:
 		return
-	for lonlat in rings:
+	# Below this zoom the map draws no city and its hit test finds none.
+	for lonlat in rings if _map._zoom >= _map.CITY_MIN_ZOOM else []:
 		var at := _screen(lonlat)
 		draw_arc(at, RING_R, 0.0, TAU, 24, CASING, 3.5)
 		draw_arc(at, RING_R, 0.0, TAU, 24, UiTheme.TEXT, 1.5)
