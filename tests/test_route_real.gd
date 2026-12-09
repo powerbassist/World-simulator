@@ -70,6 +70,9 @@ func _run(points: Array, home: String) -> Dictionary:
 
 
 func _cell(id: String, nation: String) -> Vector2i:
+	if not _city.has(id):
+		_fail("no city %s in the register" % id)  # a missing id fails here, never a script error in _init
+		return Vector2i(-1, -1)
 	var ll: Vector2 = _city[id]
 	return _search.city_cell(ll.x, ll.y, nation, _rn)
 
@@ -120,6 +123,12 @@ func _check_city_cells() -> void:
 			_fail("%s snaps to %s, which is '%s', not %s land" % [c[0], cell, _nation_at(cell), c[1]])
 		if maxi(absi(cell.x - raw.x), absi(cell.y - raw.y)) > 3:
 			_fail("%s snaps %s cells away" % [c[0], maxi(absi(cell.x - raw.x), absi(cell.y - raw.y))])
+	# Out of a snapped cell: a home line leaves it, so a snap onto a cut-off sliver of home land
+	# would fail here (pass 2 on #560). Konstanz (its own cell Swiss) and Zadar (a sea cell).
+	for c in [["DE1_konstanz", "DE2_munich", "DEU"], ["HR03_zadar", "HR03_split", "HRV"]]:
+		var r := _run([_cell(c[0], c[2]), _cell(c[1], c[2])], c[2])
+		if not r.get("ok", false) or (r["km_nation"] as Dictionary).keys() != [c[2]]:
+			_fail("%s to %s: %s, km by nation %s, expected %s alone" % [c[0], c[1], r.get("reason"), r.get("km_nation"), c[2]])
 	var konstanz: Vector2 = _city["DE1_konstanz"]
 	if _nation_at(_search.cell_of(konstanz.x, konstanz.y)) != "CHE":
 		_fail("Konstanz's own cell is no longer Swiss: the snap pin pins nothing")

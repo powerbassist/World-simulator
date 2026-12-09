@@ -164,7 +164,9 @@ func step(handle: int, budget_usec: int) -> bool:
 
 
 ## {ok, reason, cells, cost_km, expanded, legs, km (by class), items, km_region, km_nation,
-## km_unassigned (land no region holds: km_region sums with it to the line's land km)},
+## km_unassigned (land no region holds)}. Half of each step goes to each end cell: km_region
+## and km_unassigned hold every half on land or a region's water, a half on the open sea is no
+## one's, so they sum to the line's km less its sea halves (not to its land classes' km)},
 ## {} while the job runs. READ ONLY: it is the job's own Dictionary, returned again on the
 ## next call. A superseded handle gets {ok: false, reason: "superseded"}, never
 ## the running job's answer.

@@ -233,7 +233,7 @@ func step(budget_usec: int) -> bool:
 			return false
 		if _running.is_empty() or _running[0] != next["key"]:
 			_running = [next["key"], _search.start({"points": [next["a"], next["b"]], "mode": RK.MODES[mode],
-				"home": _state.player_nation_id, "rings": _rings, "region_nation": _region_nation})]
+				"home": _state.player_nation_id, "region_nation": _region_nation})]
 			continue
 		if _search.step(_running[1], left):
 			_cache[_running[0]] = _search.result(_running[1]).duplicate(true)
@@ -272,8 +272,14 @@ func failed_stretch() -> int:
 	return -1
 
 
+## A city's point starts from its own land (RouteSearch.city_cell: a city on the lake, on a
+## neighbour's cell or on coast no region holds snaps to the nearest home cell); a free point
+## stands where it was put.
 func cell(p: Dictionary) -> Vector2i:
-	return _search.cell_of((p["lonlat"] as Vector2).x, (p["lonlat"] as Vector2).y)
+	var at := p["lonlat"] as Vector2
+	if String(p.get("city", "")) != "":
+		return _search.city_cell(at.x, at.y, _state.player_nation_id, _region_nation)
+	return _search.cell_of(at.x, at.y)
 
 
 func lonlat_of(c: Vector2i) -> Vector2:
