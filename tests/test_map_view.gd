@@ -19,6 +19,9 @@ var _frame := 0
 var _stage: int = 0
 var _layer_stage: int = 0
 var _layer_gens: Dictionary = {}
+var _layer_played := ""
+var _layer_home: Array = []
+var _layer_home_gen := 0
 var _layer_origin := Vector2.ZERO
 var _hover_target := ""
 
@@ -64,6 +67,7 @@ func _run() -> void:
 	_check_ground_band(map)
 	_check_border_kinds(loader, map)
 	_check_projected_layers(map)
+	_check_outline_lod(map)
 	_check_city_labels(map)
 	_check_nation_names_survive(map)
 	_check_hover_label_reserved(map)
@@ -245,9 +249,10 @@ func _check_projected_layers(map) -> void:
 	for child in map.get_children():
 		if child is Node2D and child.show_behind_parent:
 			names.append(String(child.name))
-	# V5.4b: the network's seven layers follow the roster's lines, under every mark.
-	if names != ["RasterLayer", "GroundLayer", "WorldLines", "RosterFills", "RosterLines", "Net_lake", "Net_river", "Net_waterway", "Net_road", "Net_railway", "Net_port", "Net_airport"]:
-		_fail("projected layers are %s, expected raster, ground, world lines, fills, roster lines, then the network lakes to airports" % [names])
+	# V5.4b: the network's seven layers follow the roster's lines, under every mark; the home
+	# outline sits after the water ones and before the roads.
+	if names != ["RasterLayer", "GroundLayer", "WorldLines", "RosterFills", "RosterLines", "Net_lake", "Net_river", "Net_waterway", "HomeOutline", "Net_road", "Net_railway", "Net_port", "Net_airport"]:
+		_fail("projected layers are %s, expected raster, ground, world lines, fills, roster lines, then the network lakes to airports with HomeOutline between the waterways and the roads" % [names])
 	if map._fill_mesh == null:
 		_fail("the roster built no fill mesh")
 	if map._fill_skipped != 0:
@@ -320,8 +325,43 @@ func _check_layers_staged() -> bool:
 			if not map._roster_line_image.get_pixel(home, 0).is_equal_approx(map.UiTheme.accent()):
 				_fail("the home nation's line texel is not the accent")
 			map._hovered_id = ""
+			map.set_zoom_for_test(2.0)
+			_layer_stage = 5
+		5:
+			_check_outline_shown(map, 2.0)
+			_layer_home = map._outline._home_meshes.duplicate()
+			map.set_zoom_for_test(map.MAX_ZOOM)
+			_layer_stage = 6
+		6:
+			_check_outline_shown(map, map.MAX_ZOOM)
+			if _layer_home.size() != map._outline.nodes.size() or map._outline._home_meshes != _layer_home:
+				_fail("crossing a band edge built the home line again")
+			_layer_home_gen = map._outline.home_nodes[-1].generation
+			var played: String = map._state.player_nation_id
+			map._state.player_nation_id = "DEU"
+			map.queue_redraw()
+			_layer_played = played
+			_layer_stage = 7
+		7:
+			if map._outline.home_index() != map._palette_ids.find("DEU"):
+				_fail("the home line did not follow the viewer to DEU")
+			if map._outline._home_meshes == _layer_home or map._outline.home_nodes[-1].generation <= _layer_home_gen:
+				_fail("the new viewer's home line was never drawn")
+			map._state.player_nation_id = _layer_played
+			map.queue_redraw()
 			return true
 	return false
+
+
+func _check_outline_shown(map, zoom: float) -> void:
+	var band: int = map._outline.band_of(zoom)
+	for b in map._outline.nodes.size():
+		if map._outline.nodes[b].visible != (b == band) or map._outline.home_nodes[b].visible != (b == band):
+			_fail("at zoom %.1f band %d of the outline or the home line has the wrong visibility" % [zoom, b])
+	if not map._outline.home.visible or map._outline.home.transform != map._lines_node.transform:
+		_fail("at zoom %.1f the home line is hidden or off the camera" % zoom)
+	if map._outline.home_index() != map._palette_ids.find(map.viewer_id()):
+		_fail("the home line is not the viewer's")
 
 
 func _gens(map) -> Dictionary:
@@ -331,6 +371,97 @@ func _gens(map) -> Dictionary:
 		"fills": map._fill_node.generation,
 		"lines": map._lines_node.generation,
 	}
+
+
+## The national strokes by zoom band (map_outline_lod.gd): fewer vertices from far away, the
+## file's own rings -- the region edges, test_national_outline.gd -- at depth, a shared border
+## the same line from both sides, and the home line drawn again above the water.
+func _check_outline_lod(map) -> void:
+	var lod = map._outline
+	var ids: Array = map._palette_ids
+	var fra: int = ids.find("FRA")
+	var full: int = lod.band_of(map.MAX_ZOOM)
+	var far: int = lod.band_of(2.0)
+	if lod.rings[full][fra] != map._polygons["FRA"]:
+		_fail("at max zoom France's outline is not the file's own rings")
+	var whole := _points(lod.rings[full][fra])
+	var thin := _points(lod.rings[far][fra])
+	if thin >= whole * 0.6 or thin < 100:
+		_fail("at zoom 2 France's outline has %d of %d vertices" % [thin, whole])
+	# A shared vertex one side keeps, every other side keeps too: no doubled border.
+	var kept_at: Array = lod.rings[far].map(_point_set)
+	# Only the rings still drawn far out: one too small to see has no line to double.
+	var whole_at: Array = []
+	for n in ids.size():
+		whole_at.append(_point_set(lod.rings[full][n].filter(func(ring: PackedVector2Array) -> bool:
+			var inside := 0
+			for p in ring:
+				inside += 1 if kept_at[n].has(p) else 0
+			return inside >= 3)))
+	var shared := 0
+	var lone := 0
+	for n in ids.size():
+		for p in kept_at[n]:
+			for m in ids.size():
+				if m != n and whole_at[m].has(p):
+					shared += 1
+					if not kept_at[m].has(p):
+						lone += 1
+	if lone > 0 or shared < 100:
+		_fail("shared borders at zoom 2: %d of %d kept vertices are on one side only" % [lone, shared])
+	for n in ids.size():
+		if lod.rings[0][n].is_empty():
+			_fail("%s has no outline at all at the far band" % ids[n])
+	_check_outline_keeps(map, lod)
+
+
+## Which rings are stroked is decided by the size they have in the file: per band, exactly the
+## rings MIN_RING_PX wide at the band's top, and each still as wide as it is there.
+func _check_outline_keeps(map, lod) -> void:
+	var skipped := 0
+	for b in lod.BANDS.size():
+		var min_deg: float = lod.MIN_RING_PX / (map.BASE_SCALE * float(lod.BANDS[b][0]))
+		var wrong := 0
+		for n in map._palette_ids.size():
+			var file: Array = lod.rings[lod.BANDS.size()][n].map(_box)
+			var want: Array = file.filter(func(box: Rect2) -> bool: return maxf(box.size.x, box.size.y) >= min_deg)
+			skipped += file.size() - want.size()
+			var got: Array = lod.rings[b][n].map(_box)
+			# To 0.001 deg: float sums, and MapFillMesh._clean drops points that all but coincide.
+			var same := got.size() == want.size()
+			for i in mini(got.size(), want.size()):
+				same = same and (got[i].position - want[i].position).length() < 0.001 and (got[i].end - want[i].end).length() < 0.001
+			if not same:
+				wrong += 1
+		if wrong > 0:
+			_fail("band %d: %d nations do not stroke their rings of %.3f deg and over, at full width" % [b, wrong, min_deg])
+	if skipped == 0:
+		_fail("no ring is small enough to be skipped")
+	var speck := PackedVector2Array([Vector2(0, 0), Vector2(0.01, 0), Vector2(0.01, 0.01)])
+	if lod._thinned([speck], 0.05, 1.0, {}).size() != 1:
+		_fail("a nation made of one speck has no outline")
+
+
+func _box(ring: PackedVector2Array) -> Rect2:
+	var box := Rect2(ring[0], Vector2.ZERO)
+	for p in ring:
+		box = box.expand(p)
+	return box
+
+
+func _points(rings: Array) -> int:
+	var n := 0
+	for ring: PackedVector2Array in rings:
+		n += ring.size()
+	return n
+
+
+func _point_set(rings: Array) -> Dictionary:
+	var out := {}
+	for ring: PackedVector2Array in rings:
+		for p in ring:
+			out[p] = true
+	return out
 
 
 ## V4.10b. City names at depth. Over Paris at max zoom the placer must name
