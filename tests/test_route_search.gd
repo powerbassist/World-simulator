@@ -444,6 +444,22 @@ func _check_corridor_retry() -> void:
 		var shut := _run(search, {"points": [c[1], c[2]], "mode": PROBE_MODE, "home": "N1", "region_nation": rn})
 		if shut.get("ok", true) or int(search._job["expanded"]) != 0:
 			_fail("a leg with no wider box (%s to %s) returned %s and retried: expanded %d" % [c[1], c[2], shut.get("reason"), search._job["expanded"]])
+	# The first search never reached its box's edge: the home ground it can walk lies whole
+	# inside the box, so a wider one holds nothing new. Refused at once (the parent's gate on
+	# #560: a home no_route would otherwise walk a whole nation twice).
+	var isle := _flat_grid(100, 100, 100, {})
+	var ig := PackedByteArray()
+	ig.resize(100 * 100 * 2)
+	for j in 100:
+		for i in 100:
+			var home := j >= 45 and j <= 55 and ((i >= 40 and i <= 60) or (i >= 85 and i <= 95))
+			ig.encode_u16((j * 100 + i) * 2, 1 if home else 3)
+	isle["region"] = ig
+	isle["region_ids"] = ["A", "B", "C"]
+	var enclosed = RouteSearch.new(isle)
+	var cut := _run(enclosed, {"points": [Vector2i(45, 50), Vector2i(90, 50)], "mode": PROBE_MODE, "home": "N1", "region_nation": rn})
+	if cut.get("ok", true) or int(enclosed._job["expanded"]) != 0:
+		_fail("a first search shut in by a third nation returned %s and retried: expanded %d" % [cut.get("reason"), enclosed._job["expanded"]])
 	# Unmasked, nothing is ever walled: the first corridor's answer, one attempt.
 	var free := _run(RouteSearch.new(grid), {"points": [Vector2i(2, 40), Vector2i(60, 40)], "mode": PROBE_MODE})
 	if int(free["expanded"]) != int(free["legs"][0]["expanded"]):

@@ -1,7 +1,8 @@
 extends RefCounted
 
-## V5.4d S2b (b): where a city's drawn line starts on the 1' grid (RouteSearch's grid
-## Dictionary: q, w, h, lon0, lat0, step, region, region_ids). A leaf, as RouteSearch is.
+## V5.4d S2b: the route search's cell rules on the 1' grid (RouteSearch's grid Dictionary:
+## q, w, h, lon0, lat0, step, region, region_ids): where a city's drawn line starts (b), and
+## a step's km onto a cell's region and nation (the tally). A leaf, as RouteSearch is.
 
 const RK = preload("res://src/sim/route_constants.gd")
 
@@ -51,3 +52,28 @@ static func _home_land(grid: Dictionary, c: Vector2i, nation: String, region_nat
 	var ids: Array = grid.get("region_ids", [])
 	return k > 0 and k <= ids.size() and (grid["q"] as PackedByteArray).decode_u16(off) != RK.WATER \
 		and String(region_nation.get(ids[k - 1], "")) == nation
+
+
+## `d` km onto the tally `t` (RouteSearch's) for the cell `c`'s region and its nation: land no
+## region holds is km_unassigned, the sea is no one's. No raster, no region named. False on a
+## stale sidecar. Here, beside the snap, for route_search.gd's size (the parent's gate on #560).
+static func tally_cell(grid: Dictionary, t: Dictionary, c: Vector2i, d: float) -> bool:
+	var rg: PackedByteArray = grid.get("region", PackedByteArray())
+	if rg.is_empty():
+		return true
+	var ids: Array = grid.get("region_ids", [])
+	var r: Dictionary = t["r"]
+	var off := (c.y * int(grid["w"]) + c.x) * 2
+	var k := rg.decode_u16(off)
+	if k > ids.size():
+		return false
+	if k == 0:
+		if (grid["q"] as PackedByteArray).decode_u16(off) != RK.WATER:
+			r["km_unassigned"] = float(r["km_unassigned"]) + d
+		return true
+	var id := String(ids[k - 1])
+	r["km_region"][id] = float(r["km_region"].get(id, 0.0)) + d
+	var nation := String((t["region_nation"] as Dictionary).get(id, ""))
+	if nation != "":
+		r["km_nation"][nation] = float(r["km_nation"].get(nation, 0.0)) + d
+	return true

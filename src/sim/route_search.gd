@@ -241,9 +241,11 @@ func _expand() -> void:
 	if u < 0:
 		# Only a masked leg gets here (unmasked, every cell is passable): the way round may lie
 		# past the box, so one wider try, its cells counted in the job's expanded beside the
-		# leg's own (S2b (d)). The first try is untouched. No wider box to try (both margins
-		# CORRIDOR_MIN, or the box already the whole grid): refused at once (pass 1 on #560).
-		if not _job.get("wide", false) and int(s["ww"]) * int(s["hh"]) < _w * _h and maxi(RK.CORRIDOR_MIN, int(RK.CORRIDOR_RETRY_SHARE * int(s["span"]))) > int(s["margin"]):
+		# leg's own (S2b (d)). The first try is untouched. Refused at once when a wider box holds
+		# nothing new: the first search never reached its box's edge where the grid goes on (the
+		# ground it can walk lies whole inside: a home no_route would walk a nation twice), or
+		# both margins are CORRIDOR_MIN (pass 1 and the parent's gate on #560).
+		if not _job.get("wide", false) and s.get("edge", false) and maxi(RK.CORRIDOR_MIN, int(RK.CORRIDOR_RETRY_SHARE * int(s["span"]))) > int(s["margin"]):
 			_job["wide"] = true
 			_job["expanded"] = int(_job["expanded"]) + int(s["expanded"])
 			_job["s"] = {}
@@ -269,6 +271,8 @@ func _expand() -> void:
 	var flags: PackedByteArray = s["flags"]
 	var uj := u / ww
 	var ui := u % ww
+	if (uj == 0 and int(s["jlo"]) > 0) or (uj == hh - 1 and int(s["jlo"]) + hh < _h) or (ui == 0 and int(s["ilo"]) > 0) or (ui == ww - 1 and int(s["ilo"]) + ww < _w):
+		s["edge"] = true  # reached the box's edge, and the grid goes on past it
 	var zu := z.decode_u16(u * 2)
 	for dj in range(-1, 2):
 		var vj: int = uj + dj
@@ -371,7 +375,7 @@ func _tally_step() -> void:
 			items.back()["to"] = b
 		else:
 			items.append({"kind": kind, "km": d, "from": a, "to": b})
-	if not (_tally_cell(t, a, d * 0.5) and _tally_cell(t, b, d * 0.5)):
+	if not (RouteCells.tally_cell(_grid, t, a, d * 0.5) and RouteCells.tally_cell(_grid, t, b, d * 0.5)):
 		_job.erase("tally")
 		_end({"ok": false, "reason": "bad_region_raster"})  # a stale sidecar, on a line with no home
 		return
@@ -380,24 +384,3 @@ func _tally_step() -> void:
 		_job.erase("tally")
 		_end(r)
 
-
-## `d` km onto the tally for the cell `c`'s region and its nation; land no region holds is
-## km_unassigned, the sea is no one's. No raster, no region named. False on a stale sidecar.
-func _tally_cell(t: Dictionary, c: Vector2i, d: float) -> bool:
-	if _rg.is_empty():
-		return true
-	var r: Dictionary = t["r"]
-	var off := (c.y * _w + c.x) * 2
-	var k := _rg.decode_u16(off)
-	if k > _region_ids.size():
-		return false
-	if k == 0:
-		if _q.decode_u16(off) != RK.WATER:
-			r["km_unassigned"] = float(r["km_unassigned"]) + d
-		return true
-	var id := String(_region_ids[k - 1])
-	r["km_region"][id] = float(r["km_region"].get(id, 0.0)) + d
-	var nation := String((t["region_nation"] as Dictionary).get(id, ""))
-	if nation != "":
-		r["km_nation"][nation] = float(r["km_nation"].get(nation, 0.0)) + d
-	return true
