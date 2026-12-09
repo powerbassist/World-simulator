@@ -390,6 +390,8 @@ tests=(
   tests/test_route_search.gd
   # V5.4d: the baked region raster against Region.region_at_lonlat.
   tests/test_region_raster.gd
+  # V5.4d T3: the river class per crossing (river_crossings.geojson), pinned, with two crossings the search can price.
+  tests/test_river_crossings.gd
   # A nation's outline is the dissolve of its regions: the national line and the region edges are one set of vertices.
   tests/test_national_outline.gd
   # No world outline lies on a roster nation by more than a sliver (Northern Cyprus did).
