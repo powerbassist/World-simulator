@@ -28,8 +28,8 @@ extends RefCounted
 ## items stay on the cells) and real mode figures (T4; route_constants.gd's MODES are N).
 
 const RK = preload("res://src/sim/route_constants.gd")
-const Region = preload("res://src/core/region.gd")
 const Heap = preload("res://src/sim/route_heap.gd")
+const RouteRegions = preload("res://src/sim/route_regions.gd")
 
 var _q: PackedByteArray
 var _w := 0
@@ -42,11 +42,8 @@ var _rg := PackedByteArray()
 var _region_ids: Array = []
 var _handle := 0
 var _job: Dictionary = {}
-## Region bounding boxes for the tally's lookups, built a region per unit the first time a
-## request brings these rings (keyed by identity: loader.region_rings is one Dictionary).
-var _boxes_for = null
-var _box_ids: Array = []
-var _boxes: Dictionary = {}
+## The tally's km per region and nation, and its region boxes (route_regions.gd).
+var _regions = RouteRegions.new()
 
 
 func _init(grid: Dictionary) -> void:
@@ -96,9 +93,21 @@ func start(request: Dictionary) -> int:
 		var c: Vector2i = p
 		if c.x < 0 or c.x >= _w or c.y < 0 or c.y >= _h:
 			_end({"ok": false, "reason": "outside"})
-	if _job["result"].is_empty() and request.has("home") and not _rg.is_empty():
+	var mode = request.get("mode", RK.MODES["rail"])
+	if not (mode is Dictionary and _number(mode.get("max_grade")) and _number(mode.get("tunnel"))):
+		_end({"ok": false, "reason": "bad_mode"})
+	# Two nations need the region raster: without it the mask cannot be drawn, and a line that
+	# crossed a third nation would come back ok (pass 2 on #547).
+	if request.has("home") and _rg.is_empty():
+		_end({"ok": false, "reason": "no_region_raster"})
+	if _job["result"].is_empty() and request.has("home"):
 		_nation_mask(points, String(request["home"]), request.get("region_nation", {}))
+	_job["rings_key"] = (request.get("rings", {}) as Dictionary).hash()
 	return _handle
+
+
+static func _number(v) -> bool:
+	return typeof(v) == TYPE_FLOAT or typeof(v) == TYPE_INT
 
 
 ## The line stays inside two nations (the parent's ruling, 2026-12-07): home and the partner,
@@ -110,6 +119,9 @@ func _nation_mask(points: Array, home: String, region_nation: Dictionary) -> voi
 	for p in points:
 		var cell := ((p as Vector2i).y * _w + (p as Vector2i).x) * 2
 		var k := _rg.decode_u16(cell)
+		if k > _region_ids.size():
+			_end({"ok": false, "reason": "bad_region_raster"})  # a stale sidecar
+			return
 		var n := "" if k == 0 else String(region_nation.get(_region_ids[k - 1], ""))
 		if n == home or (n == "" and _q.decode_u16(cell) == RK.WATER):
 			continue
@@ -135,8 +147,8 @@ func step(handle: int, budget_usec: int) -> bool:
 	var t0 := Time.get_ticks_usec()
 	while _job["result"].is_empty():
 		if _job.has("tally"):
-			if _boxes_pending(_job["tally"]["rings"]):
-				_box_unit(_job["tally"]["rings"])
+			if _regions.pending(_job["tally"]["rings"], int(_job["rings_key"])):
+				_regions.box_unit(_job["tally"]["rings"], int(_job["rings_key"]))
 			else:
 				_tally_step()
 		elif _job["s"].is_empty():
@@ -262,8 +274,15 @@ func _expand() -> void:
 			var dy: float = dj * RK.KM_LAT
 			var d := sqrt(dx * dx + dy * dy)
 			var zv := z.decode_u16(v * 2)
-			if zv != RK.WATER and not rg.is_empty() and flags[rg.decode_u16(v * 2)] == 0:
-				continue  # a third nation's land: the line goes round
+			if not rg.is_empty():
+				var k := rg.decode_u16(v * 2)
+				if k >= flags.size():
+					_end({"ok": false, "reason": "bad_region_raster"})  # a stale sidecar
+					return
+				# A third nation's land or inland water (its half of a lake is its own), or land
+				# no nation holds: the line goes round. The sea, which no region holds, stays open.
+				if flags[k] == 0 and (k > 0 or zv != RK.WATER):
+					continue
 			var mult := RK.WATER_MULT
 			if zv != RK.WATER and zu != RK.WATER:
 				var cls := relief_class(absf(float(zv - zu)) * RK.Q_STEP_M / (d * 1000.0), max_grade)
@@ -309,11 +328,8 @@ func _finish_leg(s: Dictionary) -> void:
 
 
 ## One step of the found path, re-priced under the search's own rule: km by class, one item
-## per run of tunnel or open-water steps, and km per region and nation by the step's midpoint.
-## SLICED like the search: a step's region costs a Region.contains() on the last region and,
-## where the line leaves it, a scan of the regions whose box holds the midpoint (_region_at):
-## unsliced, with region_at_lonlat()'s full scans, one stretch's tally took up to 73 ms
-## (into Andorra, which has no region; measured).
+## per run of tunnel or open-water steps, and km per region and nation by the step's midpoint
+## (route_regions.gd, sliced like the search).
 func _tally_step() -> void:
 	var t: Dictionary = _job["tally"]
 	var r: Dictionary = t["r"]
@@ -338,62 +354,8 @@ func _tally_step() -> void:
 			items.back()["to"] = b
 		else:
 			items.append({"kind": kind, "km": d, "from": a, "to": b})
-	_tally_region(t, r, a, b, d, cls)
+	_regions.tally(t, r, (lonlat_of(a) + lonlat_of(b)) * 0.5, d, cls)
 	t["k"] = k + 1
 	if k + 1 == cells.size():
 		_job.erase("tally")
 		_end(r)
-
-
-func _tally_region(t: Dictionary, r: Dictionary, a: Vector2i, b: Vector2i, d: float, cls: int) -> void:
-	var rings: Dictionary = t["rings"]
-	var last: String = t["last"]
-	if rings.is_empty() or (last == "" and cls == RK.OPEN_WATER):
-		return  # at sea: no region, and no scan per step
-	var mid := (lonlat_of(a) + lonlat_of(b)) * 0.5
-	if last == "" or not Region.contains(rings[last], mid.x, mid.y):
-		last = _region_at(rings, mid)
-		t["last"] = last
-	if last == "":
-		if cls != RK.OPEN_WATER:
-			r["km_unassigned"] = float(r["km_unassigned"]) + d  # land with no region (Andorra): kept, not dropped
-		return
-	r["km_region"][last] = float(r["km_region"].get(last, 0.0)) + d
-	var nation := String((t["region_nation"] as Dictionary).get(last, ""))
-	if nation != "":
-		r["km_nation"][nation] = float(r["km_nation"].get(nation, 0.0)) + d
-
-
-func _boxes_pending(rings: Dictionary) -> bool:
-	return not rings.is_empty() and (not is_same(_boxes_for, rings) or _boxes.size() < _box_ids.size())
-
-
-## One unit of the boxes' build: the first resets for new rings and sorts their ids; each
-## later one boxes one region over its outer rings' native convex hulls.
-func _box_unit(rings: Dictionary) -> void:
-	if not is_same(_boxes_for, rings):
-		_boxes_for = rings
-		_box_ids = rings.keys()
-		_box_ids.sort()
-		_boxes = {}
-		return
-	var id = _box_ids[_boxes.size()]
-	var box := Rect2()
-	var first := true
-	for polygon in rings[id]:
-		if (polygon as Array).is_empty():
-			continue
-		for pt in Geometry2D.convex_hull(polygon[0]):
-			box = Rect2(pt, Vector2.ZERO) if first else box.expand(pt)
-			first = false
-	_boxes[id] = box.grow(1e-6)
-
-
-## Region.region_at_lonlat()'s answer (the first of the SORTED ids whose rings hold the point),
-## asking Region.contains() only of the regions whose box holds it: a full scan costs 1.2 to
-## 6.7 ms on the real rings (measured), past a slice.
-func _region_at(rings: Dictionary, at: Vector2) -> String:
-	for id in _box_ids:
-		if (_boxes[id] as Rect2).has_point(at) and Region.contains(rings[id], at.x, at.y):
-			return String(id)
-	return ""

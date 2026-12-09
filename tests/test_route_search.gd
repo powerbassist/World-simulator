@@ -39,15 +39,19 @@ func _init() -> void:
 	_check_regions()
 	_check_outside()
 	_check_nation_mask()
+	_check_inland_water()
+	_check_refusals()
+	_check_rings_rebuilt()
 	_check_loader()
 	_report()
 
 
 func _check_leaf() -> void:
-	var text := FileAccess.get_file_as_string("res://src/sim/route_search.gd")
-	for forbidden in ["game_state.gd", "data_loader.gd", "src/ui/", "loaders/"]:
-		if text.contains(forbidden):
-			_fail("src/sim/route_search.gd names %s -- it is a leaf and takes the grid as data" % forbidden)
+	for path in ["res://src/sim/route_search.gd", "res://src/sim/route_regions.gd"]:
+		var text := FileAccess.get_file_as_string(path)
+		for forbidden in ["game_state.gd", "data_loader.gd", "src/ui/", "loaders/"]:
+			if text.contains(forbidden):
+				_fail("%s names %s -- it is a leaf and takes the grid as data" % [path, forbidden])
 
 
 ## The probe's grid, as tools/route_search_probe.gd's pin run baked it: hills rising from a
@@ -254,8 +258,8 @@ func _check_regions() -> void:
 		for y in range(0, 50):
 			var at := Vector2(3.9 + x * 0.09, 43.9 + y * 0.09)
 			var want := Region.region_at_lonlat(rings, at.x, at.y)
-			if search._region_at(rings, at) != want:
-				_fail("the boxed lookup at %s gives %s, region_at_lonlat %s" % [at, search._region_at(rings, at), want])
+			if search._regions.region_at(rings, at) != want:
+				_fail("the boxed lookup at %s gives %s, region_at_lonlat %s" % [at, search._regions.region_at(rings, at), want])
 				return
 
 
@@ -331,6 +335,70 @@ func _check_nation_mask() -> void:
 		_fail("a point in a third nation returned %s, expected third_nation" % [third.get("reason")])
 
 
+## Inland water is its region's (pass 2 on #547): a third nation's lake is that nation's, so the
+## line does not cross it (the Swiss half of Lake Geneva); a home lake it may, at the fixed link's
+## price. Grid: _nation_grid(false) with region C (columns 10-19) all water.
+func _check_inland_water() -> void:
+	var ends := [Vector2i(2, 5), Vector2i(27, 5)]
+	var lake := _nation_grid(false)
+	var q: PackedByteArray = lake["q"]
+	for j in 20:
+		for i in range(10, 20):
+			q.encode_u16((j * 30 + i) * 2, RK.WATER)
+	lake["q"] = q
+	var foreign := _run(RouteSearch.new(lake), {"points": ends, "mode": PROBE_MODE, "home": "N1",
+		"region_nation": {"A": "N1", "B": "N2", "C": "N3", "D": "N1"}})
+	if foreign.get("ok", true) or foreign.get("reason", "") != "no_route":
+		_fail("a line across a third nation's lake returned %s, expected no_route" % [foreign.get("reason")])
+	var own := _run(RouteSearch.new(lake), {"points": ends, "mode": PROBE_MODE, "home": "N1",
+		"region_nation": {"A": "N1", "B": "N2", "C": "N1", "D": "N1"}})
+	if not own.get("ok", false) or float(own["km"]["water"]) <= 0.0:
+		_fail("a line across a home lake was not built over it: %s" % [own.get("reason")])
+
+
+## A request the search cannot honour ends with a reason, never a crash or a silent answer
+## (pass 2 on #547): a two-nation request on a grid with no region raster cannot be masked; a
+## region index past the raster's region_ids is a stale sidecar, met at a point or mid-search;
+## a mode without its two figures cannot price a step.
+func _check_refusals() -> void:
+	var ends := [Vector2i(2, 5), Vector2i(27, 5)]
+	var nations := {"A": "N1", "B": "N2", "C": "N3", "D": "N1"}
+	var bare := _run(RouteSearch.new(_flat_grid(30, 20, 100, {})), {"points": ends, "mode": PROBE_MODE,
+		"home": "N1", "region_nation": nations})
+	if bare.get("ok", true) or bare.get("reason", "") != "no_region_raster":
+		_fail("a two-nation request on a grid with no region raster returned %s, expected no_region_raster" % [bare.get("reason")])
+	var stale := _nation_grid(true)
+	var rg: PackedByteArray = stale["region"]
+	for j in 20:
+		rg.encode_u16((j * 30 + 5) * 2, 9)
+	stale["region"] = rg
+	for points in [ends, [Vector2i(5, 5), ends[1]]]:
+		var r := _run(RouteSearch.new(stale), {"points": points, "mode": PROBE_MODE, "home": "N1", "region_nation": nations})
+		if r.get("ok", true) or r.get("reason", "") != "bad_region_raster":
+			_fail("a region index past region_ids (from %s) returned %s, expected bad_region_raster" % [points[0], r.get("reason")])
+	for mode in [{"max_grade": 0.1}, {"tunnel": 6.0}, {"max_grade": "steep", "tunnel": 6.0}]:
+		var r := _run(RouteSearch.new(_flat_grid(10, 10, 100, {})), {"points": [Vector2i(1, 1), Vector2i(8, 8)], "mode": mode})
+		if r.get("ok", true) or r.get("reason", "") != "bad_mode":
+			_fail("the mode %s returned %s, expected bad_mode" % [mode, r.get("reason")])
+
+
+## The region boxes follow the rings a request brings, even one Dictionary changed in place at
+## its size (pass 2 on #547): with two regions swapped, every km still lands in a region.
+func _check_rings_rebuilt() -> void:
+	var west := [[PackedVector2Array([Vector2(4.0, 44.0), Vector2(5.5, 44.0), Vector2(5.5, 48.0), Vector2(4.0, 48.0)])]]
+	var east := [[PackedVector2Array([Vector2(5.5, 44.0), Vector2(8.0, 44.0), Vector2(8.0, 48.0), Vector2(5.5, 48.0)])]]
+	var rings := {"W1": west, "E1": east}
+	var search = RouteSearch.new(_flat_grid(60, 10, 100, {}))
+	var request := {"points": [Vector2i(2, 5), Vector2i(58, 5)], "mode": PROBE_MODE, "rings": rings}
+	var before := _run(search, request)
+	rings["W1"] = east
+	rings["E1"] = west
+	var after := _run(search, request)
+	if float(after.get("km_unassigned", -1.0)) != 0.0 \
+			or absf(float(after["km_region"].get("W1", 0.0)) - float(before["km_region"].get("E1", 0.0))) > 1e-9:
+		_fail("rings changed in place were read through old boxes: %s, unassigned %s" % [after.get("km_region"), after.get("km_unassigned")])
+
+
 func _check_outside() -> void:
 	var search = RouteSearch.new(_flat_grid(10, 10, 100, {}))
 	var r := _run(search, {"points": [Vector2i(2, 2), Vector2i(12, 2)], "mode": PROBE_MODE})
@@ -383,6 +451,12 @@ func _check_loader() -> void:
 	errors.clear()
 	if not ElevationLoader.load_grid(png, meta, errors).is_empty() or errors.is_empty():
 		_fail("a meta of 3 x 2 over a 2 x 2 picture loaded without an error")
+	# A step that is not a positive size (cell_of divides by it).
+	for step in [0.0, -1.0 / 60.0]:
+		FileAccess.open(meta, FileAccess.WRITE).store_string(JSON.stringify({"w": 2, "h": 2, "lon0": 5.0, "lat0": 45.0, "step": step}))
+		errors.clear()
+		if not ElevationLoader.load_grid(png, meta, errors).is_empty() or errors.is_empty():
+			_fail("a grid of step %s loaded without an error" % step)
 	errors.clear()
 	if not ElevationLoader.load_grid(dir.path_join("missing.png"), meta, errors).is_empty() or errors.is_empty():
 		_fail("a missing grid file loaded without an error")

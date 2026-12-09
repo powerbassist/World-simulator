@@ -35,8 +35,16 @@ static func load_grid(png_path: String, meta_path: String, errors: Array[String]
 		errors.append("elevation grid: %s is %d x %d, its meta says %d x %d"
 			% [png_path, img.get_width(), img.get_height(), int(meta["w"]), int(meta["h"])])
 		return {}
+	# The search divides by the step (cell_of) and reads w x h u16 (pass 2 on #547).
+	if float(meta["step"]) <= 0.0:
+		errors.append("elevation grid: %s has step %s, not a positive size" % [meta_path, meta["step"]])
+		return {}
+	var q := img.get_data()
+	if q.size() != int(meta["w"]) * int(meta["h"]) * 2:
+		errors.append("elevation grid: %s holds %d bytes, not w x h x 2" % [png_path, q.size()])
+		return {}
 	var grid := {"w": int(meta["w"]), "h": int(meta["h"]), "lon0": float(meta["lon0"]),
-		"lat0": float(meta["lat0"]), "step": float(meta["step"]), "q": img.get_data()}
+		"lat0": float(meta["lat0"]), "step": float(meta["step"]), "q": q}
 	if meta.has("region_ids"):
 		grid["region_ids"] = meta["region_ids"]  # T1b's region raster: q holds 1-based indices into it
 	return grid
