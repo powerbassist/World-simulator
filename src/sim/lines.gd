@@ -38,11 +38,30 @@ static func is_line(row: Dictionary) -> bool:
 	return String(row.get("kind", "")) == LK.KIND_LINE
 
 
-## Why the line cannot be tabled; "" when it can.
-static func refusal(row: Dictionary) -> String:
+const UNPRICED := "A line is built in a mode with a price, from stop to stop."
+
+
+## Why the line cannot be tabled by `ns`; "" when it can. A row quote() could not price is
+## refused here, never crashed on there (pass 1 on #550): each section names its ends and its
+## km, each item is one with a price (a tunnel or water with its km, a bridge of a priced
+## class). One partner per line (the parent's ruling, 2026-12-07), as the search masks it.
+static func refusal(ns, row: Dictionary) -> String:
 	if not LK.MODES.has(String(row.get("type", ""))) or String(row.get("op", "")) != UK.OP_BUILD \
 			or (row.get("sections", []) as Array).is_empty():
-		return "A line is built in a mode with a price, from stop to stop."
+		return UNPRICED
+	var foreign := {}
+	for s in row["sections"]:
+		if typeof(s) != TYPE_DICTIONARY or typeof(s.get("km")) != TYPE_DICTIONARY \
+				or String(s.get("from", "")) == "" or String(s.get("to", "")) == "":
+			return UNPRICED
+		for item in s.get("items", []):
+			if not _priced(item):
+				return UNPRICED
+		for n in s.get("km_nation", {}):
+			if String(n) != String(ns.id):
+				foreign[n] = true
+	if foreign.size() > 1:
+		return "A line runs through the nation and one partner at most."
 	return ""
 
 
@@ -125,7 +144,7 @@ static func quote(ns, loader, row: Dictionary, competence: float) -> Dictionary:
 			partner = String(n)
 	var cost_share := {}
 	for n in by_nation:
-		cost_share[n] = float(by_nation[n]) / nation_km
+		cost_share[n] = float(by_nation[n]) / nation_km if nation_km > 0.0 else 0.0
 	return {"ok": true, "estimate_eur": total, "estimate_eur_m": estimate, "lo_eur_m": estimate, "hi_eur_m": estimate,
 		"width": 0.0, "odds": clampf(LK.LINE_OVERRUN_ODDS * (UK.UNIT_ODDS_BASE - competence), UK.UNIT_ODDS_MIN, UK.UNIT_ODDS_MAX),
 		"surcharge": {}, "build_months": months, "running_eur_m_year": 0.0, "capital_pct_gdp_year": capital,
@@ -175,6 +194,17 @@ static func served(_state, _p: Dictionary, _section: int) -> bool:
 ## in floats is whole.
 static func _months(km: float, per_year: float) -> int:
 	return int(ceilf(km / per_year * 12.0 - LK.WHOLE))
+
+
+static func _priced(item) -> bool:
+	if typeof(item) != TYPE_DICTIONARY:
+		return false
+	match String(item.get("kind", "")):
+		"tunnel", "water":
+			return typeof(item.get("km")) == TYPE_FLOAT or typeof(item.get("km")) == TYPE_INT
+		"bridge":
+			return LK.BRIDGE_PLAIN_KM.has(String(item.get("class", "")))
+	return false
 
 
 static func _add(into: Dictionary, km: Dictionary) -> void:

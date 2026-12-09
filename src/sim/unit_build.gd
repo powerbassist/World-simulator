@@ -62,7 +62,7 @@ static func refusal(state, ns, loader, rows: Array) -> String:
 		seen.append(row)
 		# V5.4d: a line is one row however many sections it has (Q8).
 		if Lines.is_line(row):
-			var why := Lines.refusal(row)
+			var why := Lines.refusal(ns, row)
 			if why != "":
 				return why
 			open += 1
@@ -179,6 +179,7 @@ static func blocs(ns, loader, row: Dictionary) -> Dictionary:
 ##   union_lapsed       {id, eur_m}   an opening after the period's last payment year
 ##   lapse_warning      {org, period, eur_m, year}  warn_months before that year ends
 ##   region_warning     {type, region, figure, national}  at most one a month (UnitWarnings)
+##   section_opened     {id, section, from, to}  a line's section whose works end (Lines.tick)
 static func tick_month(state, loader) -> Array:
 	var notes: Array = []
 	var ns = state.player()

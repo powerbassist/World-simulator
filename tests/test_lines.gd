@@ -172,6 +172,12 @@ func _test_where_and_the_cost_share_by_km() -> void:
 		_fail("where is %s, not FRK and ITC1 by their km" % [q["where"]])
 	if String(UnitPrice.quote(state, state.player(), _loader, _plain([50]))["partner"]) != "":
 		_fail("a line inside the nation has a partner")
+	# No km a nation holds: no share, never a NaN saved into the programme.
+	var none := _plain([50])
+	none["sections"][0]["km_nation"] = {"FRA": 0.0}
+	var shares: Dictionary = UnitPrice.quote(state, state.player(), _loader, none)["cost_share"]
+	if is_nan(float(shares.get("FRA", 0.0))):
+		_fail("a line with no nation's km has a NaN cost share: %s" % shares)
 
 
 func _test_refusals_and_the_cap() -> void:
@@ -187,6 +193,26 @@ func _test_refusals_and_the_cap() -> void:
 	empty["sections"] = []
 	if UnitBuild.refusal(state, ns, _loader, [empty]) == "":
 		_fail("a line with no section is not refused")
+	# Pass 1 on #550: a row the quote could not price is refused before it is quoted, never
+	# crashed on: a section without its km or ends, an item without its km, a bridge of a class
+	# with no price, an item of a kind with no price (a station before T2/T4).
+	var broken := {
+		"no km": func(r): r["sections"][0].erase("km"),
+		"no end": func(r): r["sections"][1].erase("to"),
+		"a tunnel without km": func(r): r["sections"][0]["items"][0].erase("km"),
+		"a bridge of no class": func(r): r["sections"][0]["items"][1]["class"] = "drawbridge",
+		"a station": func(r): r["sections"][0]["items"].append({"kind": "station", "km": 0.0}),
+	}
+	for name in broken:
+		var row := _pictured()
+		broken[name].call(row)
+		if UnitBuild.refusal(state, ns, _loader, [row]) == "":
+			_fail("a line with %s is not refused" % name)
+	# One partner per line (the parent's ruling, 2026-12-07): a third nation's km is refused.
+	var third := _pictured()
+	third["sections"][1]["km_nation"] = {"FRA": 60.0, "ITA": 60.0, "CHE": 40.0}
+	if UnitBuild.refusal(state, ns, _loader, [third]) == "":
+		_fail("a line through a third nation is not refused")
 	# Three programmes building: a line of two sections is ONE more (Q8), at the cap.
 	for i in UK.UNIT_PROGRAMMES_MAX_OPEN - 1:
 		ns.unit_programmes.append({"id": "x:%d" % i, "type": "x", "op": UK.OP_BUILD, "state": UK.STATE_BUILDING, "rows": []})
