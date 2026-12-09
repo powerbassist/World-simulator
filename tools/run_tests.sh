@@ -388,6 +388,7 @@ tests=(
   tests/test_network_data.gd
   # V5.4d: the 1' elevation grid's loader and the sliced route search, pinned to the probe.
   tests/test_route_search.gd
+  tests/test_route_real.gd
   # V5.4d: the baked region raster against Region.region_at_lonlat.
   tests/test_region_raster.gd
   # V5.4d T3: the river class per crossing (river_crossings.geojson), pinned, with two crossings the search can price.

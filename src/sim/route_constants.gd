@@ -40,6 +40,15 @@ const WATER_MULT := 10.0
 ## free point, which is the player's tool for steering anyway.
 const CORRIDOR_SHARE := 0.5
 const CORRIDOR_MIN := 20
+## A MASKED leg that finds no route in that corridor is searched once more in a wider one
+## (S2b (d)): the way round a third nation can lie past the first box (Strasbourg to Milan
+## round Switzerland, Linz to Dresden round Czechia). Unmasked, every cell is passable and the
+## first box always answers. RETRY_SHARE: see its measure line.
+const CORRIDOR_RETRY_SHARE := 1.5
+
+## A city's search cell (RouteSearch.city_cell): the nearest land cell of its own nation, at
+## most this many cells away in rows or columns, when its own cell is not one (S2b (b)).
+const CITY_SNAP_CELLS := 30
 
 ## A mode's limits, per mode id: `max_grade` (a step steeper than this tunnels) and `tunnel`
 ## (the tunnel's price per km in plain km). N: stand-ins until T4 (D4 grade, D3 prices).

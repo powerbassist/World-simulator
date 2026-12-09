@@ -43,6 +43,8 @@ func _init() -> void:
 	_check_inland_water()
 	_check_refusals()
 	_check_no_graze()
+	_check_city_cell()
+	_check_corridor_retry()
 	_check_loader()
 	_report()
 
@@ -335,6 +337,86 @@ func _check_no_graze() -> void:
 	var by_nation: Dictionary = r.get("km_nation", {})
 	if by_nation.has("N3") or absf(float(by_nation.get("N1", 0.0)) + float(by_nation.get("N2", 0.0)) - _line_km(r)) > 1e-6:
 		_fail("a masked line names %s, the line %.3f km: only home and partner" % [by_nation, _line_km(r)])
+
+
+## A city's search cell (S2b (b), rule 1: one rule, no city named): its own cell when that is
+## land of its own nation; else the nearest such cell in km, a tie to the lower row then the
+## lower column; none within RK.CITY_SNAP_CELLS, its own cell (the mask then says why).
+func _check_city_cell() -> void:
+	var rn := {"A": "N1", "B": "N2", "C": "N3", "D": "N1"}
+	var grid := _nation_grid(true)
+	var search = RouteSearch.new(grid)
+	var at := func(c: Vector2i, nation: String) -> Vector2i:
+		var ll: Vector2 = search.lonlat_of(c)
+		return search.city_cell(ll.x, ll.y, nation, rn)
+	if at.call(Vector2i(3, 5), "N1") != Vector2i(3, 5):
+		_fail("a city on its own nation's land moved to %s" % [at.call(Vector2i(3, 5), "N1")])
+	# In the third nation's strip: column 9 (A) is 3 cells west, region D 10 rows north.
+	if at.call(Vector2i(12, 5), "N1") != Vector2i(9, 5):
+		_fail("a city on a foreign region snapped to %s, expected the nearest home cell (9, 5)" % [at.call(Vector2i(12, 5), "N1")])
+	if at.call(Vector2i(12, 5), "N9") != Vector2i(12, 5):
+		_fail("a city with no home cell in reach moved to %s, expected its own cell" % [at.call(Vector2i(12, 5), "N9")])
+	# On water: the two cells beside it east and west are equally near (a column is shorter
+	# than a row at 45 N): the lower column wins.
+	var wet := _nation_grid(true)
+	var q: PackedByteArray = wet["q"]
+	q.encode_u16((5 * 30 + 4) * 2, RK.WATER)
+	wet["q"] = q
+	var on_lake = RouteSearch.new(wet)
+	var ll: Vector2 = on_lake.lonlat_of(Vector2i(4, 5))
+	if on_lake.city_cell(ll.x, ll.y, "N1", rn) != Vector2i(3, 5):
+		_fail("a city on a water cell snapped to %s, expected the tie's lower column (3, 5)" % [on_lake.city_cell(ll.x, ll.y, "N1", rn)])
+	# Nearest in km, not in rings of cells: 4 columns west (4 x 1.31 km at 45 N) beats 3 rows
+	# north (3 x 1.85 km), though it lies on the farther ring.
+	var far := _flat_grid(20, 20, 100, {})
+	var rg := PackedByteArray()
+	rg.resize(20 * 20 * 2)
+	for k in 400:
+		rg.encode_u16(k * 2, 3)
+	rg.encode_u16((10 * 20 + 2) * 2, 1)
+	rg.encode_u16((13 * 20 + 6) * 2, 4)
+	far["region"] = rg
+	far["region_ids"] = ["A", "B", "C", "D"]
+	var ring = RouteSearch.new(far)
+	ll = ring.lonlat_of(Vector2i(6, 10))
+	if ring.city_cell(ll.x, ll.y, "N1", rn) != Vector2i(2, 10):
+		_fail("the snap took %s, the first ring's home cell, not the nearest in km (2, 10)" % [ring.city_cell(ll.x, ll.y, "N1", rn)])
+	# No raster: nothing to snap to, the plain cell.
+	var plain = RouteSearch.new(_flat_grid(10, 10, 100, {}))
+	ll = plain.lonlat_of(Vector2i(4, 4))
+	if plain.city_cell(ll.x, ll.y, "N1", rn) != Vector2i(4, 4):
+		_fail("a grid with no region raster snapped a city to %s" % [plain.city_cell(ll.x, ll.y, "N1", rn)])
+
+
+## S2b (d): a masked leg that finds no route in its corridor tries once more in a wider one.
+## Grid 80 x 90: home N1 everywhere but a third-nation wall (columns 25-35) from row 0 to 74;
+## the way round, rows 75-89, lies past the first corridor (rows 11-69 for a 58-cell leg).
+func _check_corridor_retry() -> void:
+	var grid := _flat_grid(80, 90, 100, {})
+	var rg := PackedByteArray()
+	rg.resize(80 * 90 * 2)
+	for j in 90:
+		for i in 80:
+			rg.encode_u16((j * 80 + i) * 2, 3 if i >= 25 and i <= 35 and j < 75 else 1)
+	grid["region"] = rg
+	grid["region_ids"] = ["A", "B", "C"]
+	var rn := {"A": "N1", "B": "N2", "C": "N3"}
+	var r := _run(RouteSearch.new(grid), {"points": [Vector2i(2, 40), Vector2i(60, 40)], "mode": PROBE_MODE,
+		"home": "N1", "region_nation": rn})
+	if not r.get("ok", false):
+		_fail("a masked leg whose way round lies past its corridor returned %s: no wider retry" % [r.get("reason")])
+	else:
+		var deep := false
+		for c in r["cells"]:
+			deep = deep or c.y >= 75
+		if not deep:
+			_fail("the retried line does not go round the wall's end")
+		if int(r["expanded"]) <= int(r["legs"][0]["expanded"]):
+			_fail("expanded %d does not count the failed first corridor's cells" % [r["expanded"]])
+	# Unmasked, nothing is ever walled: the first corridor's answer, one attempt.
+	var free := _run(RouteSearch.new(grid), {"points": [Vector2i(2, 40), Vector2i(60, 40)], "mode": PROBE_MODE})
+	if int(free["expanded"]) != int(free["legs"][0]["expanded"]):
+		_fail("an unmasked leg was searched twice: expanded %d, its leg %d" % [free["expanded"], free["legs"][0]["expanded"]])
 
 
 func _line_km(r: Dictionary) -> float:

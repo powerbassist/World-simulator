@@ -63,6 +63,46 @@ func lonlat_of(cell: Vector2i) -> Vector2:
 	return Vector2(_lon0 + cell.x * _step, _lat0 + cell.y * _step)
 
 
+## The cell a city's line starts from (S2b (b), one rule for every city): its own cell when
+## that is dry land of `nation` in the region raster; else the nearest such cell in km, a tie
+## to the lower row then the lower column, looking out RK.CITY_SNAP_CELLS cells. The simplified
+## coast and the 1' cells leave some cities on water (Lausanne), on land of no region beyond
+## the raster's fringe rule (Le Havre) or on a neighbour's cell (Konstanz on CH05). No home
+## cell in reach, or no raster: the plain cell, and the mask says why it cannot be built.
+func city_cell(lon: float, lat: float, nation: String, region_nation: Dictionary) -> Vector2i:
+	var c := cell_of(lon, lat)
+	if _rg.is_empty() or _home_land(c, nation, region_nation):
+		return c
+	var kx := RK.KM_LAT * cos(deg_to_rad(lat))
+	var best := c
+	var best_d := INF
+	for r in range(1, RK.CITY_SNAP_CELLS + 1):
+		# A cell on ring r is at least r columns or r rows away: past the best, nothing nearer.
+		if r * minf(kx, RK.KM_LAT) > best_d:
+			break
+		for j in range(c.y - r, c.y + r + 1):
+			var row_ring := absi(j - c.y) == r
+			for i in range(c.x - r, c.x + r + 1):
+				if not row_ring and absi(i - c.x) != r:
+					continue
+				var d := Vector2((i - c.x) * kx, (j - c.y) * RK.KM_LAT).length()
+				var cell := Vector2i(i, j)
+				if (d < best_d or (d == best_d and (j < best.y or (j == best.y and i < best.x)))) \
+						and _home_land(cell, nation, region_nation):
+					best = cell
+					best_d = d
+	return best
+
+
+func _home_land(c: Vector2i, nation: String, region_nation: Dictionary) -> bool:
+	if c.x < 0 or c.x >= _w or c.y < 0 or c.y >= _h:
+		return false
+	var off := (c.y * _w + c.x) * 2
+	var k := _rg.decode_u16(off)
+	return k > 0 and k <= _region_ids.size() and _q.decode_u16(off) != RK.WATER \
+		and String(region_nation.get(_region_ids[k - 1], "")) == nation
+
+
 ## The relief class of one step by its grade (rise over run): 0 plain, 1 rolling, 2 hills,
 ## RK.TUNNEL past the mode's maximum grade or the hills' bound. The ONE rule the search and
 ## the tally both read.
@@ -176,7 +216,8 @@ func _setup_leg() -> void:
 	var points: Array = _job["points"]
 	var a: Vector2i = points[_job["leg"]]
 	var b: Vector2i = points[int(_job["leg"]) + 1]
-	var margin := maxi(RK.CORRIDOR_MIN, int(RK.CORRIDOR_SHARE * maxi(absi(b.y - a.y), absi(b.x - a.x))))
+	var share: float = RK.CORRIDOR_RETRY_SHARE if _job.get("wide", false) else RK.CORRIDOR_SHARE
+	var margin := maxi(RK.CORRIDOR_MIN, int(share * maxi(absi(b.y - a.y), absi(b.x - a.x))))
 	var jlo := maxi(0, mini(a.y, b.y) - margin)
 	var jhi := mini(_h - 1, maxi(a.y, b.y) + margin)
 	var ilo := maxi(0, mini(a.x, b.x) - margin)
@@ -229,6 +270,14 @@ func _expand() -> void:
 			break
 		u = -1
 	if u < 0:
+		# Only a masked leg gets here (unmasked, every cell is passable): the way round may lie
+		# past the box, so one wider try, its cells counted in the job's expanded beside the
+		# leg's own (S2b (d)). The first try is untouched.
+		if not _job.get("wide", false):
+			_job["wide"] = true
+			_job["expanded"] = int(_job["expanded"]) + int(s["expanded"])
+			_job["s"] = {}
+			return
 		_end({"ok": false, "reason": "no_route"})
 		return
 	closed[u] = 1
@@ -306,6 +355,7 @@ func _finish_leg(s: Dictionary) -> void:
 	_job["cost"] = float(_job["cost"]) + cost
 	_job["expanded"] = int(_job["expanded"]) + int(s["expanded"])
 	_job["s"] = {}
+	_job["wide"] = false
 	_job["leg"] = int(_job["leg"]) + 1
 	if int(_job["leg"]) < (_job["points"] as Array).size() - 1:
 		return
