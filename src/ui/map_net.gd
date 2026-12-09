@@ -140,7 +140,9 @@ func _init() -> void:
 
 ## The mesh layers, as children of the map control in draw order. Called once, from
 ## map_view._ensure_layers(), so they sit behind its own draw and above the roster.
-func attach(host: Control) -> void:
+## `lines`, the roster's lines node, is moved to just above the lake: a lake is full water on the paper
+## ground, so a national border across it stays drawn (#555, Design T1). The rivers and the rest draw over it.
+func attach(host: Control, lines: Node2D = null) -> void:
 	_host = host
 	for spec in LAYERS + BADGES:
 		var layer := _layer(String(spec["id"]))
@@ -153,6 +155,8 @@ func attach(host: Control) -> void:
 		node.material = layer["material"]
 		layer["node"] = node
 		host.add_child(node)
+	if lines != null:
+		host.move_child(lines, _layer("lake")["node"].get_index())  # the lake shifts down one as the lines leave from under it
 
 
 ## Reads the files and builds every mesh and glyph list. Missing or unreadable files
