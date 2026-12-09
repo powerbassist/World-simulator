@@ -38,7 +38,11 @@ func cash_of(start_month: int, build_months: int, estimate_bn: float, running_bn
 	var s0 := start_month - 1
 	var first := s0 / 12
 	var open_at := s0 + build_months
-	var last := open_at / 12 + YEARS_AFTER
+	# A drawn line has no running cost, and its caller passes no legend word for one (the empty entry):
+	# the years after the opening would be empty. Keyed on that, never on a zero figure, which a unit
+	# programme can also have.
+	var no_running: bool = legend.size() > 1 and String(legend[1]) == ""
+	var last := open_at / 12 + (0 if no_running else YEARS_AFTER)
 	for year in range(first, last + 1):
 		var capital := 0.0
 		var running := 0.0
@@ -99,6 +103,8 @@ func _draw_cash() -> void:
 	var ly := CASH_H + fs * 2.6 + 2.0
 	var lx := 0.0
 	for k in _legend.size():
+		if String(_legend[k]) == "":  # i18n: row-ok an entry the caller leaves out
+			continue
 		if k == 2:
 			draw_rect(Rect2(lx + 0.5, ly - fs * 0.75 + 0.5, 9.0, 9.0), UiTheme.TEXT, false, 1.5)  # the overrun: outlined
 		else:
@@ -111,4 +117,6 @@ func _get_tooltip(at: Vector2) -> String:
 	if _years.is_empty():
 		return ""
 	var i := clampi(int(at.x / (size.x / float(_years.size()))), 0, _years.size() - 1)
+	if String(_legend[1]) == "":  # i18n: row-ok no running cost to add
+		return "%d  %s" % [int(_years[i][0]), EffectsStrip.size_text(float(_years[i][1]), 2)]
 	return "%d  %s + %s" % [int(_years[i][0]), EffectsStrip.size_text(float(_years[i][1]), 2), EffectsStrip.size_text(float(_years[i][2]), 2)]  # i18n: row-ok chart data

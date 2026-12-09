@@ -21,6 +21,7 @@ const UnitPrice = preload("res://src/sim/unit_price.gd")
 const UnitBuild = preload("res://src/sim/unit_build.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
+const Lines = preload("res://src/sim/lines.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const DoorRefusal = preload("res://src/ui/door_refusal.gd")
 
@@ -106,6 +107,10 @@ static func _in_bill(panel, body: Control, ns) -> void:
 	var when := DateText.day_long(int(ns.tabled_bill.get("vote_day", 1)), int(ns.tabled_bill.get("vote_month", 1)))
 	var forced := bool(ns.tabled_bill.get("forced", false))
 	for p in held:
+		if Lines.is_line(p):
+			var said := Strings.t("%s: adopted without a vote on %s.") if forced else Strings.t("%s: it divides on %s.")
+			PanelKit.plain_line(body, said % [RegisterLines.drawn_name(panel._loader, p), when], PanelKit.Tone.PLAIN).set_meta("in_bill", true)
+			continue
 		var n := 0
 		for r in p.get("rows", []):
 			n += int(r.get("units", 0))
