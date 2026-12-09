@@ -622,9 +622,11 @@ def cmd_elevation(w: World, args) -> int:
     endian, round(z / 10) + 100 (10 m steps, -1000 m reads 0), water (z < -5 m, the relief rule)
     65535. Writes OUT/grid.bin and OUT/meta.json (w, h, lon0, lat0, step: row 0 is the southmost)
     for tools/route_search_probe.gd, and prints the sizes a shipped file would weigh. Never commit
-    the output: the bake that ships is 5.4d's, beside tools/ground_generate.py."""
+    the output: the file that ships is tools/ground_generate.py --elevation's, by the same rule."""
     import numpy as np
     import zlib
+    sys.path.insert(0, str(ROOT / "tools"))
+    from ground_generate import quantise_elevation
     if not args.out:
         sys.exit("elevation needs OUT_DIR")
     out = Path(args.out)
@@ -634,8 +636,8 @@ def cmd_elevation(w: World, args) -> int:
     i0, i1 = np.searchsorted(lons, box["lon_min"]), np.searchsorted(lons, box["lon_max"])
     j0, j1 = np.searchsorted(lats, box["lat_min"]), np.searchsorted(lats, box["lat_max"])
     lons, lats, z = lons[i0:i1], lats[j0:j1], z[j0:j1, i0:i1]
-    water = z < -5.0
-    q = np.where(water, 65535, np.clip(np.round(z / 10.0) + 100, 0, 65534)).astype("<u2")
+    q = quantise_elevation(z)
+    water = q == 65535
     raw = q.tobytes()
     (out / "grid.bin").write_bytes(raw)
     (out / "meta.json").write_text(json.dumps({"w": int(q.shape[1]), "h": int(q.shape[0]),
