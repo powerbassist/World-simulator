@@ -58,6 +58,7 @@ const MapLabels = preload("res://src/ui/map_labels.gd")
 const MapLayers = preload("res://src/ui/map_layers.gd")
 const MapMarkers = preload("res://src/ui/map_markers.gd")
 const MapOutlines = preload("res://src/ui/map_outlines.gd")
+const MapOutlineLod = preload("res://src/ui/map_outline_lod.gd")
 const MapCities = preload("res://src/ui/map_cities.gd")
 const MapPlants = preload("res://src/ui/map_plants.gd")
 const MapNet = preload("res://src/ui/map_net.gd")
@@ -294,6 +295,7 @@ var _hover_screen := Vector2.ZERO
 ## V5.4b. The real network (src/ui/map_net.gd): five mesh layers behind this draw and
 ## the port and airport badges in it. Built once in setup().
 var _net = MapNet.new()
+var _outline = MapOutlineLod.new()
 ## The raster layer's material: past zoom 8 it flattens the hillshade to plain paper.
 var _ground_material: ShaderMaterial
 
@@ -494,6 +496,7 @@ func _ensure_layers() -> void:
 	_ground_material = MapGround.material()
 	_ground_node.material = _ground_material
 	_net.attach(self)
+	_outline.attach(self, _lines_node, _roster_line_material, _net.layer_node("road"))
 
 
 ## Behind this control's own draw, in the order they are added (see _raster_node).
@@ -575,7 +578,7 @@ func setup(loader, state) -> void:
 	# walks: the rings are content, so a box and its ring cannot disagree.
 	_ring_boxes_world.clear()
 	for id in _world_polygons.keys():
-		_ring_boxes_world[id] = _ring_boxes_for(_world_polygons[id])
+		_ring_boxes_world[id] = MapOutlines.ring_boxes(_world_polygons[id])
 	_build_layers(loader, ids)
 
 	_capitals = MapGlyphs.capitals(loader)
@@ -710,22 +713,8 @@ func _control_center() -> Vector2:
 	return size / 2.0
 
 
-## Per-ring bounding boxes, index-aligned with the outline rings the hover test
-## walks. A negative-size Rect2 marks a ring under three points, which never drew.
+## Per-ring boxes for the outline hover test (MapOutlines.ring_boxes).
 var _ring_boxes_world: Dictionary = {}
-
-
-func _ring_boxes_for(polys: Array) -> Array:
-	var out: Array = []
-	for ring: PackedVector2Array in polys:
-		if ring.size() < 3:
-			out.append(Rect2(0, 0, -1, -1))
-			continue
-		var box := Rect2(ring[0], Vector2.ZERO)
-		for i in range(1, ring.size()):
-			box = box.expand(ring[i])
-		out.append(box)
-	return out
 
 
 ## The per-draw expansion of _lonlat_to_screen()'s affine: screen =
@@ -1167,21 +1156,20 @@ func _build_layers(loader, ids: Array) -> void:
 	_world_line_texture = ImageTexture.create_from_image(_world_line_image)
 	_world_line_material.set_shader_parameter("palette", _world_line_texture)
 
-	# The roster, in the old draw order: per nation its regional hairlines (the
-	# one shared index past the nations), then its national stroke (its own).
+	# The roster's regional hairlines (the one shared index past the nations); the
+	# national strokes are MapOutlineLod's, drawn over all of them by zoom band.
 	var regional := ids.size()
 	var roster_rings: Array = []
 	for n in ids.size():
 		for region in loader.regions.get(ids[n], []):
 			for ring: PackedVector2Array in loader.region_features.get(region.id, []):
 				roster_rings.append([regional, ring])
-		for ring: PackedVector2Array in _polygons[ids[n]]:
-			roster_rings.append([n, ring])
 	_roster_line_mesh = MapLineMesh.build(roster_rings)
 	_roster_line_image = Image.create(ids.size() + 1, 2, false, Image.FORMAT_RGBAF)
 	_roster_line_texture = ImageTexture.create_from_image(_roster_line_image)
 	_roster_line_material.set_shader_parameter("palette", _roster_line_texture)
 
+	_outline.build(ids.map(func(id): return _polygons[id]), BASE_SCALE)
 	_net.build()
 	_line_key = []
 	_fill_node.queue_redraw()
@@ -1209,6 +1197,7 @@ func _project_layers() -> void:
 	_fill_node.transform = t
 	_lines_node.transform = t
 	_net.project(t, _kx, _zoom, ground_alpha(), _on("net"))
+	_outline.project(t, _zoom, _palette_ids.find(viewer_id()), _on("roster") and _on("roster_line"))
 	_raster_node.visible = _on("raster")
 	_ground_node.visible = _on("raster")
 	_world_node.visible = _on("world")
@@ -1336,8 +1325,8 @@ func _sync_fill_palette() -> void:
 		_palette_texture.update(_palette_image)
 
 
-## The RosterLines layer: per nation its regional hairlines, then its national
-## stroke, one mesh. ALL fills sit below ALL of these (the fill layer is under
+## The RosterLines layer: every regional hairline, one mesh, with the national
+## strokes as its children (MapOutlineLod). ALL fills sit below ALL of these (the fill layer is under
 ## this one), which is the order the enclaves need: with holes dropped a host
 ## region's outer ring covers its enclave, and the roster carries one enclave of
 ## EACH direction (Berlin outpopulates its host Brandenburg, Bremen is a third of
