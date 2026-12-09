@@ -190,8 +190,9 @@ def audit(pck: Path) -> list[str]:
         if rel not in names:
             problems.append("missing raw file: " + rel)
     # The two credit files: the credits screen reads them, and the licences want them in the game.
+    # The elevation grid is a kept .png, which the raw-extension list above cannot ask for.
     for core in ("project.binary", "src/ui/menu.tscn.remap", "src/ui/main.tscn.remap", "version.json", "ATTRIBUTION.md",
-                 "PORTRAIT_CREDITS.txt"):
+                 "PORTRAIT_CREDITS.txt", "data/network/elevation_1m.png"):
         if core not in names:
             problems.append("missing: " + core)
     # The font is the one asset load()ed as a resource, so it ships in its imported form.
