@@ -7,7 +7,7 @@
   "lat0": 28.008333333333333,
   "step": 0.016666666666666666,
   "format": "png, grey + alpha: grey the low byte, alpha the high; the decoded bytes are uint16 little-endian, row 0 southmost",
-  "value": "round(metres / 10) + 100; 65535 is water (below -5 m)",
-  "bytes": 3679414,
-  "sha256": "fbcaed5acb8169c28fce1088a175eb9fde7f2e8bdd8fca60c8a724fe3a02597d"
+  "value": "round(metres / 10) + 100; 65535 is water (below -5 m outside the game's land rings, or in a drawn lake)",
+  "bytes": 3714723,
+  "sha256": "0b003dd503cf440024442de4dd08791160d7d28e4dfede68b290f970fa37b3fa"
 }
