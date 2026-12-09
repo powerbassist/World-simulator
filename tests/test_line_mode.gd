@@ -1,0 +1,375 @@
+extends SceneTree
+
+## V5.4d card I2: drawing a line in the real game screen -- from a region's sheet, clicks on
+## the map through the line's layer, the search in its frame budget, the sheet's figures and
+## the finance bill. Driven a frame at a time; every click is a pushed press and release.
+
+const ScreenStack = preload("res://src/ui/screen_stack.gd")
+const FinanceRows = preload("res://src/sim/finance_rows.gd")
+const Region = preload("res://src/core/region.gd")
+const LK = preload("res://src/sim/lines_constants.gd")
+const UK = preload("res://src/sim/units_constants.gd")
+const LineDraft = preload("res://src/ui/line_draft.gd")
+const LineDraftTest = preload("res://tests/test_line_draft.gd")
+
+## Frames a stretch may take before the test gives up.
+const PATIENCE := 600
+
+var _failures: Array[String] = []
+var _main
+var _frame := 0
+var _step := 0
+var _waited := 0
+var _lines: Node
+var _add: Button
+var _held := 0
+var _origin := Vector2.ZERO
+
+
+func _init() -> void:
+	# The no-route phase (Nice to Ajaccio) needs Corsica shut: test_line_draft.shut_corsica says
+	# why. The draft's grid is LineDraft's one cache, so this test's whole run sees it shut.
+	var errors: Array[String] = []
+	LineDraftTest.shut_corsica(LineDraft.load_grid(errors))
+	_main = load("res://src/ui/main.tscn").instantiate()
+	root.add_child(_main)
+
+
+func _process(_delta: float) -> bool:
+	_frame += 1
+	if _frame < 3:
+		return false
+	# A stretch still being traced: the next step waits for it.
+	if _lines != null and _lines.is_open() and _lines.draft.tracing():
+		_waited += 1
+		if _waited < PATIENCE:
+			return false
+		_fail("the search never finished")
+		_finish()
+		return false
+	_step += 1
+	match _step:
+		1:
+			var programmes: Array = _main._state.player().unit_programmes
+			_held = programmes.size()
+			for i in UK.UNIT_PROGRAMMES_MAX_OPEN:
+				programmes.append({"state": UK.STATE_BUILDING})
+			_main._windows.open("region")
+			_main._windows.content("region").open_region(_region_of("Lyon"))
+		2:
+			var full := _button("new_line", _main._windows.content("region"))
+			_check(full != null and full.disabled and full.tooltip_text.begins_with("%d programmes" % UK.UNIT_PROGRAMMES_MAX_OPEN),
+				"New line is shut at the most programmes at once")
+			_main._state.player().unit_programmes.resize(_held)
+			_main._windows.close_all()
+			_main._windows.open("region")
+			_main._windows.content("region").open_region(_region_of("Lyon"))
+		3:
+			var button := _button("new_line", _main._windows.content("region"))
+			if button == null:
+				_fail("premise: a region's sheet offers New line")
+				_finish()
+				return false
+			button.pressed.emit()
+		5:
+			for node in _main.get_children():
+				if node.has_method("is_open") and node.has_method("commit"):
+					_lines = node
+			_check(_lines != null and _lines.is_open(), "New line opens the mode")
+			_check(_main._stack.top() == ScreenStack.PLACEMENT, "on the placement rank")
+			_check(not _main._windows.is_open("region") and not _main._hud.inbox.visible, "the map is clear, the sheet in the inbox's place")
+			_frame_on("Lyon")
+			_main._map_view.set_zoom_for_test(1.0)
+			_click_city("FRA", "Lyon")
+			_check(_lines.draft.points.is_empty() and _lines.layer.tag_text() == ["Zoom in to pick a city."],
+				"too far out to pick a city, and says so: %s" % [_lines.layer.tag_text()])
+			_frame_on("Lyon")
+		7:
+			_click_city("ITA", "Turin")
+			_check(_lines.draft.points.is_empty(), "a foreign city is refused (the home-only ruling)")
+			_check(_lines.layer.tag_text() == ["Start in a city of France."], "and says why: %s" % [_lines.layer.tag_text()])
+			_click_city("FRA", "Lyon")
+			_click_city("FRA", "Grenoble")
+			_check(_lines.draft.points.size() == 2, "two cities taken: %d" % _lines.draft.points.size())
+		9:
+			var add := _button("add_to_bill", _lines.sheet)
+			_check(add != null and not add.disabled, "a whole line can be added")
+			var items := 0
+			for node in _lines.sheet.find_children("*", "HBoxContainer", true, false):
+				items += int(node.get_meta("cost_item", 0))
+			var quote: Dictionary = _lines.sheet.quote(_lines.draft.row())
+			_check(items > 0 and items == int(quote["estimate_eur"]), "the items sum to the figure: %d, %s" % [items, quote.get("estimate_eur")])
+			_check(_labels("opening").size() == 1 and String(_labels("opening")[0]).begins_with("Lyon – Grenoble opens in "),
+				"the one section says when it opens: %s" % [_labels("opening")])
+			# Opens in 2028, after the run-off the time bar shows (not the Assembly's later date).
+			_check(String(_labels("opening")[0]).ends_with(", after the election."),
+				"judged against the player's own vote: %s" % [_labels("opening")])
+			_check(not String(_labels("opening")[0]).contains("Both ends are in"),
+				"a line wholly in one region says so once, not at each section: %s" % [_labels("opening")])
+			_add = add
+			_hover("FRA", "Marseille")
+		10:
+			_check(_button("add_to_bill", _lines.sheet) == _add, "the pointer's line leaves the sheet alone")
+			_check(_lines.layer.tag_text().size() > 1, "and says what the click would add: %s" % [_lines.layer.tag_text()])
+			_main._windows.open("region")
+		11:
+			_check(not _lines.sheet.visible and not _lines.layer.visible, "a tab covers the draft")
+			_main._stack.cancel()
+			_check(_main._windows.open_ids().is_empty() and _lines.is_open(), "Escape closes the tab, not the draft")
+		13:
+			_check(_lines.sheet.visible and _lines.draft.points.size() == 2, "which waits behind it")
+			var key := InputEventKey.new()
+			key.keycode = KEY_BACKSPACE
+			key.pressed = true
+			root.push_input(key)
+		15:
+			_check(_lines.draft.points.size() == 1, "Backspace removes the last point: %d" % _lines.draft.points.size())
+			_check(_button("add_to_bill", _lines.sheet).disabled, "one city is no line")
+			_check(_labels("warning") == ["The line must end in a city. Click a ringed city."], "and says so: %s" % [_labels("warning")])
+			_click_city("FRA", "Grenoble")
+		17:
+			_main._stack.cancel()
+			_check(_lines.is_open(), "Escape asks before dropping two points")
+		18:
+			var key := InputEventKey.new()
+			key.keycode = KEY_BACKSPACE
+			key.pressed = true
+			root.push_input(key)
+		19:
+			_check(_lines.draft.points.size() == 2, "Backspace leaves the line under the question: %d" % _lines.draft.points.size())
+			_main._stack.cancel()  # closes the question
+		20:
+			var at := _screen_of("FRA", "Grenoble")
+			_mouse(at, true)
+			var move := InputEventMouseMotion.new()
+			move.position = _screen_of("FRA", "Marseille")
+			_lines.layer._gui_input(move)
+			var prompt := "Release to move the point. Escape puts it back."
+			_check(_sheet_says(prompt), "a drag says how to put the point back")
+			_main._stack.cancel()
+			_mouse(move.position, false)
+			_check(_lines.is_open() and not _sheet_says(prompt), "Escape mid-drag keeps the draft and ends the drag")
+			_check(_lines.draft.points[1]["city"] == _city("FRA", "Grenoble").id, "and the point is back")
+		21:
+			var add := _button("add_to_bill", _lines.sheet)
+			add.pressed.emit()
+		23:
+			var bill: Dictionary = _main._state.player().tabled_bill
+			var rows: Array = bill.get("finance", {}).get(FinanceRows.UNITS, [])
+			_check(rows.size() == 1 and String(rows[0].get("kind", "")) == LK.KIND_LINE, "the line is in the finance bill: %s" % [rows.size()])
+			_check(not _lines.is_open() and _main._stack.top() < ScreenStack.PLACEMENT, "and the mode closes")
+			_check(_main._hud.inbox.visible, "the inbox is back")
+			_lines.open()
+		25:
+			_frame_on("Nice")
+			_click_city("FRA", "Nice")
+			_click_city("FRA", "Ajaccio")
+		27:
+			var out := _button("remove_last", _lines.sheet)
+			_check(_labels("no_route").size() == 1 and out != null, "no route says so, with its way out")
+			_check(_button("add_to_bill", _lines.sheet).disabled, "and nothing to add")
+			if out != null:
+				out.pressed.emit()
+		29:
+			_check(_lines.draft.points.size() == 1, "the last point is gone: %d" % _lines.draft.points.size())
+			_main._stack.cancel()
+			_check(not _lines.is_open(), "Escape with one point closes without asking")
+			_lines.open()
+		31:
+			# Both cities and the point between them are in one region; the path is not.
+			_lines.draft.add_city(_city("FRA", "Grenoble").id)
+			_lines.draft.add_point(Vector2(6.26, 45.0))
+			_lines.draft.add_city(_city("FRA", "Chambéry").id)
+		33:
+			var quote: Dictionary = _lines.sheet.quote(_lines.draft.row())
+			_check(_lines.draft.points.all(func(p): return p["region"] == _lines.draft.points[0]["region"])
+				and quote["sections"][0]["km_region"].size() == 2, "premise: one region's points, a path in two")
+			_check(_labels("warning").is_empty(), "no claim to stay inside it: %s" % [_labels("warning")])
+			_check(_labels("opening").size() == 1 and not String(_labels("opening")[0]).contains("Both ends are in"),
+				"nor that no trip changes: %s" % [_labels("opening")])
+			_lines.close()
+			_lines.open()
+		35:
+			_lines.draft.add_city(_city("FRA", "Lyon").id)
+			_lines.draft.add_city(_city("FRA", "Chambéry").id)
+			for k in 11:
+				_lines.draft.add_point(Vector2(4.5 + 0.18 * k, 45.0 + 0.12 * (k % 2)))
+			_lines.draft.add_city(_city("FRA", "Grenoble").id)
+		37:
+			_check_tunnel_rows()
+			_lines.close()
+			_lines.open()
+		39:
+			_frame_on("Lyon")
+			_lines.draft.add_city(_city("FRA", "Lyon").id)
+			_lines.draft.add_city(_city("FRA", "Grenoble").id)
+		# A tab over the map takes the release: a point dragged, a point only pressed, the map panned.
+		41:
+			_push(_screen_of("FRA", "Grenoble"), true)
+			_push_move(_screen_of("FRA", "Marseille"), MOUSE_BUTTON_MASK_LEFT)
+			_check(_lines.layer._pressed and _lines.sheet.dragging, "premise: a pushed drag holds a point")
+			_main._windows.open("region")
+		43:
+			_push(_screen_of("FRA", "Marseille"), false)
+			_main._windows.close_all()
+		45:
+			_check(not _lines.sheet.dragging and not _sheet_says("Release to move the point. Escape puts it back.")
+				and _lines.draft.preview.is_empty(), "a covered drag is let go")
+			var key := InputEventKey.new()
+			key.keycode = KEY_BACKSPACE
+			key.pressed = true
+			root.push_input(key)
+		47:
+			_check(_lines.draft.points.size() == 1, "and Backspace works again: %d" % _lines.draft.points.size())
+			_push(_screen_of("FRA", "Lyon"), true)
+			_check(_lines.layer._pressed and _lines.layer._grabbed == 0, "premise: a pushed press holds the point")
+			_main._windows.open("region")
+		49:
+			_main._windows.close_all()
+		51:
+			_check(not _lines.layer._pressed and _lines.layer._grabbed < 0, "a covered press is let go")
+			_push(_screen_of("FRA", "Lyon") + Vector2(60, 60), true)
+			_check(_lines.layer._pressed and _lines.layer._grabbed < 0, "premise: a pushed press pans")
+			_main._windows.open("region")
+		53:
+			_main._windows.close_all()
+		55:
+			_origin = _main._map_view.lonlat_to_screen(0.0, 0.0)
+			_push_move(_screen_of("FRA", "Lyon") + Vector2(160, 120), 0)
+			_check(_main._map_view.lonlat_to_screen(0.0, 0.0) == _origin, "a covered pan is let go")
+			_finish()
+	return false
+
+
+## A region's tunnels are one row; the rows still sum to the cost, and their km to the bar's.
+func _check_tunnel_rows() -> void:
+	var row: Dictionary = _lines.draft.row()
+	var quote: Dictionary = _lines.sheet.quote(row)
+	var regions := {}
+	var count := 0
+	var item_km := 0.0
+	for section in quote["sections"]:
+		for item in section["items"]:
+			if item["kind"] == "tunnel":
+				regions[item["at"]] = true
+				count += 1
+				item_km += float(item["km"])
+	var bar_km := 0.0
+	for section in row["sections"]:
+		bar_km += float(section["km"].get("tunnel", 0.0))
+	var rows := 0
+	var sum := 0
+	for node in _lines.sheet.find_children("*", "HBoxContainer", true, false):
+		if node.is_queued_for_deletion() or not node.has_meta("cost_item"):
+			continue
+		sum += int(node.get_meta("cost_item"))
+		if "unnel" in (node.get_child(0) as Label).text:
+			rows += 1
+	_check(count > regions.size(), "premise: several tunnels in a region: %d in %d" % [count, regions.size()])
+	_check(rows == regions.size(), "one tunnel row a region: %d for %d" % [rows, regions.size()])
+	_check(sum == int(quote["estimate_eur"]), "the rows sum to the cost: %d, %s" % [sum, quote["estimate_eur"]])
+	_check(absf(item_km - bar_km) < 0.5, "the tunnels' km are the bar's: %f, %f" % [item_km, bar_km])
+
+
+func _region_of(city_name: String) -> String:
+	for region in _main._loader.regions["FRA"]:
+		for city in region.cities:
+			if String(city.city_name) == city_name:
+				return String(region.id)
+	return ""
+
+
+func _city(nation: String, city_name: String):
+	for region in _main._loader.regions[nation]:
+		for city in region.cities:
+			if String(city.city_name) == city_name:
+				return city
+	_fail("no city %s" % city_name)
+	return null
+
+
+## The map zoomed on the pictures' country, so cities answer a click.
+func _frame_on(city_name: String) -> void:
+	var map = _main._map_view
+	var at: Vector2 = map.lonlat_to_screen(_city("FRA", city_name).lonlat.x, _city("FRA", city_name).lonlat.y)
+	map.zoom_by(8.0 / map._zoom, at)
+	map.pan_by(Vector2(map.size.x * 0.35, map.size.y * 0.5)
+		- map.lonlat_to_screen(_city("FRA", city_name).lonlat.x, _city("FRA", city_name).lonlat.y))
+
+
+func _hover(nation: String, city_name: String) -> Vector2:
+	var lonlat: Vector2 = _city(nation, city_name).lonlat
+	var at: Vector2 = _main._map_view.lonlat_to_screen(lonlat.x, lonlat.y)
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	_lines.layer._gui_input(move)
+	return at
+
+
+func _click_city(nation: String, city_name: String) -> void:
+	var at := _hover(nation, city_name)
+	for pressed in [true, false]:
+		_mouse(at, pressed)
+	# A refusal is the tag's to show; the pointer's next move would clear it.
+
+
+func _mouse(at: Vector2, pressed: bool) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = pressed
+	click.position = at
+	_lines.layer._gui_input(click)
+
+
+## Through the real routing, which a call to _gui_input skips: it is where a release is lost.
+func _push(at: Vector2, pressed: bool) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = pressed
+	click.position = at
+	root.push_input(click, true)
+
+
+func _push_move(at: Vector2, held: int) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	move.button_mask = held
+	root.push_input(move, true)
+
+
+func _screen_of(nation: String, city_name: String) -> Vector2:
+	var lonlat: Vector2 = _city(nation, city_name).lonlat
+	return _main._map_view.lonlat_to_screen(lonlat.x, lonlat.y)
+
+
+func _sheet_says(text: String) -> bool:
+	return _lines.sheet.find_children("*", "Label", true, false).any(
+		func(n): return n.text == text and not n.is_queued_for_deletion())
+
+
+func _button(meta: String, under: Node) -> Button:
+	for node in under.find_children("*", "Button", true, false):
+		if node.has_meta(meta) and not node.is_queued_for_deletion():
+			return node
+	return null
+
+
+func _labels(meta: String) -> Array:
+	return _lines.sheet.find_children("*", "Label", true, false).filter(
+		func(n): return n.has_meta(meta) and not n.is_queued_for_deletion()).map(func(n): return n.text)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_fail(what)
+
+
+func _fail(what: String) -> void:
+	_failures.append(what)
+
+
+func _finish() -> void:
+	for f in _failures:
+		print("FAIL: ", f)
+	print("test_line_mode: %s" % ("ok" if _failures.is_empty() else "%d failures" % _failures.size()))
+	quit(0 if _failures.is_empty() else 1)

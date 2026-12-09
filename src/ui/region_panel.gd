@@ -58,6 +58,8 @@ var _overlay
 var rebind: Callable
 ## Opens the construction register on a region (regions_shell.gd sets it).
 var open_register: Callable
+## V5.4d: opens the "New line" sheet (line_mode.gd), the same wiring.
+var open_line: Callable
 var _body: VBoxContainer
 var _back_button: Button
 var _close_button: Button
