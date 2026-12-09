@@ -9,6 +9,8 @@ const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const Region = preload("res://src/core/region.gd")
 const LK = preload("res://src/sim/lines_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
+const LineDraft = preload("res://src/ui/line_draft.gd")
+const LineDraftTest = preload("res://tests/test_line_draft.gd")
 
 ## Frames a stretch may take before the test gives up.
 const PATIENCE := 600
@@ -25,6 +27,10 @@ var _origin := Vector2.ZERO
 
 
 func _init() -> void:
+	# The no-route phase (Nice to Ajaccio) needs Corsica shut: test_line_draft.shut_corsica says
+	# why. The draft's grid is LineDraft's one cache, so this test's whole run sees it shut.
+	var errors: Array[String] = []
+	LineDraftTest.shut_corsica(LineDraft.load_grid(errors))
 	_main = load("res://src/ui/main.tscn").instantiate()
 	root.add_child(_main)
 

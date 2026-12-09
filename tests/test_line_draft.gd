@@ -115,12 +115,29 @@ func _test_the_latest_drag_wins() -> void:
 
 
 func _test_no_route_to_corsica() -> void:
-	var draft = _draft()
+	var shut := _grid.duplicate()
+	shut_corsica(shut)
+	var draft = LineDraft.new(_loader, GameState.new_game(_loader, "FRA"), shut)
 	draft.add_city(_city("Nice"))
 	draft.add_city(_city("Ajaccio"))
 	_trace(draft)
 	_check(draft.failed_stretch() == 0, "no route from Nice to Ajaccio: %d" % draft.failed_stretch())
 	_check(draft.row().is_empty() and draft.partial_row().is_empty(), "and no row")
+
+
+## Corsica made land of no region in `grid` (pass 2 on #557). The raster's fringe fill gave
+## Ajaccio its region, and every French city is now reachable, by sea at x 10 a km (the route
+## spec, "Water"), so a home line has no natural dead end left. The no-route case needs ground
+## no line may cross: Corsica's cells (8.5-9.65 E, 41.33-43.05 N, clear of Sardinia and the
+## Ligurian coast) stand in for it, in this test's grid only.
+static func shut_corsica(grid: Dictionary) -> void:
+	var rg: PackedByteArray = grid["region"]
+	var w := int(grid["w"])
+	var step := float(grid["step"])
+	for j in range(roundi((41.33 - float(grid["lat0"])) / step), roundi((43.05 - float(grid["lat0"])) / step) + 1):
+		for i in range(roundi((8.5 - float(grid["lon0"])) / step), roundi((9.65 - float(grid["lon0"])) / step) + 1):
+			rg.encode_u16((j * w + i) * 2, 0)
+	grid["region"] = rg
 
 
 func _test_departed_paths_are_dropped() -> void:
