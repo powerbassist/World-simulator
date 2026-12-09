@@ -1,0 +1,158 @@
+{
+  "about": "V5.4d T4 (D3 prices, D4 grade and curve): what a line costs, how steep it may climb and how tight it may bend, per mode. Money in EUR millions, nominal as the source states it (the price year is in each cell when the source gives one; most give none). Every cell says where it was read (`source`, `where`) and how far to trust it (`mark`): V stated on that page for exactly this thing, P a proxy (`note` says which), N no source, a labelled stand-in (`note` says what bounds it). Linted by tools/modes_check.py; the N cells are listed in the PR that last changed this file. Not a licence to read the figures as a forecast: they are single published figures, one case often standing for a mode.",
+  "currency": "EUR",
+  "modes": {
+    "motorway": {
+      "price_per_km": {
+        "value": 10.94, "unit": "EUR_M_per_km", "mark": "V",
+        "source": "ECA special report 05/2013, average total cost per km of the motorways among 24 audited road projects (cohesion-funded, programming period 2000-2006)",
+        "where": "https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX%3A52013SA0005 Figure 5 under para 35 (10,941,402 EUR per km); para 53 repeats it as about 11 M",
+        "note": "Total cost: supervision and land purchase included. Price year not stated on the page. Fully greenfield projects 9.4, existing alignments 4.7 (para 29); the report gives no terrain split, so no plain-terrain figure exists."
+      },
+      "tunnel_per_km": {
+        "value": 242, "unit": "EUR_M_per_km", "mark": "P",
+        "source": "ASTRA, second Gotthard road tube: about CHF 2.053 bn for about 17 km, one tube, accuracy +-15 percent",
+        "where": "https://www.astra.admin.ch/de/zweite-roehre-gotthard cost and length statement (121 M per km per tube)",
+        "note": "Doubled for a twin-tube motorway (my arithmetic: two tubes, one per carriageway); CHF read as EUR; an Alpine tunnel, so the high end of motorway tunnels. Price year not stated."
+      },
+      "bridge_navigable": {
+        "value": 4, "unit": "plain_km", "mark": "N",
+        "source": "stand-in: a bridge over a navigable river prices as 4 km of plain line (5.4c's per-site rule)",
+        "note": "No bridge-only cost was found on a primary page: the Rhine bridges at Neuenkamp and Leverkusen are quoted with road works, Millau (EUR 320 M, 2.46 km) is a viaduct over a valley. Replaced by a price by span when sourced."
+      },
+      "bridge_other": {
+        "value": 1, "unit": "plain_km", "mark": "N",
+        "source": "stand-in: a bridge over any other river prices as 1 km of plain line (5.4c's per-site rule)",
+        "note": "As bridge_navigable: no primary source for a small-river bridge."
+      },
+      "station_centre": {
+        "value": 30, "unit": "EUR_M", "mark": "N",
+        "source": "stand-in: a motorway has no stations; this is an interchange where the line meets a city centre",
+        "note": "No interchange cost was found in the sources read; bounded only by being well under a km of plain motorway through a built-up area."
+      },
+      "station_edge": {
+        "value": 10, "unit": "EUR_M", "mark": "N",
+        "source": "stand-in: an interchange at a city's edge",
+        "note": "A third of the centre stand-in; no source."
+      },
+      "max_grade": {
+        "value": 0.04, "unit": "ratio", "mark": "V",
+        "source": "FGSV RAA 2008 (Richtlinien fuer die Anlage von Autobahnen), corrected Table 26 of the May 2012 sheet: maximum gradient 4.0 percent for category EKA 1 A",
+        "where": "https://www.fgsv-verlag.de/pub/media/pdf/202.k.22052012.pdf Table 26",
+        "note": "Other standards read: ICTAAL (France, circular of 12 Dec 2000, Table 3-2) 5 percent at 130 km/h and 6 percent at 110 km/h; DMRB CD 109 (UK) 3 percent desirable, 4 percent permitted."
+      },
+      "min_radius": {
+        "value": 900, "unit": "m", "mark": "V",
+        "source": "FGSV RAA 2008, corrected Table 26: minimum radius 900 m for category EKA 1 A",
+        "where": "https://www.fgsv-verlag.de/pub/media/pdf/202.k.22052012.pdf Table 26",
+        "note": "ICTAAL 2000 Table 3-1 gives 600 m (130 km/h) and 400 m (110 km/h); DMRB CD 109 Table 2.10 gives 1020 m desirable at 120 kph."
+      },
+      "months_per_km": {
+        "value": 0.3, "unit": "months_per_km", "mark": "N",
+        "source": "stand-in: no source gave a build time per km of motorway",
+        "note": "ECA SR 05/2013 gives none; ECA SR 09/2020 para 38 gives 13 years to PREPARE a motorway project, not to build it. Set below the high-speed median (0.43) because a road is faster to lay than a railway."
+      }
+    },
+    "rail": {
+      "price_per_km": {
+        "value": 12, "unit": "EUR_M_per_km", "mark": "N",
+        "source": "stand-in: a new conventional line, between the two nearest published figures",
+        "note": "Bounded by ECA SR 10/2020 para 73 (https://op.europa.eu/webpub/eca/special-reports/transport-flagships-10-2020/en/): the Ringsted-Rodby upgrade 160 to 200 km/h at 11 M per km, an upgrade and so a floor; and the cheapest audited high-speed line at 13.7 M per km (ECA SR 19/2018 Table 5). No source gives a new conventional line."
+      },
+      "tunnel_per_km": {
+        "value": 145, "unit": "EUR_M_per_km", "mark": "P",
+        "source": "ECA special report 19/2018: the Brenner Base Tunnel, overall cost as high as 145 M EUR per km",
+        "where": "http://op.europa.eu/webpub/eca/special-reports/high-speed-rail-19-2018/en/ para 37",
+        "note": "One case stands for the mode: a twin-tube base tunnel on a mixed freight and passenger line. Gotthard (CHF 12.2 bn for 57 km, https://www.bav.admin.ch/en/nrla-new-rail-link-through-the-alps) is about 214 M per km including interest and VAT."
+      },
+      "bridge_navigable": {
+        "value": 4, "unit": "plain_km", "mark": "N",
+        "source": "stand-in: a bridge over a navigable river prices as 4 km of plain line (5.4c's per-site rule)",
+        "note": "No primary source for a railway river bridge; see motorway.bridge_navigable."
+      },
+      "bridge_other": {
+        "value": 1, "unit": "plain_km", "mark": "N",
+        "source": "stand-in: a bridge over any other river prices as 1 km of plain line (5.4c's per-site rule)",
+        "note": "As bridge_navigable."
+      },
+      "station_centre": {
+        "value": 100, "unit": "EUR_M", "mark": "N",
+        "source": "stand-in: a conventional station in a city centre",
+        "note": "No source gives a conventional station cost; the only station figure read (Stuttgart 21, EUR 8.2 bn, a deep terminus) is an upper bound far above any stand-in here."
+      },
+      "station_edge": {
+        "value": 30, "unit": "EUR_M", "mark": "N",
+        "source": "stand-in: a conventional station at a city's edge",
+        "note": "A third of the centre stand-in; no source."
+      },
+      "max_grade": {
+        "value": 0.025, "unit": "ratio", "mark": "N",
+        "source": "stand-in: the TSI sets no main-line gradient cap outside high-speed lines, so the national rules apply and none was read",
+        "note": "Reg. (EU) 1299/2014 cl. 4.2.3.3 (1) and (2) fix 2.5 mm/m only for platform and stabling tracks (https://www.legislation.gov.uk/eur/2014/1299/pdfs/eur_20141299_2019-06-16_en.pdf); the high-speed ceiling of 3.5 percent bounds it from above. Systems to rule."
+      },
+      "min_radius": {
+        "value": 150, "unit": "m", "mark": "V",
+        "source": "Reg. (EU) No 1299/2014 (TSI INF), consolidated 16.06.2019: minimum horizontal radius 150 m on new lines",
+        "where": "https://www.legislation.gov.uk/eur/2014/1299/pdfs/eur_20141299_2019-06-16_en.pdf cl. 4.2.3.4 (1)",
+        "note": "A floor for any new line, chosen for the curve's local design speed; the TSI gives no speed-radius table. Read in the EUR-Lex-format copy of the legislation.gov.uk PDF because EUR-Lex itself would not load as text."
+      },
+      "months_per_km": {
+        "value": 0.4, "unit": "months_per_km", "mark": "N",
+        "source": "stand-in: no source gave a build time per km of conventional railway",
+        "note": "Set just under the high-speed median (0.43): same works, a lower specification. Whole-line durations of high-speed lines run 0.18 to 1.10 months per km (ECA SR 19/2018 Tables 2 and 4)."
+      }
+    },
+    "high_speed": {
+      "price_per_km": {
+        "value": 25, "unit": "EUR_M_per_km", "mark": "V",
+        "source": "ECA special report 19/2018: the audited lines cost on average 25 M EUR per km, not counting the more expensive tunnelling projects",
+        "where": "http://op.europa.eu/webpub/eca/special-reports/high-speed-rail-19-2018/en/ para 37 and para 100",
+        "note": "Nominal terms, no price year stated (Table 5). Range of final costs per km 13.7 (Madrid-Galicia) to 49.7 (Stuttgart-Munich); the executive summary (VI) repeats the 25."
+      },
+      "tunnel_per_km": {
+        "value": 145, "unit": "EUR_M_per_km", "mark": "V",
+        "source": "ECA special report 19/2018: the Brenner Base Tunnel, overall cost as high as 145 M EUR per km",
+        "where": "http://op.europa.eu/webpub/eca/special-reports/high-speed-rail-19-2018/en/ para 37",
+        "note": "Stated per km for this tunnel; the line is mixed traffic, not a pure high-speed one. The plan's 150 (Lyon-Turin base tunnel) is a division of figures seen only in a search excerpt of TELT pages, 57.5 km on https://www.telt.eu/en/ and a cost not read on a page: it agrees within 4 percent and is not used."
+      },
+      "bridge_navigable": {
+        "value": 4, "unit": "plain_km", "mark": "N",
+        "source": "stand-in: a bridge over a navigable river prices as 4 km of plain line (5.4c's per-site rule)",
+        "note": "No primary source for a high-speed river bridge; see motorway.bridge_navigable."
+      },
+      "bridge_other": {
+        "value": 1, "unit": "plain_km", "mark": "N",
+        "source": "stand-in: a bridge over any other river prices as 1 km of plain line (5.4c's per-site rule)",
+        "note": "As bridge_navigable."
+      },
+      "station_centre": {
+        "value": 500, "unit": "EUR_M", "mark": "N",
+        "source": "stand-in: a new high-speed station in a city centre",
+        "note": "No typical station cost was found. The one case read, Stuttgart 21 (EUR 4.5 bn in 2003, 8.2 bn by January 2018, ECA SR 19/2018 paras 55-57), is a deep through-station with its tunnels and an upper bound."
+      },
+      "station_edge": {
+        "value": 150, "unit": "EUR_M", "mark": "N",
+        "source": "stand-in: a new high-speed station at a city's edge",
+        "note": "A third of the centre stand-in; no source."
+      },
+      "max_grade": {
+        "value": 0.035, "unit": "ratio", "mark": "V",
+        "source": "Reg. (EU) No 1299/2014 (TSI INF), consolidated 16.06.2019: 35 mm/m on the main tracks of new P1 passenger-only lines, provided the 10 km moving average stays at 25 mm/m or less and no run at 35 mm/m exceeds 6 km",
+        "where": "https://www.legislation.gov.uk/eur/2014/1299/pdfs/eur_20141299_2019-06-16_en.pdf cl. 4.2.3.3 (3)",
+        "note": "The ceiling, not the average a long line holds: the sim reads one number, so it is the hard limit."
+      },
+      "min_radius": {
+        "value": 4000, "unit": "m", "mark": "P",
+        "source": "LGV Sud-Est, the first French high-speed line: minimum radius 4000 m, a few curves down to 3200 m, at 300 km/h",
+        "where": "https://en.wikipedia.org/wiki/LGV_Sud-Est seen in a search excerpt only, the page not opened",
+        "note": "Not an official source and the page was not read. The TSI has no high-speed radius (its floor is 150 m); later French lines were designed wider (6500 to 7500 m at 320 km/h in a project fiche, also seen only in an excerpt). To re-read on the SNCF or DB design reference before it is trusted."
+      },
+      "months_per_km": {
+        "value": 0.43, "unit": "months_per_km", "mark": "P",
+        "source": "ECA special report 19/2018: median over 11 audited lines of the duration from planning to operation (Table 2) divided by the line's length (Table 4)",
+        "where": "http://op.europa.eu/webpub/eca/special-reports/high-speed-rail-19-2018/en/ Table 2 and Table 4",
+        "note": "My division: 11 lines, 0.18 (Turin-Salerno, 15 years, 1007 km) to 1.10 (Milan-Venice, 25 years, 273 km), median 0.43 (Rhin-Rhone, 5 years, 138 km). Planning included and sections built side by side, so it is a whole-line pace, not a km laid per month. The figures come from a summarising fetch of the HTML edition, not the PDF."
+      }
+    }
+  }
+}
