@@ -167,6 +167,7 @@ The window hotkeys are in the table above.
 | 1, 2, 3 | `main.gd` |
 | M | `main.gd` |
 | S | `main.gd` |
+| BACKSPACE | `line_mode.gd` |
 | ESCAPE | `country_box.gd` |
 | ESCAPE | `glossary_tip.gd` |
 | F1 | `glossary_tip.gd` |
@@ -174,6 +175,7 @@ The window hotkeys are in the table above.
 | F12 | `dev_console.gd` |
 | H | `approval_card.gd` |
 | UP | `dev_console.gd` |
+| Z | `line_mode.gd` |
 
 ### Right-click
 
