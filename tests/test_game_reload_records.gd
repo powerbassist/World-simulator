@@ -29,6 +29,7 @@ const NOT_PER_GAME := {
 	"frost.gd:_material": "the shared glass-pane blur material",
 	"event_art.gd:_cache": "decoded art plates, a cache",
 	"glossary.gd:_rows": "the glossary table, read once from data/",
+	"line_draft.gd:_grid_cache": "the relief and region rasters, read once from data/",
 	"glossary.gd:_by_id": "the glossary index over those rows",
 	"glossary.gd:_loaded": "whether the glossary has been read",
 	"glossary_hint.gd:config_path": "where the settings file is (a test points it elsewhere)",

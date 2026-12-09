@@ -169,6 +169,9 @@ func _process(_delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not is_open() or not layer.visible or not event.pressed or event.is_echo():
 		return
+	# Not under the "Drop this line?" card, nor under a point in the hand (its index would move).
+	if _main._stack.top() > ScreenStack.PLACEMENT or sheet.dragging:
+		return
 	if event.keycode == KEY_BACKSPACE and not draft.points.is_empty():
 		draft.remove(draft.points.size() - 1)
 	elif event.keycode == KEY_Z and event.is_command_or_control_pressed():
@@ -257,7 +260,9 @@ func _on_point_clicked(index: int) -> void:
 func _on_dragged(index: int, at: Vector2) -> void:
 	_grabbed = index
 	_at = at
-	sheet.dragging = true
+	if not sheet.dragging:
+		sheet.dragging = true
+		sheet.refresh()  # the drag's own prompt: a drag changes nothing the sheet rebuilds on
 	var under := _under(at)
 	var p: Dictionary = draft.moved(index, under[1], under[0])
 	if p.is_empty():

@@ -29,6 +29,9 @@ func _init() -> void:
 	_test_two_cities_make_one_section()
 	_test_a_slice_stops_at_its_budget()
 	_test_a_dragged_pass_stays_a_pass()
+	_test_the_latest_drag_wins()
+	_test_no_route_to_corsica()
+	_test_departed_paths_are_dropped()
 	_test_a_stop_splits_and_a_pass_does_not()
 	_test_a_line_must_end_in_a_city()
 	_test_a_point_outside_the_nation_is_refused()
@@ -93,6 +96,44 @@ func _test_a_dragged_pass_stays_a_pass() -> void:
 	draft.set_stop(1, false)
 	_check(draft.move(1, Vector2.ZERO, _city("Grenoble")) and not draft.points[1]["stop"], "a drag keeps a pass")
 	_check(draft.move(1, Vector2.ZERO, _city("Nice")) and not draft.points[1]["stop"], "on another city too")
+
+
+## A drag that moves on before its stretch is traced: the old search is dropped, not finished.
+func _test_the_latest_drag_wins() -> void:
+	var draft = _draft()
+	draft.add_city(_city("Lyon"))
+	var old: Array = draft.points + [draft.point_at(Vector2.ZERO, _city("Nice"))]
+	var new: Array = draft.points + [draft.point_at(Vector2.ZERO, _city("Grenoble"))]
+	draft.look(old)
+	_check(not draft.step(200), "premise: the first drag is still being traced")
+	draft.look(new)
+	_trace(draft)
+	_check(not draft.row_of(new).is_empty(), "the last drag is priced")
+	_check(draft.result_between(old[0], old[1]).is_empty(), "the one it replaced is never traced")
+
+
+func _test_no_route_to_corsica() -> void:
+	var draft = _draft()
+	draft.add_city(_city("Nice"))
+	draft.add_city(_city("Ajaccio"))
+	_trace(draft)
+	_check(draft.failed_stretch() == 0, "no route from Nice to Ajaccio: %d" % draft.failed_stretch())
+	_check(draft.row().is_empty() and draft.partial_row().is_empty(), "and no row")
+
+
+func _test_departed_paths_are_dropped() -> void:
+	var draft = _draft()
+	for name in ["Lyon", "Chambéry", "Grenoble"]:
+		draft.add_city(_city(name))
+	_trace(draft)
+	draft.set_mode("rail")
+	_trace(draft)
+	_check(draft._cache.size() == 2, "the other mode's paths are dropped: %d" % draft._cache.size())
+	draft.remove(2)
+	_check(draft._cache.size() == 1, "and a removed point's: %d" % draft._cache.size())
+	for i in 60:
+		draft.set_stop(1, i % 2 == 0)
+	_check(draft._undo.size() == draft.UNDO_MAX, "undo is capped: %d" % draft._undo.size())
 
 
 ## The search never runs whole inside a frame: a short budget leaves a long stretch unfinished.

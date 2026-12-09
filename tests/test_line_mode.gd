@@ -118,8 +118,26 @@ func _process(_delta: float) -> bool:
 		17:
 			_main._stack.cancel()
 			_check(_lines.is_open(), "Escape asks before dropping two points")
+		18:
+			var key := InputEventKey.new()
+			key.keycode = KEY_BACKSPACE
+			key.pressed = true
+			root.push_input(key)
 		19:
+			_check(_lines.draft.points.size() == 2, "Backspace leaves the line under the question: %d" % _lines.draft.points.size())
 			_main._stack.cancel()  # closes the question
+		20:
+			var at := _screen_of("FRA", "Grenoble")
+			_mouse(at, true)
+			var move := InputEventMouseMotion.new()
+			move.position = _screen_of("FRA", "Marseille")
+			_lines.layer._gui_input(move)
+			var prompt := "Release to move the point. Escape puts it back."
+			_check(_sheet_says(prompt), "a drag says how to put the point back")
+			_main._stack.cancel()
+			_mouse(move.position, false)
+			_check(_lines.is_open() and not _sheet_says(prompt), "Escape mid-drag keeps the draft and ends the drag")
+			_check(_lines.draft.points[1]["city"] == _city("FRA", "Grenoble").id, "and the point is back")
 		21:
 			var add := _button("add_to_bill", _lines.sheet)
 			add.pressed.emit()
@@ -129,6 +147,21 @@ func _process(_delta: float) -> bool:
 			_check(rows.size() == 1 and String(rows[0].get("kind", "")) == LK.KIND_LINE, "the line is in the finance bill: %s" % [rows.size()])
 			_check(not _lines.is_open() and _main._stack.top() < ScreenStack.PLACEMENT, "and the mode closes")
 			_check(_main._hud.inbox.visible, "the inbox is back")
+			_lines.open()
+		25:
+			_frame_on("Nice")
+			_click_city("FRA", "Nice")
+			_click_city("FRA", "Ajaccio")
+		27:
+			var out := _button("remove_last", _lines.sheet)
+			_check(_labels("no_route").size() == 1 and out != null, "no route says so, with its way out")
+			_check(_button("add_to_bill", _lines.sheet).disabled, "and nothing to add")
+			if out != null:
+				out.pressed.emit()
+		29:
+			_check(_lines.draft.points.size() == 1, "the last point is gone: %d" % _lines.draft.points.size())
+			_main._stack.cancel()
+			_check(not _lines.is_open(), "Escape with one point closes without asking")
 			_finish()
 	return false
 
@@ -171,12 +204,26 @@ func _hover(nation: String, city_name: String) -> Vector2:
 func _click_city(nation: String, city_name: String) -> void:
 	var at := _hover(nation, city_name)
 	for pressed in [true, false]:
-		var click := InputEventMouseButton.new()
-		click.button_index = MOUSE_BUTTON_LEFT
-		click.pressed = pressed
-		click.position = at
-		_lines.layer._gui_input(click)
+		_mouse(at, pressed)
 	# A refusal is the tag's to show; the pointer's next move would clear it.
+
+
+func _mouse(at: Vector2, pressed: bool) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = pressed
+	click.position = at
+	_lines.layer._gui_input(click)
+
+
+func _screen_of(nation: String, city_name: String) -> Vector2:
+	var lonlat: Vector2 = _city(nation, city_name).lonlat
+	return _main._map_view.lonlat_to_screen(lonlat.x, lonlat.y)
+
+
+func _sheet_says(text: String) -> bool:
+	return _lines.sheet.find_children("*", "Label", true, false).any(
+		func(n): return n.text == text and not n.is_queued_for_deletion())
 
 
 func _button(meta: String, under: Node) -> Button:

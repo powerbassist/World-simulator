@@ -25,6 +25,8 @@ signal cancel_pressed
 
 ## The modes offered: the motorway only once card S4 finds it a payoff.
 const MODES := ["rail", "high_speed"]
+## The point rows' share of the sheet; past it they scroll, so the buttons never leave it.
+const POINTS_H := 200.0
 ## The route bar's four steps, plain to tunnel.
 const BAR := ["plain", "rolling", "hills", "tunnel"]
 const BAR_ALPHA := [0.28, 0.46, 0.68, 1.0]
@@ -38,6 +40,8 @@ var dragging := false
 var _loader
 var _state
 var _body: VBoxContainer
+var _rows: ScrollContainer
+var _row_count := 0
 
 
 func setup(loader, state, line_draft) -> void:
@@ -66,12 +70,13 @@ func quote(row: Dictionary) -> Dictionary:
 func refresh() -> void:
 	if _body == null:
 		return
+	var at := _rows.scroll_vertical if is_instance_valid(_rows) else 0
 	for child in _body.get_children():
 		_body.remove_child(child)
 		child.queue_free()
 	_header()
 	_prompt()
-	_points()
+	_points(at)
 	var failed: int = draft.failed_stretch()
 	var row: Dictionary = draft.partial_row()
 	var q := quote(row)
@@ -123,13 +128,31 @@ func _prompt() -> void:
 		PanelKit.plain_line(_body, rule, PanelKit.Tone.DIM)
 
 
-func _points() -> void:
+## `scrolled` is where the rows were; a point just added is shown instead.
+func _points(scrolled: int) -> void:
 	var points: Array = draft.points
+	var added := points.size() > _row_count
+	_row_count = points.size()
+	if points.is_empty():
+		_rows = null
+		return
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	_body.add_child(scroll)
+	_rows = scroll
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", PanelKit.SECTION_SEPARATION)
+	list.minimum_size_changed.connect(func() -> void:
+		scroll.custom_minimum_size.y = minf(list.get_combined_minimum_size().y, POINTS_H))
+	scroll.add_child(list)
+	scroll.set_deferred("scroll_vertical", 100000 if added else scrolled)
 	for i in points.size():
 		var p: Dictionary = points[i]
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 8)
-		_body.add_child(line)
+		list.add_child(line)
 		var kind := "free" if p["city"] == "" else ("stop" if p["stop"] else "pass")
 		var letter: String = LineLayer.letter(points, i)
 		var mark := Control.new()
@@ -274,9 +297,9 @@ func _opening(q: Dictionary, into: VBoxContainer) -> void:
 		var to = draft.city(section["to"])
 		var month := int(_state.year) * 12 + int(_state.month) - 1 + int(section["build_months"])
 		var year := str(month / 12)
-		var inside: String = draft.region_of(from.lonlat)
+		var inside: String = draft.region_of_city(section["from"])
 		var text := ""
-		if inside != "" and inside == draft.region_of(to.lonlat):
+		if inside != "" and inside == draft.region_of_city(section["to"]):
 			text = tr("%s – %s opens in %s. Both ends are in %s, so no trip between regions changes.") % [from.city_name, to.city_name, year, _region_name(inside)]
 		elif month < election:
 			text = tr("%s – %s opens in %s, before the election.") % [from.city_name, to.city_name, year]
@@ -317,6 +340,6 @@ func _foot(row: Dictionary, failed: int) -> void:
 
 func _one_region() -> bool:
 	for p in draft.points:
-		if p["region"] != draft.points[0]["region"]:
+		if p["region"] == "" or p["region"] != draft.points[0]["region"]:
 			return false
 	return draft.points.size() >= 2

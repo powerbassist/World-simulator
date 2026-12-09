@@ -22,6 +22,9 @@ const UK = preload("res://src/sim/units_constants.gd")
 const ELEVATION := "res://data/network/elevation_1m.%s"
 const REGIONS := "res://data/network/regions_1m.%s"
 
+## Undo steps kept; older ones are dropped.
+const UNDO_MAX := 50
+
 ## The grid's cells and which of them are which region's: read once a session, on first use.
 static var _grid_cache: Dictionary = {}
 
@@ -93,6 +96,15 @@ func city(city_id: String):
 	return Region.find_city(_loader.regions.get(_state.player_nation_id, []), city_id)
 
 
+## The region that owns the city, "" for none of the nation's. Not the ring test: a coastal
+## city can stand just outside its region's simplified ring.
+func region_of_city(city_id: String) -> String:
+	for region in _loader.regions.get(_state.player_nation_id, []):
+		if Region.find_city([region], city_id) != null:
+			return String(region.id)
+	return ""
+
+
 ## The point a click would make: {} where none may stand. A city's own position wins over
 ## the pointer's.
 func point_at(lonlat: Vector2, city_id := "") -> Dictionary:
@@ -100,7 +112,7 @@ func point_at(lonlat: Vector2, city_id := "") -> Dictionary:
 		var c = city(city_id)
 		if c == null:
 			return {}
-		return {"lonlat": c.lonlat, "city": city_id, "stop": true, "region": region_of(c.lonlat)}
+		return {"lonlat": c.lonlat, "city": city_id, "stop": true, "region": region_of_city(city_id)}
 	if not allows(lonlat):
 		return {}
 	return {"lonlat": lonlat, "city": "", "stop": false, "region": region_of(lonlat)}
@@ -139,6 +151,7 @@ func move(i: int, lonlat: Vector2, city_id := "") -> bool:
 		return false
 	remember()
 	points[i] = p
+	_prune()
 	return true
 
 
@@ -151,6 +164,7 @@ func remove(i: int) -> void:
 	if not points.is_empty():
 		points[0] = points[0].duplicate()
 		points[0]["stop"] = true
+	_prune()
 
 
 func set_stop(i: int, stop: bool) -> void:
@@ -163,18 +177,22 @@ func set_stop(i: int, stop: bool) -> void:
 
 func remember() -> void:
 	_undo.append(points.duplicate())
+	if _undo.size() > UNDO_MAX:
+		_undo.pop_front()
 	revision += 1
 
 
 func undo() -> void:
 	if not _undo.is_empty():
 		points = _undo.pop_back()
+		_prune()
 		revision += 1
 
 
 func set_mode(id: String) -> void:
 	mode = id
 	preview = []
+	_prune()
 	revision += 1
 
 
@@ -183,16 +201,21 @@ func set_mode(id: String) -> void:
 func look(through: Array) -> void:
 	if through == preview:
 		return
-	var kept := {}
-	for list in [points, through]:
-		for i in range(1, list.size()):
-			kept[_key(list[i - 1], list[i])] = true
-	for i in range(1, preview.size()):
-		var key := _key(preview[i - 1], preview[i])
-		if not kept.has(key):
-			_cache.erase(key)
 	preview = through
+	_prune()
 	looked += 1
+
+
+## Drops the traced paths neither the line nor the pointer's line holds: each is a deep copy
+## of thousands of cells.
+func _prune() -> void:
+	var kept := {}
+	for list in [points, preview]:
+		for i in range(1, list.size()):
+			var key := _key(list[i - 1], list[i])
+			if _cache.has(key):
+				kept[key] = _cache[key]
+	_cache = kept
 
 
 # --- the search ----------------------------------------------------------------

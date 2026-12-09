@@ -45,6 +45,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line start --zoom 8 --center 5.4 45.4   (V5.4d I2: the New line sheet, nothing placed)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line live --zoom 16 --center 5.4 45.4   (Lyon to Chambery, the pointer pricing a free point)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line whole --zoom 16 --center 5.4 45.4   (Lyon, Chambery, Grenoble: ready for the finance bill)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line long --zoom 12 --center 5.4 45.4   (14 points: the rows scroll, the buttons stay)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open programmes   (G3 S4 Building in C: no programme building yet)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --inbox-away --open register   (G3 S4 Register in C: the bill's rail open beside it, the programme's dashed place)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --play DEU --open register   (pass 2 T6 on #447: the press in view with the inbox, a second register)
@@ -1016,6 +1017,10 @@ func _stage_draw_line() -> void:
 				city.call("FRK_lyon")
 				city.call("FRK_chambery")
 			if _draw_line == "whole":
+				city.call("FRK_grenoble")
+			if _draw_line == "long":
+				for k in 11:
+					draft.add_point(Vector2(4.5 + 0.18 * k, 45.0 + 0.12 * (k % 2)))
 				city.call("FRK_grenoble")
 			while not draft.step(1000000):
 				pass
