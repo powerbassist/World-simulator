@@ -264,6 +264,9 @@ func _check_hand_over_edges() -> void:
 	for k in MapWater.FILES.size():
 		FileAccess.open(dir + MapWater.FILES[k], FileAccess.WRITE).store_string(JSON.stringify({"features": features if k == 0 else []}))
 	var water := MapWater.build(dir, MapNet.hand_code)
+	for file: String in MapWater.FILES:
+		DirAccess.remove_absolute(dir + file)
+	DirAccess.remove_absolute(dir)
 	if water["hand"] != {"whole": MapNet.hand_code(300.0)}:
 		_fail("hand-over %s: only the reach whose polygons all built may leave its line" % water["hand"])
 	if water["skipped"] != 1 or water["count"][2] != 2:
