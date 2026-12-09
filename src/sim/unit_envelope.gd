@@ -36,6 +36,7 @@ const UK = preload("res://src/sim/units_constants.gd")
 const GameClock = preload("res://src/core/clock.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
 const Units = preload("res://src/sim/units.gd")
+const Lines = preload("res://src/sim/lines.gd")
 
 
 ## The absolute month's year (UnitPrice.now's months: year x 12 + month).
@@ -83,6 +84,10 @@ static func left_eur_m(loader, ns, year: int) -> float:
 ## At the vote, before `p` joins the register: its reservation, when it has a Union line
 ## (none when nothing is left: a reservation of 0 is no Union money, and no line).
 static func reserve(loader, ns, p: Dictionary) -> void:
+	# A line is no catalogue type (V5.4d): its Union share is card S6's. A unit row keeps
+	# the hard index, so a type the catalogue lost fails loudly here (pass 2 on #550).
+	if Lines.is_line(p):
+		return
 	var t: Dictionary = loader.unit_types[String(p["type"])]
 	if String(p["op"]) != UK.OP_BUILD or not bool(t.get("cofinanced", false)):
 		return
