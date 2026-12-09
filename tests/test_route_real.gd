@@ -8,7 +8,8 @@ extends SceneTree
 ## a masked line names no third nation (Dunkirk-Longwy skirts Belgium), a FR-IT line
 ## near Switzerland passes Lines.refusal() (Strasbourg-Milan through the wider corridor), a
 ## city off its own land snaps to it (Konstanz on a Swiss cell, Le Havre and Vaasa on land
-## the region raster's fringe rule leaves bare, Lausanne on the lake), and land of no
+## the region raster's fringe rule leaves bare, Lausanne on the lake, Estepona, Zadar, San Pawl
+## il-Bahar and Giresun on sea cells no region holds), and land of no
 ## simulated nation stays shut (Ceuta to Melilla never crosses Morocco).
 
 const RouteSearch = preload("res://src/sim/route_search.gd")
@@ -108,7 +109,9 @@ func _check_round_switzerland() -> void:
 ## The snap: each city's search cell is dry land of its own nation.
 func _check_city_cells() -> void:
 	var cases := [["DE1_konstanz", "DEU"], ["FRD_le_havre", "FRA"], ["FI19_vaasa", "FIN"], ["CH01_lausanne", "CHE"],
-		["FRF_strasbourg", "FRA"]]
+		["FRF_strasbourg", "FRA"],
+		# Water cells the fringe cannot fill (it fills land): QA's four regionless ones.
+		["ES61_estepona", "ESP"], ["HR03_zadar", "HRV"], ["MT00_san_pawl_il_bahar", "MLT"], ["TR9_giresun", "TUR"]]
 	for c in cases:
 		var cell := _cell(c[0], c[1])
 		var ll: Vector2 = _city[c[0]]
