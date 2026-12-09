@@ -94,6 +94,9 @@ func _process(_delta: float) -> bool:
 			_check(items > 0 and items == int(quote["estimate_eur"]), "the items sum to the figure: %d, %s" % [items, quote.get("estimate_eur")])
 			_check(_labels("opening").size() == 1 and String(_labels("opening")[0]).begins_with("Lyon – Grenoble opens in "),
 				"the one section says when it opens: %s" % [_labels("opening")])
+			# Opens in 2028, after the run-off the time bar shows (not the Assembly's later date).
+			_check(String(_labels("opening")[0]).ends_with(", after the election."),
+				"judged against the player's own vote: %s" % [_labels("opening")])
 			_check(not String(_labels("opening")[0]).contains("Both ends are in"),
 				"a line wholly in one region says so once, not at each section: %s" % [_labels("opening")])
 			_add = add

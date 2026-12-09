@@ -16,6 +16,7 @@ const Num = preload("res://src/ui/num.gd")
 const Region = preload("res://src/core/region.gd")
 const LineLayer = preload("res://src/ui/line_layer.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
+const Trends = preload("res://src/ui/trends.gd")
 
 signal mode_picked(id: String)
 signal remove_point(index: int)
@@ -311,8 +312,9 @@ func _opening(q: Dictionary, into: VBoxContainer) -> void:
 	var sections: Array = q["sections"]
 	PanelKit.heading(into, tr("Opening"))
 	PanelKit.plain_line(into, tr("The works advance from %s.") % String(draft.city(sections[0]["from"]).city_name), PanelKit.Tone.DIM)
-	var ns = _state.player()
-	var election := int(ns.next_election_year) * 12 + int(ns.next_election_month) - 1
+	# The player's own vote, as the time bar's "Next vote" reads it.
+	var vote := Trends.vote_date(_state.player())
+	var election := vote.x * 12 + vote.y - 1
 	for section in sections:
 		var from = draft.city(section["from"])
 		var to = draft.city(section["to"])
