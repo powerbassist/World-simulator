@@ -251,7 +251,7 @@ func _check_projected_layers(map) -> void:
 			names.append(String(child.name))
 	# V5.4b: the network's seven layers follow the roster's lines, under every mark; the home
 	# outline sits after the water ones and before the roads.
-	if names != ["RasterLayer", "GroundLayer", "WorldLines", "RosterFills", "RosterLines", "Net_lake", "Net_river", "Net_waterway", "HomeOutline", "Net_road", "Net_railway", "Net_port", "Net_airport"]:
+	if names != ["RasterLayer", "GroundLayer", "WorldLines", "RosterFills", "RosterLines", "Net_lake", "Net_river", "Net_river_poly", "Net_waterway", "HomeOutline", "Net_road", "Net_railway", "Net_port", "Net_airport"]:
 		_fail("projected layers are %s, expected raster, ground, world lines, fills, roster lines, then the network lakes to airports with HomeOutline between the waterways and the roads" % [names])
 	if map._fill_mesh == null:
 		_fail("the roster built no fill mesh")
