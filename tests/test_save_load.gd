@@ -217,12 +217,6 @@ func _check_inbox_block(state, clock, loader, without: Dictionary) -> void:
 		_fail("the inbox block did not come back as written: %s" % str(back.get("inbox")))
 
 
-## Call A: a history entry carries Opinion's split of the approval target, by bloc, under
-## `approval_causes_by_bloc` (#469; the national is derived from it). It earns NO bump: an
-## entry saved before it has no key, and that reads correctly as "no by-bloc comparison
-## yet" (Opinion.bloc_causes_of -> {}); an entry from #465's build keeps its stored national
-## split under `approval_causes` and reads it; one with neither reads {} for both, never a
-## split of zeros. A present split survives the save.
 ## V5.4d S2: a line is a register row with `kind` = line and its own fields (`sections`,
 ## `path`, `partner`, `where`, `cost_share`, `estimate_eur`). They earn NO bump: every row
 ## saved before V5.4d has none, and absent they read as what that row is -- a unit
@@ -251,6 +245,12 @@ func _check_line_row_absent(loader) -> void:
 		_fail("a row saved before V5.4d (no kind, no sections) does not read as a unit programme with no section")
 
 
+## Call A: a history entry carries Opinion's split of the approval target, by bloc, under
+## `approval_causes_by_bloc` (#469; the national is derived from it). It earns NO bump: an
+## entry saved before it has no key, and that reads correctly as "no by-bloc comparison
+## yet" (Opinion.bloc_causes_of -> {}); an entry from #465's build keeps its stored national
+## split under `approval_causes` and reads it; one with neither reads {} for both, never a
+## split of zeros. A present split survives the save.
 func _check_approval_causes_absent(loader) -> void:
 	var state = GameState.new_game(loader, "FRA")
 	for _i in range(2):

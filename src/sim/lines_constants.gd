@@ -67,3 +67,8 @@ const LINE_OVERRUN_SHARE := 0.3
 ## How far off a whole number a float quotient may land and still be read as whole
 ## (unit_overrun.gd's WHOLE, for the months a pace gives).
 const WHOLE := 1e-9
+
+## How far, km, a section's tunnel or water km may sit from its items' km summed and still
+## agree: the search adds the same steps twice in two orders (km by class, km by run), so
+## only a float's last bits may differ. A metre is far above that and far below any item.
+const KM_AGREE := 0.001

@@ -202,12 +202,35 @@ func _test_refusals_and_the_cap() -> void:
 		"a tunnel without km": func(r): r["sections"][0]["items"][0].erase("km"),
 		"a bridge of no class": func(r): r["sections"][0]["items"][1]["class"] = "drawbridge",
 		"a station": func(r): r["sections"][0]["items"].append({"kind": "station", "km": 0.0}),
+		# Pass 2 on #550, nit 2: the VALUES, not only their presence -- a km that would price a
+		# line below nothing (negative, NaN, infinite), or one that is no number at all.
+		"a negative km": func(r): r["sections"][0]["km"]["plain"] = -58.0,
+		"a NaN km": func(r): r["sections"][0]["km"]["rolling"] = NAN,
+		"an infinite km": func(r): r["sections"][1]["km"]["hills"] = INF,
+		"a km in words": func(r): r["sections"][0]["km"]["plain"] = "58",
+		"a negative tunnel": func(r): _first_tunnel(r, -14.0),
+		"a NaN tunnel": func(r): _first_tunnel(r, NAN),
+		"km by region in a list": func(r): r["sections"][0]["km_region"] = [102.0],
+		"km by nation in a list": func(r): r["sections"][0]["km_nation"] = ["FRA"],
+		"km by region in words": func(r): r["sections"][0]["km_region"] = {"FRK": "102"},
+		"a negative km by nation": func(r): r["sections"][1]["km_nation"] = {"FRA": 80.0, "ITA": -80.0},
+		# Nit 3: the section's tunnel and water km are its tunnel and water items' km summed,
+		# or the price (items) and the build time (km) read two different lines.
+		"a tunnel km with no item": func(r): r["sections"][0]["items"].remove_at(0),
+		"a tunnel item longer than its km": func(r): r["sections"][1]["items"][0]["km"] = 70.0,
+		"water km with no item": func(r): r["sections"][0]["km"]["water"] = 5.0,
+		"a water item with no km": func(r): r["sections"][0]["items"].append({"kind": "water", "km": 5.0}),
 	}
 	for name in broken:
 		var row := _pictured()
 		broken[name].call(row)
 		if UnitBuild.refusal(state, ns, _loader, [row]) == "":
 			_fail("a line with %s is not refused" % name)
+	# The two totals are summed in another order by the search: a float's last bits agree.
+	var drift := _pictured()
+	drift["sections"][1]["km"]["tunnel"] = 57.0 + 1e-9
+	if UnitBuild.refusal(state, ns, _loader, [drift]) != "":
+		_fail("a tunnel's km a float's last bits off its item is refused")
 	# One partner per line (the parent's ruling, 2026-12-07): a third nation's km is refused.
 	var third := _pictured()
 	third["sections"][1]["km_nation"] = {"FRA": 60.0, "ITA": 60.0, "CHE": 40.0}
@@ -221,6 +244,12 @@ func _test_refusals_and_the_cap() -> void:
 	ns.unit_programmes.append({"id": "x:9", "type": "x", "op": UK.OP_BUILD, "state": UK.STATE_BUILDING, "rows": []})
 	if UnitBuild.refusal(state, ns, _loader, [_pictured()]) == "":
 		_fail("a line past the cap is not refused")
+
+
+## The first section's tunnel, km and item alike, at `km`.
+func _first_tunnel(row: Dictionary, km: float) -> void:
+	row["sections"][0]["km"]["tunnel"] = km
+	row["sections"][0]["items"][0]["km"] = km
 
 
 func _test_two_lines_are_two_rows() -> void:
