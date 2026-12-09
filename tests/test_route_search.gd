@@ -50,7 +50,7 @@ func _init() -> void:
 
 
 func _check_leaf() -> void:
-	for path in ["res://src/sim/route_search.gd"]:
+	for path in ["res://src/sim/route_search.gd", "res://src/sim/route_cells.gd"]:
 		var text := FileAccess.get_file_as_string(path)
 		for forbidden in ["game_state.gd", "data_loader.gd", "src/ui/", "loaders/"]:
 			if text.contains(forbidden):

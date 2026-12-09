@@ -1,0 +1,49 @@
+extends RefCounted
+
+## V5.4d S2b (b): where a city's drawn line starts on the 1' grid (RouteSearch's grid
+## Dictionary: q, w, h, lon0, lat0, step, region, region_ids). A leaf, as RouteSearch is.
+
+const RK = preload("res://src/sim/route_constants.gd")
+
+
+## The cell a city's line starts from (S2b (b), one rule for every city): its own cell when
+## that is dry land of `nation` in the region raster; else the nearest such cell in km, a tie
+## to the lower row then the lower column, looking out RK.CITY_SNAP_CELLS cells. The simplified
+## coast and the 1' cells leave some cities on water (Lausanne), on land of no region beyond
+## the raster's fringe rule (Le Havre) or on a neighbour's cell (Konstanz on CH05). No home
+## cell in reach, or no raster: the plain cell, and the mask says why it cannot be built.
+static func city_cell(grid: Dictionary, lon: float, lat: float, nation: String, region_nation: Dictionary) -> Vector2i:
+	var step := float(grid["step"])
+	var c := Vector2i(int(round((lon - float(grid["lon0"])) / step)), int(round((lat - float(grid["lat0"])) / step)))
+	if (grid.get("region", PackedByteArray()) as PackedByteArray).is_empty() or _home_land(grid, c, nation, region_nation):
+		return c
+	var kx := RK.KM_LAT * cos(deg_to_rad(lat))
+	var best := c
+	var best_d := INF
+	for r in range(1, RK.CITY_SNAP_CELLS + 1):
+		# A cell on ring r is at least r columns or r rows away: past the best, nothing nearer.
+		if r * minf(kx, RK.KM_LAT) > best_d:
+			break
+		for j in range(c.y - r, c.y + r + 1):
+			var row_ring := absi(j - c.y) == r
+			for i in range(c.x - r, c.x + r + 1):
+				if not row_ring and absi(i - c.x) != r:
+					continue
+				var d := Vector2((i - c.x) * kx, (j - c.y) * RK.KM_LAT).length()
+				var cell := Vector2i(i, j)
+				if (d < best_d or (d == best_d and (j < best.y or (j == best.y and i < best.x)))) \
+						and _home_land(grid, cell, nation, region_nation):
+					best = cell
+					best_d = d
+	return best
+
+
+static func _home_land(grid: Dictionary, c: Vector2i, nation: String, region_nation: Dictionary) -> bool:
+	var w := int(grid["w"])
+	if c.x < 0 or c.x >= w or c.y < 0 or c.y >= int(grid["h"]):
+		return false
+	var off := (c.y * w + c.x) * 2
+	var k := (grid["region"] as PackedByteArray).decode_u16(off)
+	var ids: Array = grid.get("region_ids", [])
+	return k > 0 and k <= ids.size() and (grid["q"] as PackedByteArray).decode_u16(off) != RK.WATER \
+		and String(region_nation.get(ids[k - 1], "")) == nation

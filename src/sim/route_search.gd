@@ -29,7 +29,9 @@ extends RefCounted
 
 const RK = preload("res://src/sim/route_constants.gd")
 const Heap = preload("res://src/sim/route_heap.gd")
+const RouteCells = preload("res://src/sim/route_cells.gd")
 
+var _grid: Dictionary
 var _q: PackedByteArray
 var _w := 0
 var _h := 0
@@ -45,6 +47,7 @@ var _job: Dictionary = {}
 
 
 func _init(grid: Dictionary) -> void:
+	_grid = grid
 	_q = grid["q"]
 	_w = int(grid["w"])
 	_h = int(grid["h"])
@@ -63,44 +66,9 @@ func lonlat_of(cell: Vector2i) -> Vector2:
 	return Vector2(_lon0 + cell.x * _step, _lat0 + cell.y * _step)
 
 
-## The cell a city's line starts from (S2b (b), one rule for every city): its own cell when
-## that is dry land of `nation` in the region raster; else the nearest such cell in km, a tie
-## to the lower row then the lower column, looking out RK.CITY_SNAP_CELLS cells. The simplified
-## coast and the 1' cells leave some cities on water (Lausanne), on land of no region beyond
-## the raster's fringe rule (Le Havre) or on a neighbour's cell (Konstanz on CH05). No home
-## cell in reach, or no raster: the plain cell, and the mask says why it cannot be built.
+## The cell a city's line starts from: RouteCells.city_cell (S2b (b)), on this grid.
 func city_cell(lon: float, lat: float, nation: String, region_nation: Dictionary) -> Vector2i:
-	var c := cell_of(lon, lat)
-	if _rg.is_empty() or _home_land(c, nation, region_nation):
-		return c
-	var kx := RK.KM_LAT * cos(deg_to_rad(lat))
-	var best := c
-	var best_d := INF
-	for r in range(1, RK.CITY_SNAP_CELLS + 1):
-		# A cell on ring r is at least r columns or r rows away: past the best, nothing nearer.
-		if r * minf(kx, RK.KM_LAT) > best_d:
-			break
-		for j in range(c.y - r, c.y + r + 1):
-			var row_ring := absi(j - c.y) == r
-			for i in range(c.x - r, c.x + r + 1):
-				if not row_ring and absi(i - c.x) != r:
-					continue
-				var d := Vector2((i - c.x) * kx, (j - c.y) * RK.KM_LAT).length()
-				var cell := Vector2i(i, j)
-				if (d < best_d or (d == best_d and (j < best.y or (j == best.y and i < best.x)))) \
-						and _home_land(cell, nation, region_nation):
-					best = cell
-					best_d = d
-	return best
-
-
-func _home_land(c: Vector2i, nation: String, region_nation: Dictionary) -> bool:
-	if c.x < 0 or c.x >= _w or c.y < 0 or c.y >= _h:
-		return false
-	var off := (c.y * _w + c.x) * 2
-	var k := _rg.decode_u16(off)
-	return k > 0 and k <= _region_ids.size() and _q.decode_u16(off) != RK.WATER \
-		and String(region_nation.get(_region_ids[k - 1], "")) == nation
+	return RouteCells.city_cell(_grid, lon, lat, nation, region_nation)
 
 
 ## The relief class of one step by its grade (rise over run): 0 plain, 1 rolling, 2 hills,
