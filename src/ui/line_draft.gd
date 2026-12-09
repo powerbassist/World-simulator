@@ -44,6 +44,9 @@ var _loader
 var _state
 var _search: RouteSearch
 var _rings := {}
+## Each city's snapped cell (RouteSearch.city_cell scans up to 61 x 61 cells): once per city,
+## never per slice, since _key() asks it of every stretch at every step().
+var _city_cells := {}
 var _region_nation := {}
 var _cache := {}
 var _undo: Array = []
@@ -277,8 +280,11 @@ func failed_stretch() -> int:
 ## stands where it was put.
 func cell(p: Dictionary) -> Vector2i:
 	var at := p["lonlat"] as Vector2
-	if String(p.get("city", "")) != "":
-		return _search.city_cell(at.x, at.y, _state.player_nation_id, _region_nation)
+	var id := String(p.get("city", ""))
+	if id != "":
+		if not _city_cells.has(id):
+			_city_cells[id] = _search.city_cell(at.x, at.y, _state.player_nation_id, _region_nation)
+		return _city_cells[id]
 	return _search.cell_of(at.x, at.y)
 
 
