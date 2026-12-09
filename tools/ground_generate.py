@@ -803,8 +803,8 @@ def bake_elevation() -> None:
 
 def check_elevation() -> int:
     """No DEM: the sidecar and the file against the geometry, and the water mask both ways where
-    the rule does not need a height (every lake cell wet, every other land cell dry), so a new
-    coast or lake file without a re-bake fails."""
+    the rule does not need a height (every lake cell wet, every other land cell dry). A coast or
+    lake change that only moves cells out to where the height decides is not seen."""
     try:
         side = json.loads(OUT_ELEVATION.with_suffix(".json").read_text(encoding="utf-8"))
         want = {**_elevation_meta(derive_extent()), **_file_pin(OUT_ELEVATION)}

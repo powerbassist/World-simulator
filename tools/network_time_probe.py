@@ -619,9 +619,8 @@ def cmd_relief(w: World, args) -> int:
 
 def cmd_elevation(w: World, args) -> int:
     """V5.4d's search grid, Q21's bake: ETOPO's 60" (1') heights over the map box, uint16 little-
-    endian, round(z / 10) + 100 (10 m steps, -1000 m reads 0), water by tools/grid_rule.py's rule
-    65535.
-    Writes OUT/grid.bin and OUT/meta.json (w, h, lon0, lat0, step: row 0 is the southmost)
+    endian, round(z / 10) + 100 (10 m steps, -1000 m reads 0), 65535 for water (the rule in
+    tools/grid_rule.py). Writes OUT/grid.bin and OUT/meta.json (w, h, lon0, lat0, step: row 0 is the southmost)
     for tools/route_search_probe.gd, and prints the sizes a shipped file would weigh. Never commit
     the output: the file that ships is tools/ground_generate.py --elevation's, by the same rule."""
     import numpy as np
