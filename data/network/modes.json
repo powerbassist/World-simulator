@@ -110,10 +110,10 @@
         "note": "Nominal terms, no price year stated (Table 5). Range of final costs per km 13.7 (Madrid-Galicia) to 49.7 (Stuttgart-Munich); the executive summary (VI) repeats the 25."
       },
       "tunnel_per_km": {
-        "value": 145, "unit": "EUR_M_per_km", "mark": "V",
+        "value": 145, "unit": "EUR_M_per_km", "mark": "P",
         "source": "ECA special report 19/2018: the Brenner Base Tunnel, overall cost as high as 145 M EUR per km",
         "where": "http://op.europa.eu/webpub/eca/special-reports/high-speed-rail-19-2018/en/ para 37",
-        "note": "Stated per km for this tunnel; the line is mixed traffic, not a pure high-speed one. The plan's 150 (Lyon-Turin base tunnel) is a division of figures seen only in a search excerpt of TELT pages, 57.5 km on https://www.telt.eu/en/ and a cost not read on a page: it agrees within 4 percent and is not used."
+        "note": "Stated per km for this one tunnel on the ECA page, but it stands for the mode and the line is mixed traffic, not a pure high-speed one; the ECA 19/2018 paragraph numbers come from a summarising fetch of the HTML edition, not the PDF. The plan's 150 (Lyon-Turin base tunnel) is a division of figures seen only in a search excerpt of TELT pages, 57.5 km on https://www.telt.eu/en/ and a cost not read on a page: it agrees within 4 percent and is not used."
       },
       "bridge_navigable": {
         "value": 4, "unit": "plain_km", "mark": "N",
@@ -142,10 +142,9 @@
         "note": "The ceiling, not the average a long line holds: the sim reads one number, so it is the hard limit."
       },
       "min_radius": {
-        "value": 4000, "unit": "m", "mark": "P",
-        "source": "LGV Sud-Est, the first French high-speed line: minimum radius 4000 m, a few curves down to 3200 m, at 300 km/h",
-        "where": "https://en.wikipedia.org/wiki/LGV_Sud-Est seen in a search excerpt only, the page not opened",
-        "note": "Not an official source and the page was not read. The TSI has no high-speed radius (its floor is 150 m); later French lines were designed wider (6500 to 7500 m at 320 km/h in a project fiche, also seen only in an excerpt). To re-read on the SNCF or DB design reference before it is trusted."
+        "value": 4000, "unit": "m", "mark": "N",
+        "source": "stand-in: the first French high-speed line's minimum radius, 4000 m with a few curves down to 3200 m at 300 km/h, as a search excerpt of its Wikipedia page gave it",
+        "note": "Not read on any page: the excerpt is the only trace. The TSI has no high-speed radius (its floor is 150 m); later French lines were designed wider (6500 to 7500 m at 320 km/h in a project fiche, also seen only in an excerpt). To read on an SNCF or DB design reference, then mark P or V."
       },
       "months_per_km": {
         "value": 0.43, "unit": "months_per_km", "mark": "P",

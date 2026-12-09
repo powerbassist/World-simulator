@@ -22,6 +22,7 @@ centre at least an edge, a grade is a ratio under 15 %.
 import json
 import math
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -104,7 +105,7 @@ def cell_problems(name: str, key: str, c) -> list:
         out.append("%s: a %s cell cannot be a stand-in" % (name, mark))
     where = c.get("where")
     if mark in ("V", "P"):
-        if not isinstance(where, str) or "http" not in where or len(where.split()) < 2:
+        if not isinstance(where, str) or not re.match(r"https?://\S+\s+\S", where):
             out.append("%s: a %s cell needs `where`: the URL and the paragraph, clause or table" % (name, mark))
     if mark in ("P", "N") and not (isinstance(c.get("note"), str) and c["note"].strip()):
         out.append("%s: a %s cell needs a `note` (what the proxy is, what bounds the stand-in)" % (name, mark))
@@ -157,6 +158,7 @@ def selftest() -> int:
     d = _sound(); d["modes"]["rail"]["min_radius"]["source"] = ""; expect(d, "a source is required", "no source")
     d = _sound(); d["modes"]["rail"]["min_radius"].pop("where"); expect(d, "needs `where`", "V without where")
     d = _sound(); d["modes"]["rail"]["min_radius"]["where"] = "see report"; expect(d, "needs `where`", "where without URL")
+    d = _sound(); d["modes"]["rail"]["min_radius"]["where"] = "see http"; expect(d, "needs `where`", "where that only says http")
     d = _sound(); d["modes"]["rail"]["min_radius"] = _cell("min_radius", "P"); d["modes"]["rail"]["min_radius"].pop("note")
     expect(d, "needs a `note`", "P without note")
     d = _sound(); d["modes"]["rail"]["min_radius"] = _cell("min_radius", "N"); d["modes"]["rail"]["min_radius"]["source"] = "a paper"
@@ -196,7 +198,10 @@ if __name__ == "__main__":
         sys.exit(check())
     if cmd == "n-cells":
         with open(PATH, encoding="utf-8") as fh:
-            print("\n".join(n_cells(json.load(fh))))
+            doc = json.load(fh)
+        if problems(doc):
+            sys.exit(check())
+        print("\n".join(n_cells(doc)))
         sys.exit(0)
     print(__doc__)
     sys.exit(2)
