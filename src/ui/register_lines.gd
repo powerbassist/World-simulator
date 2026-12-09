@@ -3,6 +3,7 @@ extends RefCounted
 ## The order form's lines that read the sim beyond the quote (V5.3 c' register slice 2),
 ## here because register_panel.gd is at its size ratchet: the warning band's chip and range,
 ## the blocs a vote moves, and the Union's line. Each is a read of one sim call; none writes.
+## And a drawn line's name (V5.4d), which every reader of the register shows.
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
@@ -14,6 +15,33 @@ const UnitBuild = preload("res://src/sim/unit_build.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
 const UnitEnvelope = preload("res://src/sim/unit_envelope.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const Lines = preload("res://src/sim/lines.gd")
+const Region = preload("res://src/core/region.gd")
+
+## A line's mode in words (docs/design/v5.4d-words.md E4): its keys are LinesConstants.MODES'.
+const MODE_WORDS := {"motorway": "Motorway", "rail": "Railway", "high_speed": "High-speed"}  # i18n: msgid
+
+## The word for a mode that has none yet.
+const MODE_FALLBACK := "Line"  # i18n: msgid
+
+
+## A drawn line's name, from a tabled bill row or a register programme: its two end cities and
+## its mode (words L1). An end may be the partner's city, so every nation's regions are searched.
+static func drawn_name(loader, line: Dictionary) -> String:
+	# A mode added to LinesConstants.MODES before its word, or a row with no sections, still reads as a line.
+	var mode := Strings.t(MODE_WORDS.get(String(line.get("type", "")), MODE_FALLBACK))
+	var sections: Array = line.get("sections", [])
+	if sections.is_empty():
+		return mode
+	return Strings.t("%s – %s, %s") % [_city(loader, String(sections[0]["from"])), _city(loader, String(sections[-1]["to"])), mode]
+
+
+static func _city(loader, id: String) -> String:
+	for regions in loader.regions.values():
+		var city = Region.find_city(regions, id)
+		if city != null:
+			return String(city.city_name)
+	return Strings.t("Unknown")  # never the raw id: a city outside every loaded region
 
 
 ## The band (Units.band, read once by the caller) as the dot plot's range: from the worst
@@ -64,10 +92,10 @@ static func blocs(parent: Control, ns, loader, programme: Dictionary) -> void:
 
 ## The Union's line on the order: what it would reserve at the vote (UnitEnvelope.reserve on
 ## a draft, as UnitWarnings.answers reads it), or why nothing. Nothing at all for a nation in
-## no organisation or a type the Union does not cofinance.
+## no organisation, a type the Union does not cofinance, or a drawn line (its share is card S6's).
 static func union(parent: Control, state, ns, loader, programme: Dictionary, quote: Dictionary) -> void:
 	var org := UnitEnvelope.org_of(loader, ns)
-	if org == "" or not bool(loader.unit_types[String(programme["type"])].get("cofinanced", false)):
+	if org == "" or Lines.is_line(programme) or not bool(loader.unit_types[String(programme["type"])].get("cofinanced", false)):
 		return
 	var now := UnitPrice.now(state)
 	var draft := {"type": programme["type"], "op": UK.OP_BUILD, "rows": programme["rows"], "voted": now,

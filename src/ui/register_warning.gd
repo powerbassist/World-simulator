@@ -26,6 +26,8 @@ const UnitPrice = preload("res://src/sim/unit_price.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
+const Lines = preload("res://src/sim/lines.gd")
+const RegisterLines = preload("res://src/ui/register_lines.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## What the Open acts on (acts_on.gd), before "type|region" or the programme's id.
@@ -186,6 +188,8 @@ static func _tabled(ns, type_id: String, region: String) -> bool:
 static func _programme_name(main, p: Dictionary) -> String:
 	if p.is_empty():
 		return ""
+	if Lines.is_line(p):
+		return RegisterLines.drawn_name(main._loader, p)
 	var names: Array = []
 	for r in p.get("rows", []):
 		names.append(_region_name(main, String(r.get("region", ""))))
