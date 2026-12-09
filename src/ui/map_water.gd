@@ -23,6 +23,11 @@ const LOCAL := 1000.0
 ## lost. The rest are outward offsets (0.3 is about 30 m), which keep only the lobes wound
 ## like the ring: a last resort, not the cut.
 const REPAIR := [0.0, 0.001, 0.005, 0.02, 0.05, 0.15, 0.3]
+## A river mouth, in degrees: a line ends ON a lake within LAKE_REACH of it, has met its
+## polygon within BANK_REACH, and is walked between the two in MOUTH_STEPs.
+const LAKE_REACH := 0.002
+const BANK_REACH := 0.001
+const MOUTH_STEP := 0.0005
 
 
 ## The index (0..2) of the level drawn at this zoom.
@@ -32,7 +37,8 @@ static func level_for(zoom: float) -> int:
 
 ## The polygons of `dir`'s files as one mesh per level (null where a level is empty).
 ## code_of turns a w_p10_m into its hand code. Returns {"meshes": [3], "count": [3],
-## "hand": {reach: code}, "skipped": polygons that did not triangulate}. A reach is in
+## "hand": {reach: code}, "width": {reach: w_p10_m}, "banks": {reach: its finest outer rings,
+## boxed}, "skipped": polygons that did not triangulate}. A reach is in
 ## "hand" only if every one of its finest polygons reached the mesh: a line never leaves
 ## for a gap. Code 0 is never due, so its polygon is left out and the line stays.
 static func build(dir: String, code_of: Callable) -> Dictionary:
@@ -41,6 +47,8 @@ static func build(dir: String, code_of: Callable) -> Dictionary:
 	var indices := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
 	var count := [0, 0, 0]
 	var hand := {}
+	var widths := {}
+	var banks := {}
 	var skipped := 0
 	var broken := {}  ## reach -> true: a finest part of it did not triangulate
 	for file: String in FILES:
@@ -68,7 +76,10 @@ static func build(dir: String, code_of: Callable) -> Dictionary:
 					indices[level].append(base + i)
 			count[level] += 1
 			if level == 2:
-				hand[String(props["reach"])] = code
+				var reach := String(props["reach"])
+				hand[reach] = code
+				widths[reach] = float(props["w_p10_m"])
+				banks.get_or_add(reach, []).append_array(boxed([points(feature["geometry"]["coordinates"][0])]))
 	for reach: String in broken:
 		hand.erase(reach)
 	var meshes: Array = [null, null, null]
@@ -83,7 +94,7 @@ static func build(dir: String, code_of: Callable) -> Dictionary:
 		var mesh := ArrayMesh.new()
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		meshes[level] = mesh
-	return {"meshes": meshes, "count": count, "hand": hand, "skipped": skipped}
+	return {"meshes": meshes, "count": count, "hand": hand, "width": widths, "banks": banks, "skipped": skipped}
 
 
 ## A ring as [[points, triangle indices], ...]: itself, or its repaired parts. Empty when
@@ -126,6 +137,65 @@ static func _local(ring: PackedVector2Array) -> PackedVector2Array:
 
 static func _triangles(ring: PackedVector2Array) -> PackedInt32Array:
 	return Geometry2D.triangulate_polygon(_local(ring)) if ring.size() >= 3 else PackedInt32Array()
+
+
+## Rings as [[box, ring], ...], so a point is only tried against the rings around it.
+static func boxed(rings: Array) -> Array:
+	var out := []
+	for ring: PackedVector2Array in rings:
+		if ring.is_empty():
+			continue
+		var box := Rect2(ring[0], Vector2.ZERO)
+		for p in ring:
+			box = box.expand(p)
+		out.append([box.grow(LAKE_REACH), ring])
+	return out
+
+
+## A river line's parts as [[points, leaves at the hand-over], ...]. A polygon often stops short
+## of the lake its river meets: a line that ends on a lake keeps the stretch to the bank, or the
+## fill taking over would cut the lake off. banks and lakes are boxed().
+static func split_mouths(line: PackedVector2Array, banks: Array, lakes: Array) -> Array:
+	var head := _mouth(line, banks, lakes)
+	var rest: PackedVector2Array = head[1]
+	rest.reverse()
+	var tail := _mouth(rest, banks, lakes)
+	var body: PackedVector2Array = tail[1]
+	body.reverse()
+	return [[head[0], false], [body, true], [tail[0], false]].filter(func(part: Array): return part[0].size() > 1)
+
+
+## [the stretch from line[0] on a lake to the first bank, the rest]; the first is empty when
+## line[0] is on no lake or already at a bank.
+static func _mouth(line: PackedVector2Array, banks: Array, lakes: Array) -> Array:
+	if line.size() < 2 or not _at(line[0], lakes, LAKE_REACH) or _at(line[0], banks, BANK_REACH):
+		return [PackedVector2Array(), line]
+	var stub := PackedVector2Array([line[0]])
+	for i in range(1, line.size()):
+		var steps := maxi(ceili(line[i - 1].distance_to(line[i]) / MOUTH_STEP), 1)
+		for n in range(1, steps + 1):
+			var p := line[i - 1].lerp(line[i], float(n) / steps)
+			if _at(p, banks, BANK_REACH):
+				stub.append(p)
+				var rest := PackedVector2Array([p])
+				rest.append_array(line.slice(i if n < steps else i + 1))
+				return [stub, rest]
+		stub.append(line[i])
+	return [stub, PackedVector2Array()]
+
+
+## Is p inside one of the boxed rings, or within `reach` of its edge?
+static func _at(p: Vector2, rings: Array, reach: float) -> bool:
+	for entry: Array in rings:
+		if not (entry[0] as Rect2).has_point(p):
+			continue
+		var ring: PackedVector2Array = entry[1]
+		if Geometry2D.is_point_in_polygon(p, ring):
+			return true
+		for k in ring.size():
+			if Geometry2D.get_closest_point_to_segment(p, ring[k - 1], ring[k]).distance_to(p) < reach:
+				return true
+	return false
 
 
 static func points(coords: Array) -> PackedVector2Array:

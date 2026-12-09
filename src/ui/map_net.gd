@@ -159,6 +159,7 @@ func attach(host: Control) -> void:
 ## a count of what was drawn is kept for the test.
 func build() -> void:
 	_water = MapWater.build(DIR, hand_code)
+	var lakes: Array = []
 	for spec in LAYERS:
 		var id := String(spec["id"])
 		var layer := _layer(id)
@@ -169,8 +170,9 @@ func build() -> void:
 		layer["count"] = rings.size()
 		if id == "lake":
 			layer["mesh"] = _lake_mesh(rings)
+			lakes = MapWater.boxed(rings)  # before "river" in LAYERS: its lines end on them
 		elif id == "river":
-			layer["mesh"] = _river_mesh(rings, props, _water["hand"])
+			layer["mesh"] = _river_mesh(rings, props, _water, lakes)
 		elif id == "river_poly":
 			layer["count"] = _water["count"][2]
 			layer["mesh"] = _water["meshes"][2]
@@ -419,15 +421,25 @@ static func _read_points(file: String) -> PackedVector2Array:
 
 
 ## The rivers as one mesh of one surface per width class (the class is the palette column the shader reads).
-## A line whose reach has a polygon (hand) also carries that polygon's hand code.
-static func _river_mesh(rings: Array, props: Array, hand: Dictionary) -> ArrayMesh:
+## A line whose reach has a polygon (water, map_water.build) also carries that polygon's hand
+## code, and takes at least the polygon's width: by the hand-over it has climbed to full ink,
+## so the fill taking over is no pop.
+static func _river_mesh(rings: Array, props: Array, water: Dictionary, lakes: Array) -> ArrayMesh:
 	var by_class := {}
 	for i in rings.size():
-		var k := river_class(river_width_m(props[i]))
+		var reach := String(props[i].get("reach", ""))
+		var code := int(water["hand"].get(reach, 0))
+		var width := river_width_m(props[i])
+		var parts := [[rings[i], false]]
+		if code > 0:
+			width = maxf(width, water["width"][reach])
+			parts = MapWater.split_mouths(rings[i], water["banks"][reach], lakes)
+		var k := river_class(width)
 		if not by_class.has(k):
 			by_class[k] = [[], []]
-		by_class[k][0].append(rings[i])
-		by_class[k][1].append(int(hand.get(String(props[i].get("reach", "")), 0)))
+		for part: Array in parts:
+			by_class[k][0].append(part[0])
+			by_class[k][1].append(code if part[1] else 0)
 	var out := ArrayMesh.new()
 	for k in by_class:
 		var part := MapNetMesh.build(by_class[k][0], k, 0.0, by_class[k][1])

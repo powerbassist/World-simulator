@@ -36,6 +36,8 @@ func _init() -> void:
 	_check_river_polygons()
 	_check_hand_over_edges()
 	_check_repair()
+	_check_lines_hand_over()
+	_check_mouths()
 	_check_mesh()
 	_check_lake_holes()
 	_check_spines_gone()
@@ -285,6 +287,72 @@ func _check_repair() -> void:
 				area += absf((part[0][part[1][t + 1]] - a).cross(part[0][part[1][t + 2]] - a)) * 0.5 * 1e6
 		if area < case[2] * 0.98 or area > case[3] * 1.02:
 			_fail("the repaired %s has area %.2f, want %.0f to %.0f" % [case[0], area, case[2], case[3]])
+
+
+## THE LINE THAT LEAVES IS THE RIGHT ONE, AT FULL INK: every code sits on its own reach's line,
+## whose class is by then at least the polygon's width (Design, #548: no pop). The two shaders
+## test that code from opposite sides; headless draws nothing, so their text is the pin.
+func _check_lines_hand_over() -> void:
+	var hand: Dictionary = MapWater.build(MapNet.DIR, MapNet.hand_code)["hand"]
+	var at := {}  ## data point -> {the codes the lines through it may carry}
+	for feature in JSON.parse_string(FileAccess.get_file_as_string(MapNet.DIR + "rivers_ne.geojson"))["features"]:
+		var geometry: Dictionary = feature["geometry"]
+		for line in (geometry["coordinates"] if geometry["type"] == "MultiLineString" else [geometry["coordinates"]]):
+			for p: Vector2 in MapWater.points(line):
+				at.get_or_add(p, {})[int(hand.get(String(feature["properties"].get("reach", "")), 0))] = true
+	var net := MapNet.new()
+	net.build()
+	var mesh := net.mesh_of("river")
+	var wrong := 0
+	var faint := 0
+	var kept := 0
+	for surface in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(surface)
+		var verts: PackedVector2Array = arrays[Mesh.ARRAY_VERTEX]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		for i in verts.size():
+			var code := roundi(colors[i].g * 255.0)
+			if code == 0:
+				if at.has(verts[i]) and not at[verts[i]].has(0):
+					kept += 1
+				continue
+			if at.has(verts[i]) and not at[verts[i]].has(code):
+				wrong += 1
+			if MapNet.river_stroke(MapNet.RIVER_CLASS_M[roundi(colors[i].r * 255.0)], code * MapNet.HAND_STEP).y < 0.6:
+				faint += 1
+	if wrong != 0:
+		_fail("%d line vertices carry another reach's hand code" % wrong)
+	if faint != 0:
+		_fail("%d line vertices are under 0.6 ink where their polygon takes over: a pop" % faint)
+	if kept == 0:
+		_fail("no handed line keeps a mouth on a lake: the Dnipro stops short of the Kyiv reservoir again")
+	for pin: Array in [["map_net.gdshader", "px_per_deg >= hand"], ["map_net_water.gdshader", "px_per_deg < round(COLOR.g * 255.0) * hand_step"]]:
+		if not FileAccess.get_file_as_string("res://src/ui/" + pin[0]).contains(pin[1]):
+			_fail("%s no longer tests '%s': line and polygon would not swap at one zoom" % pin)
+
+
+## A LINE ENDING ON A LAKE KEEPS ITS STRETCH TO THE BANK, from either end; the rest leaves.
+func _check_mouths() -> void:
+	var lake := PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
+	var bank := PackedVector2Array([Vector2(0.4, 1.2), Vector2(0.6, 1.2), Vector2(0.6, 3), Vector2(0.4, 3)])
+	var line := PackedVector2Array([Vector2(0.5, 0.99), Vector2(0.5, 2.0)])
+	var back := line.duplicate()
+	back.reverse()
+	for pts: PackedVector2Array in [line, back]:
+		var kept := PackedVector2Array()
+		var gone := PackedVector2Array()
+		for part: Array in MapWater.split_mouths(pts, MapWater.boxed([bank]), MapWater.boxed([lake])):
+			(gone if part[1] else kept).append_array(part[0])
+		if kept.is_empty() or gone.is_empty() or not (kept.has(Vector2(0.5, 0.99)) and gone.has(Vector2(0.5, 2.0))):
+			_fail("a line off a lake split into kept %s, handed %s" % [kept, gone])
+		elif absf(Array(kept).map(func(v: Vector2): return v.y).max() - 1.2) > 0.002:
+			_fail("the mouth ends at %s, not at the bank (y 1.2)" % [kept])
+	var dry: Array = MapWater.split_mouths(PackedVector2Array([Vector2(5, 1), Vector2(5, 2)]), MapWater.boxed([bank]), MapWater.boxed([lake]))
+	if dry.size() != 1 or not dry[0][1]:
+		_fail("a line that ends on no lake was cut: %s" % [dry])
+	var short: Array = MapWater.split_mouths(PackedVector2Array([Vector2(0.5, 0.99), Vector2(0.5, 1.1)]), MapWater.boxed([bank]), MapWater.boxed([lake]))
+	if short.size() != 1 or short[0][1]:
+		_fail("a line that never meets its polygon must stay a line: %s" % [short])
 
 
 ## A lake's island stays dry: the bridged ring triangulates to the outer area less the
