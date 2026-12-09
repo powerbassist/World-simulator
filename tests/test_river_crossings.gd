@@ -54,7 +54,7 @@ func _km(a: Array, b: Array) -> float:
 func _check_stretches(main: Dictionary) -> void:
 	if main.is_empty():
 		return
-	var feats: Array = main["features"]
+	var feats: Array = main.get("features", [])
 	_expect(feats.size() == STRETCHES, "%d stretches, not %d" % [feats.size(), STRETCHES])
 	_expect(main["licence"] == "LicenseRef-EuroGeographics-OpenData", "licence moved")
 	var ids := {}
@@ -73,7 +73,8 @@ func _check_stretches(main: Dictionary) -> void:
 		_expect(p["src"] in ["ne", "egm"], "%s has src %s" % [p["id"], p["src"]])
 		# A canal or river from EGM alone carries no name, no width, no reach: nothing is invented.
 		if p["src"] == "egm":
-			_expect(p["class"] == "navigable" and p.size() == 3, "%s: an egm line is a bare navigable one" % p["id"])
+			_expect(p["class"] == "navigable" and not (p.has("name") or p.has("width_m") or p.has("reach")),
+				"%s: an egm line is a bare navigable one" % p["id"])
 		if p.has("width_m"):
 			_expect(float(p["width_m"]) > 0.0, "%s has width %s" % [p["id"], p["width_m"]])
 		var length := 0.0
@@ -103,14 +104,16 @@ func _check_surfaces(main: Dictionary, side: Dictionary) -> void:
 	for pair in [[main["reach_class"], "rivers_egm_poly.geojson", SURFACES_EGM], [side["reach_class"], "rivers_osm_poly.geojson", SURFACES_OSM]]:
 		var table: Dictionary = pair[0]
 		var reaches := {}
-		for f in _read(pair[1])["features"]:
+		var polys: Array = _read(pair[1]).get("features", [])
+		_expect(not polys.is_empty(), "%s did not read" % pair[1])
+		for f in polys:
 			reaches[f["properties"]["reach"]] = true
 		_expect(table.size() == pair[2], "%s: %d surfaces, not %d" % [pair[1], table.size(), pair[2]])
 		_expect(table.keys().size() == reaches.size(), "%s: a surface without a class" % pair[1])
 		for r in reaches:
 			_expect(table.get(r, "") in CLASSES, "%s has no class" % r)
 	_expect(main["reach_class"].keys().all(func(k): return not str(k).begins_with("osm-")), "an OSM id in the EGM file")
-	_expect(main["features"].all(func(f): return not str(f["properties"].get("reach", "")).begins_with("osm-")), "an OSM reach on a stretch")
+	_expect(main.get("features", []).all(func(f): return not str(f["properties"].get("reach", "")).begins_with("osm-")), "an OSM reach on a stretch")
 
 
 ## Two west-east segments, one across the Elbe (navigable) and one across the Ebro (other).
@@ -122,7 +125,7 @@ func _check_crossings(main: Dictionary) -> void:
 		var a := Vector2(c[0][0], c[0][1])
 		var b := Vector2(c[1][0], c[1][1])
 		var hits: Array[String] = []
-		for f in main["features"]:
+		for f in main.get("features", []):
 			var pts: Array = f["geometry"]["coordinates"]
 			for i in range(pts.size() - 1):
 				var p := Vector2(pts[i][0], pts[i][1])

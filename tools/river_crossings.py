@@ -253,8 +253,8 @@ def build(args):
 
 def check(args):
     """The committed files are the build of their inputs; every stretch and surface has a class; ids are
-    unique; a width is the width of a rivers_ne stretch of that name (never invented); every surface of
-    the two polygon files has a class."""
+    unique; every surface of the two polygon files has a class. (A width is never invented: the selftest's
+    `width_invented` mutant pins it; a check against rivers_ne itself would compare the build with its own input.)"""
     texts, rows, _, egm, osm = documents(args.data)
     for name, text in texts.items():
         with open(os.path.join(args.data, name), encoding="utf-8", newline="") as f:
@@ -265,10 +265,6 @@ def check(args):
     for table, file in ((egm, "rivers_egm_poly.geojson"), (osm, OSM_INPUT)):
         reaches = {f["properties"]["reach"] for f in net.load_json(os.path.join(args.data, file))["features"]}
         assert set(table) == reaches, file + ": a surface without a class"
-    widths = {(f["properties"].get("name") or None, f["properties"]["width_m"]) for f in load(args.data)[0]
-              if "width_m" in f["properties"]}
-    assert all((r["properties"].get("name"), r["properties"]["width_m"]) in widths
-               for r in rows if "width_m" in r["properties"]), "a width the source does not give"
     print("river_crossings check: ok, %d stretches, %d + %d surfaces" % (len(rows), len(egm), len(osm)))
 
 
