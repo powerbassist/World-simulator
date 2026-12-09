@@ -26,6 +26,7 @@ const UnitPrice = preload("res://src/sim/unit_price.gd")
 const UnitOverrun = preload("res://src/sim/unit_overrun.gd")
 const UnitEnvelope = preload("res://src/sim/unit_envelope.gd")
 const UnitWarnings = preload("res://src/sim/unit_warnings.gd")
+const Lines = preload("res://src/sim/lines.gd")
 # legislature.gd reaches this file through budget.gd; static calls only, as finance_rows' pair.
 const Legislature = preload("res://src/sim/legislature.gd")
 # finance_rows.gd preloads this file too; GDScript 4 resolves the pair (static calls only).
@@ -59,6 +60,13 @@ static func refusal(state, ns, loader, rows: Array) -> String:
 			if FinanceRows.same_units_row(earlier, row):
 				return "Two identical rows in one bill: put the units in one row."
 		seen.append(row)
+		# V5.4d: a line is one row however many sections it has (Q8).
+		if Lines.is_line(row):
+			var why := Lines.refusal(ns, row)
+			if why != "":
+				return why
+			open += 1
+			continue
 		var type_id := String(row.get("type", ""))
 		if not loader.unit_types.has(type_id) or not Units.offered(loader, ns.id, type_id):
 			return "This nation does not build that kind of unit."
@@ -117,11 +125,13 @@ static func open(state, ns, loader, row: Dictionary) -> Dictionary:
 	var contract := float(q["lo_eur_m"]) + u * (float(q["hi_eur_m"]) - float(q["lo_eur_m"]))
 	var months := int(q["build_months"])
 	var p := {"id": id, "type": String(row["type"]), "op": String(row["op"]), "state": UK.STATE_BUILDING,
-		"rows": (row["rows"] as Array).duplicate(true), "voted": now(state), "months_left": months,
+		"rows": (row.get("rows", []) as Array).duplicate(true), "voted": now(state), "months_left": months,
 		"build_months": months, "estimate_eur_m": float(q["estimate_eur_m"]), "lo_eur_m": float(q["lo_eur_m"]),
 		"hi_eur_m": float(q["hi_eur_m"]), "odds": float(q["odds"]), "contract_eur_m": contract,
 		"capital_month_eur_m": contract / months, "paid_eur_m": 0.0,
 		"surcharge": (q.get("surcharge", {}) as Dictionary).duplicate()}
+	if Lines.is_line(row):
+		Lines.attach(p, row, q)
 	# Section 5: the overrun is drawn here, once. Section 6: the Union's share reserved
 	# here, before the row joins the register (what is left does not count it yet).
 	UnitOverrun.draw(ns, p)
@@ -169,6 +179,7 @@ static func blocs(ns, loader, row: Dictionary) -> Dictionary:
 ##   union_lapsed       {id, eur_m}   an opening after the period's last payment year
 ##   lapse_warning      {org, period, eur_m, year}  warn_months before that year ends
 ##   region_warning     {type, region, figure, national}  at most one a month (UnitWarnings)
+##   section_opened     {id, section, from, to}  a line's section whose works end (Lines.tick)
 static func tick_month(state, loader) -> Array:
 	var notes: Array = []
 	var ns = state.player()
@@ -184,6 +195,7 @@ static func tick_month(state, loader) -> Array:
 		p["paid_month"] = month
 		paid += pay
 		p["months_left"] = int(p["months_left"]) - 1
+		Lines.tick(p, month, notes)
 		if int(p["months_left"]) <= 0:
 			p["state"] = UK.STATE_DONE
 			p["opened"] = month

@@ -404,11 +404,13 @@ SPDX-License-Identifier = "LicenseRef-PublicDomain"
 
 [[annotations]]
 # V5.4d: the elevation grid -- NOAA's ETOPO 2022 heights (US federal work) at 10 m
-# steps, nothing else in it (tools/ground_generate.py --elevation).
+# steps, with water marked from the game's coast (data/geo/, EuroGlobalMap) and the drawn
+# lakes (Natural Earth): the stricter source's licence governs the file
+# (tools/ground_generate.py --elevation).
 path = "data/network/elevation_1m.*"
 precedence = "override"
-SPDX-FileCopyrightText = "NOAA NCEI (ETOPO 2022)"
-SPDX-License-Identifier = "LicenseRef-PublicDomain"
+SPDX-FileCopyrightText = ["EuroGeographics and the European National Mapping and Cadastral Authorities", "NOAA NCEI (ETOPO 2022)", "Natural Earth"]
+SPDX-License-Identifier = "LicenseRef-EuroGeographics-OpenData"
 
 [[annotations]]
 path = [

@@ -9,11 +9,13 @@ extends SceneTree
 ## byte), row 0 southmost. Pinned: the file's size and checksum, the decoded grid's checksum
 ## (an engine or encoder change that moves one height fails here), and places that catch a
 ## flipped row or swapped bytes.
+## A reader must never convert() or premultiply the image: grey and alpha are two halves of one
+## number, and either would change heights without an error.
 
 const GRID := "res://data/network/elevation_1m"
-const PACK_BYTES := 3679414
-const PACK_SHA256 := "fbcaed5acb8169c28fce1088a175eb9fde7f2e8bdd8fca60c8a724fe3a02597d"
-const GRID_SHA256 := "52ab9b36e723c090361804660ae15a765ce4eb4bfa97cdedb0c4597eee17660b"
+const PACK_BYTES := 3714723
+const PACK_SHA256 := "0b003dd503cf440024442de4dd08791160d7d28e4dfede68b290f970fa37b3fa"
+const GRID_SHA256 := "cff843994cdf206faf89d95c3c917905e29e23c221d3d61d152ba760dab4c397"
 const WATER := 65535
 
 var _failures: Array[String] = []
@@ -56,12 +58,22 @@ func _check_grid() -> void:
 		_failures.append("decoded %d bytes" % grid.size())
 		return
 	_expect(_sha256(grid) == GRID_SHA256, "grid checksum is %s" % _sha256(grid))
-	# [lon, lat, value]: metres / 10 + 100
-	for p in [[6.865, 45.833, 501], [42.44, 43.35, 626], [2.355, 48.86, 104], [3.0, 55.0, WATER]]:
-		var x := roundi((p[0] - float(meta["lon0"])) / step)
-		var y := roundi((p[1] - float(meta["lat0"])) / step)
-		var v := grid.decode_u16((y * w + x) * 2)
-		_expect(v == p[2], "%.2f E %.2f N reads %d, not %d" % [p[0], p[1], v, p[2]])
+	# [i, j, the centre's lon, lat, value]: the cell is picked by index and its centre pinned as
+	# lon0 + i * step, lat0 + j * step, so a grid shifted by half a cell fails. Value is
+	# metres / 10 + 100. Water: the sea, the Caspian, Lake Geneva, Balaton. Land below sea level
+	# inside the coast stays land: a Dutch polder, the Caspian lowland.
+	for p in [
+		[2271, 1069, 6.858333, 45.825000, 501], [4406, 921, 42.441667, 43.358333, 626],
+		[2001, 1251, 2.358333, 48.858333, 104], [2040, 1620, 3.008333, 55.008333, WATER],
+		[4860, 900, 50.008333, 43.008333, WATER], [2250, 1107, 6.508333, 46.458333, WATER],
+		[2924, 1131, 17.741667, 46.858333, WATER], [2103, 1429, 4.058333, 51.825000, 99],
+		[4695, 1050, 47.258333, 45.508333, 97],
+	]:
+		var lon: float = float(meta["lon0"]) + p[0] * step
+		var lat: float = float(meta["lat0"]) + p[1] * step
+		_expect(absf(lon - p[2]) < 0.00001 and absf(lat - p[3]) < 0.00001, "cell %d,%d is centred at %f, %f" % [p[0], p[1], lon, lat])
+		var v := grid.decode_u16((p[1] * w + p[0]) * 2)
+		_expect(v == p[4], "%.2f E %.2f N reads %d, not %d" % [lon, lat, v, p[4]])
 
 
 func _sha256(data: PackedByteArray) -> String:

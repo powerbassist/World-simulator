@@ -28,6 +28,7 @@ const UK = preload("res://src/sim/units_constants.gd")
 const Cycle = preload("res://src/sim/cycle.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
 const UnitEnvelope = preload("res://src/sim/unit_envelope.gd")
+const Lines = preload("res://src/sim/lines.gd")
 
 ## How far off a whole number a float quotient may land and still be read as whole.
 const WHOLE := 1e-9
@@ -65,7 +66,7 @@ static func tick(state, ns, loader, now: int, notes: Array) -> void:
 		# tools/units_probe.gd (U6) measures it.
 		if _cards_in_year(ns, now) >= UK.UNIT_OVERRUN_CARDS_A_YEAR:
 			continue
-		var size := float(loader.unit_types[String(p["type"])]["overrun_share"]) * float(p["capital_month_eur_m"]) * int(p["months_left"])
+		var size := Lines.overrun_share(loader, p) * float(p["capital_month_eur_m"]) * int(p["months_left"])
 		p["ask"] = {"kind": "overrun", "posted": now, "due": now + UK.UNIT_OVERRUN_WINDOW_MONTHS,
 			"default": UK.OVERRUN_PAY, "eur_m": size}
 		notes.append({"kind": "overrun_landed", "id": String(p["id"]), "eur_m": size})
