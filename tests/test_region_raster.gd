@@ -10,16 +10,22 @@ extends SceneTree
 ## Never convert() or premultiply the image: grey and alpha are two halves of one number.
 ##
 ## The rule is Region.region_at_lonlat's, so the check is that function itself, asked both ways
-## at cells all over the grid and at cells beside the rings' own vertices.
+## at cells all over the grid and at cells beside the rings' own vertices. One difference is
+## allowed, the bake's fringe: a LAND cell (elevation_1m not water) the rings leave without a
+## region may read the nearest region (tools/region_raster.py fill_fringe; the blob rule is
+## re-derived by its --check in CI, not here). Never the reverse, never on water.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GeoLoader = preload("res://src/core/loaders/geo_loader.gd")
 const Region = preload("res://src/core/region.gd")
 
 const GRID := "res://data/network/regions_1m"
-const PACK_BYTES := 187894
-const PACK_SHA256 := "3d7be30b132058b4035e32d337f1e96040025af54ecc0cf510e2b61d6d89f0f3"
-const GRID_SHA256 := "61740a44dae3a69e212957abe379fde1cc205ba53b825f074bf0bc728d43907d"
+const ELEVATION := "res://data/network/elevation_1m.png"
+const WATER := 65535
+const PACK_BYTES := 185476
+const PACK_SHA256 := "20126915ae1225c2999b990de0e8b93715bad8a50e174160905a3538b18eda25"
+const GRID_SHA256 := "dd06cba15e16d90e63e5b48f542bb95d8c6b7b2f5e181c6232f43e0214e90051"
+const FRINGE_FILLED := 32357
 const SEED := 541
 const ANY_CELLS := 1500
 const EDGE_CELLS := 1500
@@ -27,6 +33,7 @@ const EDGE_CELLS := 1500
 var _failures: Array[String] = []
 var _rings: Dictionary = {}
 var _grid := PackedByteArray()
+var _elevation := PackedByteArray()
 var _ids: Array = []
 var _w := 0
 var _h := 0
@@ -58,7 +65,7 @@ func _load() -> bool:
 	var keys: Array = meta.keys()
 	keys.sort()
 	# A missing key read below would be a script error, which in _init never reaches quit().
-	if keys != ["h", "lat0", "lon0", "region_ids", "step", "w"]:
+	if keys != ["fringe_filled", "h", "lat0", "lon0", "region_ids", "step", "w"]:
 		_failures.append("sidecar keys are %s" % [keys])
 		return false
 	_w = int(meta["w"])
@@ -67,6 +74,7 @@ func _load() -> bool:
 	_lat0 = float(meta["lat0"])
 	_step = float(meta["step"])
 	_ids = meta["region_ids"]
+	_expect(int(meta["fringe_filled"]) == FRINGE_FILLED, "fringe cells filled: %s" % meta["fringe_filled"])
 	# The elevation grid's own numbers (tests/test_elevation_grid.gd): one grid, two files.
 	_expect(_w == 4920 and _h == 3000, "grid is %d x %d" % [_w, _h])
 	_expect(is_equal_approx(_step, 1.0 / 60.0), "not a 1' grid")
@@ -90,6 +98,14 @@ func _load() -> bool:
 		_failures.append("decoded %d bytes" % _grid.size())
 		return false
 	_expect(_sha256(_grid) == GRID_SHA256, "grid checksum is %s" % _sha256(_grid))
+	var ground := Image.new()
+	if ground.load_png_from_buffer(FileAccess.get_file_as_bytes(ELEVATION)) != OK:
+		_failures.append("elevation_1m.png did not decode")
+		return false
+	_elevation = ground.get_data()
+	if _elevation.size() != _grid.size():
+		_failures.append("elevation grid holds %d bytes, the region grid %d" % [_elevation.size(), _grid.size()])
+		return false
 	return true
 
 
@@ -112,7 +128,10 @@ func _check_samples() -> void:
 			clampi(roundi((v.x - _lon0) / _step) + rng.randi_range(-1, 1), 0, _w - 1),
 			clampi(roundi((v.y - _lat0) / _step) + rng.randi_range(-1, 1), 0, _h - 1))
 	# Berlin, Vienna, Brussels: enclaves a cast over outer rings alone gives to the host.
-	for p in [[13.40, 52.52, "DE3"], [16.37, 48.21, "AT13"], [4.35, 50.85, "BE1"], [3.0, 55.0, ""]]:
+	# Rostock: fringe land, outside DE8's ring, baked DE8. Morocco beside Ceuta and Melilla:
+	# land of no simulated nation, one blob of millions of cells, stays none.
+	for p in [[13.40, 52.52, "DE3"], [16.37, 48.21, "AT13"], [4.35, 50.85, "BE1"], [3.0, 55.0, ""],
+			[12.142, 54.092, "DE8"], [-5.36, 35.84, ""], [-2.98, 35.25, ""]]:
 		var got := _at(roundi((p[0] - _lon0) / _step), roundi((p[1] - _lat0) / _step))
 		_expect(got == p[2], "%.2f E %.2f N reads '%s', not '%s'" % [p[0], p[1], got, p[2]])
 
@@ -129,6 +148,8 @@ func _check_cell(i: int, j: int) -> void:
 	var lat := _lat0 + j * _step
 	var want := Region.region_at_lonlat(_rings, lon, lat)
 	var got := _at(i, j)
+	if want == "" and got != "" and _elevation.decode_u16((j * _w + i) * 2) != WATER:
+		return  # the fringe (header)
 	_expect(got == want, "cell %d,%d (%.4f E %.4f N) is '%s', region_at_lonlat says '%s'" % [i, j, lon, lat, got, want])
 
 
