@@ -204,6 +204,10 @@ jobs:
         run: python tools/geo_shapes.py --selftest
       - name: River surfaces selftest (widths, smoothing, OSM against EGM; no data)
         run: python tools/river_polygons.py selftest
+      - name: River class per crossing (selftest, and the committed files are the build of their inputs; no Godot)
+        run: |
+          python tools/river_crossings.py selftest
+          python tools/river_crossings.py check
       - name: Register geometry sources (each data/regions _source names its real source; no data)
         run: python tools/import_data.py --check-sources
       - name: Voice pipeline selftest (no network)

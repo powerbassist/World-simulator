@@ -553,3 +553,29 @@ vertices). The raw runs are in `F:/Dev/autoclaw-out/v54a/final3/`.
   wide, simplified to half a pixel.
 - Nothing draws the polygons yet. G2 must be run again when they are. Lines are not split at OSM
   polygons, so the draw has to work out that hand-over itself.
+
+## River class per crossing (V5.4d T3, D6)
+
+`tools/river_crossings.py` (`selftest`, `build`, `check`; stdlib; no new source) writes
+`data/network/river_crossings.geojson` from `rivers_ne`, `waterways_egm`, `waterways_ne`, `lakes_ne` and
+the two surface files, for the route search to price a bridge by class (4 plain km for a navigable
+river, 1 for another one, per the route-drawing spec).
+
+- **One LineString per stretch** of crossable water: `id` (`r0001`...), `class` (`navigable` or
+  `other`), `src` (`ne`: a `rivers_ne` stretch; `egm`: a `waterways_egm` line with no river line
+  beside it, a canal or a river Natural Earth lacks, always `navigable`), and `name`, `width_m`,
+  `reach` only where `rivers_ne` has them. No width is carried along a river or invented.
+- **Navigable = on a waterway row**: a stretch with a `waterways_egm` line running along it (the
+  join of the width card: within 1.5 km, bearings within 0.7 cosine), or a river `waterways_ne` names
+  (the Dnipro). A run under 10 km between two runs of the other class takes theirs (the weave of two
+  scales), so a canal beside a river does not flicker it.
+- **One river is one crossing.** A waterway beside a river line is not written again (a path would
+  pay two bridges); the build asserts every km in is a km out, in a lake or beside a river line.
+- **Open water** is `lakes_ne`: a stretch whose middle lies in a lake polygon is left out (the
+  search's mask prices it), counted in the header's `km.lake`.
+- **Surfaces** are not copied: the header's `reach_class` maps each `rivers_egm_poly` `reach` to its
+  class (navigable if a waterway line or a navigable stretch has a middle inside the polygon, else
+  `other`); the OSM reaches are in `river_crossings_osm.json` (ODbL, a file of its own).
+- A crossing is where a step's segment meets a stretch's polyline. The stretches are lines of
+  the source's own vertices (4 decimals); an 8-connected rasterisation of them lets a diagonal step
+  through unpriced, so a search that rasterises should test the segment, not the cell.
