@@ -161,6 +161,7 @@
    "tests/test_network_data.gd",
    "tests/test_route_search.gd",
    "tests/test_region_raster.gd",
+   "tests/test_river_crossings.gd",
    "tests/test_national_outline.gd",
    "tests/test_world_overlap.gd",
    "tests/test_credits.gd",
