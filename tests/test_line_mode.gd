@@ -162,6 +162,19 @@ func _process(_delta: float) -> bool:
 			_check(_lines.draft.points.size() == 1, "the last point is gone: %d" % _lines.draft.points.size())
 			_main._stack.cancel()
 			_check(not _lines.is_open(), "Escape with one point closes without asking")
+			_lines.open()
+		31:
+			# Both cities and the point between them are in one region; the path is not.
+			_lines.draft.add_city(_city("FRA", "Grenoble").id)
+			_lines.draft.add_point(Vector2(6.26, 45.0))
+			_lines.draft.add_city(_city("FRA", "Chambéry").id)
+		33:
+			var quote: Dictionary = _lines.sheet.quote(_lines.draft.row())
+			_check(_lines.draft.points.all(func(p): return p["region"] == _lines.draft.points[0]["region"])
+				and quote["sections"][0]["km_region"].size() == 2, "premise: one region's points, a path in two")
+			_check(_labels("warning").is_empty(), "no claim to stay inside it: %s" % [_labels("warning")])
+			_check(_labels("opening").size() == 1 and not String(_labels("opening")[0]).contains("Both ends are in"),
+				"nor that no trip changes: %s" % [_labels("opening")])
 			_finish()
 	return false
 

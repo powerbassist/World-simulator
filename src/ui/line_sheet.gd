@@ -95,7 +95,7 @@ func refresh() -> void:
 			_opening(q, middle)
 	_body.add_child(scroll)
 	scroll.add_child(middle)
-	_foot(row, failed)
+	_foot(row, q, failed)
 
 
 func _header() -> void:
@@ -299,7 +299,8 @@ func _opening(q: Dictionary, into: VBoxContainer) -> void:
 		var year := str(month / 12)
 		var inside: String = draft.region_of_city(section["from"])
 		var text := ""
-		if inside != "" and inside == draft.region_of_city(section["to"]):
+		# The path may swing into a neighbour between two cities of one region.
+		if inside != "" and section["km_region"].keys() == [inside] and inside == draft.region_of_city(section["to"]):
 			text = tr("%s – %s opens in %s. Both ends are in %s, so no trip between regions changes.") % [from.city_name, to.city_name, year, _region_name(inside)]
 		elif month < election:
 			text = tr("%s – %s opens in %s, before the election.") % [from.city_name, to.city_name, year]
@@ -309,7 +310,7 @@ func _opening(q: Dictionary, into: VBoxContainer) -> void:
 
 
 ## One line above the main action, the first that applies (words 3.8), then the buttons.
-func _foot(row: Dictionary, failed: int) -> void:
+func _foot(row: Dictionary, q: Dictionary, failed: int) -> void:
 	var warning := ""
 	if draft.tracing():
 		warning = tr("Tracing…")
@@ -319,9 +320,9 @@ func _foot(row: Dictionary, failed: int) -> void:
 		warning = ""  # the empty sheet is the prompt and the rule alone (words 4)
 	elif not draft.ends_in_city():
 		warning = tr("The line must end in a city. Click a ringed city.")
-	elif _one_region():
+	elif _one_region(q) != "":
 		warning = tr("This line stays inside %s: no trip between regions gets faster. The works still bring jobs.") \
-			% _region_name(draft.points[0]["region"])
+			% _region_name(_one_region(q))
 	if warning != "":
 		PanelKit.plain_line(_body, warning, PanelKit.Tone.PLAIN).set_meta("warning", true)
 	var buttons := PanelKit.buttons(_body)
@@ -338,8 +339,10 @@ func _foot(row: Dictionary, failed: int) -> void:
 		PanelKit.plain_line(_body, refusal, PanelKit.Tone.BAD).set_meta("refusal", true)
 
 
-func _one_region() -> bool:
-	for p in draft.points:
-		if p["region"] == "" or p["region"] != draft.points[0]["region"]:
-			return false
-	return draft.points.size() >= 2
+## The one region the quoted line runs through, "" for none or several: read from its path,
+## never from its points.
+func _one_region(q: Dictionary) -> String:
+	var through := {}
+	for section in q.get("sections", []):
+		through.merge(section["km_region"])
+	return String(through.keys()[0]) if through.size() == 1 else ""
