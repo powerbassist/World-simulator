@@ -31,6 +31,7 @@ var _covered := false
 
 func setup(main) -> void:
 	_main = main
+	main.add_child(self)
 
 
 func is_open() -> bool:
@@ -70,7 +71,9 @@ func close() -> void:
 	sheet = null
 	pin = null
 	_main._map_view.end_placement()
-	_main._stack.release(ScreenStack.PLACEMENT)
+	# Covered, it gave the rank up already: whoever holds it now keeps it.
+	if not _covered:
+		_main._stack.release(ScreenStack.PLACEMENT)
 	_main._hud.inbox.visible = _main._windows.open_ids().is_empty()
 	_main._hud.map_legend.visible = _main._windows.open_ids().is_empty()
 
@@ -78,7 +81,7 @@ func close() -> void:
 ## What a station at `lonlat` would pay for its place; {} off the player's own ground.
 func place(lonlat: Vector2) -> Dictionary:
 	var id := Region.region_at_lonlat(_main._loader.region_rings, lonlat.x, lonlat.y)
-	for region in _main._loader.regions.get(_main._state.player_nation_id, []):
+	for region in _main._state.regions.get(_main._state.player_nation_id, []):
 		if String(region.id) == id and sheet.source != null:
 			return {"id": id, "region": String(region.region_name),
 				"build": Energy.build_pct_gdp_at(_main._loader, sheet.source.id, _access, id),

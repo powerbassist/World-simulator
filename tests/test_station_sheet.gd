@@ -6,6 +6,7 @@ extends SceneTree
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const Energy = preload("res://src/sim/energy.gd")
 const Num = preload("res://src/ui/num.gd")
+const SaveManager = preload("res://src/core/save_manager.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -112,6 +113,41 @@ func _process(_delta: float) -> bool:
 			_check(_main._stack.top() == ScreenStack.PLACEMENT, "and holds the rank")
 			_main._hud.sidebar.navigate.emit(_main._hud.sidebar.INBOX)
 			_check(not _lines().is_open(), "the Inbox entry puts a line draft away too")
+			_main._energy_panel.order_armed.emit(_action_id())
+		43:
+			# One list answers the click and takes the charge: the state's.
+			var state = _main._state
+			var lonlat := _lonlat("FRA", "Lyon")
+			var home: String = _station.place(lonlat)["id"]
+			var regions: Dictionary = state.regions
+			state.regions = regions.duplicate()
+			state.regions[state.player_nation_id] = regions[state.player_nation_id].filter(func(r): return r.id != home)
+			_check(_station.place(lonlat).is_empty(), "the place is read from the game's own regions")
+			state.regions = regions
+			# Closing a covered station must not drop the rank another mode holds.
+			_main._windows.open("energy")
+		45:
+			_main._stack.hold(ScreenStack.PLACEMENT, func() -> void: pass)
+			_station.close()
+			_check(_main._stack.top() == ScreenStack.PLACEMENT, "closing a covered station leaves the rank to its holder")
+			_main._stack.release(ScreenStack.PLACEMENT)
+			_main._windows.close_all()
+			_main._energy_panel.order_armed.emit(_action_id())
+		47:
+			_main._windows.open("energy")
+		49:
+			_main._hud.sidebar.navigate.emit(_main._hud.sidebar.INBOX)
+		51:
+			_check(not _station.is_open(), "the Inbox entry puts away a station waiting behind a tab")
+			_check(_main._hud.inbox.visible and _main._hud.inbox.is_slid(), "and slides the inbox over that tab")
+			_main._windows.close_all()
+			_main._energy_panel.order_armed.emit(_action_id())
+		53:
+			# A load builds a new main (game_reload.gd): no station of the old game survives it.
+			_check(SaveManager.save_game(_main._state, _main._clock, "station_sheet_test") == "", "premise: saved")
+			var old: Node = _station
+			_main = _main._on_load_requested("station_sheet_test")
+			_check(_main._station != old and not _main._station.is_open() and not old.is_inside_tree(), "a load leaves no station behind")
 			_finish()
 			return true
 	return false

@@ -507,7 +507,6 @@ func _ready() -> void:
 	# The panel never learns that a map exists, Budget.commit()'s boundary for intent.
 	_station = StationMode.new()
 	_station.setup(self)
-	add_child(_station)
 	_energy_panel.order_armed.connect(_station.open)
 	_map_view.plant_clicked.connect(func(plant_id: String):
 		_windows.open("energy")
@@ -718,12 +717,14 @@ func _build_sidebar() -> void:
 	_hud.sidebar.build(_windows.panel_ids())
 	_hud.sidebar.navigate.connect(func(domain_id: String):
 		# Also over a placement: a tab covers its sheet, and the Inbox, whose place the
-		# sheet holds, puts it away as Escape does. Letters stay refused there.
+		# sheet holds, puts it away as Escape does. Letters stay refused there. A line
+		# draft waiting behind a tab is kept: closing it would drop its points unasked.
 		if not _stack.accepts_clock():
 			return
 		if domain_id == _hud.sidebar.INBOX and _stack.top() == ScreenStack.PLACEMENT:
 			_stack.cancel()
 		elif domain_id == _hud.sidebar.INBOX:
+			_station.close()  # one waiting behind a tab: the Inbox takes its place back
 			_hud.inbox.toggle_slide()
 		else:
 			_windows.open(String(Domains.tabs(domain_id, _windows.panel_ids())[0]))
