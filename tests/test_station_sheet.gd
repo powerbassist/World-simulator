@@ -11,6 +11,7 @@ var _main
 var _frame := 0
 var _station: Node
 var _plants := 0
+var _draws := 0
 var _pin := Vector2.ZERO
 
 
@@ -65,32 +66,36 @@ func _process(_delta: float) -> bool:
 			_main._windows.close_all()
 		13:
 			_check(_station.sheet.visible and _station.pin == _pin, "and comes back with its pin")
+			_main._map_view.draw.connect(func() -> void: _draws += 1)
+		23:
+			# A redraw costs about 73 ms: standing by with the sheet up must not ask for one.
+			_check(_draws <= 1, "the map is not redrawn every frame: %d draws in 10 frames" % _draws)
 			_order().pressed.emit()
-		15:
+		25:
 			var plants: Dictionary = _main._state.player().plants
 			_check(plants.size() == _plants + 1, "the button orders the station at once")
 			_check(plants.values().any(func(p): return Vector2(p["lon"], p["lat"]).is_equal_approx(_pin)), "at the pin")
 			_check(not _station.is_open() and _main._stack.top() == ScreenStack.MAP and not _main._map_view.is_placing(), "and the sheet goes")
 			_main._energy_panel.order_armed.emit(_action_id())
-		17:
+		27:
 			_key(KEY_ESCAPE)
 			_check(not _station.is_open(), "Escape closes the sheet")
 			_main._energy_panel.order_armed.emit(_action_id())
-		19:
+		29:
 			_main._hud.sidebar.navigate.emit(_main._hud.sidebar.INBOX)
 			_check(not _station.is_open(), "the Inbox entry gives the inbox its place back")
 			_lines().open()
-		21:
+		31:
 			_check(_lines().is_open(), "premise: a line is being drawn")
 			_main._energy_panel.order_armed.emit(_action_id())
-		23:
+		33:
 			_check(not _lines().is_open() and _station.is_open(), "an order closes the line draft")
 			_check(_main._stack.top() == ScreenStack.PLACEMENT, "and holds the rank")
 			_main._windows.open("energy")
-		25:
+		35:
 			# A line opened while the station waits behind a tab.
 			_lines().open()
-		27:
+		37:
 			_check(_lines().is_open() and not _station.is_open(), "a new line closes the waiting station")
 			_check(_main._stack.top() == ScreenStack.PLACEMENT, "and holds the rank")
 			_lines().close()

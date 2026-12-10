@@ -54,6 +54,7 @@ func open(action_id: String) -> void:
 		sheet.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 		sheet.offset_left = -Inbox.WIDTH
 		_wire()
+	_covered = true  # so that the next line arms the map and takes the rank
 	_cover(false)
 	_clear_hud()
 	_refresh()
@@ -99,6 +100,7 @@ func order() -> void:
 	var label := Strings.row_name("energy-actions", sheet.action)
 	_main._windows.mark_all_dirty()
 	if not bool(result.get("applied", false)):
+		_refresh()  # what is on offer has moved
 		sheet.refusal = tr("%s refused -- it is no longer on offer.") % label
 		sheet.refresh()
 		return
@@ -120,21 +122,22 @@ func _process(_delta: float) -> void:
 		_refresh()
 
 
-## A tab opened meanwhile takes the screen; the station waits behind it.
+## A tab opened meanwhile takes the screen; the station waits behind it. On the change only:
+## begin_placement() redraws the whole map.
 func _cover(covered: bool) -> void:
+	if covered == _covered:
+		return
+	_covered = covered
 	layer.visible = not covered
 	sheet.visible = not covered
 	if covered:
-		if not _covered:
-			_main._stack.release(ScreenStack.PLACEMENT)
-			_main._map_view.end_placement()
-			layer.release()
-			layer.show_tag(Vector2.ZERO, [])
+		_main._stack.release(ScreenStack.PLACEMENT)
+		_main._map_view.end_placement()
+		layer.release()
+		layer.show_tag(Vector2.ZERO, [])
 	else:
 		_main._map_view.begin_placement()
-		if _covered or _main._stack.top() < ScreenStack.PLACEMENT:
-			_main._stack.hold(ScreenStack.PLACEMENT, close)
-	_covered = covered
+		_main._stack.hold(ScreenStack.PLACEMENT, close)
 
 
 func _clear_hud() -> void:
