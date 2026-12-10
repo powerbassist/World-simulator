@@ -7,16 +7,15 @@ extends PanelContainer
 ## putting what the player presses where the plate can always see it rather than
 ## by tuning a height.
 ##
-## PRESSING AN ORDER BUTTON DOES NOT COMMIT. It arms placement mode -- the map
-## click is the commit -- and the section's own line says so. There is
-## deliberately NO region OptionButton fallback: two routes to one verb is two
-## things to keep in step, and this block exists to make the click the way you
-## build. `decommission` is the exception and takes a plant OptionButton,
+## PRESSING AN ORDER BUTTON DOES NOT COMMIT. It opens the station's sheet
+## (station_mode.gd): a click on the map picks the place, the sheet's button orders.
+## There is deliberately NO region OptionButton fallback: two routes to one verb is
+## two things to keep in step. `decommission` is the exception and takes a plant OptionButton,
 ## because a station that already exists is picked from a list rather than
 ## pointed at twice.
 ##
 ## The panel never learns that a map exists: it emits `order_armed` and
-## main.gd holds the map, resolves the click and executes -- Budget.commit()'s
+## station_mode.gd holds the map, resolves the click and executes -- Budget.commit()'s
 ## boundary for player intent, one window over.
 
 signal closed
@@ -37,13 +36,9 @@ var _state
 var _loader
 var _dirty := true
 
-## The action the player has armed but not yet placed. "" is nothing armed.
-var _armed_id := ""
-
 var _title: Label
 var _body: VBoxContainer
 var _close_button: Button
-var _status: Label
 var _primary: Control
 
 ## The fleet section's own container, kept so a map click on a glyph can bring it
@@ -117,14 +112,6 @@ func mark_dirty() -> void:
 	_dirty = true
 
 
-## main.gd's answer to a pick, a cancel or an Escape: the armed action is
-## un-armed and the section's line goes back to its rest state.
-func clear_armed() -> void:
-	if _armed_id != "":
-		_armed_id = ""
-		_dirty = true
-
-
 ## The control this panel exists to let the player press -- V2.1a's fold contract.
 ## Duck-typed: tab_page.gd asks through has_method(), so a panel with nothing
 ## to press simply does not implement this and never draws the fold mark. The
@@ -159,7 +146,7 @@ func _refresh() -> void:
 func _build_order(ns) -> void:
 	var group := PanelKit.section(_body, tr("Order"))
 
-	_status = PanelKit.plain_line(group, _armed_line(), PanelKit.Tone.PLAIN)
+	PanelKit.plain_line(group, tr("Pick one, then choose its place on the map."), PanelKit.Tone.PLAIN)
 
 	# V5.2-0b: the technologies as one table (Gameplay's cut: six sixteen-word
 	# captions, the same numbers as columns), the verbs in one row under it.
@@ -204,15 +191,7 @@ func _build_order(ns) -> void:
 	group.add_child(row)
 
 
-func _armed_line() -> String:
-	if _armed_id == "":
-		return tr("Pick one, then click the map to place it.")
-	return tr("Click where it goes. Escape cancels.")
-
-
 func _on_order(action_id: String) -> void:
-	_armed_id = action_id
-	_dirty = true
 	order_armed.emit(action_id)
 
 
@@ -239,7 +218,7 @@ func _on_decommission(ns, plant_id: String) -> void:
 ## BLOCKED line at the top, so a stale button pressed is never a silent click
 ## (V5.3-0 RF7, the parent's call on #222: energy, project and investment results).
 ## The sim gives no reason beyond "not available", so the line says that.
-## It covers the map's order too: main.gd places the station and marks this dirty.
+## It covers the map's order too: station_mode.gd places the station and marks this dirty.
 func _build_refusal(ns) -> void:
 	var last: Dictionary = ns.last_energy_result
 	for action in (_loader.energy_actions if bool(last.get("refused", false)) else []):

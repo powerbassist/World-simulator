@@ -1,0 +1,182 @@
+extends SceneTree
+
+## V5.4d build sheet step 1: the power-station sheet. An order opens it, a click on the map
+## places the pin and prices the place, and only its button orders. Driven a frame at a time.
+
+const ScreenStack = preload("res://src/ui/screen_stack.gd")
+const Energy = preload("res://src/sim/energy.gd")
+
+var _failures: Array[String] = []
+var _main
+var _frame := 0
+var _station: Node
+var _plants := 0
+var _pin := Vector2.ZERO
+
+
+func _init() -> void:
+	_main = load("res://src/ui/main.tscn").instantiate()
+	root.add_child(_main)
+
+
+func _process(_delta: float) -> bool:
+	_frame += 1
+	match _frame:
+		3:
+			_station = _main._station
+			_plants = _main._state.player().plants.size()
+			_main._windows.open("energy")
+		4:
+			_main._energy_panel.order_armed.emit(_action_id())
+		6:
+			_check(_station.is_open(), "an order opens the station sheet")
+			_check(_main._stack.top() == ScreenStack.PLACEMENT, "on the placement rank")
+			_check(_main._map_view.is_placing(), "the map says it is placing")
+			_check(_main._windows.open_ids().is_empty() and not _main._hud.inbox.visible, "the map is clear, the sheet in the inbox's place")
+			_check(_order().disabled, "no order before a place is picked")
+			_frame_on("Lyon")
+		8:
+			_hover("ITA", "Turin")
+			_check(_station.layer.tag_text() == ["Not in France."], "foreign ground answers at the pointer: %s" % [_station.layer.tag_text()])
+			_click("ITA", "Turin")
+			_check(_station.pin == null, "and takes no pin")
+			_check(_station.is_open() and _main._state.player().plants.size() == _plants, "and does not use up the order")
+			_hover("FRA", "Lyon")
+			var tag: Array = _station.layer.tag_text()
+			_check(tag.size() == 3 and String(tag[1]).begins_with("Grid connection"), "the pointer prices the place before the click: %s" % [tag])
+			_click("FRA", "Lyon")
+			_check(_station.pin != null, "a click at home sets the pin")
+			_check(_main._state.player().plants.size() == _plants, "the click orders nothing")
+		9:
+			_check(not _order().disabled, "the button orders now")
+			for meta in ["place", "connection", "opposition", "opening"]:
+				_check(_says(meta) != "", "the sheet says %s" % meta)
+			_pin = _station.pin
+			_click("FRA", "Paris")
+			_check(_station.pin != _pin, "another click moves the pin")
+			_pin = _station.pin
+			_click("ITA", "Turin")
+			_check(_station.pin == _pin, "a refused click keeps the pin")
+			# The sidebar answers: the tab opens and the sheet waits behind it.
+			_main._hud.sidebar.navigate.emit("economy")
+		11:
+			_check(not _main._windows.open_ids().is_empty(), "a sidebar click opens its tab while a station is being placed")
+			_check(not _station.sheet.visible and _main._stack.top() < ScreenStack.PLACEMENT, "the sheet waits behind the tab")
+			_main._windows.close_all()
+		13:
+			_check(_station.sheet.visible and _station.pin == _pin, "and comes back with its pin")
+			_order().pressed.emit()
+		15:
+			var plants: Dictionary = _main._state.player().plants
+			_check(plants.size() == _plants + 1, "the button orders the station at once")
+			_check(plants.values().any(func(p): return Vector2(p["lon"], p["lat"]).is_equal_approx(_pin)), "at the pin")
+			_check(not _station.is_open() and _main._stack.top() == ScreenStack.MAP and not _main._map_view.is_placing(), "and the sheet goes")
+			_main._energy_panel.order_armed.emit(_action_id())
+		17:
+			_key(KEY_ESCAPE)
+			_check(not _station.is_open(), "Escape closes the sheet")
+			_main._energy_panel.order_armed.emit(_action_id())
+		19:
+			_main._hud.sidebar.navigate.emit(_main._hud.sidebar.INBOX)
+			_check(not _station.is_open(), "the Inbox entry gives the inbox its place back")
+			_lines().open()
+		21:
+			_check(_lines().is_open(), "premise: a line is being drawn")
+			_main._energy_panel.order_armed.emit(_action_id())
+		23:
+			_check(not _lines().is_open() and _station.is_open(), "an order closes the line draft")
+			_check(_main._stack.top() == ScreenStack.PLACEMENT, "and holds the rank")
+			_main._windows.open("energy")
+		25:
+			# A line opened while the station waits behind a tab.
+			_lines().open()
+		27:
+			_check(_lines().is_open() and not _station.is_open(), "a new line closes the waiting station")
+			_check(_main._stack.top() == ScreenStack.PLACEMENT, "and holds the rank")
+			_lines().close()
+			_finish()
+			return true
+	return false
+
+
+func _action_id() -> String:
+	return String(_main._loader.energy_actions[0].id)
+
+
+func _lines() -> Node:
+	return _main.get_node("LineMode")
+
+
+func _order() -> Button:
+	for node in _station.sheet.find_children("*", "Button", true, false):
+		if node.has_meta("order") and not node.is_queued_for_deletion():
+			return node
+	_fail("the sheet has no order button")
+	return Button.new()
+
+
+func _says(meta: String) -> String:
+	for node in _station.sheet.find_children("*", "Label", true, false):
+		if node.has_meta(meta) and not node.is_queued_for_deletion():
+			return node.text
+	return ""
+
+
+func _lonlat(nation: String, city_name: String) -> Vector2:
+	for region in _main._loader.regions[nation]:
+		for city in region.cities:
+			if String(city.city_name) == city_name:
+				return city.lonlat
+	_fail("no city %s" % city_name)
+	return Vector2.ZERO
+
+
+func _screen(nation: String, city_name: String) -> Vector2:
+	var at := _lonlat(nation, city_name)
+	return _main._map_view.lonlat_to_screen(at.x, at.y)
+
+
+func _frame_on(city_name: String) -> void:
+	var map = _main._map_view
+	map.zoom_by(5.0 / map._zoom, _screen("FRA", city_name))
+	map.pan_by(Vector2(map.size.x * 0.4, map.size.y * 0.6) - _screen("FRA", city_name))
+
+
+func _hover(nation: String, city_name: String) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = _screen(nation, city_name)
+	_station.layer._gui_input(move)
+
+
+func _click(nation: String, city_name: String) -> void:
+	_hover(nation, city_name)
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = _screen(nation, city_name)
+		_station.layer._gui_input(click)
+
+
+func _key(keycode: Key) -> void:
+	var key := InputEventKey.new()
+	key.keycode = keycode
+	key.physical_keycode = keycode
+	key.pressed = true
+	_main._unhandled_input(key)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_fail(what)
+
+
+func _fail(message: String) -> void:
+	_failures.append(message)
+
+
+func _finish() -> void:
+	for f in _failures:
+		printerr("FAIL: ", f)
+	print("test_station_sheet: %s" % ("ok" if _failures.is_empty() else "%d failures" % _failures.size()))
+	quit(0 if _failures.is_empty() else 1)

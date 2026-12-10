@@ -12,7 +12,7 @@
   "src/sim/orgs.gd": 736,
   "src/sim/statute.gd": 441,
   "src/ui/calendar_panel.gd": 404,
-  "src/ui/main.gd": 851,
-  "src/ui/map_view.gd": 862
+  "src/ui/main.gd": 811,
+  "src/ui/map_view.gd": 856
  }
 }

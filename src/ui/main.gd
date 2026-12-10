@@ -44,6 +44,7 @@ const ProjectsPanel = preload("res://src/ui/projects_panel.gd")
 const RegionsShell = preload("res://src/ui/regions_shell.gd")
 const SectorsShell = preload("res://src/ui/sectors_shell.gd")
 const EnergyPanel = preload("res://src/ui/energy_panel.gd")
+const StationMode = preload("res://src/ui/station_mode.gd")
 const CampaignPanel = preload("res://src/ui/campaign_panel.gd")
 const CampaignChest = preload("res://src/ui/campaign_chest.gd")
 const ProgrammeFile = preload("res://src/ui/programme_file.gd")
@@ -168,6 +169,7 @@ var _region_panel
 ## The sector tabs of the Sectors domain, by sector id (V5.3 screen 5).
 var _sector_panels := {}
 var _energy_panel
+var _station
 var _campaign_panel
 var _events_panel
 var _summit_panel
@@ -501,11 +503,12 @@ func _ready() -> void:
 		_queue_effect(label, before)
 		_update_top_bar()
 	)
-	# V2.8. The panel says WHICH action is armed; main.gd holds the map and the
-	# loader and does the resolving. The panel never learns that a map exists,
-	# which is the same boundary Budget.commit() draws for player intent.
-	_energy_panel.order_armed.connect(_on_energy_order_armed)
-	_map_view.map_point_picked.connect(_on_map_point_picked)
+	# V2.8. The panel says WHICH order; station_mode.gd holds the map and does the rest.
+	# The panel never learns that a map exists, Budget.commit()'s boundary for intent.
+	_station = StationMode.new()
+	_station.setup(self)
+	add_child(_station)
+	_energy_panel.order_armed.connect(_station.open)
 	_map_view.plant_clicked.connect(func(plant_id: String):
 		_windows.open("energy")
 		_energy_panel.scroll_to_fleet()
@@ -714,9 +717,13 @@ func _ready() -> void:
 func _build_sidebar() -> void:
 	_hud.sidebar.build(_windows.panel_ids())
 	_hud.sidebar.navigate.connect(func(domain_id: String):
-		if not _stack.accepts_hotkeys():
+		# Also over a placement: a tab covers its sheet, and the Inbox, whose place the
+		# sheet holds, puts it away as Escape does. Letters stay refused there.
+		if not _stack.accepts_clock():
 			return
-		if domain_id == _hud.sidebar.INBOX:
+		if domain_id == _hud.sidebar.INBOX and _stack.top() == ScreenStack.PLACEMENT:
+			_stack.cancel()
+		elif domain_id == _hud.sidebar.INBOX:
 			_hud.inbox.toggle_slide()
 		else:
 			_windows.open(String(Domains.tabs(domain_id, _windows.panel_ids())[0]))
@@ -1033,82 +1040,6 @@ func _on_nation_clicked(nation_id: String) -> void:
 	# reports the size of an empty one.
 	_nation_panel.show_nation(nation_id)
 	_windows.open("diplomacy")
-
-
-## The panel armed a technology; the map is now waiting for the point.
-var _armed_energy_action: String = ""
-
-
-func _on_energy_order_armed(action_id: String) -> void:
-	_armed_energy_action = action_id
-	# V5.1-d1a (G6, the play gate: "as soon as placement time is enabled, the panel
-	# should close to let the player put something on the map"). The order lives
-	# here and on the map's reticle, so the workspace goes and the map is clear.
-	_windows.close_all()
-	_map_view.begin_placement()
-	_stack.hold(ScreenStack.PLACEMENT, _cancel_placement)
-
-
-## Escape's end of the armed mode, through the stack.
-func _cancel_placement() -> void:
-	_armed_energy_action = ""
-	_energy_panel.clear_armed()
-	_map_view.end_placement()
-	_stack.release(ScreenStack.PLACEMENT)
-
-
-## THE POINT MUST LAND IN THE PLAYER'S OWN COUNTRY, and the refusal is loud rather
-## than silent: a click in Germany while governing France is a mistake, and a verb
-## that quietly does nothing is V1.3e's treaty button that refused silently and
-## rendered as live.
-func _on_map_point_picked(lon: float, lat: float) -> void:
-	if _armed_energy_action == "":
-		return
-	var action_id := _armed_energy_action
-	_armed_energy_action = ""
-	_energy_panel.clear_armed()
-	_stack.release(ScreenStack.PLACEMENT)
-	var region_id := Region.region_at_lonlat(_loader.region_rings, lon, lat)
-	var ns = _state.nations[_state.player_nation_id]
-	var mine := false
-	for region in _state.regions.get(_state.player_nation_id, []):
-		if region.id == region_id:
-			mine = true
-	if not mine:
-		# push(title, body) -- Inbox has never had a push_card(), so until the
-		# V2.8 review this line raised instead of speaking, and the refusal the
-		# comment above calls "loud rather than silent" reached the player as a
-		# console error. The order is already consumed by here (the arm was cleared
-		# above and map_view ended placement), so with nothing on screen the player
-		# had to re-arm without being told why.
-		_hud.inbox.push(tr("Not your ground"), tr("That point is not in %s.") % _loader.nation_name(ns.id))
-		return
-
-	var access: Dictionary = Regions.accessibility_for(ns, _state.regions.get(ns.id, []), _state.region_graph)
-	var pop_weights: Dictionary = {}
-	for region in _state.regions.get(ns.id, []):
-		pop_weights[region.id] = Migration.region_share(ns, region.id)
-
-	var action = null
-	for a in _loader.energy_actions:
-		if a.id == action_id:
-			action = a
-	if action == null:
-		return
-	# The snapshot is taken BEFORE execute(), which is what a decision delta is.
-	# Ordering a station is a player command with a multi-year budget line, so it
-	# earns the same U4 entry a subsidy, a law and a project each get -- it had
-	# neither this nor the top-bar refresh until the V2.8 review, so the one energy
-	# verb the player reaches through the MAP was missing from Overview's recent
-	# decisions while the panel's own decommission route was not.
-	var before := Trends.snapshot_now(_state)
-	var result := Energy.execute(_state, ns, _loader, _loader.energy_actions, action,
-		Vector2(lon, lat), region_id, "", access, pop_weights)
-	if bool(result.get("applied", false)):
-		_queue_effect(Strings.row_name("energy-actions", action), before)
-	_windows.mark_all_dirty()
-	_map_view.queue_redraw()
-	_update_top_bar()
 
 
 func _on_month_elapsed(year: int, month: int) -> void:
@@ -1470,7 +1401,6 @@ func _hold_for_decision() -> void:
 ## interrupt still on the desk, so the player now sees where it is answered -- a
 ## held clock with nothing on screen saying why is the failure this prevents.
 func _on_stack_top_changed(from: int, to: int) -> void:
-	_hud.map_legend.show_placing(to == ScreenStack.PLACEMENT)
 	_holds.on_screen(from, to)
 	_hud.clock_cluster.refresh(_clock, preload("res://src/ui/hold_reason.gd").line(self))
 	# Out of a system screen a player who ran past an interrupt keeps that choice.

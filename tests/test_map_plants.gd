@@ -30,7 +30,6 @@ func _process(_delta: float) -> bool:
 	if _frame == 3:
 		_check_source_purity()
 		_check_layers_unchanged()
-		_check_placement_exclusive()
 		_check_plant_readout()
 		_start_the_fleet_route()
 		return false
@@ -142,37 +141,6 @@ func _check_layers_unchanged() -> void:
 	for id in MapLayers.ids():
 		if String(id).contains("plant"):
 			_fail("the plant layer registered itself as a map layer: '%s' -- a plant is a draw pass" % id)
-
-
-## PLACEMENT MODE INTERCEPTS EVERYTHING. A click meant to site a station must not
-## also open the nation panel, or one press does two things and the player has
-## bought a reactor and changed windows.
-func _check_placement_exclusive() -> void:
-	var map = _main._map_view
-	if map == null:
-		return
-	var opened: Array[String] = []
-	map.nation_clicked.connect(func(id: String): opened.append(id))
-	map.city_clicked.connect(func(id: String): opened.append(id))
-	map.project_clicked.connect(func(id: String): opened.append(id))
-	var picked: Array = []
-	map.map_point_picked.connect(func(lon: float, lat: float): picked.append(Vector2(lon, lat)))
-
-	map.begin_placement()
-	if not map.is_placing():
-		_fail("begin_placement() did not arm placement mode")
-	var ev := InputEventMouseButton.new()
-	ev.button_index = MOUSE_BUTTON_LEFT
-	ev.pressed = true
-	ev.position = map.size * 0.5
-	map._gui_input(ev)
-
-	if picked.size() != 1:
-		_fail("a click in placement mode emitted %d points, expected 1" % picked.size())
-	if not opened.is_empty():
-		_fail("a click in placement mode also opened %s" % [opened])
-	if map.is_placing():
-		_fail("placement mode did not disarm after the pick -- the next click sites a second plant")
 
 
 func _fail(msg: String) -> void:
