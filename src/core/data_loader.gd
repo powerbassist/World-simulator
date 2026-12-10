@@ -300,6 +300,11 @@ var region_rings: Dictionary = {}
 ## V5.4c: NetworkLoader adds `hours` (per edge) and `express` ([a, b, hours]).
 var region_graph: Dictionary = {}
 
+## V5.4d T4: a line's mode -> its figures from data/network/modes.json, each cell a float
+## (NetworkLoader.load_modes). The route search's limits and the line's price both read it
+## through src/sim/lines.gd, so the route drawn and the price quoted share one table.
+var line_modes: Dictionary = {}
+
 ## V5.3 a: the regional development fund's rule, one object
 ## (data/region-actions/fund.json; RegionsLoader.load_fund_rule; src/sim/region_funds.gd reads it).
 var region_fund_rule: Dictionary = {}
@@ -333,6 +338,7 @@ func load_all(nations_dir := "res://data/nations", geo_path := "res://data/geo/e
 	companies.clear()
 	regions.clear()
 	region_graph.clear()
+	line_modes = {}
 	region_fund_rule = {}
 	region_rings.clear()
 	outlets.clear()

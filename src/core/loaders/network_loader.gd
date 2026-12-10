@@ -19,9 +19,16 @@ const NK = preload("res://src/sim/network_constants.gd")
 
 const HEADERS := ["roads_egm.geojson", "roads_ne.geojson", "rail_ne.geojson"]
 const SPEED_ROWS := "rail_speed_osm.json"
+const LK = preload("res://src/sim/lines_constants.gd")
+
+## The cells a mode must carry and the unit each must be in (data/network/modes.json, V5.4d
+## T4). The file holds more (stations, curve radius, months per km); nothing reads them yet.
+const MODE_CELLS := {"price_per_km": "EUR_M_per_km", "tunnel_per_km": "EUR_M_per_km",
+	"bridge_navigable": "plain_km", "bridge_other": "plain_km", "max_grade": "ratio"}
 
 
 static func load_network(loader, network_dir: String) -> void:
+	load_modes(loader, network_dir.path_join("modes.json"))
 	if loader.region_graph.is_empty():
 		return  # the graph's own load already reported why
 	var endowment: Dictionary = loader.region_graph.get("endowment", {})
@@ -43,6 +50,33 @@ static func load_network(loader, network_dir: String) -> void:
 	loader.region_graph["express"] = priced["express"]
 	Net.forget(loader.region_graph)  # just written: no cache may keep its unpriced self
 	check_gaps(loader, int(priced["gaps"]))
+
+
+
+## Every mode of LK.MODES -> {cell: value} into loader.line_modes, or nothing and an error.
+## REFUSED LOUDLY, all or nothing: a mode, a cell or a unit missing would route or price a
+## line by a figure nobody wrote, and a price at or under zero would make a line free.
+static func load_modes(loader, path: String) -> void:
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(parsed) != TYPE_DICTIONARY or typeof(parsed.get("modes")) != TYPE_DICTIONARY:
+		loader.errors.append("network/modes.json: could not read, or no 'modes'")
+		return
+	var out := {}
+	for mode_id in LK.MODES:
+		var cells = parsed["modes"].get(mode_id)
+		if typeof(cells) != TYPE_DICTIONARY:
+			loader.errors.append("network/modes.json: no mode '%s'" % mode_id)
+			return
+		var row := {}
+		for cell in MODE_CELLS:
+			var c = cells.get(cell)
+			if typeof(c) != TYPE_DICTIONARY or String(c.get("unit", "")) != String(MODE_CELLS[cell]) \
+					or not (typeof(c.get("value")) in [TYPE_INT, TYPE_FLOAT]) or float(c["value"]) <= 0.0:
+				loader.errors.append("network/modes.json: %s.%s is not a positive value in %s" % [mode_id, cell, MODE_CELLS[cell]])
+				return
+			row[cell] = float(c["value"])
+		out[mode_id] = row
+	loader.line_modes = out
 
 
 ## More edges at the gap rule than the data has ever left there is a header keyed in
