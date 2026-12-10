@@ -4318,7 +4318,7 @@ func _break_ground(tick := true) -> void:
 	var starts: Array = []
 	for a in _main._loader.project_actions:
 		var terms: Dictionary = a.effects.get("project", {})
-		if String(terms.get("op", "")) == "start":
+		if String(terms.get("op", "")) == "start" and a.offered:  # a withdrawn work is not on offer
 			starts.append(a)
 	starts.sort_custom(func(x, y):
 		return (

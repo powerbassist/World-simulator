@@ -429,8 +429,8 @@ func _campaign_best_site(state, loader, ns, log: Array, year: int, month: int, c
 
 func _break_ground(state, loader, ns, log: Array, year: int, month: int) -> void:
 	for a in loader.project_actions:
-		if String(a.effects.get("project", {}).get("op", "")) != "start":
-			continue
+		if String(a.effects.get("project", {}).get("op", "")) != "start" or not a.offered:
+			continue  # a withdrawn work is not on offer
 		var result := Projects.execute(state, ns, loader.project_actions, a)
 		if bool(result.get("applied", false)):
 			log.append("%d-%02d project '%s' begun" % [year, month, String(a.id)])
