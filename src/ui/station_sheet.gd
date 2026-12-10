@@ -9,6 +9,7 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Inbox = preload("res://src/ui/inbox.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
+const ResultTone = preload("res://src/ui/result_tone.gd")
 const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const Trends = preload("res://src/ui/trends.gd")
@@ -135,7 +136,9 @@ func _foot() -> void:
 	cancel.pressed.connect(func() -> void: cancel_pressed.emit())
 	buttons.add_child(cancel)
 	if refusal != "":
-		PanelKit.plain_line(_body, refusal, PanelKit.Tone.BAD).set_meta("refusal", true)
+		var line := PanelKit.plain_line(_body, refusal, PanelKit.Tone.PLAIN)
+		line.set_meta("refusal", true)
+		ResultTone.tint(line, ResultTone.BLOCKED)
 
 
 ## The place's price on the grid, for the sheet and the pointer's tag.
