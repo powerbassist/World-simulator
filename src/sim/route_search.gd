@@ -25,7 +25,8 @@ extends RefCounted
 ##
 ## Not here yet, each waiting on a data card: bridges at river crossings (T3's river class),
 ## the smoothing to a mode's minimum curve radius (T4's radius; a draw-only output, cost and
-## items stay on the cells) and real mode figures (T4; route_constants.gd's MODES are N).
+## items stay on the cells). A mode's figures come in the request (Lines.search_mode reads
+## data/network/modes.json).
 
 const RK = preload("res://src/sim/route_constants.gd")
 const Heap = preload("res://src/sim/route_heap.gd")

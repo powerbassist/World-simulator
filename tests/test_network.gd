@@ -428,3 +428,5 @@ func _check_modes_refused() -> void:
 			_fail("a mode table with %s loaded without an error" % b[0])
 		if not stub["line_modes"].is_empty():
 			_fail("a mode table with %s left modes behind: %s" % [b[0], stub["line_modes"].keys()])
+	DirAccess.remove_absolute("user://modes_check/modes.json")
+	DirAccess.remove_absolute("user://modes_check")

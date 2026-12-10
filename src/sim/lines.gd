@@ -49,6 +49,7 @@ static func is_line(row: Dictionary) -> bool:
 ## tunnel's weight, whichever is larger (never cheaper than a tunnel: route_constants.gd), so
 ## the route the search draws is the cheapest under the price the sheet then quotes.
 static func search_mode(loader, mode_id: String) -> Dictionary:
+	assert(loader.line_modes.has(mode_id), "no mode '%s' in loader.line_modes: modes.json did not load" % mode_id)
 	var m: Dictionary = loader.line_modes[mode_id]
 	var tunnel := float(m["tunnel_per_km"]) / float(m["price_per_km"])
 	return {"max_grade": float(m["max_grade"]), "tunnel": tunnel, "water": maxf(RK.WATER_MULT, tunnel)}
@@ -115,6 +116,7 @@ static func overrun_share(loader, p: Dictionary) -> float:
 ## `build_months`), `where`, `cost_share` and `partner`. `competence` is the minister's of
 ## LK.BUDGET_LINE (UnitPrice reads it: this file does not reach the cabinet).
 static func quote(ns, loader, row: Dictionary, competence: float) -> Dictionary:
+	assert(loader.line_modes.has(String(row["type"])), "no mode '%s' in loader.line_modes: modes.json did not load" % row["type"])
 	var mode: Dictionary = loader.line_modes[String(row["type"])]
 	var price := float(mode["price_per_km"]) * 1e6
 	var water := float(search_mode(loader, String(row["type"]))["water"])
