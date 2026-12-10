@@ -81,6 +81,7 @@ func place(lonlat: Vector2) -> Dictionary:
 	for region in _main._loader.regions.get(_main._state.player_nation_id, []):
 		if String(region.id) == id and sheet.source != null:
 			return {"id": id, "region": String(region.region_name),
+				"build": Energy.build_pct_gdp_at(_main._loader, sheet.source.id, _access, id),
 				"connection": Energy.connection_multiplier(_access, id),
 				"opposition": Energy.opposition_points(Siting.concentration(_weights, id), sheet.source.opposition)}
 	return {}

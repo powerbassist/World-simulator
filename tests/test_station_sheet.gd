@@ -5,6 +5,7 @@ extends SceneTree
 
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const Energy = preload("res://src/sim/energy.gd")
+const Num = preload("res://src/ui/num.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -52,6 +53,9 @@ func _process(_delta: float) -> bool:
 			_check(not _order().disabled, "the button orders now")
 			for meta in ["place", "connection", "opposition", "opening"]:
 				_check(_says(meta) != "", "the sheet says %s" % meta)
+			# The figure is the sim's quote for the pinned place, never the UI's own product.
+			var quote := Energy.build_pct_gdp_at(_main._loader, _station.sheet.source.id, _station._access, _station.place(_station.pin)["id"])
+			_check(_says("build").begins_with(Num.f(quote, 3)), "the build figure is the place's quote: '%s', want %s" % [_says("build"), Num.f(quote, 3)])
 			_pin = _station.pin
 			_click("FRA", "Paris")
 			_check(_station.pin != _pin, "another click moves the pin")
@@ -87,18 +91,27 @@ func _process(_delta: float) -> bool:
 			_lines().open()
 		31:
 			_check(_lines().is_open(), "premise: a line is being drawn")
-			_main._energy_panel.order_armed.emit(_action_id())
+			# The sidebar's ruling is one guard, so the line draft gets it too.
+			_main._hud.sidebar.navigate.emit("economy")
 		33:
+			_check(not _main._windows.open_ids().is_empty() and _lines().is_open(), "a sidebar click opens its tab over a line draft")
+			_check(not _lines().sheet.visible and _main._stack.top() < ScreenStack.PLACEMENT, "the draft waits behind the tab")
+			_main._windows.close_all()
+		35:
+			_check(_lines().sheet.visible and _main._stack.top() == ScreenStack.PLACEMENT, "and comes back")
+			_main._energy_panel.order_armed.emit(_action_id())
+		37:
 			_check(not _lines().is_open() and _station.is_open(), "an order closes the line draft")
 			_check(_main._stack.top() == ScreenStack.PLACEMENT, "and holds the rank")
 			_main._windows.open("energy")
-		35:
+		39:
 			# A line opened while the station waits behind a tab.
 			_lines().open()
-		37:
+		41:
 			_check(_lines().is_open() and not _station.is_open(), "a new line closes the waiting station")
 			_check(_main._stack.top() == ScreenStack.PLACEMENT, "and holds the rank")
-			_lines().close()
+			_main._hud.sidebar.navigate.emit(_main._hud.sidebar.INBOX)
+			_check(not _lines().is_open(), "the Inbox entry puts a line draft away too")
 			_finish()
 			return true
 	return false

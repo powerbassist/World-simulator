@@ -100,9 +100,15 @@ func _place_block(into: VBoxContainer) -> void:
 
 func _cost(into: VBoxContainer) -> void:
 	PanelKit.heading(into, tr("Cost"))
-	var figure := PanelKit.plain_line(into, tr("%s%% of GDP a year") % Num.f(source.build_cost_pct_gdp, 3), PanelKit.Tone.PLAIN)
+	# Before the click the source's own cost; after it the sim's quote for the place.
+	var build: float = place.get("build", source.build_cost_pct_gdp)
+	var figure := PanelKit.plain_line(into, tr("%s%% of GDP a year") % Num.f(build, 3), PanelKit.Tone.PLAIN)
 	figure.theme_type_variation = UiTheme.FIGURE
-	PanelKit.plain_line(into, tr("While it is built (%d months), before the grid connection.") % source.build_months, PanelKit.Tone.DIM)
+	figure.set_meta("build", true)
+	var while_built := tr("While it is built (%d months), before the grid connection.")
+	if not place.is_empty():
+		while_built = tr("While it is built (%d months), grid connection included.")
+	PanelKit.plain_line(into, while_built % source.build_months, PanelKit.Tone.DIM)
 	PanelKit.plain_line(into, tr("Then %s%% of GDP a year to run.") % Num.f(source.run_cost_pct_gdp, 3), PanelKit.Tone.DIM)
 
 
