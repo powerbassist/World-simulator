@@ -35,6 +35,7 @@ func _init() -> void:
 	_test_a_stop_splits_and_a_pass_does_not()
 	_test_a_line_must_end_in_a_city()
 	_test_a_point_outside_the_nation_is_refused()
+	_test_a_city_drafts_from_home_land()
 	_test_undo_puts_a_move_back()
 	_test_the_row_is_tabled()
 	_finish()
@@ -112,6 +113,31 @@ func _test_the_latest_drag_wins() -> void:
 	_check(draft.result_between(old[0], old[1]).is_empty(), "the one it replaced is never traced")
 	var path: Array = draft.result_between(new[0], new[1]).get("cells", [])
 	_check(not path.is_empty() and path[-1] == draft.cell(new[1]), "the path traced is the new drag's own")
+
+
+## A city whose own cell is not home land drafts from its home cell (RouteSearch.city_cell):
+## Le Havre's cell is coastal land the region raster leaves bare (its blob is over the fringe
+## cut), so a line from it would be refused as crossing land no nation holds.
+func _test_a_city_drafts_from_home_land() -> void:
+	var draft = _draft()
+	var p: Dictionary = draft.point_at(Vector2.ZERO, _city("Le Havre"))
+	var at: Vector2 = p["lonlat"]
+	var raw: Vector2i = draft._search.cell_of(at.x, at.y)
+	var c: Vector2i = draft.cell(p)
+	_check(_home_region_at(raw) == "", "premise: Le Havre's own cell is no French region's")
+	_check(c != raw and _home_region_at(c) != "", "Le Havre drafts from %s, its home land, not its own cell %s" % [c, raw])
+
+
+## The French region the raster gives a cell, "" for none (or another nation's).
+func _home_region_at(c: Vector2i) -> String:
+	var k: int = (_grid["region"] as PackedByteArray).decode_u16((c.y * int(_grid["w"]) + c.x) * 2)
+	if k == 0:
+		return ""
+	var id := String(_grid["region_ids"][k - 1])
+	for region in _loader.regions["FRA"]:
+		if String(region.id) == id:
+			return id
+	return ""
 
 
 func _test_no_route_to_corsica() -> void:
