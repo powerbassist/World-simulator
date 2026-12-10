@@ -22,6 +22,7 @@ func _init() -> void:
 	_check_partition(loader)
 	_check_inert_at_start(loader)
 	_check_place_prices(loader)
+	_check_build_price_here(loader)
 	_check_partition_after_build(loader)
 	_check_small_nation(loader)
 	_check_emissions_inert_at_start(loader)
@@ -97,6 +98,29 @@ func _check_place_prices(loader) -> void:
 	# shipped a bracket factor that was backwards and a test caught it, not a reading.
 	if Energy.connection_multiplier(access, "FR10") > Energy.connection_multiplier(access, "FR83"):
 		_fail("the better-connected region costs more to build in -- the sign is backwards")
+
+
+## THE PRICE A SHEET QUOTES IS THE PRICE THE BILL CHARGES. build_pct_gdp_at() is
+## what the siting sheet reads before the click; bill_pct_gdp() is what the budget
+## reads after it. A quote that drifted from the bill would show the player one
+## number and charge another, so the check orders the station and compares.
+func _check_build_price_here(loader) -> void:
+	var access: Dictionary = {"FR10": 1.40, "FR83": 0.55, "FRMEAN": 1.0}
+	var source = loader.energy_sources["nuclear_epr"]
+	if Energy.build_pct_gdp_at(loader, "nuclear_epr", access, "FRMEAN") != source.build_cost_pct_gdp:
+		_fail("at the mean accessibility the quote must be the authored build cost")
+	var quote: float = Energy.build_pct_gdp_at(loader, "nuclear_epr", access, "FR83")
+	if quote <= source.build_cost_pct_gdp:
+		_fail("a poorly connected region quotes no more than the mean (%f)" % quote)
+	var state = GameState.new_game(loader, "FRA")
+	var ns = state.nations["FRA"]
+	ns.plants.clear()
+	ns.plants["p1"] = {"source_id": "nuclear_epr", "region_id": "FR83", "months_left": 12,
+		"done": false, "connection": Energy.connection_multiplier(access, "FR83")}
+	if absf(Energy.bill_pct_gdp(ns, loader) - quote) > 1.0e-12:
+		_fail("quote %f differs from the bill %f" % [quote, Energy.bill_pct_gdp(ns, loader)])
+	if Energy.build_pct_gdp_at(loader, "no_such_source", access, "FR83") != 0.0:
+		_fail("an unknown source must quote 0.0")
 
 
 ## THE PARTITION SURVIVES A BUILD, which is the claim mix() makes and the one a

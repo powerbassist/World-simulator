@@ -199,6 +199,21 @@ static func connection_multiplier(access: Dictionary, region_id: String) -> floa
 	return pow(maxf(float(access.get(region_id, 1.0)), K.ACCESS_MIN), -K.ACCESS_ELASTICITY)
 
 
+## What a station of `source_id` would bill, in % of GDP a year while it builds, if
+## it were ordered in `region_id` today: the line bill_pct_gdp() charges for it.
+##
+## FOR A SHEET THAT QUOTES BEFORE THE CLICK, so the UI does no arithmetic of its
+## own and the quote cannot drift from the bill. `access` is the same Dictionary the
+## caller hands execute(). An unknown source quotes 0.0, which is bill_pct_gdp()'s
+## own reading of an entry whose source is gone.
+static func build_pct_gdp_at(loader, source_id: String, access: Dictionary,
+		region_id: String) -> float:
+	var source = loader.energy_sources.get(source_id)
+	if source == null:
+		return 0.0
+	return source.build_cost_pct_gdp * connection_multiplier(access, region_id)
+
+
 ## Points of bloc_offset a siting costs, before the action's own authored offset.
 ##
 ## Siting.concentration() IS THE WEIGHT, and V2.8 is its first pricer: V2.6b1
