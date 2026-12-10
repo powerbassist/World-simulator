@@ -13,9 +13,10 @@ extends RefCounted
 ## offered), `partner`, `where`, `cost_share`, and its sections' `state` and `lead`.
 ##
 ## THE PRICE IS THE ITEMS (Q20). Each item is priced once, in whole euros: the open line
-## (its plain, rolling and hills km at their multipliers), each tunnel at the mode's
-## multiplier, each stretch of open water at WATER_MULT, each bridge at its class's plain
-## km, all x the mode's price per plain km. The estimate is their sum, so the items summed
+## (its plain, rolling and hills km at their multipliers) and each stretch of open water at
+## WATER_MULT x the mode's price per plain km, each tunnel at the mode's price per tunnel km,
+## each bridge at its class's plain km x the price per plain km (data/network/modes.json,
+## loader.line_modes). The estimate is their sum, so the items summed
 ## back are the estimate to the euro; lo = hi = estimate, the contract drawn between them
 ## is the estimate, and the overrun stays the seeded risk.
 ##
@@ -39,6 +40,16 @@ const UK = preload("res://src/sim/units_constants.gd")
 
 static func is_line(row: Dictionary) -> bool:
 	return String(row.get("kind", "")) == LK.KIND_LINE
+
+
+
+## The route search's limits for `mode_id` ({max_grade, tunnel}, RouteSearch.start's `mode`),
+## from the same cells the quote prices with: a step steeper than the file's grade tunnels,
+## and a tunnel km weighs its price over a plain km's, so the route the search draws is the
+## cheapest under the price the sheet then quotes.
+static func search_mode(loader, mode_id: String) -> Dictionary:
+	var m: Dictionary = loader.line_modes[mode_id]
+	return {"max_grade": float(m["max_grade"]), "tunnel": float(m["tunnel_per_km"]) / float(m["price_per_km"])}
 
 
 const UNPRICED := "A line is built in a mode with a price, from stop to stop."
@@ -102,8 +113,8 @@ static func overrun_share(loader, p: Dictionary) -> float:
 ## `build_months`), `where`, `cost_share` and `partner`. `competence` is the minister's of
 ## LK.BUDGET_LINE (UnitPrice reads it: this file does not reach the cabinet).
 static func quote(ns, loader, row: Dictionary, competence: float) -> Dictionary:
-	var mode: Dictionary = LK.MODES[String(row["type"])]
-	var price := float(mode["eur_m_per_km"]) * 1e6
+	var mode: Dictionary = loader.line_modes[String(row["type"])]
+	var price := float(mode["price_per_km"]) * 1e6
 	var total := 0
 	var months := 0
 	var travelled := 0.0
@@ -127,11 +138,11 @@ static func quote(ns, loader, row: Dictionary, competence: float) -> Dictionary:
 			match String(it.get("kind", "")):
 				"tunnel":
 					longest = maxf(longest, float(it["km"]))
-					it["eur"] = roundi(float(it["km"]) * float(mode["tunnel"]) * price)
+					it["eur"] = roundi(float(it["km"]) * float(mode["tunnel_per_km"]) * 1e6)
 				"water":
 					it["eur"] = roundi(float(it["km"]) * RK.WATER_MULT * price)
 				"bridge":
-					it["eur"] = roundi(float(LK.BRIDGE_PLAIN_KM[String(it["class"])]) * price)
+					it["eur"] = roundi(float(mode["bridge_" + String(it["class"])]) * price)
 				_:
 					continue
 			items.append(it)
@@ -219,7 +230,7 @@ static func _priced(item) -> bool:
 		"tunnel", "water":
 			return _length(item.get("km"))
 		"bridge":
-			return LK.BRIDGE_PLAIN_KM.has(String(item.get("class", "")))
+			return LK.BRIDGE_CLASSES.has(String(item.get("class", "")))
 	return false
 
 

@@ -9,8 +9,10 @@ extends SceneTree
 ##
 ## The pictures' case on hand km (spec section 5): Lyon - Chambery - Turin, 262 km = 58
 ## plain, 74 rolling, 59 hills, 71 in two tunnels of 14 and 57 km, two bridges over a river
-## = 737.1 plain km x EUR 25 M = EUR 18,427,500,000. The split into two sections is this
-## test's own (the spec gives the line's totals only).
+## priced at data/network/modes.json's high-speed figures: 311.1 plain km (the open line at its
+## class multipliers and two bridges at 1 plain km) x EUR 25 M + 71 tunnel km x EUR 145 M =
+## EUR 18,072,500,000. The split into two sections is this test's own (the spec gives the
+## line's totals only).
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
@@ -36,6 +38,7 @@ func _init() -> void:
 		_finish()
 		return
 	_test_the_pictures_case_to_the_euro()
+	_test_the_mode_figures_are_the_files()
 	_test_the_build_time_is_the_longest_of_three()
 	_test_the_works_advance_from_the_first_city()
 	_test_where_and_the_cost_share_by_km()
@@ -87,8 +90,8 @@ func _test_the_pictures_case_to_the_euro() -> void:
 	if not bool(q.get("ok", false)):
 		_fail("the pictured line was not quoted: %s" % q)
 		return
-	if int(q["estimate_eur"]) != 18427500000:
-		_fail("the pictured line is EUR %d, not EUR 18,427,500,000" % int(q["estimate_eur"]))
+	if int(q["estimate_eur"]) != 18072500000:
+		_fail("the pictured line is EUR %d, not EUR 18,072,500,000" % int(q["estimate_eur"]))
 	var sum := 0
 	for s in q["sections"]:
 		var own := 0
@@ -99,7 +102,7 @@ func _test_the_pictures_case_to_the_euro() -> void:
 		sum += own
 	if sum != int(q["estimate_eur"]):
 		_fail("the items sum to EUR %d, not the estimate EUR %d" % [sum, int(q["estimate_eur"])])
-	if float(q["estimate_eur_m"]) != 18427.5 or float(q["lo_eur_m"]) != float(q["estimate_eur_m"]) \
+	if float(q["estimate_eur_m"]) != 18072.5 or float(q["lo_eur_m"]) != float(q["estimate_eur_m"]) \
 			or float(q["hi_eur_m"]) != float(q["estimate_eur_m"]) or float(q["width"]) != 0.0:
 		_fail("a line's range is not lo = hi = the exact estimate: %s" % [[q["lo_eur_m"], q["estimate_eur_m"], q["hi_eur_m"]]])
 	# The 57 km tunnel sets the second section: 57 / 7.8 km a year = 87.7 months -> 88.
@@ -110,8 +113,38 @@ func _test_the_pictures_case_to_the_euro() -> void:
 	var kinds: Array = (q["sections"][1]["items"] as Array).map(func(i): return String(i["kind"]))
 	if kinds != ["open", "tunnel", "bridge"]:
 		_fail("the second section's items are %s, not open, tunnel, bridge" % [kinds])
-	if int(q["sections"][1]["items"][1]["eur"]) != 57 * 6 * 25000000:
-		_fail("the 57 km tunnel is EUR %d, not 57 x 6 x EUR 25 M" % int(q["sections"][1]["items"][1]["eur"]))
+	if int(q["sections"][1]["items"][1]["eur"]) != 57 * 145000000:
+		_fail("the 57 km tunnel is EUR %d, not 57 x EUR 145 M" % int(q["sections"][1]["items"][1]["eur"]))
+
+
+
+## ONE TABLE FOR THE SEARCH AND THE PRICE. The search's limits for a mode and the quote's
+## euros come from the same cells of data/network/modes.json, read once by the loader: the
+## grade the search tunnels past is the file's, its tunnel weight is the file's tunnel price
+## over its plain price, and a quoted tunnel or bridge is the file's figure. A copy of the
+## figures in code would let the route the search draws and the price the sheet quotes come
+## from two tables.
+func _test_the_mode_figures_are_the_files() -> void:
+	var file = JSON.parse_string(FileAccess.get_file_as_string("res://data/network/modes.json"))["modes"]
+	for mode_id in LK.MODES:
+		var cells: Dictionary = file[mode_id]
+		var price := float(cells["price_per_km"]["value"])
+		var want := {"max_grade": float(cells["max_grade"]["value"]),
+			"tunnel": float(cells["tunnel_per_km"]["value"]) / price}
+		var got := Lines.search_mode(_loader, mode_id)
+		if got != want:
+			_fail("%s searches with %s, not the file's %s" % [mode_id, got, want])
+		var row := _plain([10])
+		row["type"] = mode_id
+		row["sections"][0]["km"] = {"plain": 10.0, "tunnel": 2.0}
+		row["sections"][0]["items"] = [{"kind": "tunnel", "km": 2.0}, {"kind": "bridge", "class": "navigable"}]
+		var state = _state()
+		var q := UnitPrice.quote(state, state.player(), _loader, row)
+		var items: Array = q["sections"][0]["items"]
+		var expect := [roundi(10.0 * price * 1e6), roundi(2.0 * float(cells["tunnel_per_km"]["value"]) * 1e6),
+			roundi(float(cells["bridge_navigable"]["value"]) * price * 1e6)]
+		if items.map(func(i): return int(i["eur"])) != expect:
+			_fail("%s quotes %s, not the file's %s" % [mode_id, items.map(func(i): return int(i["eur"])), expect])
 
 
 ## Words 5.3: the LONGEST of the floor, the open line's time and the longest tunnel's time;
@@ -274,13 +307,13 @@ func _test_the_bill_quotes_and_the_vote_opens() -> void:
 		return
 	var text: Dictionary = ns.tabled_bill["finance"]
 	var row: Dictionary = text[FinanceRows.UNITS][0]
-	if int(row.get("quote", {}).get("estimate_eur", 0)) != 18427500000:
+	if int(row.get("quote", {}).get("estimate_eur", 0)) != 18072500000:
 		_fail("the tabled line carries no exact quote: %s" % row.get("quote"))
 	if float(text.get(FinanceRows.UNITS_COST, {}).get(LK.BUDGET_LINE, 0.0)) <= 0.0:
 		_fail("the bill reads no rise of the %s line: %s" % [LK.BUDGET_LINE, text.get(FinanceRows.UNITS_COST)])
 	FinanceRows.apply(state, _loader, ns, text)
 	var p: Dictionary = ns.unit_programmes[-1]
-	if not Lines.is_line(p) or float(p["contract_eur_m"]) != float(p["estimate_eur_m"]) or int(p["estimate_eur"]) != 18427500000:
+	if not Lines.is_line(p) or float(p["contract_eur_m"]) != float(p["estimate_eur_m"]) or int(p["estimate_eur"]) != 18072500000:
 		_fail("the voted line's contract is not its exact estimate: %s" % [[p.get("contract_eur_m"), p.get("estimate_eur_m")]])
 	if int(p["build_months"]) != 88 or (p["rows"] as Array).size() != 0 or (p["sections"] as Array).size() != 2:
 		_fail("the voted line is not one row of two sections over 88 months: %s" % p)
@@ -311,8 +344,8 @@ func _test_a_section_opens_when_its_works_end() -> void:
 			_fail("the first section opened before its 30 months")
 	if opened != [[30, 0], [88, 1]]:
 		_fail("the sections opened at %s, not [[30, 0], [88, 1]]" % [opened])
-	if String(p["state"]) != UK.STATE_DONE or absf(float(p["paid_eur_m"]) - 18427.5) > 1e-6:
-		_fail("the line is %s having paid %.6f, not done at EUR 18,427.5 M" % [p["state"], float(p["paid_eur_m"])])
+	if String(p["state"]) != UK.STATE_DONE or absf(float(p["paid_eur_m"]) - 18072.5) > 1e-6:
+		_fail("the line is %s having paid %.6f, not done at EUR 18,072.5 M" % [p["state"], float(p["paid_eur_m"])])
 
 
 ## One clock: a section opens when the row's months left reach its lead, so the delay

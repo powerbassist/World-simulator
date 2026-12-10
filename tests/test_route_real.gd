@@ -17,12 +17,14 @@ const RK = preload("res://src/sim/route_constants.gd")
 const ElevationLoader = preload("res://src/core/loaders/elevation_loader.gd")
 const Lines = preload("res://src/sim/lines.gd")
 const UK = preload("res://src/sim/units_constants.gd")
+const NetworkLoader = preload("res://src/core/loaders/network_loader.gd")
 
 var _failures: Array[String] = []
 var _search
 var _rn := {}
 var _city := {}
 var _grid := {}
+var _mode := {}
 
 
 func _init() -> void:
@@ -50,6 +52,12 @@ func _load() -> bool:
 	grid["region"] = regions["q"]
 	grid["region_ids"] = regions["region_ids"]
 	_search = RouteSearch.new(grid)
+	var modes := {"errors": [] as Array[String], "line_modes": {}}
+	NetworkLoader.load_modes(modes, "res://data/network/modes.json")
+	if not modes["errors"].is_empty():
+		_failures.append("the mode table did not load: %s" % [modes["errors"]])
+		return false
+	_mode = Lines.search_mode(modes, "rail")
 	_grid = grid
 	for f in DirAccess.get_files_at("res://data/regions"):
 		if not f.ends_with(".json"):
@@ -63,7 +71,7 @@ func _load() -> bool:
 
 
 func _run(points: Array, home: String) -> Dictionary:
-	var h: int = _search.start({"points": points, "mode": RK.MODES["rail"], "home": home, "region_nation": _rn})
+	var h: int = _search.start({"points": points, "mode": _mode, "home": home, "region_nation": _rn})
 	while not _search.step(h, 1000000000):
 		pass
 	return _search.result(h)

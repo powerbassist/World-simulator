@@ -6,7 +6,7 @@ extends RefCounted
 ## frame; the parent's ruling, flow B, about 8 ms a frame, the latest drag wins).
 ##
 ##   var search = RouteSearch.new(grid)            # ElevationLoader.load_grid()'s Dictionary
-##   var h: int = search.start({"points": [Vector2i(i, j), ...], "mode": RK.MODES["rail"]})
+##   var h: int = search.start({"points": [Vector2i(i, j), ...], "mode": Lines.search_mode(loader, "rail")})
 ##   while not search.step(h, 8000): (next frame)
 ##   var r: Dictionary = search.result(h)
 ##
@@ -99,7 +99,7 @@ func start(request: Dictionary) -> int:
 		var c: Vector2i = p
 		if c.x < 0 or c.x >= _w or c.y < 0 or c.y >= _h:
 			_end({"ok": false, "reason": "outside"})
-	var mode = request.get("mode", RK.MODES["rail"])
+	var mode = request.get("mode")
 	if not (mode is Dictionary and _number(mode.get("max_grade")) and _number(mode.get("tunnel"))):
 		_end({"ok": false, "reason": "bad_mode"})
 	# Two nations need the region raster: without it the mask cannot be drawn, and a line that
@@ -220,7 +220,7 @@ func _setup_leg() -> void:
 	var hv := PackedInt32Array()
 	g[start] = 0.0
 	Heap.push(hk, hv, 0.0, start)
-	var mode: Dictionary = _job["request"].get("mode", RK.MODES["rail"])
+	var mode: Dictionary = _job["request"]["mode"]
 	_job["s"] = {"z": z, "kmx": kmx, "g": g, "closed": closed, "parent": parent, "hk": hk, "hv": hv,
 		"ww": ww, "hh": hh, "ilo": ilo, "jlo": jlo, "goal": (b.y - jlo) * ww + (b.x - ilo),
 		"gi": b.x - ilo, "gj": b.y - jlo, "expanded": 0, "rg": rg, "margin": margin, "span": maxi(absi(b.y - a.y), absi(b.x - a.x)),
@@ -339,7 +339,7 @@ func _finish_leg(s: Dictionary) -> void:
 	for name in RK.CLASS_NAMES:
 		km[name] = 0.0
 	var request: Dictionary = _job["request"]
-	_job["tally"] = {"k": 1, "max_grade": float(request.get("mode", RK.MODES["rail"])["max_grade"]),
+	_job["tally"] = {"k": 1, "max_grade": float(request["mode"]["max_grade"]),
 		"region_nation": request.get("region_nation", {}),
 		"r": {"ok": true, "reason": "", "cells": cells, "cost_km": _job["cost"], "expanded": _job["expanded"],
 			"legs": _job["legs"], "km": km, "items": [], "km_region": {}, "km_nation": {}, "km_unassigned": 0.0}}

@@ -30,6 +30,7 @@ func _init() -> void:
 	_check_split_matches_reference(loader)
 	_check_probe_pins(loader)
 	_check_pass2_guards()
+	_check_modes_refused()
 	_report()
 
 
@@ -392,3 +393,38 @@ func _check_empty_graph_refused() -> void:
 class FaultLoader extends RefCounted:
 	var errors: Array[String] = []
 	var region_graph: Dictionary = {}
+
+
+## THE MODE TABLE IS REFUSED LOUDLY, as the graph is: a mode the code names but the file
+## lacks, a cell gone missing or a cell in another unit would price a line, or route it,
+## by a figure nobody wrote. The real file loads all of them; each broken copy names itself.
+func _check_modes_refused() -> void:
+	var real = JSON.parse_string(FileAccess.get_file_as_string("res://data/network/modes.json"))
+	var ok := {"errors": [] as Array[String], "line_modes": {}}
+	NetworkLoader.load_modes(ok, "res://data/network/modes.json")
+	if not ok["errors"].is_empty() or ok["line_modes"].size() != 3:
+		_fail("the real mode table: %s, %d modes" % [ok["errors"], ok["line_modes"].size()])
+	var broken: Array = []
+	var no_mode = real.duplicate(true)
+	no_mode["modes"].erase("rail")
+	broken.append(["no rail", no_mode])
+	var no_cell = real.duplicate(true)
+	no_cell["modes"]["high_speed"].erase("tunnel_per_km")
+	broken.append(["no tunnel cell", no_cell])
+	var unit = real.duplicate(true)
+	unit["modes"]["motorway"]["price_per_km"]["unit"] = "EUR_per_km"
+	broken.append(["wrong unit", unit])
+	var zero = real.duplicate(true)
+	zero["modes"]["rail"]["price_per_km"]["value"] = 0
+	broken.append(["zero price", zero])
+	DirAccess.make_dir_recursive_absolute("user://modes_check")
+	for b in broken:
+		var f := FileAccess.open("user://modes_check/modes.json", FileAccess.WRITE)
+		f.store_string(JSON.stringify(b[1]))
+		f.close()
+		var stub := {"errors": [] as Array[String], "line_modes": {}}
+		NetworkLoader.load_modes(stub, "user://modes_check/modes.json")
+		if stub["errors"].is_empty():
+			_fail("a mode table with %s loaded without an error" % b[0])
+		if not stub["line_modes"].is_empty():
+			_fail("a mode table with %s left modes behind: %s" % [b[0], stub["line_modes"].keys()])

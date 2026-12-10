@@ -25,19 +25,14 @@ const NOTE_SECTION_OPENED := "section_opened"
 ## its overrun odds.
 const BUDGET_LINE := "infrastructure"
 
-## A mode's price per plain km, M EUR. `high_speed` is the ECA's figure (special report
-## 19/2018, EUR 25 M a km): P, a mean over lines, read as a plain km. `rail` and
-## `motorway` carry the same figure: N, until T4 sources them. A mode not listed here has
-## no price and is refused (the canal is out, Q1).
-const MODES := {
-	"high_speed": {"eur_m_per_km": 25.0, "tunnel": 6.0},
-	"rail": {"eur_m_per_km": 25.0, "tunnel": 6.0},
-	"motorway": {"eur_m_per_km": 25.0, "tunnel": 6.0},
-}
+## The modes a line is built in. Their figures (price, tunnel, bridges, grade) are
+## data/network/modes.json's, read by NetworkLoader.load_modes, which refuses a file missing
+## one of these; a mode not listed here has no price and is refused (the canal is out, Q1).
+const MODES := ["high_speed", "rail", "motorway"]
 
-## A bridge site, in plain km, by T3's river class: 5.4c's 4 for a navigable waterway, 1
-## for any other drawn river. N (5.4c: no anchor).
-const BRIDGE_PLAIN_KM := {"navigable": 4.0, "other": 1.0}
+## A bridge site's classes (T3's river class); each is priced in plain km by the mode's
+## `bridge_<class>` cell.
+const BRIDGE_CLASSES := ["navigable", "other"]
 
 ## Words 5.3: a section's build time in months after the vote is the longest of the
 ## floor, the open line's time and its longest tunnel's time.

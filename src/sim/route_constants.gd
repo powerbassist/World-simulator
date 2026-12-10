@@ -50,14 +50,6 @@ const CORRIDOR_RETRY_SHARE := 1.5
 ## most this many cells away in rows or columns, when its own cell is not one (S2b (b)).
 const CITY_SNAP_CELLS := 30
 
-## A mode's limits, per mode id: `max_grade` (a step steeper than this tunnels) and `tunnel`
-## (the tunnel's price per km in plain km). N: stand-ins until T4 (D4 grade, D3 prices).
-## `high_speed`'s tunnel is 5.4c's mountain class (x 6, the Lyon-Turin base tunnel at
-## EUR 150 M a km against EUR 25 M a plain km, spec 2): P. Its 10 % grade is the probe's,
-## not the TSI's, and no mode's figure here has been read from a source.
-## A max_grade above GRADE_HILLS reads as GRADE_HILLS: no class exists past hills but the tunnel.
-const MODES := {
-	"high_speed": {"max_grade": 0.10, "tunnel": 6.0},
-	"rail": {"max_grade": 0.10, "tunnel": 6.0},
-	"motorway": {"max_grade": 0.10, "tunnel": 6.0},
-}
+## A mode's limits (`max_grade`, `tunnel`) are not here: Lines.search_mode() reads them from
+## data/network/modes.json. A max_grade above GRADE_HILLS reads as GRADE_HILLS: no class
+## exists past hills but the tunnel.
