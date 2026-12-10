@@ -25,6 +25,7 @@ const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const Lines = preload("res://src/sim/lines.gd")
 const LK = preload("res://src/sim/lines_constants.gd")
+const RK = preload("res://src/sim/route_constants.gd")
 
 var _loader
 var _failures: Array[String] = []
@@ -129,20 +130,21 @@ func _test_the_mode_figures_are_the_files() -> void:
 	for mode_id in LK.MODES:
 		var cells: Dictionary = file[mode_id]
 		var price := float(cells["price_per_km"]["value"])
-		var want := {"max_grade": float(cells["max_grade"]["value"]),
-			"tunnel": float(cells["tunnel_per_km"]["value"]) / price}
+		var ratio := float(cells["tunnel_per_km"]["value"]) / price
+		var want := {"max_grade": float(cells["max_grade"]["value"]), "tunnel": ratio, "water": maxf(RK.WATER_MULT, ratio)}
 		var got := Lines.search_mode(_loader, mode_id)
 		if got != want:
 			_fail("%s searches with %s, not the file's %s" % [mode_id, got, want])
 		var row := _plain([10])
 		row["type"] = mode_id
-		row["sections"][0]["km"] = {"plain": 10.0, "tunnel": 2.0}
-		row["sections"][0]["items"] = [{"kind": "tunnel", "km": 2.0}, {"kind": "bridge", "class": "navigable"}]
+		row["sections"][0]["km"] = {"plain": 10.0, "tunnel": 2.0, "water": 3.0}
+		row["sections"][0]["items"] = [{"kind": "tunnel", "km": 2.0}, {"kind": "bridge", "class": "navigable"},
+			{"kind": "water", "km": 3.0}]
 		var state = _state()
 		var q := UnitPrice.quote(state, state.player(), _loader, row)
 		var items: Array = q["sections"][0]["items"]
 		var expect := [roundi(10.0 * price * 1e6), roundi(2.0 * float(cells["tunnel_per_km"]["value"]) * 1e6),
-			roundi(float(cells["bridge_navigable"]["value"]) * price * 1e6)]
+			roundi(float(cells["bridge_navigable"]["value"]) * price * 1e6), roundi(3.0 * maxf(RK.WATER_MULT, ratio) * price * 1e6)]
 		if items.map(func(i): return int(i["eur"])) != expect:
 			_fail("%s quotes %s, not the file's %s" % [mode_id, items.map(func(i): return int(i["eur"])), expect])
 

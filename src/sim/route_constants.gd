@@ -31,7 +31,11 @@ const TUNNEL := 3
 const OPEN_WATER := 4
 
 ## Open water per km, in plain km: a fixed link the line goes round when it can (spec 2,
-## "Water"). P (5.4c's open-water mask; the figure is the spec's, not a source's).
+## "Water"). P (5.4c's open-water mask; the figure is the spec's, not a source's). A FLOOR:
+## a mode's own water weight is the larger of this and its tunnel's (Lines.search_mode), so
+## open water is never cheaper than a tunnel -- a fixed link costs more a km than a base
+## tunnel (the parent's ruling, 2026-12-10: Fehmarnbelt about EUR 390 M a km, Gotthard about
+## 210). A stand-in until modes.json carries a sourced fixed-link cost per mode.
 const WATER_MULT := 10.0
 
 ## The search's corridor around a stretch: its two points' bounding box plus this share of

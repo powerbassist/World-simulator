@@ -7,11 +7,14 @@ extends SceneTree
 
 const RouteSearch = preload("res://src/sim/route_search.gd")
 const RK = preload("res://src/sim/route_constants.gd")
+const Lines = preload("res://src/sim/lines.gd")
+const LK = preload("res://src/sim/lines_constants.gd")
+const NetworkLoader = preload("res://src/core/loaders/network_loader.gd")
 const ElevationLoader = preload("res://src/core/loaders/elevation_loader.gd")
 
 ## The probe's own rule, passed explicitly so the pin does not move the day T4's real
 ## grades replace the stand-ins in route_constants.gd.
-const PROBE_MODE := {"max_grade": 0.10, "tunnel": 6.0}
+const PROBE_MODE := {"max_grade": 0.10, "tunnel": 6.0, "water": RK.WATER_MULT}
 
 ## tools/route_search_probe.gd's _search() on _pin_grid() (scratch copy run at main 08521176,
 ## 2026-12-07): [from, to, cost-km as the probe's float32 g, cells expanded].
@@ -46,6 +49,7 @@ func _init() -> void:
 	_check_city_cell()
 	_check_corridor_retry()
 	_check_loader()
+	_check_water_never_cheaper()
 	_report()
 
 
@@ -98,7 +102,7 @@ func _run(search, request: Dictionary, budget_usec: int = 1000000) -> Dictionary
 ## The class bounds: < 2 % plain, < 5 % rolling, < 10 % hills, past the mode's maximum a
 ## tunnel. Each edge is tested on both sides, so a moved bound or a swapped multiplier dies.
 func _check_relief_classes() -> void:
-	var mode := {"max_grade": 0.035, "tunnel": 6.0}
+	var mode := {"max_grade": 0.035, "tunnel": 6.0, "water": RK.WATER_MULT}
 	var cases := [[0.0, 1.0, PROBE_MODE], [0.0199, 1.0, PROBE_MODE], [0.02, 1.4, PROBE_MODE],
 		[0.0499, 1.4, PROBE_MODE], [0.05, 2.5, PROBE_MODE], [0.0999, 2.5, PROBE_MODE],
 		[0.10, 6.0, PROBE_MODE], [0.5, 6.0, PROBE_MODE],
@@ -594,7 +598,8 @@ func _check_refusals() -> void:
 	var unmasked := _run(RouteSearch.new(stale), {"points": ends, "mode": PROBE_MODE, "region_nation": nations})
 	if unmasked.get("ok", true) or unmasked.get("reason", "") != "bad_region_raster":
 		_fail("a region index past region_ids on a line with no home returned %s, expected bad_region_raster" % [unmasked.get("reason")])
-	for mode in [{"max_grade": 0.1}, {"tunnel": 6.0}, {"max_grade": "steep", "tunnel": 6.0}]:
+	for mode in [{"max_grade": 0.1}, {"tunnel": 6.0}, {"max_grade": "steep", "tunnel": 6.0, "water": 10.0},
+			{"max_grade": 0.1, "tunnel": 6.0}]:
 		var r := _run(RouteSearch.new(_flat_grid(10, 10, 100, {})), {"points": [Vector2i(1, 1), Vector2i(8, 8)], "mode": mode})
 		if r.get("ok", true) or r.get("reason", "") != "bad_mode":
 			_fail("the mode %s returned %s, expected bad_mode" % [mode, r.get("reason")])
@@ -673,3 +678,28 @@ func _report() -> void:
 	if _failures.is_empty():
 		print("test_route_search: all checks passed")
 	quit(1 if not _failures.is_empty() else 0)
+
+
+## OPEN WATER IS NEVER CHEAPER THAN A TUNNEL (the parent's ruling, 2026-12-10): a fixed link
+## costs more a km than a base tunnel, so a line must not cross a strait to dodge a mountain.
+## Per mode of data/network/modes.json, the same crossing priced twice: a barrier column of
+## open water, then one of rock too steep to climb (it tunnels). Water costs at least as much.
+func _check_water_never_cheaper() -> void:
+	var modes := {"errors": [] as Array[String], "line_modes": {}}
+	NetworkLoader.load_modes(modes, "res://data/network/modes.json")
+	if not modes["errors"].is_empty():
+		_fail("the mode table did not load: %s" % [modes["errors"]])
+		return
+	var wet := {}
+	var rock := {}
+	for j in 7:
+		wet[Vector2i(5, j)] = RK.WATER
+		rock[Vector2i(5, j)] = 4000
+	for mode_id in LK.MODES:
+		var mode := Lines.search_mode(modes, mode_id)
+		var by_water := _run(RouteSearch.new(_flat_grid(11, 7, 100, wet)), {"points": [Vector2i(0, 3), Vector2i(10, 3)], "mode": mode})
+		var by_tunnel := _run(RouteSearch.new(_flat_grid(11, 7, 100, rock)), {"points": [Vector2i(0, 3), Vector2i(10, 3)], "mode": mode})
+		if float(by_tunnel["km"]["tunnel"]) <= 0.0 or float(by_water["km"]["water"]) <= 0.0:
+			_fail("%s: the staged crossings did not cross (tunnel %s, water %s)" % [mode_id, by_tunnel["km"], by_water["km"]])
+		elif float(by_water["cost_km"]) < float(by_tunnel["cost_km"]):
+			_fail("%s crosses water for %.3f, cheaper than tunnelling for %.3f" % [mode_id, by_water["cost_km"], by_tunnel["cost_km"]])

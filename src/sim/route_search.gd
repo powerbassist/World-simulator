@@ -100,7 +100,7 @@ func start(request: Dictionary) -> int:
 		if c.x < 0 or c.x >= _w or c.y < 0 or c.y >= _h:
 			_end({"ok": false, "reason": "outside"})
 	var mode = request.get("mode")
-	if not (mode is Dictionary and _number(mode.get("max_grade")) and _number(mode.get("tunnel"))):
+	if not (mode is Dictionary and _number(mode.get("max_grade")) and _number(mode.get("tunnel")) and _number(mode.get("water"))):
 		_end({"ok": false, "reason": "bad_mode"})
 	# Two nations need the region raster: without it the mask cannot be drawn, and a line that
 	# crossed a third nation would come back ok (pass 2 on #547). So do km per nation asked of a
@@ -225,7 +225,7 @@ func _setup_leg() -> void:
 		"ww": ww, "hh": hh, "ilo": ilo, "jlo": jlo, "goal": (b.y - jlo) * ww + (b.x - ilo),
 		"gi": b.x - ilo, "gj": b.y - jlo, "expanded": 0, "rg": rg, "margin": margin, "span": maxi(absi(b.y - a.y), absi(b.x - a.x)),
 		"flags": _job.get("flags", PackedByteArray()),
-		"max_grade": float(mode["max_grade"]), "tunnel": float(mode["tunnel"])}
+		"max_grade": float(mode["max_grade"]), "tunnel": float(mode["tunnel"]), "water": float(mode["water"])}
 
 
 ## One cell's expansion: pops until an open cell, closes it, relaxes its 8 neighbours.
@@ -302,7 +302,7 @@ func _expand() -> void:
 				# no nation holds: the line goes round. The sea, which no region holds, stays open.
 				if flags[k] == 0 and (k > 0 or zv != RK.WATER):
 					continue
-			var mult := RK.WATER_MULT
+			var mult: float = s["water"]
 			if zv != RK.WATER and zu != RK.WATER:
 				var cls := relief_class(absf(float(zv - zu)) * RK.Q_STEP_M / (d * 1000.0), max_grade)
 				mult = tunnel if cls == RK.TUNNEL else RK.CLASS_MULTS[cls]
