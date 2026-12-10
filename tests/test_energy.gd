@@ -22,6 +22,7 @@ func _init() -> void:
 	_check_partition(loader)
 	_check_inert_at_start(loader)
 	_check_place_prices(loader)
+	_check_build_price_here(loader)
 	_check_partition_after_build(loader)
 	_check_small_nation(loader)
 	_check_emissions_inert_at_start(loader)
@@ -97,6 +98,62 @@ func _check_place_prices(loader) -> void:
 	# shipped a bracket factor that was backwards and a test caught it, not a reading.
 	if Energy.connection_multiplier(access, "FR10") > Energy.connection_multiplier(access, "FR83"):
 		_fail("the better-connected region costs more to build in -- the sign is backwards")
+
+
+## THE PRICE A SHEET QUOTES IS THE PRICE THE BILL CHARGES. build_pct_gdp_at() is
+## what the siting sheet reads before the click; bill_pct_gdp() is what the budget
+## reads after it. A quote that drifted from the bill would show the player one
+## number and charge another, so the check orders the station and compares.
+func _check_build_price_here(loader) -> void:
+	var access: Dictionary = {"FR10": 1.40, "FR83": 0.55, "FRMEAN": 1.0}
+	var source = loader.energy_sources["nuclear_epr"]
+	if Energy.build_pct_gdp_at(loader, "nuclear_epr", access, "FRMEAN") != source.build_cost_pct_gdp:
+		_fail("at the mean accessibility the quote must be the authored build cost")
+	var quote: float = Energy.build_pct_gdp_at(loader, "nuclear_epr", access, "FR83")
+	if quote <= source.build_cost_pct_gdp:
+		_fail("a poorly connected region quotes no more than the mean (%f)" % quote)
+	var state = GameState.new_game(loader, "FRA")
+	var ns = state.nations["FRA"]
+	ns.plants.clear()
+	ns.plants["p1"] = {"source_id": "nuclear_epr", "region_id": "FR83", "months_left": 12,
+		"done": false, "connection": Energy.connection_multiplier(access, "FR83")}
+	if absf(Energy.bill_pct_gdp(ns, loader) - quote) > 1.0e-12:
+		_fail("quote %f differs from the bill %f" % [quote, Energy.bill_pct_gdp(ns, loader)])
+	if Energy.build_pct_gdp_at(loader, "no_such_source", access, "FR83") != 0.0:
+		_fail("an unknown source must quote 0.0")
+	_check_quote_through_execute(loader)
+
+
+## The same claim through the verb itself (pass 2 on #562): the player orders a station in a
+## poorly connected region through execute(), and the line the bill then charges is the quote
+## the sheet read before the click. A test that wrote ns.plants by hand would agree with
+## itself if execute() ever froze a different connection.
+func _check_quote_through_execute(loader) -> void:
+	var state = GameState.new_game(loader, "FRA")
+	var ns = state.nations["FRA"]
+	ns.plants.clear()
+	var region_id: String = String(state.regions["FRA"][0].id)
+	var access: Dictionary = {region_id: 0.55}
+	var action = null
+	for a in Energy.available(state, ns, loader.energy_actions):
+		if String(a.effects.get("energy", {}).get("op", "")) == "order":
+			action = a
+			break
+	if action == null:
+		_fail("no order action is available to France at the start")
+		return
+	var source_id: String = String(action.effects["energy"]["source_id"])
+	var quote: float = Energy.build_pct_gdp_at(loader, source_id, access, region_id)
+	var result: Dictionary = Energy.execute(state, ns, loader, loader.energy_actions, action,
+		Vector2(2.35, 48.85), region_id, "", access, {region_id: 1.0})
+	if not bool(result.get("applied", false)):
+		_fail("the order was not applied: %s" % result)
+		return
+	if quote <= loader.energy_sources[source_id].build_cost_pct_gdp:
+		_fail("a poorly connected region quotes no more than the mean (%f)" % quote)
+	if absf(Energy.bill_pct_gdp(ns, loader) - quote) > 1.0e-12 or absf(ns.energy_bill_pct_gdp - quote) > 1.0e-12:
+		_fail("ordered through execute(), the bill is %f (stored %f), not the quote %f"
+			% [Energy.bill_pct_gdp(ns, loader), ns.energy_bill_pct_gdp, quote])
 
 
 ## THE PARTITION SURVIVES A BUILD, which is the claim mix() makes and the one a
