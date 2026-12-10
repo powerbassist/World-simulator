@@ -37,6 +37,9 @@ const Investment = preload("res://src/sim/investment.gd")
 const Calendar = preload("res://src/sim/calendar.gd")
 const CalendarK = preload("res://src/sim/calendar_constants.gd")
 const Region = preload("res://src/core/region.gd")
+const ProjectAction = preload("res://src/core/project_action.gd")
+const Units = preload("res://src/sim/units.gd")
+const WorksRows = preload("res://src/ui/works_rows.gd")
 
 const PLAYER := "FRA"
 ## The shortest project in the shipped ladder, so a completion fits comfortably inside
@@ -45,7 +48,12 @@ const PLAYER := "FRA"
 const SMALL := "flood_defence"
 const SMALL_START := "start_flood_defence"
 const SMALL_ABANDON := "abandon_flood_defence"
-const BIG_START := "start_high_speed_rail"
+## The longest project still on offer (the Spine left the offer at V5.4e: lines are drawn).
+const BIG_START := "start_national_grid"
+const BIG := "national_grid"
+## A project withdrawn from the offer (`"offered": false`) whose terms a running one still reads.
+const WITHDRAWN := "high_speed_rail"
+const WITHDRAWN_START := "start_high_speed_rail"
 
 var _failures: Array[String] = []
 var _loader
@@ -60,6 +68,8 @@ func _init() -> void:
 		return
 
 	_test_content_loads()
+	_test_a_withdrawn_work_leaves_the_offer()
+	_test_a_running_withdrawn_work_finishes()
 	_test_every_project_can_be_abandoned()
 	_test_register_seeds_empty()
 	_test_unbuilt_reads_exactly_zero()
@@ -331,7 +341,7 @@ func _test_the_payoff_reaches_trend() -> void:
 		_tick(quiet)
 
 	var qns = quiet.nations[PLAYER]
-	if not Projects.is_done(bns, "high_speed_rail"):
+	if not Projects.is_done(bns, BIG):
 		_fail("the large project did not finish inside the run")
 	if bns.potential_shift_pct <= qns.potential_shift_pct:
 		_fail("a completed project did not raise potential_shift_pct")
@@ -583,3 +593,58 @@ func _test_the_register_carries_no_content() -> void:
 			_fail("a register entry carries '%s' -- %s is the whole register" % [key, str(Projects.ENTRY_KEYS)])
 	if entry.size() != Projects.ENTRY_KEYS.size():
 		_fail("a register entry has %d keys, expected %d" % [entry.size(), Projects.ENTRY_KEYS.size()])
+
+
+## THE SPINE LEFT THE OFFER (V5.4e, the author: "Il disparait"; high-speed lines are drawn
+## now). A new game cannot start it, the works list does not show it, locked or otherwise,
+## and the register's catalogue does not offer it as a bill row. The flag is the field's,
+## read by a general rule: absent reads as offered, and anything but a bool is refused.
+func _test_a_withdrawn_work_leaves_the_offer() -> void:
+	var state = _new_state()
+	var ns = state.nations[PLAYER]
+	for a in Projects.available(state, ns, _loader.project_actions):
+		if a.id == WITHDRAWN_START:
+			_fail("the withdrawn work is still on offer")
+	if bool(Projects.execute(state, ns, _loader.project_actions, _action(WITHDRAWN_START)).get("applied", false)) \
+			or ns.projects.has(WITHDRAWN):
+		_fail("a new game could start the withdrawn work")
+	for r in WorksRows.rows(state, _loader, ns):
+		if String(r.get("id", "")) == WITHDRAWN:
+			_fail("the works list shows the withdrawn work: %s" % r)
+	for row in Units.catalogue(_loader):
+		if String(row["id"]) == WITHDRAWN:
+			_fail("the register's catalogue offers the withdrawn work")
+	if Units.row(_loader, WITHDRAWN).is_empty():
+		_fail("the withdrawn work's terms are gone: a saved programme could not be priced")
+	if not _action(SMALL_START).offered:
+		_fail("an action with no 'offered' field must read as offered")
+	var errors: Array[String] = []
+	ProjectAction.from_dict({"id": "x", "name": "X", "offered": "no",
+		"effects": {"project": {"op": "abandon", "project_id": "x"}}}, "t.json", errors, [])
+	if errors.filter(func(e): return e.contains("offered")).is_empty():
+		_fail("an 'offered' that is not a bool loaded: %s" % [errors])
+
+
+## A SPINE ALREADY RUNNING IN A SAVE RUNS TO ITS END: its entry is {months_left, done}
+## alone (ENTRY_KEYS), and its cost, length and payoff are read every month from its start
+## action, which stays in the data for that. It bills while it builds, can still be
+## cancelled, and completes and pays like any other work.
+func _test_a_running_withdrawn_work_finishes() -> void:
+	var state = _new_state()
+	var ns = state.nations[PLAYER]
+	var terms: Dictionary = Projects.terms_of(_loader, WITHDRAWN)
+	ns.projects[WITHDRAWN] = {"months_left": int(terms["build_months"]), "done": false}
+	_tick(state)
+	if absf(ns.project_bill_pct_gdp - float(terms["cost_pct_gdp"])) > 1e-12:
+		_fail("a running withdrawn work bills %.4f, not its %.4f" % [ns.project_bill_pct_gdp, float(terms["cost_pct_gdp"])])
+	var cancel := false
+	for a in Projects.available(state, ns, _loader.project_actions):
+		cancel = cancel or a.id == "abandon_" + WITHDRAWN
+	if not cancel:
+		_fail("a running withdrawn work can no longer be cancelled")
+	for _m in range(int(terms["build_months"]) + 2):
+		_tick(state)
+	if not Projects.is_done(ns, WITHDRAWN) or ns.project_bill_pct_gdp != 0.0:
+		_fail("the running withdrawn work did not complete (bill %.4f)" % ns.project_bill_pct_gdp)
+	if ns.project_potential_target_pct <= 0.0:
+		_fail("the completed withdrawn work pays nothing")

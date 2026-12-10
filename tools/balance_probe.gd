@@ -2167,8 +2167,9 @@ func _days_in_month(m: int, y: int) -> int:
 ## constant for it.
 func _break_ground(state, loader, ns, regime_name: String, year: int, month: int) -> void:
 	var starts: Array = []
+	# A withdrawn work (`offered` false) is no candidate: the regime starts what is on offer.
 	for a in loader.project_actions:
-		if String(a.effects.get("project", {}).get("op", "")) == "start":
+		if String(a.effects.get("project", {}).get("op", "")) == "start" and a.offered:
 			starts.append(a)
 	starts.sort_custom(func(x, y):
 		return (
