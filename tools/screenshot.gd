@@ -31,7 +31,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open projects   (G3 S4 Public works "A calendrier": nothing building, every work on offer)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --works-full --open projects   (G3 S4 Public works: both slots taken, today, nothing can start)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --build --open budget
-##   godot --path "<repo>" --script res://tools/screenshot.gd -- --build --hover-project high_speed_rail
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --build --hover-project national_grid
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --campaign --open campaign
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --campaign --empty-chest --open campaign
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --campaign --open budget

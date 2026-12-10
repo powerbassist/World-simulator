@@ -56,6 +56,13 @@ var preconditions: Array = []
 ## legible is a measurement, and whether one must exist is not.
 var effects: Dictionary = {}
 
+## False for a work withdrawn from the offer (V5.4e, the Spine: high-speed lines are drawn
+## now). Projects.available() skips it and the register's catalogue does not offer it, but
+## its `start` terms stay read: a work already running in a save bills, completes and pays
+## off by them, since its register entry holds no terms (projects.gd ENTRY_KEYS). Absent
+## reads as true; anything but a bool is refused.
+var offered: bool = true
+
 const EFFECT_CHANNELS := ["project", "bloc_offset"]
 
 
@@ -77,6 +84,11 @@ static func from_dict(d: Dictionary, filename: String, errors: Array[String], bl
 		errors.append("%s: %s summary must be a string" % [filename, a.id])
 		a.summary = ""
 
+	if d.has("offered"):
+		if typeof(d["offered"]) != TYPE_BOOL:
+			errors.append("%s: %s offered must be true or false" % [filename, a.id])
+		else:
+			a.offered = d["offered"]
 	a.preconditions = _extract_preconditions(d, a.id, filename, errors)
 	a.effects = _extract_effects(d, a.id, filename, errors, bloc_keys)
 
