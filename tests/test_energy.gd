@@ -121,6 +121,39 @@ func _check_build_price_here(loader) -> void:
 		_fail("quote %f differs from the bill %f" % [quote, Energy.bill_pct_gdp(ns, loader)])
 	if Energy.build_pct_gdp_at(loader, "no_such_source", access, "FR83") != 0.0:
 		_fail("an unknown source must quote 0.0")
+	_check_quote_through_execute(loader)
+
+
+## The same claim through the verb itself (pass 2 on #562): the player orders a station in a
+## poorly connected region through execute(), and the line the bill then charges is the quote
+## the sheet read before the click. A test that wrote ns.plants by hand would agree with
+## itself if execute() ever froze a different connection.
+func _check_quote_through_execute(loader) -> void:
+	var state = GameState.new_game(loader, "FRA")
+	var ns = state.nations["FRA"]
+	ns.plants.clear()
+	var region_id: String = String(state.regions["FRA"][0].id)
+	var access: Dictionary = {region_id: 0.55}
+	var action = null
+	for a in Energy.available(state, ns, loader.energy_actions):
+		if String(a.effects.get("energy", {}).get("op", "")) == "order":
+			action = a
+			break
+	if action == null:
+		_fail("no order action is available to France at the start")
+		return
+	var source_id: String = String(action.effects["energy"]["source_id"])
+	var quote: float = Energy.build_pct_gdp_at(loader, source_id, access, region_id)
+	var result: Dictionary = Energy.execute(state, ns, loader, loader.energy_actions, action,
+		Vector2(2.35, 48.85), region_id, "", access, {region_id: 1.0})
+	if not bool(result.get("applied", false)):
+		_fail("the order was not applied: %s" % result)
+		return
+	if quote <= loader.energy_sources[source_id].build_cost_pct_gdp:
+		_fail("a poorly connected region quotes no more than the mean (%f)" % quote)
+	if absf(Energy.bill_pct_gdp(ns, loader) - quote) > 1.0e-12 or absf(ns.energy_bill_pct_gdp - quote) > 1.0e-12:
+		_fail("ordered through execute(), the bill is %f (stored %f), not the quote %f"
+			% [Energy.bill_pct_gdp(ns, loader), ns.energy_bill_pct_gdp, quote])
 
 
 ## THE PARTITION SURVIVES A BUILD, which is the claim mix() makes and the one a
