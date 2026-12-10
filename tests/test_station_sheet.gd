@@ -52,6 +52,7 @@ func _process(_delta: float) -> bool:
 			_check(_main._state.player().plants.size() == _plants, "the click orders nothing")
 		9:
 			_check(not _order().disabled, "the button orders now")
+			_tag_stays_clear(_station.layer, _station.sheet, "the station's tag")
 			for meta in ["place", "connection", "opposition", "opening"]:
 				_check(_says(meta) != "", "the sheet says %s" % meta)
 			# The figure is the sim's quote for the pinned place, never the UI's own product.
@@ -100,6 +101,7 @@ func _process(_delta: float) -> bool:
 			_main._windows.close_all()
 		35:
 			_check(_lines().sheet.visible and _main._stack.top() == ScreenStack.PLACEMENT, "and comes back")
+			_tag_stays_clear(_lines().layer, _lines().sheet, "the line's tag")
 			_main._energy_panel.order_armed.emit(_action_id())
 		37:
 			_check(not _lines().is_open() and _station.is_open(), "an order closes the line draft")
@@ -151,6 +153,15 @@ func _process(_delta: float) -> bool:
 			_finish()
 			return true
 	return false
+
+
+## The pointer just left of the sheet: the tag flips to the pointer's left, never under it.
+func _tag_stays_clear(layer: Control, sheet: Control, what: String) -> void:
+	var edge := sheet.get_global_rect().position.x
+	layer.show_tag(Vector2(edge - 30.0, 300.0) - layer.global_position, ["A tag wider than thirty pixels of room"])
+	var right: float = layer._tag.get_global_rect().end.x
+	_check(right <= edge, "%s ends at %d, the sheet starts at %d" % [what, right, edge])
+	layer.show_tag(Vector2.ZERO, [])
 
 
 func _action_id() -> String:

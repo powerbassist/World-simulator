@@ -67,6 +67,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open energy --arm-energy
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open energy --arm-energy --station pin --zoom 5 --center 2.5 46.5   (the station sheet, a pin placed, the pointer pricing another place)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open energy --arm-energy --station abroad --zoom 5 --center 2.5 46.5   (the same, the pointer over foreign ground)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open energy --arm-energy --station edge --zoom 5 --center 2.5 46.5   (the same, the pointer in Alsace just left of the sheet: the tag flips)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --consequence
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --election --polls-closed
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --pause-menu
@@ -865,7 +866,7 @@ var _programmes := false
 var _line := false
 ## V5.4d I2: "start", "live" or "whole" -- a line being drawn.
 var _draw_line := ""
-## "pin" or "abroad": a place picked on the armed station sheet, the pointer elsewhere.
+## "pin", "abroad" or "edge": a place picked on the armed station sheet, the pointer elsewhere.
 var _station := ""
 ## V5.1-d1a (G6): the energy tab's first order armed, through the panel's own signal.
 var _arm_energy := false
@@ -1044,6 +1045,9 @@ func _stage_station() -> void:
 	var at := func(lon: float, lat: float) -> Vector2: return map.lonlat_to_screen(lon, lat)
 	_main._station._on_clicked(at.call(4.83, 45.76))
 	var move: Vector2 = at.call(7.68, 45.07) if _station == "abroad" else at.call(-1.7, 48.1)
+	if _station == "edge":
+		map.pan_by(Vector2(_main._station.sheet.global_position.x - 30.0 - at.call(7.7, 48.55).x, 0.0))
+		move = at.call(7.7, 48.55)
 	_main._station._on_hovered(move)
 
 

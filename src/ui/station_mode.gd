@@ -52,6 +52,7 @@ func open(action_id: String) -> void:
 		sheet.setup(_main._loader, _main._state)
 		var area: Control = _main._hud.inbox.get_parent()
 		area.add_child(sheet)
+		layer.sheet = sheet
 		sheet.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 		sheet.offset_left = -Inbox.WIDTH
 		_wire()

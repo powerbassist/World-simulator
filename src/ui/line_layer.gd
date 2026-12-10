@@ -28,12 +28,16 @@ const DASH := 6.0
 const MARK_R := 8.0
 const RING_R := 6.0
 const GRAB_R := 11.0
+## Between the tag and the sheet.
+const TAG_GAP := 8.0
 ## map_view.gd's own click-or-pan threshold.
 const DRAG_PX := 4.0
 
 var draft  # LineDraft
 ## [Vector2 lonlat] of the cities a click would snap to, ringed.
 var rings: Array = []
+## The mode's sheet, at the right: the tag stays left of it.
+var sheet: Control
 
 var _map
 var _tag: PanelContainer
@@ -78,9 +82,12 @@ func show_tag(at: Vector2, lines: Array) -> void:
 		label.text = String(text)  # i18n: row-ok line_mode.gd passes shown text
 		_tag_lines.add_child(label)
 	_tag.reset_size()
-	# Right and below the pointer, flipped to stay on screen.
+	# Right and below the pointer, flipped to stay on screen and clear of the sheet.
 	var spot := at + Vector2(18, 14)
-	if spot.x + _tag.size.x > size.x:
+	var right := size.x
+	if sheet != null:
+		right = sheet.global_position.x - global_position.x - TAG_GAP
+	if spot.x + _tag.size.x > right:
 		spot.x = at.x - _tag.size.x - 18
 	if spot.y + _tag.size.y > size.y:
 		spot.y = at.y - _tag.size.y - 14
