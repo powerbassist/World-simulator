@@ -35,22 +35,11 @@ static func panel(main) -> Control:
 	overlay.view_held = func() -> bool:
 		return String(tab._game.open_region) != "" or String(tab._game.city_id) != ""
 	bind(main, overlay)
-	# A load re-runs every registered panel's setup() (main.gd's _on_load_requested), and
-	# Continue is a load over the default game: the overlay follows it there, or a save of
-	# another nation kept the startup nation's regions (the retro review's item 1).
 	var lines = LineMode.new()
 	lines.name = "LineMode"  # i18n: ok a node name, station_mode.gd finds it
 	lines.setup(main)
 	main.add_child(lines)
 	tab.open_line = lines.open
-	tab.rebind = func():
-		# A load drops a line being drawn or a station being placed: they are the discarded game's.
-		lines.close()
-		main._station.close()
-		bind(main, overlay)
-		# A load with the tab open: the loaded nation framed, not the discarded one's view.
-		if tab.is_visible_in_tree():
-			overlay.request_fit()
 	main._map_view.region_picker = func(lonlat: Vector2) -> String:
 		if not tab.is_visible_in_tree():
 			return ""

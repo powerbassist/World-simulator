@@ -76,6 +76,7 @@ func _process(_delta: float) -> bool:
 		23:
 			# A redraw costs about 73 ms: standing by with the sheet up must not ask for one.
 			_check(_draws <= 1, "the map is not redrawn every frame: %d draws in 10 frames" % _draws)
+			_refuse_then_recover()
 			_order().pressed.emit()
 		25:
 			var plants: Dictionary = _main._state.player().plants
@@ -153,6 +154,23 @@ func _process(_delta: float) -> bool:
 			_finish()
 			return true
 	return false
+
+
+## An order the sim refuses (the deficit has passed the reactor's limit) uses nothing up.
+func _refuse_then_recover() -> void:
+	var ns = _main._state.player()
+	var deficit: float = ns.deficit_pct_gdp
+	var seq: int = ns.plant_seq
+	var offsets: Dictionary = ns.bloc_offset.duplicate()
+	ns.deficit_pct_gdp = 7.0
+	_order().pressed.emit()
+	_check(ns.plants.size() == _plants and ns.plant_seq == seq and ns.bloc_offset == offsets, "a refused order charges nothing")
+	_check(_station.is_open() and _station.pin == _pin and _main._map_view.is_placing(), "and is still being placed")
+	_check(_main._stack.top() == ScreenStack.PLACEMENT, "on the same rank")
+	_check(_says("refusal") != "", "and the sheet says why")
+	ns.deficit_pct_gdp = deficit
+	_station._refresh()  # what a new month does
+	_check(String(_station.sheet.action.id) == _action_id(), "and the picked order is still the one armed")
 
 
 ## The pointer just left of the sheet: the tag flips to the pointer's left, never under it.
