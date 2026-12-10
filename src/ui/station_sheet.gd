@@ -70,8 +70,8 @@ func refresh() -> void:
 		if not place.is_empty():
 			prompt = tr("Click elsewhere to move it. The price follows the place.")
 		PanelKit.plain_line(_body, prompt, PanelKit.Tone.PLAIN)
-		_place_block(middle)
 		_cost(middle)
+		_place_block(middle)
 		_opening(middle)
 	_body.add_child(scroll)
 	scroll.add_child(middle)
@@ -102,7 +102,7 @@ func _cost(into: VBoxContainer) -> void:
 	PanelKit.heading(into, tr("Cost"))
 	var figure := PanelKit.plain_line(into, tr("%s%% of GDP a year") % Num.f(source.build_cost_pct_gdp, 3), PanelKit.Tone.PLAIN)
 	figure.theme_type_variation = UiTheme.FIGURE
-	PanelKit.plain_line(into, tr("To build, for %d months, before the grid connection.") % source.build_months, PanelKit.Tone.DIM)
+	PanelKit.plain_line(into, tr("While it is built (%d months), before the grid connection.") % source.build_months, PanelKit.Tone.DIM)
 	PanelKit.plain_line(into, tr("Then %s%% of GDP a year to run.") % Num.f(source.run_cost_pct_gdp, 3), PanelKit.Tone.DIM)
 
 
