@@ -2,7 +2,7 @@ extends RefCounted
 
 ## V5.4d S2b: the route search's cell rules on the 1' grid (RouteSearch's grid Dictionary:
 ## q, w, h, lon0, lat0, step, region, region_ids): where a city's drawn line starts (b), and
-## a step's km onto a cell's region and nation (the tally). A leaf, as RouteSearch is.
+## a step's km onto a cell's region and nation, and the open steps a tunnel gap held (the tally). A leaf, as RouteSearch is.
 
 const RK = preload("res://src/sim/route_constants.gd")
 
@@ -77,3 +77,11 @@ static func tally_cell(grid: Dictionary, t: Dictionary, c: Vector2i, d: float) -
 	if nation != "":
 		r["km_nation"][nation] = float(r["km_nation"].get(nation, 0.0)) + d
 	return true
+
+
+## The tally's open steps held after a tunnel run (RK.TUNNEL_GAP_STEPS) that no tunnel step
+## closed: back to their own classes.
+static func release_held(r: Dictionary, held: Array) -> void:
+	for h in held:
+		r["km"][RK.CLASS_NAMES[h[0]]] += h[1]
+	held.clear()

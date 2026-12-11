@@ -340,7 +340,7 @@ func _finish_leg(s: Dictionary) -> void:
 	for name in RK.CLASS_NAMES:
 		km[name] = 0.0
 	var request: Dictionary = _job["request"]
-	_job["tally"] = {"k": 1, "max_grade": float(request["mode"]["max_grade"]),
+	_job["tally"] = {"k": 1, "held": [], "max_grade": float(request["mode"]["max_grade"]),
 		"region_nation": request.get("region_nation", {}),
 		"r": {"ok": true, "reason": "", "cells": cells, "cost_km": _job["cost"], "expanded": _job["expanded"],
 			"legs": _job["legs"], "km": km, "items": [], "km_region": {}, "km_nation": {}, "km_unassigned": 0.0}}
@@ -349,8 +349,9 @@ func _finish_leg(s: Dictionary) -> void:
 
 
 ## One step of the found path, re-priced under the search's own rule: km by class, one item
-## per run of tunnel or open-water steps, and km per region and nation, half of the step to
-## each end cell's region in the raster the mask reads. ONE geometry (S2b): the polygons at
+## per run of tunnel or open-water steps (TUNNEL_GAP_STEPS open steps or fewer between two
+## tunnel steps are held, then priced as tunnel when a tunnel step closes the gap), and km per
+## region and nation, half of the step to each end cell's region in the raster the mask reads. ONE geometry (S2b): the polygons at
 ## the step's midpoint, which this read before, put a few km of a masked line in the third
 ## nation it skirted (Dunkirk-Longwy, 4.4 km in Belgium), and Lines.refusal() refuses a line
 ## that names a third nation.
@@ -369,21 +370,33 @@ func _tally_step() -> void:
 	var cls := RK.OPEN_WATER
 	if za != RK.WATER and zb != RK.WATER:
 		cls = relief_class(absf(float(zb - za)) * RK.Q_STEP_M / (d * 1000.0), float(t["max_grade"]))
-	r["km"][RK.CLASS_NAMES[cls]] += d
-	if cls >= RK.TUNNEL:
-		var items: Array = r["items"]
-		var kind: String = RK.CLASS_NAMES[cls]
-		if not items.is_empty() and items.back()["kind"] == kind and items.back()["to"] == a:
-			items.back()["km"] += d
-			items.back()["to"] = b
-		else:
-			items.append({"kind": kind, "km": d, "from": a, "to": b})
+	var items: Array = r["items"]
+	var held: Array = t["held"]  # [class, km, cell] of the open steps since a tunnel run
+	if cls < RK.TUNNEL and held.size() < RK.TUNNEL_GAP_STEPS and not items.is_empty() \
+			and items.back()["kind"] == "tunnel" and (items.back()["to"] == a or not held.is_empty()):
+		held.append([cls, d, b])
+	else:
+		if cls == RK.TUNNEL and not held.is_empty():  # TUNNEL_GAP_STEPS: the gap is inside the tunnel
+			for h in held:
+				r["km"]["tunnel"] += h[1]
+				items.back()["km"] += h[1]
+			items.back()["to"] = held.back()[2]
+			held.clear()
+		RouteCells.release_held(r, held)
+		r["km"][RK.CLASS_NAMES[cls]] += d
+		if cls >= RK.TUNNEL:
+			var kind: String = RK.CLASS_NAMES[cls]
+			if not items.is_empty() and items.back()["kind"] == kind and items.back()["to"] == a:
+				items.back()["km"] += d
+				items.back()["to"] = b
+			else:
+				items.append({"kind": kind, "km": d, "from": a, "to": b})
 	if not (RouteCells.tally_cell(_grid, t, a, d * 0.5) and RouteCells.tally_cell(_grid, t, b, d * 0.5)):
 		_job.erase("tally")
 		_end({"ok": false, "reason": "bad_region_raster"})  # a stale sidecar, on a line with no home
 		return
 	t["k"] = k + 1
 	if k + 1 == cells.size():
+		RouteCells.release_held(r, held)
 		_job.erase("tally")
 		_end(r)
-

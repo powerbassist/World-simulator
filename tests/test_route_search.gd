@@ -38,6 +38,7 @@ func _init() -> void:
 	_check_waypoint_order()
 	_check_tunnel_or_round()
 	_check_tally()
+	_check_tunnel_gaps()
 	_check_orientation()
 	_check_tie()
 	_check_regions()
@@ -225,6 +226,49 @@ func _check_tally() -> void:
 			tunnel_km += float(it["km"])
 	if absf(tunnel_km - float(km["tunnel"])) > 1e-6:
 		_fail("tunnel items sum to %.4f km, the tunnel class holds %.4f" % [tunnel_km, km["tunnel"]])
+
+
+## Two walls the line must tunnel through, `g` open steps apart (route_constants.gd
+## TUNNEL_GAP_STEPS): a gap of 1 or 2 is the raster's valley inside one tunnel, so the line
+## has one tunnel item and those km are tunnel; 3 or more stays two tunnels. A run that ends
+## one open step before the path does gives that step back to its class. Every case keeps
+## the path's km (the flat run's) and the items summing to the tunnel class.
+func _check_tunnel_gaps() -> void:
+	var flat := _run(RouteSearch.new(_flat_grid(40, 5, 100, {})), {"points": [Vector2i(2, 2), Vector2i(30, 2)], "mode": PROBE_MODE})
+	var step_km: float = float(flat["km"]["plain"]) / 28.0
+	for c in [[1, 1], [2, 1], [3, 2], [RK.TUNNEL_GAP_STEPS + 1, 2]]:
+		var g: int = c[0]
+		var walls := {}
+		for j in 5:
+			walls[Vector2i(10, j)] = 600
+			walls[Vector2i(12 + g, j)] = 600
+		var r := _run(RouteSearch.new(_flat_grid(40, 5, 100, walls)), {"points": [Vector2i(2, 2), Vector2i(30, 2)], "mode": PROBE_MODE})
+		var tunnels: Array = (r["items"] as Array).filter(func(it): return it["kind"] == "tunnel")
+		var want_tunnel_km: float = (4 + g) * step_km if int(c[1]) == 1 else 4 * step_km
+		if tunnels.size() != int(c[1]) or absf(float(r["km"]["tunnel"]) - want_tunnel_km) > 1e-6:
+			_fail("walls %d open steps apart: %d tunnels, %.4f km of tunnel, expected %d and %.4f (items %s)" % [g, tunnels.size(), r["km"]["tunnel"], c[1], want_tunnel_km, r["items"]])
+		_check_km_kept(r, flat, "walls %d open steps apart" % g)
+	# A tunnel run that the path's end follows by one open step: that step stays plain.
+	var end := _run(RouteSearch.new(_flat_grid(40, 5, 100, {Vector2i(10, 2): 600, Vector2i(10, 1): 600, Vector2i(10, 3): 600, Vector2i(10, 0): 600, Vector2i(10, 4): 600})),
+		{"points": [Vector2i(2, 2), Vector2i(12, 2)], "mode": PROBE_MODE})
+	var short := _run(RouteSearch.new(_flat_grid(40, 5, 100, {})), {"points": [Vector2i(2, 2), Vector2i(12, 2)], "mode": PROBE_MODE})
+	if absf(float(end["km"]["tunnel"]) - 2.0 * step_km) > 1e-6 or absf(float(end["km"]["plain"]) - 8.0 * step_km) > 1e-6:
+		_fail("a tunnel one open step before the end: km %s, expected 2 steps of tunnel and 8 plain" % [end["km"]])
+	_check_km_kept(end, short, "a tunnel one open step before the end")
+
+
+func _check_km_kept(r: Dictionary, flat: Dictionary, what: String) -> void:
+	var total := 0.0
+	for k in r["km"]:
+		total += float(r["km"][k])
+	if absf(total - float(flat["km"]["plain"])) > 1e-6:
+		_fail("%s: the classes hold %.4f km, the path is %.4f" % [what, total, flat["km"]["plain"]])
+	var items_km := 0.0
+	for it in r["items"]:
+		if it["kind"] == "tunnel":
+			items_km += float(it["km"])
+	if absf(items_km - float(r["km"]["tunnel"])) > LK.KM_AGREE:
+		_fail("%s: tunnel items sum to %.4f km, the class holds %.4f" % [what, items_km, r["km"]["tunnel"]])
 
 
 ## QA on #547 (survivor): row 0 is the grid's SOUTH edge, as the bake and the loader lay it
