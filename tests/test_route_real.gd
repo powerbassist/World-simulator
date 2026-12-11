@@ -25,6 +25,7 @@ var _rn := {}
 var _city := {}
 var _grid := {}
 var _mode := {}
+var _modes := {}
 
 
 func _init() -> void:
@@ -33,6 +34,7 @@ func _init() -> void:
 		_check_round_switzerland()
 		_check_city_cells()
 		_check_ceuta_melilla()
+		_check_alpine_tunnels()
 	for f in _failures:
 		printerr("FAIL: ", f)
 	if _failures.is_empty():
@@ -58,6 +60,7 @@ func _load() -> bool:
 		_failures.append("the mode table did not load: %s" % [modes["errors"]])
 		return false
 	_mode = Lines.search_mode(modes, "rail")
+	_modes = modes
 	_grid = grid
 	for f in DirAccess.get_files_at("res://data/regions"):
 		if not f.ends_with(".json"):
@@ -75,6 +78,41 @@ func _run(points: Array, home: String) -> Dictionary:
 	while not _search.step(h, 1000000000):
 		pass
 	return _search.result(h)
+
+
+## The parent's ruling, 2026-12-11 (route_constants.gd TUNNEL_GAP_STEPS): a base tunnel the
+## raster cuts into short runs at its valley floors is one tunnel. Two Alpine lines by
+## high-speed rail, as the search finds them and Lines.quote prices them: [from, to, tunnels,
+## tunnel km, euros, months]. Innsbruck-Bolzano against the Brenner base tunnel: 55 km, about
+## EUR 10 bn; before the rule it was 14 tunnels, 27.5 km, the longest 4.1 km.
+const ALPINE := [
+	["FRK_chambery", "FRA", "ITC1_turin", "ITA", 6, 74.2, 14131816274, 57],
+	["AT33_innsbruck", "AUT", "ITH1_bolzano", "ITA", 5, 48.6, 8743900660, 50],
+]
+
+
+func _check_alpine_tunnels() -> void:
+	var mode := Lines.search_mode(_modes, "high_speed")
+	for c in ALPINE:
+		var h: int = _search.start({"points": [_cell(c[0], c[1]), _cell(c[2], c[3])], "mode": mode, "home": c[1], "region_nation": _rn})
+		while not _search.step(h, 1000000000):
+			pass
+		var r: Dictionary = _search.result(h)
+		if not r.get("ok", false):
+			_fail("%s-%s found no route: %s" % [c[0], c[2], r.get("reason")])
+			continue
+		var tunnels: Array = (r["items"] as Array).filter(func(it): return it["kind"] == "tunnel")
+		var items_km := 0.0
+		for it in tunnels:
+			items_km += float(it["km"])
+		var row := {"kind": "line", "type": "high_speed", "sections": [{"from": c[0], "to": c[2], "km": r["km"],
+			"items": r["items"], "km_region": r["km_region"], "km_nation": r["km_nation"]}]}
+		var q := Lines.quote({"id": c[1], "gdp_eur_bn": 1000.0}, {"line_modes": _modes["line_modes"], "regions": {}}, row, 0.5)
+		var got := [tunnels.size(), float(r["km"]["tunnel"]), int(q["estimate_eur"]), int(q["build_months"])]
+		if got[0] != c[4] or absf(got[1] - float(c[5])) >= 0.05 or got[2] != c[6] or got[3] != c[7]:
+			_fail("%s-%s by high-speed rail: tunnels, tunnel km, euros, months %s, expected %s" % [c[0], c[2], got, [c[4], c[5], c[6], c[7]]])
+		if absf(items_km - float(r["km"]["tunnel"])) > 1e-6:
+			_fail("%s-%s: tunnel items sum to %.6f km, the class holds %.6f" % [c[0], c[2], items_km, r["km"]["tunnel"]])
 
 
 func _cell(id: String, nation: String) -> Vector2i:
