@@ -121,19 +121,11 @@ func _check_arming_clears_the_workspace() -> void:
 	_main._energy_panel.order_armed.emit(String(action.id))
 	if not _main._windows.open_ids().is_empty():
 		_fail("arming a placement left the workspace open: %s" % [_main._windows.open_ids()])
-	if _main._armed_energy_action != String(action.id):
+	if not _main._station.is_open() or _main._station.sheet.action.id != action.id:
 		_fail("putting the workspace away dropped the armed order")
 	if _main._stack.top() != _main.ScreenStack.PLACEMENT:
 		_fail("the armed placement is not the top layer (top %d)" % _main._stack.top())
-	# With the tab gone, the map's legend is where the armed order says what it
-	# waits for -- the panel's status line used to.
-	var legend = _main._hud.map_legend
-	var layer_caption: String = legend.MapLayers.caption(legend._layer)
-	if legend._caption.text == layer_caption:
-		_fail("an armed placement left the legend saying only the layer's caption")
-	_main._cancel_placement()
-	if legend._caption.text != layer_caption:
-		_fail("cancelling the placement left the legend's placement hint up: %s" % legend._caption.text)
+	_main._station.close()
 
 
 func _key(keycode: Key) -> void:

@@ -44,6 +44,8 @@ const REGISTER := {
 	"diplomatic act": ["res://src/ui/main.gd", "NationPanel.say_result("],
 	"diplomatic act, the card": "res://src/ui/nation_panel.gd",
 	"energy act refused (the panel's and the map's order)": "res://src/ui/energy_panel.gd",
+	"station order refused, the order": ["res://src/ui/station_mode.gd", "sheet.refusal = "],
+	"station order refused, the sheet": "res://src/ui/station_sheet.gd",
 	"public works refused": "res://src/ui/projects_panel.gd",
 	"campaign effort or promise refused": ["res://src/ui/campaign_panel.gd", "CampaignChest."],
 	"booked day's act": ["res://src/ui/diary_driver.gd", "on_outcome.call("],
