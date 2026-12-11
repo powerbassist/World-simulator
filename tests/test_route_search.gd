@@ -39,6 +39,7 @@ func _init() -> void:
 	_check_tunnel_or_round()
 	_check_tally()
 	_check_tunnel_gaps()
+	_check_qa_water_gap()
 	_check_orientation()
 	_check_tie()
 	_check_regions()
@@ -236,8 +237,8 @@ func _check_tally() -> void:
 func _check_tunnel_gaps() -> void:
 	var flat := _run(RouteSearch.new(_flat_grid(40, 5, 100, {})), {"points": [Vector2i(2, 2), Vector2i(30, 2)], "mode": PROBE_MODE})
 	var step_km: float = float(flat["km"]["plain"]) / 28.0
-	for c in [[1, 1], [2, 1], [3, 2], [RK.TUNNEL_GAP_STEPS + 1, 2]]:
-		var g: int = c[0]
+	for g in range(1, RK.TUNNEL_GAP_STEPS + 2):
+		var c := [g, 1 if g <= RK.TUNNEL_GAP_STEPS else 2]
 		var walls := {}
 		for j in 5:
 			walls[Vector2i(10, j)] = 600
@@ -255,6 +256,23 @@ func _check_tunnel_gaps() -> void:
 	if absf(float(end["km"]["tunnel"]) - 2.0 * step_km) > 1e-6 or absf(float(end["km"]["plain"]) - 8.0 * step_km) > 1e-6:
 		_fail("a tunnel one open step before the end: km %s, expected 2 steps of tunnel and 8 plain" % [end["km"]])
 	_check_km_kept(end, short, "a tunnel one open step before the end")
+
+
+## QA's two cases on #566: a wall and a water column one open step apart, in both orders.
+## Only a tunnel closes a gap: the open step between a tunnel and water stays open, so the
+## tunnel class holds the wall's two steps alone.
+func _check_qa_water_gap() -> void:
+	var flat := _run(RouteSearch.new(_flat_grid(40, 5, 100, {})), {"points": [Vector2i(2, 2), Vector2i(30, 2)], "mode": PROBE_MODE})
+	var step_km: float = float(flat["km"]["plain"]) / 28.0
+	for c in [[10, 13, "tunnel, 1 open, water"], [13, 10, "water, 1 open, tunnel"]]:
+		var cells := {}
+		for j in 5:
+			cells[Vector2i(c[0], j)] = 600
+			cells[Vector2i(c[1], j)] = RK.WATER
+		var r := _run(RouteSearch.new(_flat_grid(40, 5, 100, cells)), {"points": [Vector2i(2, 2), Vector2i(30, 2)], "mode": PROBE_MODE})
+		if absf(float(r["km"]["tunnel"]) - 2.0 * step_km) > 1e-6:
+			_fail("%s: km %s items %s" % [c[2], r["km"], r["items"]])
+		_check_km_kept(r, flat, c[2])
 
 
 func _check_km_kept(r: Dictionary, flat: Dictionary, what: String) -> void:

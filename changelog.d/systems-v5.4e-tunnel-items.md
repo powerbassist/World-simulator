@@ -1,1 +1,1 @@
-Changed: Alpine rail tunnels are now read as the long base tunnels they would be, so a line across the Alps costs more and takes longer to build, closer to the real ones.
+Changed: A line through mountains now reads its tunnels as the long tunnels they would be, not a string of short ones, so a mountain crossing costs more and takes longer to build, closer to the real ones.
