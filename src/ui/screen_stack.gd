@@ -89,6 +89,19 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventKey:
 		_press_at = null
 		_clicked = null
+		if event.pressed and event.keycode == KEY_ESCAPE:
+			_put_tooltip_away()
+
+
+## With a hint showing, Godot's own GUI step answers Escape by hiding it and marking the press handled
+## (viewport.cpp, _gui_input_event), before main's _unhandled_input reads it: a pointer left resting on
+## any control with a tooltip made Escape dead. Freed here, ahead of that step, the viewport finds no
+## tooltip and the press goes on to the stack. free(), not queue_free(): the viewport forgets its
+## tooltip when the popup is deleted, and queue_free waits for the end of the frame.
+func _put_tooltip_away() -> void:
+	for popup: Node in get_tree().root.find_children("*", "PopupPanel", true, false):
+		if (popup as Window).theme_type_variation == &"TooltipPanel":
+			popup.free()
 
 
 ## A button that took focus from a click under the pointer gives it up; one the
