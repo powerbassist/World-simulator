@@ -33,23 +33,49 @@ func _process(_delta: float) -> bool:
 			_escape()
 			_check(_hits == 1, "premise: Escape reaches the stack with no tooltip up (%d)" % _hits)
 			_hits = 0
-			var entry: Button = _main._hud.sidebar._entries["economy"]
-			var motion := InputEventMouseMotion.new()
-			motion.position = entry.get_global_rect().get_center()
-			motion.global_position = motion.position
-			root.push_input(motion, true)  # window coordinates: the headless window is scaled
-			_since = Time.get_ticks_msec()
+			_hover("economy")
 			_phase = "hover"
 		"hover":
-			if _tip() == null:
-				if Time.get_ticks_msec() - _since > WAIT_MSEC:
-					_fail("premise: the engine raised no tooltip over a sidebar entry")
-					return _finish()
-				return false
+			if not _tip_up():
+				return _gave_up()
+			_main._stack.hold(ScreenStack.PLACEMENT, func() -> void: _hits += 1)
 			_escape()
 			_check(_hits == 1, "Escape reaches the stack with a tooltip up (%d)" % _hits)
 			_check(_tip() == null, "and the tooltip is put away")
+			_hits = 0
+			# The popup was freed by hand, not by the viewport's own cancel: a second hover must
+			# raise a fresh tooltip over the freed one's pointers (review pass 2, TAKE 1).
+			_hover("diplomacy")
+			_phase = "again"
+		"again":
+			if not _tip_up():
+				return _gave_up()
+			_main._stack.hold(ScreenStack.PLACEMENT, func() -> void: _hits += 1)
+			_escape()
+			_check(_hits == 1, "Escape reaches the stack with a second tooltip up (%d)" % _hits)
+			_check(_tip() == null, "and the second tooltip is put away")
 			return _finish()
+	return false
+
+
+## A pushed motion over a sidebar entry; the engine's own delay then raises its tooltip.
+func _hover(id: String) -> void:
+	var entry: Button = _main._hud.sidebar._entries[id]
+	var motion := InputEventMouseMotion.new()
+	motion.position = entry.get_global_rect().get_center()
+	motion.global_position = motion.position
+	root.push_input(motion, true)  # window coordinates: the headless window is scaled
+	_since = Time.get_ticks_msec()
+
+
+func _tip_up() -> bool:
+	return _tip() != null
+
+
+func _gave_up() -> bool:
+	if Time.get_ticks_msec() - _since > WAIT_MSEC:
+		_fail("premise: the engine raised no tooltip over a sidebar entry")
+		return _finish()
 	return false
 
 
