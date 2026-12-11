@@ -108,8 +108,8 @@ func _check_alpine_tunnels() -> void:
 		var row := {"kind": "line", "type": "high_speed", "sections": [{"from": c[0], "to": c[2], "km": r["km"],
 			"items": r["items"], "km_region": r["km_region"], "km_nation": r["km_nation"]}]}
 		var q := Lines.quote({"id": c[1], "gdp_eur_bn": 1000.0}, {"line_modes": _modes["line_modes"], "regions": {}}, row, 0.5)
-		var got := [tunnels.size(), snappedf(float(r["km"]["tunnel"]), 0.1), int(q["estimate_eur"]), int(q["build_months"])]
-		if got != [c[4], c[5], c[6], c[7]]:
+		var got := [tunnels.size(), float(r["km"]["tunnel"]), int(q["estimate_eur"]), int(q["build_months"])]
+		if got[0] != c[4] or absf(got[1] - float(c[5])) >= 0.05 or got[2] != c[6] or got[3] != c[7]:
 			_fail("%s-%s by high-speed rail: tunnels, tunnel km, euros, months %s, expected %s" % [c[0], c[2], got, [c[4], c[5], c[6], c[7]]])
 		if absf(items_km - float(r["km"]["tunnel"])) > 1e-6:
 			_fail("%s-%s: tunnel items sum to %.6f km, the class holds %.6f" % [c[0], c[2], items_km, r["km"]["tunnel"]])

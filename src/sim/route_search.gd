@@ -351,10 +351,10 @@ func _finish_leg(s: Dictionary) -> void:
 ## One step of the found path, re-priced under the search's own rule: km by class, one item
 ## per run of tunnel or open-water steps (TUNNEL_GAP_STEPS open steps or fewer between two
 ## tunnel steps are held, then priced as tunnel when a tunnel step closes the gap), and km per
-## region and nation, half of the step to each end cell's region in the raster the mask reads. ONE geometry (S2b): the polygons at
-## the step's midpoint, which this read before, put a few km of a masked line in the third
-## nation it skirted (Dunkirk-Longwy, 4.4 km in Belgium), and Lines.refusal() refuses a line
-## that names a third nation.
+## region and nation, half of the step to each end cell's region in the raster the mask reads.
+## ONE geometry (S2b): the polygons at the step's midpoint, which this read before, put a few
+## km of a masked line in the third nation it skirted (Dunkirk-Longwy, 4.4 km in Belgium), and
+## Lines.refusal() refuses a line that names a third nation.
 func _tally_step() -> void:
 	var t: Dictionary = _job["tally"]
 	var r: Dictionary = t["r"]

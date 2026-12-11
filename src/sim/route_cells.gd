@@ -1,8 +1,9 @@
 extends RefCounted
 
 ## V5.4d S2b: the route search's cell rules on the 1' grid (RouteSearch's grid Dictionary:
-## q, w, h, lon0, lat0, step, region, region_ids): where a city's drawn line starts (b), and
-## a step's km onto a cell's region and nation, and the open steps a tunnel gap held (the tally). A leaf, as RouteSearch is.
+## q, w, h, lon0, lat0, step, region, region_ids): where a city's drawn line starts (b), a
+## step's km onto a cell's region and nation, and the open steps a tunnel gap held (the
+## tally). A leaf, as RouteSearch is.
 
 const RK = preload("res://src/sim/route_constants.gd")
 
