@@ -42,6 +42,7 @@ func _init() -> void:
 	_test_the_month_relinks()
 	_test_a_load_rederives_the_links()
 	_test_a_line_shortens_the_trip()
+	_test_a_faster_link_still_updates()
 	_finish()
 
 
@@ -208,6 +209,23 @@ func _test_a_line_shortens_the_trip() -> void:
 	var link := _hours(state.region_graph["lines"], "FR1", "FRJ")
 	if not (after < before and absf(after - link) < 1e-9):
 		_fail("Paris-Toulouse travel reads %.3f h with the line, %.3f before, link %.3f" % [after, before, link])
+
+
+## A second line between a pair already linked, faster: the pair's row drops to the new
+## line's hours (links() keeps the fastest), and the table still updates in place (pass 1
+## on S3a: a check by whole rows read the old row as dropped and left a 3 s rebuild).
+func _test_a_faster_link_still_updates() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	Net.warm(state.region_graph)
+	_line(state, "rail", ["FR1_paris", "FRJ_toulouse"], [680.0], [0])
+	LineLinks.relink(state, _loader)
+	_line(state, "high_speed", ["FR1_paris", "FRJ_toulouse"], [680.0], [0])
+	LineLinks.relink(state, _loader)
+	if not is_same(Net._matrix_graph, state.region_graph):
+		_fail("a faster link on a linked pair was not installed: the next read rebuilds the table")
+	var want := 680.0 / float(_loader.line_modes["high_speed"]["speed_kmh"])
+	if absf(Net.hours_between(state.region_graph, "FR1", "FRJ") - want) > 1e-9:
+		_fail("Paris-Toulouse reads %.4f h, not the high-speed link's %.4f" % [Net.hours_between(state.region_graph, "FR1", "FRJ"), want])
 
 
 func _fail(message: String) -> void:

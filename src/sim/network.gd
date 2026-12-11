@@ -254,13 +254,16 @@ static func hours_between(graph: Dictionary, from_id: String, to_id: String) -> 
 ## edge; a link no shorter than the trip it joins changes nothing and is skipped. Sums
 ## associate unlike a fresh Dijkstra's, so the two tables agree to 1e-9, not to the bit.
 ## Seeds nothing (the first read builds the table) when `base` is not the cached table or
-## `graph` drops one of base's links: a slower trip needs the full rebuild.
+## `graph` drops one of base's links or slows it: a slower trip needs the full rebuild.
 static func extend(base: Dictionary, graph: Dictionary) -> void:
 	if _matrix_rows.is_empty() or not _same_graph(base, _matrix_graph):
 		return
 	var lines: Array = graph.get("lines", [])
-	for row in base.get("lines", []):
-		if not lines.has(row):
+	var now := {}
+	for row in lines:
+		now["%s|%s" % [row[0], row[1]]] = float(row[2])
+	for row in base.get("lines", []):  # a pair gone or slower is no decrease
+		if float(now.get("%s|%s" % [row[0], row[1]], INF)) > float(row[2]):
 			return
 	var rows: Dictionary = _matrix_rows.duplicate(true)
 	for row in lines:

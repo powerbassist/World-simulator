@@ -8,7 +8,8 @@ extends SceneTree
 ## Each case is a real route search stop to stop (the line draft's sections), voted through
 ## UnitBuild.open and inserted at month 1 THROUGH WorldMonth's step hook, before the Units
 ## step, with every section open and the programme done (paid: no capital bill, so the
-## only difference from the base run is the network). The Units step then relinks it. Per
+## only difference from the base run is the network: a line reserves no Union share and
+## moves no bloc at the vote, UnitEnvelope.reserve and UnitBuild.blocs). The Units step then relinks it. Per
 ## French region: the network's hours from Paris, the accessibility index, GDP growth over
 ## the run and unemployment at its end, each against the same run with no line. The
 ## index is normalised to an output-weighted mean of 1 per nation, so the linked regions
