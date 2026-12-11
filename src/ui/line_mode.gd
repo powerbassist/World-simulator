@@ -154,9 +154,9 @@ func _process(_delta: float) -> void:
 	_main._hud.inbox.visible = false
 	_main._hud.map_legend.visible = false
 	draft.step(BUDGET_USEC)
-	# The price and the opening years are read against today.
+	# The price and the opening years are read against today, once its month has closed.
 	var month: int = _main._state.year * 12 + _main._state.month
-	if month != _month:
+	if month != _month and not _main._month_runner.running():
 		_month = month
 		_drawn = -1
 	if draft.revision != _drawn:

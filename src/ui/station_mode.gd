@@ -122,8 +122,9 @@ func _process(_delta: float) -> void:
 	if _covered:
 		return
 	_clear_hud()
-	# The price and the opening are read against today.
-	if _today() != _month:
+	# The price and the opening are read against today, once its month has closed: a sliced month
+	# moves state.month first and the sim's figures after (month_runner.gd).
+	if _today() != _month and not _main._month_runner.running():
 		_refresh()
 
 

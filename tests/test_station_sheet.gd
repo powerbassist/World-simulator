@@ -15,6 +15,9 @@ var _station: Node
 var _plants := 0
 var _draws := 0
 var _pin := Vector2.ZERO
+var _phase := "station"
+var _since := 0
+var _quiet := 0
 
 
 func _init() -> void:
@@ -146,6 +149,33 @@ func _process(_delta: float) -> bool:
 			_main._windows.close_all()
 			_main._energy_panel.order_armed.emit(_action_id())
 		53:
+			# A month closing in real time: state.month moves at its start, the sim's figures
+			# after. Every order is refused on the old figures; the new month's allow some.
+			_main._state.player().deficit_pct_gdp = 99.0
+			_start_month()
+		_ when _frame > 54 and _phase == "station":
+			if _closed():
+				var offered: Array = _station.sheet.offered.map(func(a): return a.id)
+				var open_now: Array = Energy.available(_main._state, _main._state.player(), _main._loader.energy_actions).filter(
+					func(a): return a.effects.get("energy", {}).get("op", "") == "order").map(func(a): return a.id)
+				_check(_station.sheet.visible and not open_now.is_empty(), "premise: the new month allows an order")
+				_check(offered == open_now, "the sheet offers what the closed month allows: %s, sim %s" % [offered, open_now])
+				_lines().open()
+				_phase = "line"
+				_since = _frame
+		_ when _phase == "line" and _frame == _since + 3:
+			_start_month()
+		_ when _phase == "line" and _frame == _since + 5:
+			_check(_main._month_runner.running(), "premise: the month is still closing")
+			_check(_lines()._month != _today(), "the line sheet waits for the month to close")
+			_phase = "line closing"
+		_ when _phase == "line closing":
+			if _closed():
+				_check(_lines()._month == _today(), "and is rebuilt once it has")
+				_main._energy_panel.order_armed.emit(_action_id())
+				_phase = "load"
+				_since = _frame
+		_ when _phase == "load" and _frame == _since + 2:
 			# A load builds a new main (game_reload.gd): no station of the old game survives it.
 			_check(SaveManager.save_game(_main._state, _main._clock, "station_sheet_test") == "", "premise: saved")
 			var old: Node = _station
@@ -171,6 +201,31 @@ func _refuse_then_recover() -> void:
 	ns.deficit_pct_gdp = deficit
 	_station._refresh()  # what a new month does
 	_check(String(_station.sheet.action.id) == _action_id(), "and the picked order is still the one armed")
+
+
+## Real time reaching the 1st: the month runner takes it over several frames.
+func _start_month() -> void:
+	var clock = _main._clock
+	clock.set_process(false)
+	clock.set_speed(1)
+	while clock.day < clock._days_in_month(clock.month, clock.year):
+		clock.advance_one_day()
+	clock.paused = false
+	clock._process(1.0 / clock.SPEED_DAYS_PER_SECOND[0])
+	_check(_main._month_runner.running(), "premise: the month is sliced")
+	_quiet = 0
+
+
+## The month closed, and the sheets have had a frame to see it.
+func _closed() -> bool:
+	if _main._month_runner.running():
+		return false
+	_quiet += 1
+	return _quiet >= 3
+
+
+func _today() -> int:
+	return _main._state.year * 12 + _main._state.month
 
 
 ## The pointer just left of the sheet: the tag flips to the pointer's left, never under it.
