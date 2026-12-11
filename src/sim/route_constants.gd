@@ -38,6 +38,16 @@ const OPEN_WATER := 4
 ## 210). A stand-in until modes.json carries a sourced fixed-link cost per mode.
 const WATER_MULT := 10.0
 
+## The most open steps between two tunnel runs that the tally reads as ONE tunnel, those
+## steps' km priced as tunnel (the parent's ruling, 2026-12-11). On the 1' grid a base
+## tunnel's line crosses valleys the raster samples at their floor: Chambery-Turin came out
+## as 17 tunnels of 1 to 4 km with 1 to 3 open cells between, and a train does not surface
+## for 2 km inside a mountain. At 2, Innsbruck-Bolzano by high-speed rail holds 48.6 km of
+## tunnel and EUR 8.7 bn, against the Brenner base tunnel's 55 km and about EUR 10 bn; at 4,
+## Chambery-Turin by rail ran to 116 km of tunnel. The search still prices each step alone:
+## it picks the path, the tally prices the path it picked.
+const TUNNEL_GAP_STEPS := 2
+
 ## The search's corridor around a stretch: its two points' bounding box plus this share of
 ## its longer side on every side, never less than CORRIDOR_MIN cells. Q21's probe ran with
 ## these (tools/route_search_probe.gd); a line forced wider than this by a ridge would need a
