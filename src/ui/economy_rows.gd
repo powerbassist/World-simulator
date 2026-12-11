@@ -24,8 +24,6 @@ const Tax = preload("res://src/sim/tax.gd")
 const Unrest = preload("res://src/sim/unrest.gd")
 const UnrestK = preload("res://src/sim/unrest_constants.gd")
 
-const DOOR_W := 100.0
-
 
 ## `body` is the sheet's: the page makes the sheet and names it, a builder fills it.
 ## Revenue against spending as two bars with the gap outlined, the month's deficit and its change, then the debt's
@@ -34,16 +32,17 @@ static func finances(body: Control, state, loader, on_door: Callable) -> void:
 	var ns = state.player()
 	# G3: the top bar's own text and name -- one reading, so the two cannot disagree.
 	var money := StripReadings.read("deficit", state, loader)
-	PanelKit.figure(body, String(money["text"]), String(money["caption"]).to_lower())
+	# The caption carries the level, the sim's own share of GDP (the page derives no gap of its own).
+	PanelKit.figure(body, String(money["text"]), Strings.t("%s, %s%% of GDP") % [String(money["caption"]).to_lower(), Num.f(absf(ns.deficit_pct_gdp), 1)])
 	_trend(body, state, "deficit_pct_gdp")
-	if not state.history.is_empty():
-		var last: Dictionary = state.history[-1]
-		var revenue := float(last.get("total_revenue_pct_gdp", 0.0))
-		var spending := float(last.get("total_spending_pct_gdp", 0.0))
-		ChartKit.bars(body, Strings.t("Revenue and spending"), [
-			{"label": Strings.t("Revenue"), "value": revenue}, {"label": Strings.t("Spending"), "value": spending}],
-			{"unit": "%", "gap": true})
-		PanelKit.line(body, Strings.t("Gap: %s%% of GDP.") % Num.f(absf(spending - revenue), 1))
+	var last: Dictionary = state.history[-1] if not state.history.is_empty() else {}
+	if last.has("total_revenue_pct_gdp") and last.has("total_spending_pct_gdp"):
+		ChartKit.bars(body, Strings.t("% of GDP"), [
+			{"label": Strings.t("Revenue"), "value": float(last["total_revenue_pct_gdp"])},
+			{"label": Strings.t("Spending"), "value": float(last["total_spending_pct_gdp"])}],
+			{"unit": "%", "gap": true, "ink": true})
+	else:
+		PanelKit.line(body, Strings.t("Fills in as the months pass."))
 	PanelKit.line(body, Strings.t("Debt service costs %s%% of GDP.") % Num.f(ns.debt_service_pct_gdp, 1))
 	# Never silent, the dependency ratio's rule: every game has a rating and a borrowing rate from the first frame. Red once
 	# the rating has fallen out of the band the anchor sits in; the anchor is computed, so a content edit cannot call a
@@ -53,7 +52,9 @@ static func finances(body: Control, state, loader, on_door: Callable) -> void:
 	var rated := Strings.t("Rated %s. Borrowing at %s%%, %s on the anchor.") % [rating, Num.f(Credit.yield_pct(ns), 2), spread]
 	if is_zero_approx(snappedf(Credit.spread_pct(ns), 0.01)):
 		rated = Strings.t("Rated %s. Borrowing at %s%%, on the anchor.") % [rating, Num.f(Credit.yield_pct(ns), 2)]
-	PanelKit.line(body, rated, PanelKit.Tone.BAD if rating != Credit.rating_for(EconomyK.DEBT_REAL_RATE_PCT) else PanelKit.Tone.DIM)
+	# Red only when the rating is worse than the anchor's band: a rate under the anchor is not bad news.
+	var worse: bool = Credit.spread_pct(ns) > 0.0 and rating != Credit.rating_for(EconomyK.DEBT_REAL_RATE_PCT)
+	PanelKit.line(body, rated, PanelKit.Tone.BAD if worse else PanelKit.Tone.DIM)
 	foot(body, ["finances"], on_door)
 
 
@@ -64,7 +65,7 @@ static func people(body: Control, state, loader, on_door: Callable) -> void:
 	body.add_theme_constant_override("separation", 2)
 	# Two decimals on a drift that reaches a few hundredths, one on a level: V1.6b's lesson, kept.
 	_row(body, Strings.t("Inflation"), "%s%%" % Num.f(ns.inflation_pct, 1),
-		_since(Inflation.inflation_deviation(ns), 2), "finances", on_door)
+		_since(Inflation.inflation_deviation(ns), 2), "", on_door)
 	if ns.unrest_pct > 0.05:
 		var striking: bool = ns.unrest_pct >= UnrestK.UNREST_THRESHOLD_PCT
 		var note := Strings.t("Past the point where the unions organise.") if striking else Strings.t("Organised action at %.0f.") % UnrestK.UNREST_THRESHOLD_PCT
@@ -77,18 +78,18 @@ static func people(body: Control, state, loader, on_door: Callable) -> void:
 			PanelKit.Tone.BAD if striking else PanelKit.Tone.DIM)
 	var ratio := 100.0 * Demography.dependency_ratio(ns)
 	_row(body, Strings.t("Retired per 100 workers"), "%.0f" % ratio,
-		_since(ratio - 100.0 * Demography.start_dependency_ratio(ns), 0), "society", on_door)
+		_since(ratio - 100.0 * Demography.start_dependency_ratio(ns), 0), "legislature", on_door)
 	_row(body, Strings.t("Inequality (Gini)"), Num.f(float(ns.gini_index) + Tax.gini_policy_offset(ns), 2), "", "finances", on_door)
 	_row(body, Strings.t("Energy imported"), "%s%%" % Num.f(ns.import_dependency_pct, 1),
 		_since(Energy.dependency_deviation_pct(ns, loader), 2), "energy", on_door)
 	_row(body, Strings.t("Population"), Strings.t("%sM") % Num.f(ns.population / 1_000_000.0, 1), "", "", on_door)
 
 
-## What a level moved by since the game began; a drift that prints as zero says so ("+0.00" reads as a figure that
-## moved by nothing worth a sign).
+## What a level moved by since the game began; a drift that prints as zero has no note ("+0.00" is a figure that moved
+## by nothing, and the row's level already says where it stands).
 static func _since(change: float, places: int) -> String:
 	if is_zero_approx(snappedf(change, pow(10.0, -places))):
-		return Strings.t("Unchanged")
+		return ""
 	return Strings.t("%s since the start") % Num.fs(change, places)
 
 
@@ -111,7 +112,7 @@ static func _row(body: Control, name: String, value: String, note: String, door:
 	line.add_child(figure)
 	var slot := HBoxContainer.new()
 	slot.alignment = BoxContainer.ALIGNMENT_END
-	slot.custom_minimum_size.x = DOOR_W * UiTheme.text_scale()
+	slot.custom_minimum_size.x = EconomyDoor.DOOR_W * UiTheme.text_scale()
 	line.add_child(slot)
 	if door != "":
 		slot.add_child(EconomyDoor.button(door, on_door))

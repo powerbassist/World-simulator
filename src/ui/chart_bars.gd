@@ -22,6 +22,8 @@ var _marked = null
 var _figure := Callable()
 ## opts.gap: two rows only (a flow against a flow); the shorter bar's missing length is outlined, so the gap is a drawn thing.
 var _gap := false
+## opts.ink: one neutral hue, not the series'. A single series is never the accent (the Economy spec, section 4).
+var _ink := false
 
 
 func setup(rows: Array, opts := {}) -> void:
@@ -30,6 +32,7 @@ func setup(rows: Array, opts := {}) -> void:
 	_marked = opts.get("marked", null)
 	_figure = opts.get("figure", Callable())
 	_gap = bool(opts.get("gap", false)) and rows.size() == 2
+	_ink = bool(opts.get("ink", false))
 	custom_minimum_size = Vector2(0.0, ROW * UiTheme.text_scale() * rows.size())
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	queue_redraw()
@@ -64,7 +67,7 @@ func bar_rects() -> Array[Rect2]:
 ## Row i's bar fill: the series hue, or with opts.marked the WARN tone on a marked row and the neutral bar else.
 func bar_color(i: int) -> Color:
 	if _marked == null:
-		return ChartStyle.SERIES[0]
+		return UiTheme.NEUTRAL_BAR if _ink else ChartStyle.SERIES[0]
 	return UiTheme.WARN if i in _marked else UiTheme.NEUTRAL_BAR
 
 

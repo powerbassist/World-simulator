@@ -106,9 +106,10 @@ static func _since(history: Array, span: String, months_in_term: int) -> Diction
 	return {}
 
 
-## The sentence the growth sheet opens on: growth against its trend, then the largest drag and the largest lift once each
-## is NAMED-sized. Whole sentences, one form per case, never a name glued to a fragment. "" with no terms.
-## "At its trend" is growth and trend printing the same (ZERO), the rule `points()` already holds.
+## The sentence the growth sheet opens on: growth against its trend (no gap figure: two printed figures and a third that
+## is their rounded difference never add up on screen), then the largest drag and the largest lift once each is
+## NAMED-sized, by its plain name and the figure the table prints for it. Whole sentences, one form per case. "" with no
+## terms. "At its trend" is growth and trend printing the same (ZERO), the rule `points()` already holds.
 static func lead(model: Dictionary) -> String:
 	if model.is_empty():
 		return ""
@@ -118,9 +119,9 @@ static func lead(model: Dictionary) -> String:
 	var says := _signed(growth)
 	var first: String = Strings.t("Growth is %s%%, at its trend.") % says
 	if gap <= -ZERO:
-		first = Strings.t("Growth is %s%%, %s points under its trend of %s%%.") % [says, Num.f(-gap, 2), _signed(trend)]
+		first = Strings.t("Growth is %s%%, under its trend of %s%%.") % [says, _signed(trend)]
 	elif gap >= ZERO:
-		first = Strings.t("Growth is %s%%, %s points over its trend of %s%%.") % [says, Num.f(gap, 2), _signed(trend)]
+		first = Strings.t("Growth is %s%%, over its trend of %s%%.") % [says, _signed(trend)]
 	var drag := ""
 	var lift := ""
 	var worst := -NAMED
@@ -130,16 +131,16 @@ static func lead(model: Dictionary) -> String:
 			var now := float(row["now"])
 			if now <= worst:
 				worst = now
-				drag = String(row["name"])  # i18n: row-ok worded by this file
+				drag = "%s (%s)" % [_plain_name(String(row["term"]), now), points(now)]
 			elif now >= best:
 				best = now
-				lift = String(row["name"])  # i18n: row-ok worded by this file
+				lift = "%s (%s)" % [_plain_name(String(row["term"]), now), points(now)]
 	if drag != "" and lift != "":
-		return first + " " + Strings.t("Biggest drag: %s. Biggest lift: %s.") % [drag, lift]
+		return first + " " + Strings.t("Drag: %s. Lift: %s.") % [drag, lift]
 	if drag != "":
-		return first + " " + Strings.t("Biggest drag: %s.") % drag
+		return first + " " + Strings.t("Drag: %s.") % drag
 	if lift != "":
-		return first + " " + Strings.t("Biggest lift: %s.") % lift
+		return first + " " + Strings.t("Lift: %s.") % lift
 	return first
 
 
@@ -150,6 +151,12 @@ static func _signed(value: float) -> String:
 ## A term's line name on Economy, as the player reads it ("Your rules on firms"): the one way to quote it elsewhere.
 static func line_name(term: String) -> String:
 	return Strings.t(String((TERMS.get(term, UNKNOWN) as Array)[2]))
+
+
+## A term's name without its "easing": a sentence that quotes a size says the size, not what the cause is doing.
+static func _plain_name(term: String, now: float) -> String:
+	var name: String = COOLING[0] if term == "gap" and now < 0.0 else String((TERMS.get(term, UNKNOWN) as Array)[2])
+	return Strings.t(name)
 
 
 static func _name(term: String, now: float, before: float) -> String:

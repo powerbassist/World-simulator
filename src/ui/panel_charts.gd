@@ -25,6 +25,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const ElectionK = preload("res://src/sim/election_constants.gd")
 const GrowthBlock = preload("res://src/ui/growth_block.gd")
 const EconomySheets = preload("res://src/ui/economy_sheets.gd")
+const EconomyDoor = preload("res://src/ui/economy_door.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 enum { ECONOMY, SEATS }
@@ -58,10 +59,12 @@ func _process(_delta: float) -> void:
 	if sig == _signature:
 		return
 	_signature = sig
+	var held := EconomyDoor.held(self)  # a door the keyboard stood on is rebuilt with its sheet
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
 	_build(state)
+	EconomyDoor.hold(self, held)
 
 
 ## What the drawing depends on, cheap to take every visible frame. The game itself

@@ -20,7 +20,6 @@ const MONTHS_DRAWN := 12
 const TABLE_W := 430.0
 const MOVED_W := 58.0
 const NOW_W := 66.0
-const DOOR_W := 100.0
 const ROW_H := EconomyDoor.ROW_H
 const GAP := 10
 const INDENT := 14.0
@@ -218,7 +217,7 @@ func _figure(row: Control, words: String, variation: String, width: float) -> La
 func _door(row: Control, window: String) -> void:
 	var slot := HBoxContainer.new()
 	slot.alignment = BoxContainer.ALIGNMENT_END
-	slot.custom_minimum_size.x = DOOR_W * UiTheme.text_scale()
+	slot.custom_minimum_size.x = EconomyDoor.DOOR_W * UiTheme.text_scale()
 	row.add_child(slot)
 	if window == "":
 		return

@@ -23,7 +23,7 @@ const FLAT := 0.05
 ## "Debt" is a share of GDP on the page, so its unit says so.
 const SHEETS := [
 	{"key": "growth_annual_pct", "name": "Growth, a year", "unit": "%", "span": 1.0, "zero": true, "good_up": true, "door": "finances"},  # i18n: msgid
-	{"key": "unemployment_pct", "name": "Unemployment", "unit": "%", "span": 0.5, "zero": false, "good_up": false, "door": "society"},  # i18n: msgid
+	{"key": "unemployment_pct", "name": "Unemployment", "unit": "%", "span": 0.5, "zero": false, "good_up": false, "door": "finances"},  # i18n: msgid
 	{"key": "debt_to_gdp_pct", "name": "Debt", "unit": "% of GDP", "span": 5.0, "zero": false, "good_up": false, "door": "finances"},  # i18n: msgid
 ]
 

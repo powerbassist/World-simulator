@@ -9,6 +9,7 @@ extends PanelContainer
 ## The two figure tiles the page opened on (GDP, growth) are gone: the top strip prints both, with their change.
 
 const PanelCharts = preload("res://src/ui/panel_charts.gd")
+const EconomyDoor = preload("res://src/ui/economy_door.gd")
 const EconomyRows = preload("res://src/ui/economy_rows.gd")
 const EconomySectors = preload("res://src/ui/economy_sectors.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
@@ -68,6 +69,8 @@ func _refresh() -> void:
 	if _state.player() == null:
 		return
 	WindowManager.fill_page(self, "economy")  # the page is the workspace's height at least; a taller one scrolls
+	# A door the keyboard stood on is freed with its sheet: the same place among the doors takes the focus back.
+	var held := EconomyDoor.held(_rows)
 	for child in _rows.get_children():
 		_rows.remove_child(child)
 		child.queue_free()
@@ -75,3 +78,4 @@ func _refresh() -> void:
 	EconomyRows.finances(PanelKit.sheet(_rows, tr("Public finances")), _state, _loader, to_door)
 	EconomyRows.people(PanelKit.sheet(_rows, tr("People and prices")), _state, _loader, to_door)
 	EconomySectors.fill(PanelKit.sheet(_rows, tr("Output by sector")), _state, _loader, to_door)
+	EconomyDoor.hold(_rows, held)

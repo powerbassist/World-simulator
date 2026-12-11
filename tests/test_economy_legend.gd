@@ -39,6 +39,8 @@ func _init() -> void:
 	ns.deficit_pct_gdp = 0.987
 	_panel = EconomyPanel.new()
 	root.add_child(_panel)
+	# The width of the page at the smaller interface size: a wrap measured in a narrower one is no wrap a player sees.
+	_panel.size = Vector2(1400.0, 900.0)
 	_panel.setup(_state, _loader)
 
 
@@ -53,9 +55,11 @@ func _process(_delta: float) -> bool:
 		Strings.set_language("fr")
 		_panel._refresh()
 	elif _frame == 4:
+		# Every label of the sheets of rows stays on one line but a sentence: a note under a row, a line of prose (the
+		# growth sheet's lead lies outside the rows and wraps by design).
 		for child in _labels(_panel._rows):
-			if child.theme_type_variation == UiTheme.FIGURE_LABEL and child.get_line_count() > 1:
-				_fail("the headline caption '%s' wraps to %d lines in French" % [child.text, child.get_line_count()])
+			if not child.text.ends_with(".") and child.get_line_count() > 1:
+				_fail("'%s' wraps to %d lines in French" % [child.text, child.get_line_count()])
 		Strings.set_language("en")
 		_finish()
 	return false
@@ -74,7 +78,7 @@ func _run() -> void:
 	var balance_box = _figure_box(bar)
 	if balance_box == null:
 		_fail("the panel's budget balance does not print the top bar's '%s'" % bar)
-	elif _caption(balance_box).to_lower() != String(money["caption"]).to_lower():
+	elif not _caption(balance_box).to_lower().begins_with(String(money["caption"]).to_lower()) or not _caption(balance_box).ends_with("% of GDP"):
 		_fail("the panel's balance is captioned '%s', not the top bar's '%s'" % [_caption(balance_box), money["caption"]])
 
 	# No headline figure left bare: every LEAD or FIGURE label holding a digit sits

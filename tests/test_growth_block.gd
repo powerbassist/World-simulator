@@ -22,6 +22,7 @@ const AccentRule = preload("res://src/ui/accent_rule.gd")
 const Num = preload("res://src/ui/num.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const ChartBars = preload("res://src/ui/chart_bars.gd")
 
 const TERMS := ["trend", "gap", "demand", "external", "coercion", "firm", "regulation", "unrest",
 	"cycle", "inflation", "energy", "process", "clamp"]
@@ -100,6 +101,14 @@ func _process(_delta: float) -> bool:
 			_months_of(thin)
 		19:
 			_check_said_once()
+			_hold_a_door()
+		21:
+			var focused := root.gui_get_focus_owner()
+			if focused == null or focused.theme_type_variation != ControlStyle.DOOR or not _panel._rows.is_ancestor_of(focused):
+				_fail("a refresh left the keyboard on %s, not on a door of the finances rows" % focused)
+			_without_money_readings()
+		24:
+			_check_no_bars_without_readings()
 			_finish()
 	return false
 
@@ -204,7 +213,7 @@ func _check_lead() -> void:
 	var trend: float = history[-1]["growth_terms"]["trend"]
 	var lead := GrowthCauses.lead(model)
 	var side := "under" if growth < trend else "over"
-	if not lead.begins_with("Growth is %s%%, %s points %s its trend of %s%%." % [_n(growth), Num.f(absf(growth - trend), 2), side, _n(trend)]):
+	if not lead.begins_with("Growth is %s%%, %s its trend of %s%%." % [_n(growth), side, _n(trend)]):
 		_fail("the lead does not open on growth against its trend: '%s'" % lead)
 	var worst := ""
 	var best := ""
@@ -220,21 +229,22 @@ func _check_lead() -> void:
 		if v > up:
 			up = v
 			best = term
-	for pair in [["Biggest drag: ", worst], ["Biggest lift: ", best]]:
-		var named := ""
-		for family in model["families"]:
-			for row in family["rows"]:
-				if row["term"] == pair[1]:
-					named = row["name"]
-		if not lead.contains(pair[0] + named + "."):
-			_fail("the lead does not say '%s%s': '%s'" % [pair[0], named, lead])
+	# A cause is quoted by its plain name and the figure the table prints for it, never by its "easing" form.
+	for pair in [["Drag: ", worst], ["Lift: ", best]]:
+		var now: float = history[-1]["growth_terms"][pair[1]]
+		var plain := "Cooling off" if pair[1] == "gap" and now < 0.0 else GrowthCauses.line_name(pair[1])
+		var said: String = pair[0] + plain + " (" + GrowthCauses.points(now) + ")."
+		if not lead.contains(said):
+			_fail("the lead does not say '%s': '%s'" % [said, lead])
+	if lead.contains("easing") or lead.contains("points"):
+		_fail("the lead names a cause's trend or a gap figure: '%s'" % lead)
 	# Causes under 0.05 point are not named; none left, the sentence stops at the trend.
 	for term in history[-1]["growth_terms"]:
 		if term != "trend":
 			history[-1]["growth_annual_pct"] += 0.04 - float(history[-1]["growth_terms"][term])
 			history[-1]["growth_terms"][term] = 0.04
 	var quiet := GrowthCauses.lead(GrowthCauses.model(history, "month", 3))
-	if quiet.contains("Biggest"):
+	if quiet.contains("Drag") or quiet.contains("Lift"):
 		_fail("a cause of 0.04 point is named: '%s'" % quiet)
 	# Growth that prints as its trend is "at its trend", in one form.
 	for term in history[-1]["growth_terms"]:
@@ -266,12 +276,18 @@ func _check_page_doors() -> void:
 		func(b: Node) -> bool: return not b.is_queued_for_deletion() and b.theme_type_variation == ControlStyle.DOOR)
 	for door in doors:
 		door.pressed.emit()
-	for id in ["finances", "society", "energy", "companies", "region"]:
+	# Retired people's lever is the migration law (Parliament); unemployment's is the budget, so only unrest opens Opinion.
+	var wanted := ["finances", "society", "energy", "companies", "region", "legislature"]
+	for id in wanted:
 		if not _asked.has(id):
 			_fail("no door on the page opens %s: %s" % [id, _asked])
 	for id in _asked:
-		if not ["finances", "society", "energy", "companies", "region"].has(id):
+		if not wanted.has(id):
 			_fail("a door opens %s, which the spec does not name" % id)
+	# Inflation has no verb in the sim, so its row has no door.
+	var inflation := _find(_panel, func(n: Node) -> bool: return n is Label and n.text == "Inflation")
+	if inflation == null or _find(inflation.get_parent(), func(n: Node) -> bool: return n is Button) != null:
+		_fail("the Inflation row is missing or has a door")
 	for button in _panel.find_children("*", "Button", true, false):
 		if not button.is_queued_for_deletion() and button.theme_type_variation == UiTheme.PRIMARY:
 			_fail("the page carries a filled button: %s" % button.text)
@@ -313,6 +329,7 @@ func _quiet_month() -> void:
 func _months_of(history: Array) -> void:
 	var twin = GameState.new_game(_loader, "FRA")
 	twin.history.assign(history)
+	twin.player().unrest_pct = 3.0  # the unrest row (and its door) stands only once there is some
 	_panel.setup(twin, _loader)
 
 
@@ -320,10 +337,44 @@ func _months_of(history: Array) -> void:
 ## The page says each figure once: unemployment and debt are on their chart sheet's title, in the history or without it,
 ## and never again as a caption or a sentence under the sheets (R1 of the Economy spec).
 func _check_said_once() -> void:
+	var ns = _panel.get("_state").player()
 	var words := "\n" + _words(_panel)
-	for sentence in ["\nunemployment\n", "\nDebt %s%% of GDP." % Num.f(_panel.get("_state").player().debt_to_gdp_pct(), 1)]:
+	for sentence in ["\nunemployment\n", "\nDebt %s%% of GDP." % Num.f(ns.debt_to_gdp_pct(), 1)]:
 		if words.contains(sentence):
 			_fail("'%s' is said again under the chart sheets" % sentence.strip_edges())
+	# The positive half: each figure is on its own chart sheet, once, with a history and without.
+	for pair in [["UNEMPLOYMENT", "%s%%" % Num.f(ns.unemployment_pct, 2)], ["DEBT", "%s%%" % Num.f(ns.debt_to_gdp_pct(), 1)]]:
+		var titles: Array = _panel.find_children("*", "Label", true, false).filter(
+			func(l: Node) -> bool: return not l.is_queued_for_deletion() and l.text.begins_with(pair[0]) and l.text.contains(pair[1]))
+		if titles.size() != 1:
+			_fail("%s %s stands on %d chart sheet titles, not one" % [pair[0], pair[1], titles.size()])
+
+
+## The keyboard on the first door of the sheets of rows, then the page rebuilds them (a month ticked).
+func _hold_a_door() -> void:
+	var doors: Array = _panel._rows.find_children("*", "Button", true, false).filter(
+		func(b: Node) -> bool: return b.theme_type_variation == ControlStyle.DOOR)
+	if doors.is_empty():
+		_fail("the sheets of rows have no door to hold")
+		return
+	doors[0].grab_focus()
+	_panel._refresh()
+
+
+## History whose last month lacks revenue and spending: one stated line, never two zero bars.
+func _without_money_readings() -> void:
+	var history := _history()
+	for entry in history:
+		entry.erase("total_revenue_pct_gdp")
+		entry.erase("total_spending_pct_gdp")
+	_months_of(history)
+
+
+func _check_no_bars_without_readings() -> void:
+	if _find(_panel, func(n: Node) -> bool: return n.get_script() == ChartBars and n._gap) != null:
+		_fail("revenue and spending are drawn from a history that carries neither")
+	if not _words(_panel).contains("Fills in as the months pass."):
+		_fail("the finances sheet says nothing when its readings are missing")
 
 
 func _find(node: Node, wanted: Callable) -> Node:

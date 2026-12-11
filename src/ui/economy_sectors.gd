@@ -26,14 +26,14 @@ static func fill(body: Control, state, loader, on_door: Callable) -> void:
 		var rows: Array = []
 		for sector in ordered:
 			rows.append({"label": Labels.sector(String(sector)), "value": 100.0 * float(ns.sector_output[sector]) / total})
-		ChartKit.bars(body, "", rows, {"unit": "%", "figure": func(v: float) -> String: return "%.0f" % v})
-	_regions(body, state, loader, ns)
+		ChartKit.bars(body, "", rows, {"unit": "%", "ink": true, "figure": func(v: float) -> String: return "%.0f" % v})
+	_regions(body, loader, ns)
 	EconomyRows.foot(body, ["companies", "region"], on_door)
 
 
-## The best and worst regions on output per head, and on reach into the national market. Never silent: every nation has
-## regions and a spread, so a line that hid at zero would be a line that never appeared (V2.5, V2.7).
-static func _regions(body: Control, state, loader, ns) -> void:
+## The best and worst regions on output per head. Never silent: every nation has regions and a spread, so a line that hid
+## at zero would be a line that never appeared (V2.5). Reach into the national market is the Regions screen's own.
+static func _regions(body: Control, loader, ns) -> void:
 	var regions: Array = loader.regions.get(ns.id, [])
 	if regions.is_empty():
 		return
@@ -53,18 +53,3 @@ static func _regions(body: Control, state, loader, ns) -> void:
 			richest = region.region_name
 	if hi > 0.0:
 		PanelKit.line(body, Strings.t("Output per head: %s x%s, %s x%s.") % [richest, Num.f(hi, 2), poorest, Num.f(lo, 2)])
-	var access: Dictionary = Regions.accessibility_for(ns, regions, state.region_graph)
-	var a_lo := INF
-	var a_hi := -INF
-	var best := ""
-	var worst := ""
-	for region in regions:
-		var v: float = float(access.get(region.id, 1.0))
-		if v < a_lo:
-			a_lo = v
-			worst = region.region_name
-		if v > a_hi:
-			a_hi = v
-			best = region.region_name
-	if a_hi > 0.0 and best != "":
-		PanelKit.line(body, Strings.t("Market reach: %s x%s, %s x%s.") % [best, Num.f(a_hi, 2), worst, Num.f(a_lo, 2)])
