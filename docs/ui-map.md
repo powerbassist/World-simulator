@@ -170,6 +170,7 @@ The window hotkeys are in the table above.
 | BACKSPACE | `line_mode.gd` |
 | ESCAPE | `country_box.gd` |
 | ESCAPE | `glossary_tip.gd` |
+| ESCAPE | `screen_stack.gd` |
 | F1 | `glossary_tip.gd` |
 | F11 | `window_mode.gd` |
 | F12 | `dev_console.gd` |
