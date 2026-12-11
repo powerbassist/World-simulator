@@ -230,9 +230,11 @@ func _refresh() -> void:
 	if NeedLens.is_lens(_game.measure) and not NeedLens.types(_loader, ns.id).has(NeedLens.type_of(_game.measure)):
 		_game.measure = "jobless"
 	_chips(ns)
-	var lens := NeedLens.is_lens(_game.measure)
-	if lens:
-		NeedLensList.build(_body, ns, _loader, regions, NeedLens.type_of(_game.measure), _game.open_region, _refocus, _pick, open_register_type, need_warned, _leave)
+	var type_id := NeedLens.type_of(_game.measure)
+	# One pass over the sim's figures for the list, the tint and the hatch (need_lens.gd).
+	var lens: Dictionary = NeedLens.read(ns, _loader, regions, type_id) if NeedLens.is_lens(_game.measure) else {}
+	if not lens.is_empty():
+		NeedLensList.build(_body, _loader, regions, lens, type_id, _game.open_region, _refocus, _pick, open_register_type, need_warned, _leave)
 		if _refocus != "about":
 			_refocus = ""
 	else:
@@ -243,9 +245,8 @@ func _refresh() -> void:
 				_body.add_child(_opened(ns, regions, region, access, sites.get(region.id, [])))
 	_about(ns, regions)
 	if _overlay != null:
-		var type_id := NeedLens.type_of(_game.measure)
-		_overlay.set_tint(NeedLens.rows(ns, _loader, regions, type_id) if lens else RegionTint.rows(_state, ns, regions, access, _game.measure))
-		_overlay.set_hatch(NeedLens.hatched(ns, _loader, type_id) if lens else [])
+		_overlay.set_tint(NeedLens.tint(lens, regions) if not lens.is_empty() else RegionTint.rows(_state, ns, regions, access, _game.measure))
+		_overlay.set_hatch(NeedLens.hatched(lens) if not lens.is_empty() else [])
 		_overlay.select(_game.open_region)
 
 
@@ -288,11 +289,14 @@ func _leave(type_id: String, region_id: String) -> void:
 func open_lens_at(type_id: String, region_id: String) -> bool:
 	if not NeedLens.types(_loader, _state.player().id).has(type_id):
 		return false
-	var before: String = _game.measure
+	# A refused open leaves the tab as it was: open_region_at clears the city and the fund's refusal first.
+	var before: Array = [_game.measure, _game.city_id, _game.fund_refusal]
 	_game.measure = NeedLens.measure_of(type_id)
 	if open_region_at(region_id):
 		return true
-	_game.measure = before
+	_game.measure = before[0]
+	_game.city_id = before[1]
+	_game.fund_refusal = before[2]
 	return false
 
 

@@ -137,7 +137,7 @@ func setup(map, region_ids: Array, rings: Dictionary, holed := {}) -> void:
 	# The figure points are static geometry: found once, here, never in a frame.
 	for id in _shapes:
 		_anchor(id)
-	queue_redraw()
+	_redraw()
 
 
 func set_avoid(points: Dictionary) -> void:
@@ -261,7 +261,7 @@ func _screen_transform() -> Transform2D:
 func set_tint(rows: Dictionary) -> void:
 	_tint = rows
 	_layout_rev += 1
-	queue_redraw()
+	_redraw()
 
 
 ## The regions drawn hatched, not solid (a build under way there).
@@ -269,7 +269,13 @@ func set_hatch(ids: Array) -> void:
 	_hatched.clear()
 	for id in ids:
 		_hatched[String(id)] = true
+	_redraw()
+
+
+## The overlay and its stripes together: the stripes are a child canvas, which does not redraw with its parent.
+func _redraw() -> void:
 	queue_redraw()
+	_hatch.queue_redraw()
 
 
 func is_hatched(region_id: String) -> bool:
@@ -355,7 +361,7 @@ func _process(_delta: float) -> void:
 	var key := [_map.lonlat_to_screen(0.0, 0.0), _map.lonlat_to_screen(1.0, 1.0), size]
 	if key != _last_key:
 		_last_key = key
-		queue_redraw()
+		_redraw()
 
 
 func _draw() -> void:
@@ -368,7 +374,6 @@ func _draw() -> void:
 			draw_set_transform_matrix(t)
 			draw_mesh(_shapes[id]["mesh"], null, Transform2D.IDENTITY, fill)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
-	_hatch.queue_redraw()
 	if _shapes.has(selected):
 		for ring: PackedVector2Array in _shapes[selected]["rings"]:
 			var pts := t * ring

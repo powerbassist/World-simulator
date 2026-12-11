@@ -64,10 +64,16 @@ static func panel(main) -> Control:
 		register.open_for(region_id)
 		main._windows.open("register")
 	# The need lens's Build here: the register on the lens's own type, not the first the region holds.
+	# While the warning's card waits, through the warning's own door (its bar and answers, the card's month);
+	# without one, the plain door.
 	tab.open_register_type = func(type_id: String, region_id: String) -> void:
-		register.open_for_type(type_id, region_id)
+		var month := RegisterWarning.warning_month(type_id, region_id, main)
+		if month >= 0:
+			register.open_from_warning(type_id, region_id, month)
+		else:
+			register.open_for_type(type_id, region_id)
 		main._windows.open("register")
-	tab.need_warned = RegisterWarning.live.bind(main)
+	tab.need_warned = func(type_id: String, region_id: String) -> bool: return RegisterWarning.warning_month(type_id, region_id, main) >= 0
 	tab.leave_need = func(type_id: String, region_id: String) -> void: register.warning_left.emit(type_id, region_id)
 	return tab
 

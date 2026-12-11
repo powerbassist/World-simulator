@@ -15,6 +15,7 @@ const UK = preload("res://src/sim/units_constants.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
 const UnitWarnings = preload("res://src/sim/unit_warnings.gd")
 const RegisterWarning = preload("res://src/ui/register_warning.gd")
+const NeedLensList = preload("res://src/ui/need_lens_list.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -23,6 +24,7 @@ var _overlay
 var _frame := 0
 var _type := ""
 var _banded: Array = []
+var _noop := func(..._args) -> void: pass
 
 
 func _init() -> void:
@@ -58,6 +60,7 @@ func _process(_delta: float) -> bool:
 			_check_open_at()
 		12:
 			_check_open_at_landed()
+			_check_list_edges()
 			_check_no_leave_without_a_card()
 			RegisterWarning.arrive(_main, {"units": [{"kind": UnitWarnings.KIND, "type": _type, "region": String(_banded[-1]), "figure": 1.0, "national": 2.0}]})
 			_panel.mark_dirty()
@@ -128,7 +131,9 @@ func _check_list() -> void:
 	if rows.size() < 2:
 		_fail("the lens list has %d rows" % rows.size())
 		return
-	var gap := NeedLens.gaps(ns, _main._loader, _type)
+	var gap := {}
+	for row in NeedLens.read(ns, _main._loader, _main._loader.regions[ns.id], _type)["rows"]:
+		gap[String(row["id"])] = float(row["gap"])
 	for i in rows.size() - 1:
 		if float(gap[rows[i].get_meta("lens_region")]) < float(gap[rows[i + 1].get_meta("lens_region")]) - 1e-9:
 			_fail("the list is not worst first at row %d" % i)
@@ -189,7 +194,7 @@ func _check_hatch() -> void:
 	var row = _row_of(String(_banded[0]))
 	if row == null or _door(row) != null or _opens(row) == null:
 		_fail("the building region's row has Build here, or no opening year")
-	elif not String(_opens(row).text).contains(str(NeedLens.year_of(UnitPrice.opens_at(ns.unit_programmes[0])))):
+	elif not String(_opens(row).text).contains(str(NeedLens.opens_year(UnitPrice.opens_at(ns.unit_programmes[0])))):
 		_fail("the row says '%s', not the opening year" % _opens(row).text)
 
 
@@ -210,6 +215,25 @@ func _check_open_at_landed() -> void:
 		_fail("the region is not the map's selected one")
 
 
+## An empty lens says so; the open region keeps a row even where it holds none of the type.
+func _check_list_edges() -> void:
+	var regions: Array = _main._loader.regions[_main._state.player().id]
+	var none := {"national": 1.0, "band": {}, "rows": [], "by_id": {}}
+	var box := VBoxContainer.new()
+	NeedLensList.build(box, _main._loader, regions, none, _type, "", "", _noop, _noop)
+	if box.find_children("*", "Label", true, false).filter(func(l): return l.text == tr("No region holds this.")).is_empty():
+		box.free()
+		_fail("a lens no region holds says nothing")
+		return
+	box.free()
+	var open := String(regions[0].id)
+	var kept := VBoxContainer.new()
+	NeedLensList.build(kept, _main._loader, regions, none, _type, open, "", _noop, _noop)
+	if kept.find_children("*", "Button", true, false).filter(func(b): return b.has_meta("lens_region") and b.get_meta("lens_region") == open).is_empty():
+		_fail("the open region has no row when it holds none of the type")
+	kept.free()
+
+
 ## "Leave it" is the warning's other answer, on the open row, and only while the card waits.
 func _check_no_leave_without_a_card() -> void:
 	if _leave_button() != null:
@@ -217,7 +241,7 @@ func _check_no_leave_without_a_card() -> void:
 
 
 func _check_leave_with_a_card() -> void:
-	if not RegisterWarning.live(_type, String(_banded[-1]), _main):
+	if RegisterWarning.warning_month(_type, String(_banded[-1]), _main) < 0:
 		_fail("premise: the warning's card did not arrive")
 	if _leave_button() == null:
 		_fail("no Leave it on the open, warned row")
@@ -226,7 +250,7 @@ func _check_leave_with_a_card() -> void:
 
 
 func _check_left() -> void:
-	if RegisterWarning.live(_type, String(_banded[-1]), _main):
+	if RegisterWarning.warning_month(_type, String(_banded[-1]), _main) >= 0:
 		_fail("Leave it left the warning's card waiting")
 	if _leave_button() != null:
 		_fail("Leave it stays on the row after it was taken")

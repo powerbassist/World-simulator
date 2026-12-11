@@ -88,13 +88,14 @@ static func _answered(main, w: Dictionary) -> bool:
 	return p.is_empty() or p.has("answer")
 
 
-## Whether the warning for a type in a region still waits as a card (the lens's Leave it shows only then).
-static func live(type_id: String, region: String, main) -> bool:
+## The month the warning for a type in a region came, while its card still waits; -1 once it is answered or gone
+## (the lens's Build here and Leave it go through the warning only then).
+static func warning_month(type_id: String, region: String, main) -> int:
 	var cards: Dictionary = main.get_meta(CARDS, {})
 	for card in cards.keys():
 		if String(cards[card]["subject"]) == SUBJECT + type_id + "|" + region and main._hud.inbox.lane_of(String(card)) != "":
-			return true
-	return false
+			return int(cards[card]["month"])
+	return -1
 
 
 ## "Leave it" on the register's bar answers the warning.
