@@ -278,8 +278,12 @@ func _chips(ns) -> void:
 func open_lens_at(type_id: String, region_id: String) -> bool:
 	if not NeedLens.types(_loader, _state.player().id).has(type_id):
 		return false
+	var before: String = _game.measure
 	_game.measure = NeedLens.measure_of(type_id)
-	return open_region_at(region_id)
+	if open_region_at(region_id):
+		return true
+	_game.measure = before
+	return false
 
 
 ## The map's click (regions_shell.gd): open the region's sheet without moving the map.
