@@ -77,7 +77,7 @@ static func people(body: Control, state, loader, on_door: Callable) -> void:
 		_row(body, Strings.t("Unrest"), Strings.t("%.0f of 100") % ns.unrest_pct, note, "society", on_door,
 			PanelKit.Tone.BAD if striking else PanelKit.Tone.DIM)
 	var ratio := 100.0 * Demography.dependency_ratio(ns)
-	_row(body, Strings.t("Retired per 100 workers"), "%.0f" % ratio,
+	_row(body, Strings.t("Retired per 100 of working age"), "%.0f" % ratio,
 		_since(ratio - 100.0 * Demography.start_dependency_ratio(ns), 0), "legislature", on_door)
 	_row(body, Strings.t("Inequality (Gini)"), Num.f(float(ns.gini_index) + Tax.gini_policy_offset(ns), 2), "", "finances", on_door)
 	_row(body, Strings.t("Energy imported"), "%s%%" % Num.f(ns.import_dependency_pct, 1),

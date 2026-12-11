@@ -26,7 +26,9 @@ static func fill(body: Control, state, loader, on_door: Callable) -> void:
 		var rows: Array = []
 		for sector in ordered:
 			rows.append({"label": Labels.sector(String(sector)), "value": 100.0 * float(ns.sector_output[sector]) / total})
-		ChartKit.bars(body, "", rows, {"unit": "%", "ink": true, "figure": func(v: float) -> String: return "%.0f" % v})
+		# No title of its own (the sheet's heading says it, each bar's figure is its share), and the kit's empty head goes too.
+		var shares := ChartKit.bars(body, "", rows, {"unit": "%", "ink": true, "figure": func(v: float) -> String: return "%.0f" % v})
+		shares.get_child(0).free()
 	_regions(body, loader, ns)
 	EconomyRows.foot(body, ["companies", "region"], on_door)
 
@@ -52,4 +54,4 @@ static func _regions(body: Control, loader, ns) -> void:
 			hi = v
 			richest = region.region_name
 	if hi > 0.0:
-		PanelKit.line(body, Strings.t("Output per head: %s x%s, %s x%s.") % [richest, Num.f(hi, 2), poorest, Num.f(lo, 2)])
+		PanelKit.line(body, Strings.t("Output per head against the nation's: %s x%s, %s x%s.") % [richest, Num.f(hi, 2), poorest, Num.f(lo, 2)])

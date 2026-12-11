@@ -86,6 +86,7 @@ func _build() -> void:
 	var chart := GrowthColumns.new()
 	left.add_child(chart)
 	chart.setup(GrowthCauses.months(_history, MONTHS_DRAWN), colours, names)
+	_cell(left, Strings.t("Columns: what pushes it, keyed at right."), UiTheme.CAPTION).autowrap_mode = TextServer.AUTOWRAP_WORD
 	_table(body, model, colours, names)
 
 
@@ -96,7 +97,7 @@ func _title(model: Dictionary) -> String:
 	var month := int(since["month"])
 	var when: String = DateText.month_long(month) if int(since["year"]) == int(model["now"]["year"]) \
 		else DateText.month_long_year(month, int(since["year"]))
-	return Strings.t("What drives growth · pp a year, since %s") % when
+	return Strings.t("What drives growth · pp a year, moved since %s") % when
 
 
 func _pick(id: String) -> void:
