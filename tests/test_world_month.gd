@@ -193,7 +193,7 @@ func _check_each_step_runs_its_system() -> void:
 	# Projects: a work under construction loses a month.
 	var work = null
 	for action in _loader.project_actions:
-		if String(action.effects.get("project", {}).get("op", "")) == "start":
+		if String(action.effects.get("project", {}).get("op", "")) == "start" and action.offered:
 			work = action
 			break
 	if work == null or not bool(Projects.execute(state, ns, _loader.project_actions, work).get("applied", false)):

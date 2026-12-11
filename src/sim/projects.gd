@@ -372,7 +372,7 @@ static func name_of(loader, project_id: String) -> String:
 static func available(state, ns, all_actions: Array) -> Array:
 	var out: Array = []
 	for action in all_actions:
-		if action.id == "":
+		if action.id == "" or not action.offered:
 			continue
 		if not _op_legal(ns, action):
 			continue

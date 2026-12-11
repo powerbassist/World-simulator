@@ -6,6 +6,7 @@
   "actions": [
     {
       "id": "start_high_speed_rail",
+      "offered": false,
       "name": "Build the High-Speed Rail Spine",
       "summary": "A new north-south passenger line, eight years of work and the largest single commitment a government of this country can sign. The cities it connects will be transformed. Whoever signs this will not be in office when the first train runs.",
       "preconditions": [

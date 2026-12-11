@@ -204,21 +204,21 @@ func _check_hit_test_avoids_the_roster(map) -> void:
 ## opens two windows.
 func _check_click_routes_to_the_project(map, state, loader) -> void:
 	var ns = state.player()
-	var start = _find_action(loader, "high_speed_rail", "start")
+	var start = _find_action(loader, "national_grid", "start")
 	if start == null:
-		_fail("high_speed_rail has no start action")
+		_fail("national_grid has no start action")
 		return
 	Projects.execute(state, ns, loader.project_actions, start)
 	map._refresh_markers()
 
 	var sites: Dictionary = loader.nations[state.player_nation_id].project_sites
-	if not sites.has("high_speed_rail"):
-		_fail("the player's nation has no high_speed_rail site")
+	if not sites.has("national_grid"):
+		_fail("the player's nation has no national_grid site")
 		return
-	var lonlat: Vector2 = sites["high_speed_rail"]
+	var lonlat: Vector2 = sites["national_grid"]
 	var screen: Vector2 = map._lonlat_to_screen(lonlat.x, lonlat.y)
 
-	if map._project_at_screen_point(screen) != "high_speed_rail":
+	if map._project_at_screen_point(screen) != "national_grid":
 		_fail("a point on the site did not hit its own marker")
 
 	var far: Vector2 = screen + Vector2(500, 500)
@@ -231,7 +231,7 @@ func _check_click_routes_to_the_project(map, state, loader) -> void:
 	map.nation_clicked.connect(func(nid: String): nations_seen.append(nid))
 
 	_click(map, screen)
-	if projects_seen != ["high_speed_rail"]:
+	if projects_seen != ["national_grid"]:
 		_fail("clicking a marker emitted %s" % str(projects_seen))
 	if not nations_seen.is_empty():
 		_fail("clicking a marker also emitted nation_clicked %s" % str(nations_seen))

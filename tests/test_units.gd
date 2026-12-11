@@ -104,14 +104,20 @@ func _test_the_projects_are_potential_rows() -> void:
 			_fail("project %s's potential row is not its own terms: %s" % [terms["project_id"], row])
 		if String(row["name"]) != String(terms["project_name"]):
 			_fail("project %s's potential row is named '%s'" % [terms["project_id"], row["name"]])
+	# The catalogue offers the works still on offer; a withdrawn one keeps its row (above)
+	# for a saved programme, and is not offered (test_projects.gd).
+	var offered := 0
+	for action in _loader.project_actions:
+		if String(action.effects["project"].get("op", "")) == "start" and action.offered:
+			offered += 1
 	var potential := 0
 	for row in Units.catalogue(_loader):
 		if String(row["payoff"]) == UK.PAYOFF_POTENTIAL:
 			potential += 1
 	if not Units.row(_loader, "no_such_type").is_empty():
 		_fail("an unknown id reads a row")
-	if starts == 0 or potential != starts:
-		_fail("%d projects, %d potential rows" % [starts, potential])
+	if starts == 0 or potential != offered:
+		_fail("%d projects on offer, %d potential rows in the catalogue" % [offered, potential])
 	var broken = ProjectAction.new()
 	broken.effects = {"project": {"op": "start", "project_id": "broken", "build_months": "soon"}}
 	var unpaid = ProjectAction.new()

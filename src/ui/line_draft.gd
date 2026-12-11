@@ -15,7 +15,7 @@ extends RefCounted
 const ElevationLoader = preload("res://src/core/loaders/elevation_loader.gd")
 const Region = preload("res://src/core/region.gd")
 const RouteSearch = preload("res://src/sim/route_search.gd")
-const RK = preload("res://src/sim/route_constants.gd")
+const Lines = preload("res://src/sim/lines.gd")
 const LK = preload("res://src/sim/lines_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 
@@ -235,7 +235,7 @@ func step(budget_usec: int) -> bool:
 		if left <= 0:
 			return false
 		if _running.is_empty() or _running[0] != next["key"]:
-			_running = [next["key"], _search.start({"points": [next["a"], next["b"]], "mode": RK.MODES[mode],
+			_running = [next["key"], _search.start({"points": [next["a"], next["b"]], "mode": Lines.search_mode(_loader, mode),
 				"home": _state.player_nation_id, "region_nation": _region_nation})]
 			continue
 		if _search.step(_running[1], left):

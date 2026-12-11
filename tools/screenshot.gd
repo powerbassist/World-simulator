@@ -31,7 +31,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open projects   (G3 S4 Public works "A calendrier": nothing building, every work on offer)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --works-full --open projects   (G3 S4 Public works: both slots taken, today, nothing can start)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --build --open budget
-##   godot --path "<repo>" --script res://tools/screenshot.gd -- --build --hover-project high_speed_rail
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --build --hover-project national_grid
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --campaign --open campaign
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --campaign --empty-chest --open campaign
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --campaign --open budget
@@ -4339,7 +4339,7 @@ func _break_ground(tick := true) -> void:
 	var starts: Array = []
 	for a in _main._loader.project_actions:
 		var terms: Dictionary = a.effects.get("project", {})
-		if String(terms.get("op", "")) == "start":
+		if String(terms.get("op", "")) == "start" and a.offered:  # a withdrawn work is not on offer
 			starts.append(a)
 	starts.sort_custom(func(x, y):
 		return (

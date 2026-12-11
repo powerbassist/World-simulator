@@ -47,7 +47,11 @@ static func catalogue(loader) -> Array:
 	var out: Array = []
 	for id in ids:
 		out.append(loader.unit_types[id])
-	out.append_array(loader.unit_potential)
+	# A work withdrawn from the offer keeps its row for row() (a saved programme is priced
+	# by it) and is not offered here (project_action.gd `offered`).
+	for p in loader.unit_potential:
+		if bool(p.get("offered", true)):
+			out.append(p)
 	return out
 
 

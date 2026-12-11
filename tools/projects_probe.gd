@@ -681,7 +681,7 @@ func _project_ids() -> Array:
 	var out: Array = []
 	for a in _loader.project_actions:
 		var terms: Dictionary = a.effects.get("project", {})
-		if String(terms.get("op", "")) == "start":
+		if String(terms.get("op", "")) == "start" and a.offered:  # a withdrawn work is no rung
 			out.append(String(terms.get("project_id", "")))
 	out.sort_custom(func(x, y): return _total_cost(String(x)) > _total_cost(String(y)))
 	return out

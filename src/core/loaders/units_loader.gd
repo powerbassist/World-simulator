@@ -359,7 +359,7 @@ static func potential_rows(actions: Array) -> Array:
 		out.append({"id": String(terms["project_id"]), "name": String(terms.get("project_name", "")),
 			"payoff": UK.PAYOFF_POTENTIAL, "quantity": 1, "build_months": int(terms["build_months"]),
 			"cost_pct_gdp": float(terms["cost_pct_gdp"]), "potential_growth_pct": float(terms["potential_growth_pct"]),
-			"range_width": 0.0, "overrun_odds": 0.0})
+			"range_width": 0.0, "overrun_odds": 0.0, "offered": bool(action.offered)})
 	return out
 
 
