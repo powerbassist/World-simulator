@@ -143,7 +143,15 @@ static func distances_from(graph: Dictionary, from_id: String) -> Dictionary:
 			var through: float = best_d + float(entry[1])
 			if not dist.has(other) or through < float(dist[other]):
 				dist[other] = through
-	return dist
+	# In the adjacency's order, not the order the search reached each region (#570 pass 3):
+	# a line can change which region the search reaches first without changing any
+	# distance, and a row kept from before the line must read as the row a full rebuild
+	# makes, key order included. No reader iterates a row; this is for the equality.
+	var out := {}
+	for region_id in adj:
+		if dist.has(region_id):
+			out[region_id] = dist[region_id]
+	return out
 
 
 ## Market potential: how much of the roster's output a region can reach, discounted

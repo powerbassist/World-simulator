@@ -58,6 +58,7 @@ func _init() -> void:
 	_test_the_campaign_month_reads_the_line()
 	_test_relocation_reads_the_line()
 	_test_the_rebuild_comes_in_units()
+	_test_a_dropped_month_is_freed()
 	_finish()
 
 
@@ -503,11 +504,39 @@ func _test_the_rebuild_comes_in_units() -> void:
 	if not state.region_graph.has("lines") or not is_same(Net._matrix_graph, state.region_graph):
 		_fail("the step ended without the new graph and its table installed")
 		return
-	var fresh: Dictionary = state.region_graph.duplicate(true)
-	for s in ["FR1", "FRJ", "FRI", "FRL"]:
-		if Net.distances_from(fresh, s) != Net._matrix_rows[s]:
-			_fail("row %s of the installed table differs from a fresh Dijkstra" % s)
+	# The whole table and the foreign sums, bits and key order, against a full rebuild of
+	# the same graph (#570 pass 3, TAKE 2): var_to_bytes() writes every float's bits and
+	# every dictionary in its insertion order.
+	var rows: Dictionary = Net._matrix_rows
+	var foreign: Dictionary = Net._foreign_rows
+	Net.forget(state.region_graph)
+	Net.warm(state.region_graph)
+	if var_to_bytes(rows) != var_to_bytes(Net._matrix_rows):
+		_fail("the table the units installed is not a full rebuild's (values, bits or key order)")
+	if var_to_bytes(foreign) != var_to_bytes(Net._foreign_rows):
+		_fail("the foreign sums the units installed are not a full rebuild's")
 
+
+## #570 pass 3, TAKE 1: a month dropped while its Units step still has units queued (a
+## load or a quit while the month closes) is freed: no unit holds its month.
+func _test_a_dropped_month_is_freed() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	Net.warm(state.region_graph)
+	var p := _line(state, "high_speed", ["FR1_paris", "FRJ_toulouse"], [680.0], [])
+	p["months_left"] = 1
+	var month = WorldMonth.begin(state, _loader)
+	var at := WorldMonth.STEPS.find("Units")
+	# One unit in: the programmes have run and the relink, the unit that queues the
+	# rows on its month, waits.
+	while month.step < at or (month.step == at and (not month.running or month.unit < 1)):
+		WorldMonth.run_unit(month)
+	if month.step != at or month.units.size() != 1:
+		_fail("premise: the month is not inside its Units step with the relink queued")
+		return
+	var held: WeakRef = weakref(month)
+	month = null
+	if held.get_ref() != null:
+		_fail("a month dropped mid-step is still alive: a queued unit holds it")
 
 func _fail(message: String) -> void:
 	_failures.append(message)

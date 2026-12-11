@@ -420,11 +420,18 @@ static func _step(month: Month, step: String) -> Array:
 		# unit, a frame apart in real time, and installed with the graph at the step's end.
 		# Inside the month, not after it: the next month reads the graph from its Access
 		# step on, and a table still unbuilt there would be built whole, in one frame.
+		# The units hold the month weakly: a unit queued on the month that held the month
+		# would be a reference cycle, leaked with the whole state when a month is dropped
+		# mid-step (a load or a quit while it closes; #570 pass 3, TAKE 1).
 		"Units":
-			return [
-				func() -> void: month.report["units"] = UnitBuild.tick_month(state, loader),
-				func() -> void: month.units.append_array(LineLinks.relink_units(state, loader)),
-			]
+			var report: Dictionary = month.report
+			var held: WeakRef = weakref(month)
+			var programmes := func() -> void: report["units"] = UnitBuild.tick_month(state, loader)
+			var relink := func() -> void:
+				var m = held.get_ref()
+				if m != null:
+					m.units.append_array(LineLinks.relink_units(state, loader))
+			return [programmes, relink]
 		# V5.3 a: the regional development funds, a month on, and their bill -- after
 		# Budget like Projects', so a fund opened this month bills next month (the
 		# deficit is a precondition field; the bill -> deficit -> precondition loop).
