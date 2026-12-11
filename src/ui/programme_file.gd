@@ -62,7 +62,7 @@ static func held_press(main) -> bool:
 	if offer_seen(main) or offer(main).is_empty():
 		return false
 	if main._map_view.is_placing():  # the Folder would open over a live reticle
-		main._cancel_placement()
+		main._station.close()
 	open(main)
 	return true
 

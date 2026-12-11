@@ -88,12 +88,6 @@ signal city_clicked(city_id: String)
 ## can only read to the nearest legend stop is a ramp they cannot read.
 signal nation_hovered(nation_id: String)
 
-## V2.8. The point the player picked, in lon/lat. NOT a region id: this file holds no
-## geometry lookup and must not learn one -- src/ui/main.gd resolves it through
-## Region.region_at_lonlat(), which is also what keeps _plant_at_screen_point() free
-## of region_rings and tests/test_map_plants.gd able to say so from the source.
-signal map_point_picked(lon: float, lat: float)
-
 ## A plant glyph was clicked -- V2.8. main.gd opens the Energy window on it, the
 ## project marker's route one pass over.
 signal plant_clicked(plant_id: String)
@@ -102,11 +96,8 @@ signal region_clicked(region_id: String)
 ## lon/lat -> region id or "": set by the regions shell while the Regions tab is open.
 var region_picker := Callable()
 
-## PLACEMENT MODE IS EXCLUSIVE AND SINGLE-SHOT. Exclusive because a click meant to
-## site a station must not also open the nation panel -- one press, one thing.
-## Single-shot because an armed mode that survives its own click is a mode the player
-## has to remember to leave, and the one thing worse than a station in the wrong
-## region is a second station in it.
+## Whether a station is being placed: the reticle at the pointer, and the panels that must
+## not open over it read is_placing(). The clicks are station_layer.gd's.
 var _placing: bool = false
 
 
@@ -944,14 +935,6 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
-				# PLACEMENT MODE INTERCEPTS THE PRESS ITSELF, before the drag
-				# bookkeeping: a click that sites a station is not the first half
-				# of a pan, and the test drives exactly this event.
-				if _placing:
-					var pt := _screen_to_lonlat(event.position)
-					end_placement()
-					map_point_picked.emit(pt.x, pt.y)
-					return
 				_dragging = true
 				_drag_moved = 0.0
 				_last_mouse_pos = event.position
