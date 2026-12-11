@@ -38,6 +38,9 @@ static func sheet(parent: Control, state, spec: Dictionary, on_door: Callable) -
 		{"unit": Strings.t(String(spec["unit"])), "min_span": spec["span"], "zero": spec["zero"], "ink": true})
 	box.get_child(0).free()  # the kit's own title: the sheet's heading names the chart already
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The page's spare height (a short workspace never has any; a tall one does) goes to the lines, which read better taller.
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.get_child(0).size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if values.size() >= 2:
 		var change := values[-1] - values[0]
 		var tone := PanelKit.Tone.DIM

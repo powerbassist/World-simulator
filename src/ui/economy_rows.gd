@@ -40,18 +40,20 @@ static func finances(body: Control, state, loader, on_door: Callable) -> void:
 		var last: Dictionary = state.history[-1]
 		var revenue := float(last.get("total_revenue_pct_gdp", 0.0))
 		var spending := float(last.get("total_spending_pct_gdp", 0.0))
-		ChartKit.bars(body, Strings.t("Revenue and spending, % of GDP"), [
+		ChartKit.bars(body, Strings.t("Revenue and spending"), [
 			{"label": Strings.t("Revenue"), "value": revenue}, {"label": Strings.t("Spending"), "value": spending}],
 			{"unit": "%", "gap": true})
-		PanelKit.line(body, Strings.t("The gap is %s%% of GDP.") % Num.f(absf(spending - revenue), 1))
+		PanelKit.line(body, Strings.t("Gap: %s%% of GDP.") % Num.f(absf(spending - revenue), 1))
 	PanelKit.line(body, Strings.t("Debt service costs %s%% of GDP.") % Num.f(ns.debt_service_pct_gdp, 1))
 	# Never silent, the dependency ratio's rule: every game has a rating and a borrowing rate from the first frame. Red once
 	# the rating has fallen out of the band the anchor sits in; the anchor is computed, so a content edit cannot call a
 	# normal rating a downgrade.
 	var rating: String = Credit.rating(ns)
-	PanelKit.line(body, Strings.t("Rated %s. Borrowing at %s%%, %s on the anchor.") % [
-		rating, Num.f(Credit.yield_pct(ns), 2), Num.fs(Credit.spread_pct(ns), 2),
-	], PanelKit.Tone.BAD if rating != Credit.rating_for(EconomyK.DEBT_REAL_RATE_PCT) else PanelKit.Tone.DIM)
+	var spread := Num.fs(Credit.spread_pct(ns), 2)
+	var rated := Strings.t("Rated %s. Borrowing at %s%%, %s on the anchor.") % [rating, Num.f(Credit.yield_pct(ns), 2), spread]
+	if is_zero_approx(snappedf(Credit.spread_pct(ns), 0.01)):
+		rated = Strings.t("Rated %s. Borrowing at %s%%, on the anchor.") % [rating, Num.f(Credit.yield_pct(ns), 2)]
+	PanelKit.line(body, rated, PanelKit.Tone.BAD if rating != Credit.rating_for(EconomyK.DEBT_REAL_RATE_PCT) else PanelKit.Tone.DIM)
 	foot(body, ["finances"], on_door)
 
 
@@ -62,7 +64,7 @@ static func people(body: Control, state, loader, on_door: Callable) -> void:
 	body.add_theme_constant_override("separation", 2)
 	# Two decimals on a drift that reaches a few hundredths, one on a level: V1.6b's lesson, kept.
 	_row(body, Strings.t("Inflation"), "%s%%" % Num.f(ns.inflation_pct, 1),
-		Strings.t("%s since the start") % Num.fs(Inflation.inflation_deviation(ns), 2), "finances", on_door)
+		_since(Inflation.inflation_deviation(ns), 2), "finances", on_door)
 	if ns.unrest_pct > 0.05:
 		var striking: bool = ns.unrest_pct >= UnrestK.UNREST_THRESHOLD_PCT
 		var note := Strings.t("Past the point where the unions organise.") if striking else Strings.t("Organised action at %.0f.") % UnrestK.UNREST_THRESHOLD_PCT
@@ -74,12 +76,20 @@ static func people(body: Control, state, loader, on_door: Callable) -> void:
 		_row(body, Strings.t("Unrest"), Strings.t("%.0f of 100") % ns.unrest_pct, note, "society", on_door,
 			PanelKit.Tone.BAD if striking else PanelKit.Tone.DIM)
 	var ratio := 100.0 * Demography.dependency_ratio(ns)
-	_row(body, Strings.t("Retired per 100 of working age"), "%.0f" % ratio,
-		Strings.t("%+.0f since the start") % (ratio - 100.0 * Demography.start_dependency_ratio(ns)), "society", on_door)
+	_row(body, Strings.t("Retired per 100 workers"), "%.0f" % ratio,
+		_since(ratio - 100.0 * Demography.start_dependency_ratio(ns), 0), "society", on_door)
 	_row(body, Strings.t("Inequality (Gini)"), Num.f(float(ns.gini_index) + Tax.gini_policy_offset(ns), 2), "", "finances", on_door)
 	_row(body, Strings.t("Energy imported"), "%s%%" % Num.f(ns.import_dependency_pct, 1),
-		Strings.t("%s since the start") % Num.fs(Energy.dependency_deviation_pct(ns, loader), 2), "energy", on_door)
+		_since(Energy.dependency_deviation_pct(ns, loader), 2), "energy", on_door)
 	_row(body, Strings.t("Population"), Strings.t("%sM") % Num.f(ns.population / 1_000_000.0, 1), "", "", on_door)
+
+
+## What a level moved by since the game began; a drift that prints as zero says so ("+0.00" reads as a figure that
+## moved by nothing worth a sign).
+static func _since(change: float, places: int) -> String:
+	if is_zero_approx(snappedf(change, pow(10.0, -places))):
+		return Strings.t("Unchanged")
+	return Strings.t("%s since the start") % Num.fs(change, places)
 
 
 ## A row: name and value on a line with its door, what it moved by under them.

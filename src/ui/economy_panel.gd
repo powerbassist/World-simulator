@@ -34,14 +34,15 @@ func _ready() -> void:
 	add_child(scroll)
 	var root := VBoxContainer.new()
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# The page is at least as tall as its dock: the last row of sheets takes what the others leave, so there is no empty
+	# The page is at least as tall as its dock: the chart sheets take what the rows leave, so there is no empty
 	# band above the time bar (the spec's fit rule) and a taller page scrolls.
 	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_theme_constant_override("separation", UiTheme.GAP_PANE)
 	scroll.add_child(root)
-	root.add_child(PanelCharts.new(self, PanelCharts.ECONOMY))
+	var charts := PanelCharts.new(self, PanelCharts.ECONOMY)
+	charts.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(charts)
 	_rows = HBoxContainer.new()
-	_rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_rows.add_theme_constant_override("separation", UiTheme.GAP_PANE)
 	root.add_child(_rows)
 

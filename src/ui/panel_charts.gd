@@ -82,6 +82,7 @@ func _build(state) -> void:
 		ECONOMY:
 			var top := HBoxContainer.new()
 			top.add_theme_constant_override("separation", UiTheme.GAP_PANE)
+			top.size_flags_vertical = Control.SIZE_EXPAND_FILL  # the page's spare height is the lines' (economy_panel.gd)
 			add_child(top)
 			var to_door := func(id: String) -> void: _panel.emit_signal("tab_requested", id)
 			for spec in EconomySheets.SHEETS:
