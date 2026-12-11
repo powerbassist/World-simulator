@@ -219,14 +219,14 @@ func _check_hotkeys_only_below_scenes() -> void:
 func _check_placement_is_a_layer() -> void:
 	var stack = _main._stack
 	_main._windows.open("energy")
-	_main._on_energy_order_armed("stack_test_action")
+	_main._station.open("stack_test_action")
 	if stack.top() != ScreenStack.PLACEMENT:
 		_fail("an armed placement is not the top layer (top %d)" % stack.top())
 	_press(KEY_B)
 	if _main._windows.is_open("finances"):
 		_fail("a panel hotkey opened a window while a placement was armed")
 	_press(KEY_ESCAPE)
-	if _main._armed_energy_action != "":
+	if _main._station.is_open():
 		_fail("Escape did not cancel the armed placement")
 	# V5.1-d1a (G6): arming put the workspace away, so the map is what is left.
 	if stack.top() != ScreenStack.MAP:
