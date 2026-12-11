@@ -1,7 +1,7 @@
 extends Node
 
 ## V5.4d card I2: drawing a line (flow B, the line follows you). It opens the draft, its map
-## layer and its sheet, holds the screen stack's placement rank as today's placement does,
+## layer and its sheet, holds the screen stack's placement rank as station_mode.gd does,
 ## runs the search in its frame budget, and tables the finished line in the finance bill.
 ## Made by regions_shell.gd: main.gd is at its size ratchet.
 
@@ -55,6 +55,7 @@ func open() -> void:
 	if grid.is_empty():
 		push_error("line_mode: %s" % [errors])
 		return
+	_main._station.close()
 	_main._windows.close_all()
 	draft = LineDraft.new(_main._loader, _main._state, grid)
 	layer = LineLayer.new()
@@ -64,6 +65,7 @@ func open() -> void:
 	sheet.setup(_main._loader, _main._state, draft)
 	var area: Control = _main._hud.inbox.get_parent()
 	area.add_child(sheet)
+	layer.sheet = sheet
 	sheet.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 	sheet.offset_left = -Inbox.WIDTH
 	_key = _map_key()
@@ -151,14 +153,10 @@ func _process(_delta: float) -> void:
 		return
 	_main._hud.inbox.visible = false
 	_main._hud.map_legend.visible = false
-	# The energy panel armed an order meanwhile: the map is its.
-	if _main._map_view.is_placing():
-		close()
-		return
 	draft.step(BUDGET_USEC)
-	# The price and the opening years are read against today.
+	# The price and the opening years are read against today, once its month has closed.
 	var month: int = _main._state.year * 12 + _main._state.month
-	if month != _month:
+	if month != _month and not _main._month_runner.running():
 		_month = month
 		_drawn = -1
 	if draft.revision != _drawn:

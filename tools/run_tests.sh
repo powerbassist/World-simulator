@@ -30,6 +30,7 @@ tests=(
   tests/test_line_register_ui.gd
   tests/test_line_draft.gd
   tests/test_line_mode.gd
+  tests/test_station_sheet.gd
   tests/test_works_page.gd
   tests/test_region_sheet.gd
   tests/test_region_map.gd

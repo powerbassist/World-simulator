@@ -6,7 +6,8 @@ extends SceneTree
 ## The author's live gate, two placement bugs:
 ##   N1 -- a wind farm ordered off France (the Gulf of Lion) read `ns.nation_name`,
 ##   a field NationState does not have; the editor's debugger broke on it and the game
-##   froze. A refused point must say "Not your ground" through the loader's name.
+##   froze. A refused point is said at the pointer, through the loader's name
+##   (tests/test_station_sheet.gd), and takes no pin; here, the sea.
 ##   N2 -- "the target marker ... dont update when mouse moves, only when zoom moves":
 ##   the reticle was drawn in the map's own _draw, which a mouse move never redraws
 ##   (a full redraw is ~73 ms). It follows the pointer now, as its own node.
@@ -14,7 +15,6 @@ extends SceneTree
 var _failures: Array[String] = []
 var _main
 var _frame := 0
-var _cards_before := 0
 var _map
 
 
@@ -42,22 +42,11 @@ func _process(_delta: float) -> bool:
 	return false
 
 
-func _action_id() -> String:
-	for a in _main._loader.energy_actions:
-		return String(a.id)
-	return ""
-
-
 func _check_a_point_in_the_sea() -> void:
-	var action_id := _action_id()
-	if action_id == "":
-		_fail("no energy action to arm")
-		return
-	_main._armed_energy_action = action_id
-	var before: int = _main._hud.inbox.card_count()
-	_main._on_map_point_picked(4.163, 42.719)  # the Gulf of Lion
-	if _main._hud.inbox.card_count() != before + 1:
-		_fail("a point in the sea left no 'Not your ground' card (cards %d -> %d)" % [before, _main._hud.inbox.card_count()])
+	_main._station.open(String(_main._loader.energy_actions[0].id))
+	if not _main._station.place(Vector2(4.163, 42.719)).is_empty():  # the Gulf of Lion
+		_fail("a point in the sea has a price")
+	_main._station.close()
 
 
 func _arm_and_move(at: Vector2) -> void:

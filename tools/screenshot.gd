@@ -65,6 +65,9 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --bid --open companies
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --failing --open companies
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open energy --arm-energy
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open energy --arm-energy --station pin --zoom 5 --center 2.5 46.5   (the station sheet, a pin placed, the pointer pricing another place)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open energy --arm-energy --station abroad --zoom 5 --center 2.5 46.5   (the same, the pointer over foreign ground)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open energy --arm-energy --station edge --zoom 5 --center 2.5 46.5   (the same, the pointer in Alsace just left of the sheet: the tag flips)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --consequence
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --election --polls-closed
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --pause-menu
@@ -863,6 +866,8 @@ var _programmes := false
 var _line := false
 ## V5.4d I2: "start", "live" or "whole" -- a line being drawn.
 var _draw_line := ""
+## "pin", "abroad" or "edge": a place picked on the armed station sheet, the pointer elsewhere.
+var _station := ""
 ## V5.1-d1a (G6): the energy tab's first order armed, through the panel's own signal.
 var _arm_energy := false
 ## V5.1-d1b (G10): a quiet event answered through the Events window, then its month
@@ -1032,6 +1037,18 @@ func _stage_draw_line() -> void:
 				node._tag()
 			return
 	push_error("screenshot: --draw-line found no line mode")
+
+
+## The armed station sheet with a place picked (Lyon) and the pointer on another, or abroad (Turin).
+func _stage_station() -> void:
+	var map = _main._map_view
+	var at := func(lon: float, lat: float) -> Vector2: return map.lonlat_to_screen(lon, lat)
+	_main._station._on_clicked(at.call(4.83, 45.76))
+	var move: Vector2 = at.call(7.68, 45.07) if _station == "abroad" else at.call(-1.7, 48.1)
+	if _station == "edge":
+		map.pan_by(Vector2(_main._station.sheet.global_position.x - 30.0 - at.call(7.7, 48.55).x, 0.0))
+		move = at.call(7.7, 48.55)
+	_main._station._on_hovered(move)
 
 
 ## A two-section high-speed line, tabled and voted, its overrun posted: the register's line row (V5.4d).
@@ -1415,6 +1432,8 @@ func _init() -> void:
 			_draw_line = args[i + 1]
 		elif args[i] == "--programmes":
 			_programmes = true
+		elif args[i] == "--station" and i + 1 < args.size():
+			_station = args[i + 1]
 		elif args[i] == "--arm-energy":
 			_arm_energy = true
 		elif args[i] == "--consequence":
@@ -2117,6 +2136,8 @@ func _apply_view() -> void:
 			card.fold_button.pressed.emit()
 	if _arm_energy and not _main._loader.energy_actions.is_empty():
 		_main._energy_panel.order_armed.emit(String(_main._loader.energy_actions[0].id))
+	if _station != "":
+		_stage_station()
 	if _consequence:
 		_answer_and_close_the_month()
 	if _layer != "":

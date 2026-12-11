@@ -54,8 +54,6 @@ var _title: Label
 var _refocus := ""
 ## Screen 6, slice 2: the map overlay this tab tints (map_regions.gd, set by regions_shell.gd).
 var _overlay
-## Re-binds the overlay to the nation a setup() brings (regions_shell.gd sets it).
-var rebind: Callable
 ## Opens the construction register on a region (regions_shell.gd sets it).
 var open_register: Callable
 ## V5.4d: opens the "New line" sheet (line_mode.gd), the same wiring.
@@ -97,11 +95,6 @@ func setup(state, loader) -> void:
 	_state = state
 	_loader = loader
 	_dirty = true
-	# A setup() after the first is a load: the discarded game's picks go with it -- a new state,
-	# so a field added later cannot survive one.
-	_game = RegionState.new()
-	if rebind.is_valid():
-		rebind.call()
 
 
 func attach(windows, map) -> void:

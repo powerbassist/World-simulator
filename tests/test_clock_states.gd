@@ -181,7 +181,7 @@ func _close() -> void:
 		"phone":
 			PhoneDriver.dialog_of(_main).close()
 		"placing":
-			_main._cancel_placement()
+			_main._station.close()
 	_layer = ""
 
 
