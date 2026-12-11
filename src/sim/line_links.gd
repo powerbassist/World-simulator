@@ -56,16 +56,32 @@ static func graph_for(state, loader) -> Dictionary:
 	return g
 
 
-## The month's re-read, WorldMonth's Units step: a new link installs the new graph and
-## hands the network its table by the decrease-only update (Net.extend), so the month a
-## section opens pays a few table passes, not a rebuild. Nothing when nothing changed.
+## The month's re-read, WorldMonth's Units step, whole: a new link installs the new graph
+## with its table (Net.extend). Nothing when nothing changed.
 static func relink(state, loader) -> void:
+	for unit in relink_units(state, loader):
+		(unit as Callable).call()
+
+
+## The same re-read as units the month runs one at a time, a frame apart when the clock
+## runs in real time (src/ui/month_runner.gd): one Dijkstra row each, ~10-15 ms, then the
+## install, which swaps the table and the graph together. Rows are built over the new graph
+## into a plan nothing reads until then: a reader between two units (none runs inside a
+## step) would see the old graph whole. [] when nothing changed; the read of the links
+## themselves is this call, a few ms.
+static func relink_units(state, loader) -> Array:
 	var rows := links(state, loader)
 	if rows == state.region_graph.get("lines", []):
-		return
+		return []
 	var g := graph_for(state, loader)
-	Net.extend(state.region_graph, g)
-	state.region_graph = g
+	var p := Net.plan(state.region_graph, g)
+	var units: Array = []
+	for region_id in p["todo"]:
+		units.append(func() -> void: Net.build_row(g, p, String(region_id)))
+	units.append(func() -> void:
+		Net.install(g, p)
+		state.region_graph = g)
+	return units
 
 
 static func _links_of(state, loader, p: Dictionary, best: Dictionary) -> void:

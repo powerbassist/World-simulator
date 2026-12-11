@@ -415,9 +415,16 @@ static func _step(month: Month, step: String) -> Array:
 		# Budget.project() also runs: a forecast's copy would install its own graph in the
 		# network's one cached table. So a forecast does not see a section opening inside
 		# its horizon; it sees every section already open.
+		#
+		# In units (#570 pass 3): the table's rows a new link changes are rebuilt one a
+		# unit, a frame apart in real time, and installed with the graph at the step's end.
+		# Inside the month, not after it: the next month reads the graph from its Access
+		# step on, and a table still unbuilt there would be built whole, in one frame.
 		"Units":
-			month.report["units"] = UnitBuild.tick_month(state, loader)
-			LineLinks.relink(state, loader)
+			return [
+				func() -> void: month.report["units"] = UnitBuild.tick_month(state, loader),
+				func() -> void: month.units.append_array(LineLinks.relink_units(state, loader)),
+			]
 		# V5.3 a: the regional development funds, a month on, and their bill -- after
 		# Budget like Projects', so a fund opened this month bills next month (the
 		# deficit is a precondition field; the bill -> deficit -> precondition loop).

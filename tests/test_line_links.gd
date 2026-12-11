@@ -57,6 +57,7 @@ func _init() -> void:
 	_test_the_booking_reads_the_line()
 	_test_the_campaign_month_reads_the_line()
 	_test_relocation_reads_the_line()
+	_test_the_rebuild_comes_in_units()
 	_finish()
 
 
@@ -472,6 +473,40 @@ func _principal(region_id: String) -> String:
 		if String(r.id) == region_id:
 			return String(r.cities[0].id)
 	return ""
+
+
+## #570 pass 3: the month that opens a trunk line rebuilds its table one row a unit (the
+## month runner puts a frame between units), keeps the old graph whole until the step's
+## last unit installs the new one with its table, and ends where the whole relink ends.
+func _test_the_rebuild_comes_in_units() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	Net.warm(state.region_graph)
+	var old: Dictionary = state.region_graph
+	var p := _line(state, "high_speed", ["FR1_paris", "FRI_bordeaux", "FRJ_toulouse"], [560.0, 245.0], [])
+	p["months_left"] = 1
+	var month = WorldMonth.begin(state, _loader)
+	var at := WorldMonth.STEPS.find("Units")
+	while month.step < at:
+		WorldMonth.run_unit(month)
+	var units := 0
+	var worst := 0
+	while month.step == at:
+		if month.running and not is_same(state.region_graph, old) and not month.units.is_empty():
+			_fail("the graph changed before the step's last unit: a reader between two units sees a half-built table")
+		var t := Time.get_ticks_usec()
+		WorldMonth.run_unit(month)
+		worst = maxi(worst, Time.get_ticks_usec() - t)
+		units += 1
+	print("test_line_links: the opening month's Units step in %d units, the longest %d ms" % [units, worst / 1000])
+	if units < 100:
+		_fail("a trunk line's table came in %d units: the rebuild is not spread" % units)
+	if not state.region_graph.has("lines") or not is_same(Net._matrix_graph, state.region_graph):
+		_fail("the step ended without the new graph and its table installed")
+		return
+	var fresh: Dictionary = state.region_graph.duplicate(true)
+	for s in ["FR1", "FRJ", "FRI", "FRL"]:
+		if Net.distances_from(fresh, s) != Net._matrix_rows[s]:
+			_fail("row %s of the installed table differs from a fresh Dijkstra" % s)
 
 
 func _fail(message: String) -> void:
