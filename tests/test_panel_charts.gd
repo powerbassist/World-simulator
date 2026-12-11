@@ -48,6 +48,7 @@ func _process(_delta: float) -> bool:
 		9:
 			_check_lines("economy", 3)
 			_check_revenue_against_spending()
+			_check_year_lines()
 			_check_growth_door()
 			_main._windows.open("legislature")
 		13:
@@ -113,18 +114,31 @@ func _check_lines(id: String, want: int) -> void:
 		_fail("%s holds %d line charts, %d with a line, after four months (want %d)" % [id, lines.size(), drawn, want])
 
 
-## Moved here with the Budget tab (Finances slice 5): the term's revenue against its spending, two series, ending at the
-## history's last month.
+## Public finances draws the month's revenue against its spending as two bars with the gap outlined (R1: the term's
+## two flat lines left), the history's last month, never computed here.
 func _check_revenue_against_spending() -> void:
-	var charts := _charts("economy")
-	var flows: Array = _all(charts, ChartLine).filter(func(c) -> bool: return c._series.size() == 2) if charts != null else []
+	var flows: Array = _all(_main._economy_panel, ChartBars).filter(func(c) -> bool: return c._rows.size() == 2)
 	var last: Dictionary = _main._state.history[-1]
 	if flows.size() != 1:
-		_fail("the economy has no revenue-against-spending line (%d two-series charts)" % flows.size())
+		_fail("the economy has no revenue-against-spending bars (%d two-row bar charts)" % flows.size())
 		return
-	var ends := [float(flows[0]._series[0]["values"][-1]), float(flows[0]._series[1]["values"][-1])]
+	var ends := [float(flows[0]._rows[0]["value"]), float(flows[0]._rows[1]["value"])]
 	if absf(ends[0] - float(last["total_revenue_pct_gdp"])) > 1e-9 or absf(ends[1] - float(last["total_spending_pct_gdp"])) > 1e-9:
-		_fail("the revenue-against-spending line ends at %s, not the history's revenue and spending" % [ends])
+		_fail("the revenue-against-spending bars read %s, not the history's revenue and spending" % [ends])
+	if not flows[0]._gap:
+		_fail("the revenue-against-spending bars do not mark the gap")
+
+
+## Each chart sheet draws one year (thirteen months, N3) of its measure in the text colour, ending at the history's last.
+func _check_year_lines() -> void:
+	var keys := ["growth_annual_pct", "unemployment_pct", "debt_to_gdp_pct"]
+	var lines := _all(_charts("economy"), ChartLine)
+	for i in keys.size():
+		var values: PackedFloat64Array = lines[i]._series[0]["values"]
+		if values.size() > 13 or absf(values[-1] - float(_main._state.history[-1][keys[i]])) > 1e-9:
+			_fail("the %s chart draws %d months ending at %s" % [keys[i], values.size(), values[-1]])
+		if not lines[i]._ink:
+			_fail("the %s chart is not in the text colour" % keys[i])
 
 
 ## The growth block's table reads the game's own month, and its first door (the trend's,

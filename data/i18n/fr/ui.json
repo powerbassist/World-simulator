@@ -66,7 +66,6 @@
   "Speed %d (%d)": "Vitesse %d (%d)",
   "Save and load (S)": "Enregistrer et charger (S)",
   "Pause menu (Esc)": "Menu pause (Échap)",
-  "ECONOMY — %s": "ÉCONOMIE — %s",
   "BILLS — %s": "PROJETS DE LOI — %s",
   "BILL BRIEFING — %s": "NOTE SUR LE PROJET DE LOI — %s",
   "Propose the bill": "Proposer le projet de loi",
@@ -95,7 +94,6 @@
   "Wants": "Attentes",
   "CREDITS": "CRÉDITS",
   "Approval": "Popularité",
-  "GDP": "PIB",
   "Unemployment": "Chômage",
   "Inflation": "Inflation",
   "Unrest": "Tensions",
@@ -228,14 +226,7 @@
   "Awaiting ratification at home.": "En attente de ratification dans les pays membres.",
   "Ratified.": "Ratifié.",
   "Fell at ratification.": "Rejeté à la ratification.",
-  "ECONOMY": "ÉCONOMIE",
-  "LABOUR": "TRAVAIL",
-  "PUBLIC FINANCES": "FINANCES PUBLIQUES",
-  "OUTPUT BY SECTOR": "PRODUCTION PAR SECTEUR",
   "unemployment": "chômage",
-  "%.0f retired per 100 of working age, %+.0f since the start.": "%.0f retraités pour 100 actifs, %+.0f depuis le début.",
-  "Unrest %.0f of 100. %s": "Tensions sociales : %.0f sur 100. %s",
-  "Concentrated in %s%s.": "Concentration : %s%s.",
   "%s has served %d terms as %s, the most the constitution allows, and cannot stand again. The office passes to whoever wins the election you are not in.": "%s a accompli %d mandats de %s, le maximum permis par la Constitution, et ne peut se représenter. La fonction revient à celui ou celle qui remporte l'élection où vous n'êtes pas candidat.",
   "You have lost your office. This term is over.": "Vous avez perdu votre fonction. Ce mandat est terminé.",
   "All %d regions declared.": "Les %d régions ont rendu leur verdict.",
@@ -340,12 +331,7 @@
   "%s pts unemployment": "%s pt de chômage",
   "Backing it earns %s goodwill (+%s); opposing it costs %s; abstaining costs nothing.": "La soutenir rapporte %s de crédit (+%s) ; s'y opposer coûte %s ; s'abstenir ne coûte rien.",
   "You are paying %s%% of GDP in side-payments to this council (%d months left).": "Vous versez %s %% du PIB en compensations à ce Conseil (%d mois restants).",
-  "Unemployment floor %s%%.": "Plancher structurel : %s %%.",
-  "Population %sM.": "Population : %s M.",
-  "Inflation %s%%, %s since the start.": "Inflation : %s %%, %s depuis le début.",
-  "Debt %s%% of GDP.": "Dette : %s %% du PIB.",
   "Debt service costs %s%% of GDP.": "Le service de la dette coûte %s %% du PIB.",
-  "Imports %s%% of its energy, %s since the start.": "Importe %s %% de son énergie, %s depuis le début.",
   "Rated %s. Borrowing at %s%%, %s on the anchor.": "Notation : %s. Emprunte à %s %%, %s par rapport à la référence.",
   "Regions: %s produces x%s the national output per head, %s x%s.": "Régions : %s produit ×%s la production nationale par habitant, %s ×%s.",
   "Reach: %s sits x%s the national market, %s x%s.": "Débouchés : %s représente ×%s le marché national, %s ×%s.",
@@ -767,7 +753,6 @@
   "the pensions' quality": "la qualité des retraites",
   "trend growth": "la croissance tendancielle",
   "military capability": "la capacité militaire",
-  "Inequality (Gini) %s.": "Inégalités (Gini) %s.",
   "Share move applied": [
     "Déplacement de part appliqué",
     "Déplacements de part appliqués"
@@ -1080,5 +1065,8 @@
     "%d sièges"
   ],
   "The holder goes at once; the office stays vacant until you fill it.": "Le titulaire part aussitôt ; le portefeuille reste vacant jusqu'à ce que vous le pourvoyiez.",
-  "Majority": "Majorité"
+  "Majority": "Majorité",
+  "Public finances": "Finances publiques",
+  "Output by sector": "Production par secteur",
+  "People and prices": "Habitants et prix"
 }

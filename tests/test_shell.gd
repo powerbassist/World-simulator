@@ -417,7 +417,7 @@ func _check_panel_content() -> void:
 	windows.open("economy")
 	_main._economy_panel._process(0.0)
 	var economy_text := _collect_text(_main._economy_panel)
-	for heading in ["ECONOMY", "LABOUR", "PUBLIC FINANCES", "OUTPUT BY SECTOR"]:
+	for heading in ["PUBLIC FINANCES", "PEOPLE AND PRICES", "OUTPUT BY SECTOR"]:
 		if not economy_text.contains(heading):
 			_fail("economy panel has no '%s' section: %s" % [heading, economy_text])
 

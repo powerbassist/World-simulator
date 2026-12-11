@@ -21,6 +21,8 @@ const BACK := 0.004
 ## near the accent, or the other family, a hue may not come.
 const SLOTS := {"out": 3, "knock": 5}
 const NEAR_DEGREES := 30.0
+## N4 (the Economy spec, section 5): the smallest cause, in points a year, the lead sentence names.
+const NAMED := 0.05
 
 ## term -> its family, the screen its door opens ("" for none: the player has no
 ## lever there; Diplomacy opens with no nation picked and no verb), its name, and its name while it moves back toward zero. Whole
@@ -102,6 +104,47 @@ static func _since(history: Array, span: String, months_in_term: int) -> Diction
 		if not (history[i] as Dictionary).get("growth_terms", {}).is_empty():
 			return history[i]
 	return {}
+
+
+## The sentence the growth sheet opens on: growth against its trend, then the largest drag and the largest lift once each
+## is NAMED-sized. Whole sentences, one form per case, never a name glued to a fragment. "" with no terms.
+## "At its trend" is growth and trend printing the same (ZERO), the rule `points()` already holds.
+static func lead(model: Dictionary) -> String:
+	if model.is_empty():
+		return ""
+	var growth := float(model["growth"]["now"])
+	var trend := float((model["trend"] as Dictionary).get("now", 0.0))
+	var gap := growth - trend
+	var says := _signed(growth)
+	var first: String = Strings.t("Growth is %s%%, at its trend.") % says
+	if gap <= -ZERO:
+		first = Strings.t("Growth is %s%%, %s points under its trend of %s%%.") % [says, Num.f(-gap, 2), _signed(trend)]
+	elif gap >= ZERO:
+		first = Strings.t("Growth is %s%%, %s points over its trend of %s%%.") % [says, Num.f(gap, 2), _signed(trend)]
+	var drag := ""
+	var lift := ""
+	var worst := -NAMED
+	var best := NAMED
+	for family in model["families"]:
+		for row in family["rows"]:
+			var now := float(row["now"])
+			if now <= worst:
+				worst = now
+				drag = String(row["name"])  # i18n: row-ok worded by this file
+			elif now >= best:
+				best = now
+				lift = String(row["name"])  # i18n: row-ok worded by this file
+	if drag != "" and lift != "":
+		return first + " " + Strings.t("Biggest drag: %s. Biggest lift: %s.") % [drag, lift]
+	if drag != "":
+		return first + " " + Strings.t("Biggest drag: %s.") % drag
+	if lift != "":
+		return first + " " + Strings.t("Biggest lift: %s.") % lift
+	return first
+
+
+static func _signed(value: float) -> String:
+	return Num.f(value, 2).replace("-", "\u2212")
 
 
 ## A term's line name on Economy, as the player reads it ("Your rules on firms"): the one way to quote it elsewhere.

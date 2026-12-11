@@ -10,8 +10,9 @@ extends SceneTree
 ## no caption. And the panel's own balance said "deficit" over a signed balance,
 ## at one decimal against the bar's two, so even the right figure read different.
 ##
-## Pinned: every figure in the panel's headline carries its caption, and the
-## panel's balance prints exactly the top bar's text under the bar's own name.
+## Pinned: every figure on the page carries its caption, and the panel's balance prints exactly the top bar's text
+## under the bar's own name. R1 of the Economy spec: growth is no tile now, it is the title of its chart sheet, in the
+## strip's own text.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
@@ -46,14 +47,14 @@ func _process(_delta: float) -> bool:
 	if _frame == 2:
 		_panel._refresh()
 		_run()
-		# The headline's captions in French, at the largest text size (100 %): laid out
+		# The figures' captions in French, at the largest text size (100 %): laid out
 		# a frame later, each must still read on one line (an autowrapping
 		# caption in an unsized row can wrap word by word).
 		Strings.set_language("fr")
 		_panel._refresh()
 	elif _frame == 4:
-		for child in _labels(_panel._headline):
-			if child.theme_type_variation != UiTheme.FIGURE and child.get_line_count() > 1:
+		for child in _labels(_panel._rows):
+			if child.theme_type_variation == UiTheme.FIGURE_LABEL and child.get_line_count() > 1:
 				_fail("the headline caption '%s' wraps to %d lines in French" % [child.text, child.get_line_count()])
 		Strings.set_language("en")
 		_finish()
@@ -63,11 +64,9 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
 	var ns = _state.player()
 	var growth := StripReadings.growth_text(ns)
-	var growth_box = _figure_box(growth)
-	if growth_box == null:
-		_fail("the growth figure '%s' is not a captioned figure in the panel" % growth)
-	elif _caption(growth_box).is_empty():
-		_fail("the growth figure has no caption")
+	var titled := _labels(_panel).filter(func(l: Label) -> bool: return l.text.contains(growth) and l.text.begins_with(Strings.t("Growth, a year").to_upper()))
+	if titled.is_empty():
+		_fail("no sheet is titled with the strip's growth '%s'" % growth)
 
 	# One reading for both (the B10 pin, restored at #418 pass 2): the figure and its word.
 	var money: Dictionary = StripReadings.read("deficit", _state, _loader)
@@ -81,7 +80,8 @@ func _run() -> void:
 	# No headline figure left bare: every LEAD or FIGURE label holding a digit sits
 	# in a box with a caption.
 	for label in _labels(_panel):
-		if label.theme_type_variation in [UiTheme.FIGURE, UiTheme.LEAD] and _has_digit(label.text):
+		# A sentence (the growth sheet's lead) is its own caption.
+		if label.theme_type_variation in [UiTheme.FIGURE, UiTheme.LEAD] and _has_digit(label.text) and not label.text.ends_with("."):
 			if _caption(label.get_parent()).is_empty():
 				_fail("the headline figure '%s' has no caption" % label.text)
 

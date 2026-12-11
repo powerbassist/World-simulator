@@ -1,0 +1,2 @@
+Changed: The Economy screen is rebuilt on sheets: growth, unemployment and debt each draw their last year with today's figure in the title, then the growth causes open on one sentence saying where growth stands against its trend, then public finances, people and prices, and output by sector, with a door to the screen where each figure is moved.
+Removed: The Economy screen no longer opens on the GDP and growth tiles (the top strip shows both) or the term-long revenue and spending chart (the month's two bars and their gap replace it).

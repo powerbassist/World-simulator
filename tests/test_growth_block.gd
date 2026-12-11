@@ -20,6 +20,8 @@ const GrowthCauses = preload("res://src/ui/growth_causes.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const AccentRule = preload("res://src/ui/accent_rule.gd")
 const Num = preload("res://src/ui/num.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
+const Strings = preload("res://src/ui/strings.gd")
 
 const TERMS := ["trend", "gap", "demand", "external", "coercion", "firm", "regulation", "unrest",
 	"cycle", "inflation", "energy", "process", "clamp"]
@@ -42,6 +44,7 @@ func _init() -> void:
 	_check_no_baseline()
 	_check_names()
 	_check_colours()
+	_check_lead()
 	_state.history.assign(_history())
 	_state.player().months_in_term = 3
 	_panel = EconomyPanel.new()
@@ -77,16 +80,18 @@ func _process(_delta: float) -> bool:
 		10:
 			if not _words(_panel).contains("nothing in force"):
 				_fail("a family with no cause does not read 'nothing in force'")
-			_check_said_once(true)
+			_check_said_once()
+			_check_your_decisions_door()
 			_months_of(_history() + _history())
 		13:
-			_check_said_once(true)
+			_check_said_once()
+			_check_page_doors()
 			var trends := _words(_panel).count("over 6 months.")
 			if trends != 1:
 				_fail("%d six-month sentences under the charts, only the deficit's belongs" % trends)
 			_months_of(_history().slice(-1))
 		16:
-			_check_said_once(false)
+			_check_said_once()
 			# Months of history, one of them carrying the two figures: the charts still draw no line.
 			var thin := _history()
 			for entry in thin.slice(0, -1):
@@ -94,7 +99,7 @@ func _process(_delta: float) -> bool:
 				entry.erase("debt_to_gdp_pct")
 			_months_of(thin)
 		19:
-			_check_said_once(false)
+			_check_said_once()
 			_finish()
 	return false
 
@@ -189,6 +194,90 @@ func _check_names() -> void:
 		_fail("a negative gap is named '%s'" % names.get("gap"))
 
 
+## The growth sheet opens on one whole sentence: growth against its trend, then the biggest drag and the biggest lift
+## once each is 0.05 point of growth or more (N4). Every case is one form, so a case is a fixed string, never glued.
+func _check_lead() -> void:
+	Strings.set_language("en")
+	var history := _history()
+	var model: Dictionary = GrowthCauses.model(history, "month", 3)
+	var growth: float = history[-1]["growth_annual_pct"]
+	var trend: float = history[-1]["growth_terms"]["trend"]
+	var lead := GrowthCauses.lead(model)
+	var side := "under" if growth < trend else "over"
+	if not lead.begins_with("Growth is %s%%, %s points %s its trend of %s%%." % [_n(growth), Num.f(absf(growth - trend), 2), side, _n(trend)]):
+		_fail("the lead does not open on growth against its trend: '%s'" % lead)
+	var worst := ""
+	var best := ""
+	var down := 0.0
+	var up := 0.0
+	for term in history[-1]["growth_terms"]:
+		var v: float = history[-1]["growth_terms"][term]
+		if term == "trend":
+			continue
+		if v < down:
+			down = v
+			worst = term
+		if v > up:
+			up = v
+			best = term
+	for pair in [["Biggest drag: ", worst], ["Biggest lift: ", best]]:
+		var named := ""
+		for family in model["families"]:
+			for row in family["rows"]:
+				if row["term"] == pair[1]:
+					named = row["name"]
+		if not lead.contains(pair[0] + named + "."):
+			_fail("the lead does not say '%s%s': '%s'" % [pair[0], named, lead])
+	# Causes under 0.05 point are not named; none left, the sentence stops at the trend.
+	for term in history[-1]["growth_terms"]:
+		if term != "trend":
+			history[-1]["growth_annual_pct"] += 0.04 - float(history[-1]["growth_terms"][term])
+			history[-1]["growth_terms"][term] = 0.04
+	var quiet := GrowthCauses.lead(GrowthCauses.model(history, "month", 3))
+	if quiet.contains("Biggest"):
+		_fail("a cause of 0.04 point is named: '%s'" % quiet)
+	# Growth that prints as its trend is "at its trend", in one form.
+	for term in history[-1]["growth_terms"]:
+		if term != "trend":
+			history[-1]["growth_terms"][term] = 0.0
+	history[-1]["growth_annual_pct"] = float(history[-1]["growth_terms"]["trend"])
+	var flat := GrowthCauses.lead(GrowthCauses.model(history, "month", 3))
+	if flat != "Growth is %s%%, at its trend." % _n(history[-1]["growth_terms"]["trend"]):
+		_fail("growth at its trend reads '%s'" % flat)
+	if GrowthCauses.lead({}) != "":
+		_fail("a game with no terms still has a lead")
+
+
+func _n(value: float) -> String:
+	return Num.f(value, 2).replace("-", "\u2212")
+
+
+## "Your decisions" has its door to Finances with nothing in force too.
+func _check_your_decisions_door() -> void:
+	var row := _find(_panel, func(n: Node) -> bool: return n.get_meta("family", "") == "yours")
+	if row == null or _find(row, func(n: Node) -> bool: return n is Button) == null:
+		_fail("the Your decisions row has no door when nothing is in force")
+
+
+## Every door on the page asks for its own screen, and none of them is a filled button (the Economy spec, R1).
+func _check_page_doors() -> void:
+	_asked.clear()
+	var doors: Array = _panel.find_children("*", "Button", true, false).filter(
+		func(b: Node) -> bool: return not b.is_queued_for_deletion() and b.theme_type_variation == ControlStyle.DOOR)
+	for door in doors:
+		door.pressed.emit()
+	for id in ["finances", "society", "energy", "companies", "region"]:
+		if not _asked.has(id):
+			_fail("no door on the page opens %s: %s" % [id, _asked])
+	for id in _asked:
+		if not ["finances", "society", "energy", "companies", "region"].has(id):
+			_fail("a door opens %s, which the spec does not name" % id)
+	for button in _panel.find_children("*", "Button", true, false):
+		if not button.is_queued_for_deletion() and button.theme_type_variation == UiTheme.PRIMARY:
+			_fail("the page carries a filled button: %s" % button.text)
+	_asked.clear()
+
+
 func _check_colours() -> void:
 	for id in _loader.nations:
 		var accent: Color = UiTheme.accent_for(_loader.nations[id].flag_bands)
@@ -228,12 +317,13 @@ func _months_of(history: Array) -> void:
 
 
 ## With a chart line drawn the figure is on the chart; with none it is only in the column.
-func _check_said_once(charted: bool) -> void:
+## The page says each figure once: unemployment and debt are on their chart sheet's title, in the history or without it,
+## and never again as a caption or a sentence under the sheets (R1 of the Economy spec).
+func _check_said_once() -> void:
 	var words := "\n" + _words(_panel)
 	for sentence in ["\nunemployment\n", "\nDebt %s%% of GDP." % Num.f(_panel.get("_state").player().debt_to_gdp_pct(), 1)]:
-		if words.contains(sentence) == charted:
-			_fail("%s a line on the charts, '%s' is %s" % ["with" if charted else "without",
-				sentence.strip_edges(), "said again" if charted else "nowhere"])
+		if words.contains(sentence):
+			_fail("'%s' is said again under the chart sheets" % sentence.strip_edges())
 
 
 func _find(node: Node, wanted: Callable) -> Node:
