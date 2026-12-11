@@ -10,6 +10,7 @@ extends RefCounted
 ##   - region_clicked opens that region's sheet.
 
 const RegionPanel = preload("res://src/ui/region_panel.gd")
+const RegisterWarning = preload("res://src/ui/register_warning.gd")
 const MapRegions = preload("res://src/ui/map_regions.gd")
 const Region = preload("res://src/core/region.gd")
 const Migration = preload("res://src/sim/migration.gd")
@@ -66,6 +67,8 @@ static func panel(main) -> Control:
 	tab.open_register_type = func(type_id: String, region_id: String) -> void:
 		register.open_for_type(type_id, region_id)
 		main._windows.open("register")
+	tab.need_warned = RegisterWarning.live.bind(main)
+	tab.leave_need = func(type_id: String, region_id: String) -> void: register.warning_left.emit(type_id, region_id)
 	return tab
 
 

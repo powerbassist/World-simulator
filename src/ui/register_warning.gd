@@ -88,6 +88,15 @@ static func _answered(main, w: Dictionary) -> bool:
 	return p.is_empty() or p.has("answer")
 
 
+## Whether the warning for a type in a region still waits as a card (the lens's Leave it shows only then).
+static func live(type_id: String, region: String, main) -> bool:
+	var cards: Dictionary = main.get_meta(CARDS, {})
+	for card in cards.keys():
+		if String(cards[card]["subject"]) == SUBJECT + type_id + "|" + region and main._hud.inbox.lane_of(String(card)) != "":
+			return true
+	return false
+
+
 ## "Leave it" on the register's bar answers the warning.
 static func _left(type_id: String, region: String, main) -> void:
 	var cards: Dictionary = main.get_meta(CARDS, {})

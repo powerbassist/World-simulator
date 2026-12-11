@@ -13,6 +13,8 @@ const NeedLens = preload("res://src/ui/need_lens.gd")
 const Units = preload("res://src/sim/units.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
+const UnitWarnings = preload("res://src/sim/unit_warnings.gd")
+const RegisterWarning = preload("res://src/ui/register_warning.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -56,6 +58,13 @@ func _process(_delta: float) -> bool:
 			_check_open_at()
 		12:
 			_check_open_at_landed()
+			_check_no_leave_without_a_card()
+			RegisterWarning.arrive(_main, {"units": [{"kind": UnitWarnings.KIND, "type": _type, "region": String(_banded[-1]), "figure": 1.0, "national": 2.0}]})
+			_panel.mark_dirty()
+		14:
+			_check_leave_with_a_card()
+		16:
+			_check_left()
 			return _finish()
 	return false
 
@@ -199,6 +208,35 @@ func _check_open_at_landed() -> void:
 		_fail("open_lens_at landed on %s / %s" % [_panel._game.measure, _panel._game.open_region])
 	if _overlay.selected != String(_banded[-1]):
 		_fail("the region is not the map's selected one")
+
+
+## "Leave it" is the warning's other answer, on the open row, and only while the card waits.
+func _check_no_leave_without_a_card() -> void:
+	if _leave_button() != null:
+		_fail("Leave it shows with no warning card waiting")
+
+
+func _check_leave_with_a_card() -> void:
+	if not RegisterWarning.live(_type, String(_banded[-1]), _main):
+		_fail("premise: the warning's card did not arrive")
+	if _leave_button() == null:
+		_fail("no Leave it on the open, warned row")
+		return
+	_press(_leave_button())
+
+
+func _check_left() -> void:
+	if RegisterWarning.live(_type, String(_banded[-1]), _main):
+		_fail("Leave it left the warning's card waiting")
+	if _leave_button() != null:
+		_fail("Leave it stays on the row after it was taken")
+
+
+func _leave_button():
+	for b in _panel.find_children("*", "Button", true, false):
+		if b.has_meta("lens_leave"):
+			return b
+	return null
 
 
 func _chip(measure: String):

@@ -24,7 +24,7 @@ const COLUMNS := [64.0, 76.0, 92.0]
 ## `on_pick` takes a region id (the row's name), `on_build` a type id and a region id (Build here).
 ## `refocus` is the region whose row takes the keyboard back after the rebuild.
 static func build(body: Control, ns, loader, regions: Array, type_id: String, open_region: String,
-		refocus: String, on_pick: Callable, on_build: Callable) -> void:
+		refocus: String, on_pick: Callable, on_build: Callable, warned := Callable(), on_leave := Callable()) -> void:
 	var band := Units.band(ns, loader, type_id)
 	var under_way := NeedLens.building(ns, type_id)
 	var gap := NeedLens.gaps(ns, loader, type_id)
@@ -36,8 +36,13 @@ static func build(body: Control, ns, loader, regions: Array, type_id: String, op
 	body.add_child(_heads())
 	for region in NeedLens.order(ns, loader, regions, type_id):
 		var id := String(region.id)
-		body.add_child(_row(region, float(shown[id]), float(gap[id]), band.has(id), under_way.get(id, 0) as int,
+		var opens: int = under_way.get(id, 0)
+		body.add_child(_row(region, float(shown[id]), float(gap[id]), band.has(id), opens,
 			loader, ns, type_id, id == open_region, refocus == id, on_pick, on_build))
+		# The warning's other answer, beside Build here on the open row (the parent's ruling on #571):
+		# only while its card is still waiting, so the button is never a dead control.
+		if id == open_region and band.has(id) and opens == 0 and warned.is_valid() and bool(warned.call(type_id, id)) and on_leave.is_valid():
+			body.add_child(_leave(type_id, id, on_leave))
 
 
 static func _heads() -> HBoxContainer:
@@ -77,6 +82,19 @@ static func _row(region, figure: float, gap: float, marked: bool, opens: int, lo
 	row.add_child(_cell(behind, "", COLUMNS[1]))
 	row.add_child(_action(opens, marked or is_open, Units.start_capacity(loader, ns.id, type_id, id) > 0.0 and on_build.is_valid(),
 		on_build.bind(type_id, id)))
+	return row
+
+
+## "Leave it", the register bar's answer: nothing is spent and the region stays behind.
+static func _leave(type_id: String, region_id: String, on_leave: Callable) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	var leave := PanelKit.sized(Button.new())
+	leave.text = Strings.t("Leave it")
+	leave.tooltip_text = Strings.t("Nothing is spent; the region stays behind.")
+	leave.set_meta("lens_leave", true)
+	leave.pressed.connect(on_leave.bind(type_id, region_id))
+	row.add_child(leave)
 	return row
 
 

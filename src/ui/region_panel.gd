@@ -60,6 +60,10 @@ var _overlay
 var open_register: Callable
 ## The need lens's Build here: the register on a unit type and a region (regions_shell.gd sets it).
 var open_register_type: Callable
+## Whether the warning for a type and a region still waits as a card, and the player's "Leave it" to it
+## (regions_shell.gd sets both: the register's warning_left answer, from the lens's open row).
+var need_warned: Callable
+var leave_need: Callable
 ## V5.4d: opens the "New line" sheet (line_mode.gd), the same wiring.
 var open_line: Callable
 var _body: VBoxContainer
@@ -228,7 +232,7 @@ func _refresh() -> void:
 	_chips(ns)
 	var lens := NeedLens.is_lens(_game.measure)
 	if lens:
-		NeedLensList.build(_body, ns, _loader, regions, NeedLens.type_of(_game.measure), _game.open_region, _refocus, _pick, open_register_type)
+		NeedLensList.build(_body, ns, _loader, regions, NeedLens.type_of(_game.measure), _game.open_region, _refocus, _pick, open_register_type, need_warned, _leave)
 		if _refocus != "about":
 			_refocus = ""
 	else:
@@ -271,6 +275,12 @@ func _chips(ns) -> void:
 		chip.tooltip_text = tr("Where the %s figure is furthest behind the nation's: %s.") % [chip.text, NeedLens.unit_text(_loader, type_id)]
 		chip.pressed.connect(func() -> void: _game.measure = measure; _dirty = true)
 		row.add_child(chip)
+
+
+func _leave(type_id: String, region_id: String) -> void:
+	if leave_need.is_valid():
+		leave_need.call(type_id, region_id)
+	_dirty = true
 
 
 ## The warning card's Open (register_warning.gd): the Regions tab on that type's lens, the region open
