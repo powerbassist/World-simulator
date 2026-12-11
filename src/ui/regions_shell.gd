@@ -62,6 +62,10 @@ static func panel(main) -> Control:
 	tab.open_register = func(region_id: String) -> void:
 		register.open_for(region_id)
 		main._windows.open("register")
+	# The need lens's Build here: the register on the lens's own type, not the first the region holds.
+	tab.open_register_type = func(type_id: String, region_id: String) -> void:
+		register.open_for_type(type_id, region_id)
+		main._windows.open("register")
 	return tab
 
 

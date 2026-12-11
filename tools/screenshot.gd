@@ -112,6 +112,8 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --play DEU --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --region-sheet --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --region-sheet change --open region
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --open region
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --lens-building --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --b7-cards
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --b7-lapse
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --compose
@@ -769,6 +771,9 @@ var _fund := false
 ## Screen 6 (the author's direction A): the worst region's sheet open beside the tinted map.
 ## --region-sheet [measure]: the measure the map's chips pick, "jobless" when none follows.
 var _region_sheet := ""
+## --lens-building (with --region-sheet unit:<type>): a programme of that type building in the lens's
+## worst region, so the frame shows the hatch and the opening year (V5.4 A1).
+var _lens_building := false
 ## --region-about: the Regions tab with its About rows unfolded (#400 pass 2: the rows in the
 ## narrowest host a row has).
 var _region_about := false
@@ -1534,6 +1539,8 @@ func _init() -> void:
 		elif args[i] == "--region-sheet":
 			var next := String(args[i + 1]) if i + 1 < args.size() else ""
 			_region_sheet = next if not next.begins_with("--") and next != "" else "jobless"
+		elif args[i] == "--lens-building":
+			_lens_building = true
 		elif args[i] == "--fund":
 			_fund = true
 		elif args[i] == "--fund-cap":
@@ -2964,6 +2971,15 @@ func _stage_the_region_sheet() -> void:
 	var panel = _main._windows.content("region")
 	panel._game.open_region = String(panel.worst_first(state, ns, regions, access)[0].id)
 	panel._game.measure = _region_sheet
+	var NeedLens = preload("res://src/ui/need_lens.gd")
+	if NeedLens.is_lens(_region_sheet):
+		var banded: Array = preload("res://src/sim/units.gd").band(ns, _main._loader, NeedLens.type_of(_region_sheet)).keys()
+		if not banded.is_empty():
+			panel._game.open_region = String(banded[0])
+		if _lens_building and not banded.is_empty():
+			ns.unit_programmes.append({"id": "shot:1", "type": NeedLens.type_of(_region_sheet), "state": "building",
+				"rows": [{"region": String(banded[0]), "units": 1}], "voted": preload("res://src/sim/unit_price.gd").now(state),
+				"months_left": 30, "build_months": 48})
 	panel.mark_dirty()
 
 

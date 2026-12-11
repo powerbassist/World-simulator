@@ -151,13 +151,22 @@ static func _on_open(card: String, _index: int, main) -> void:
 	if not cards.has(card):
 		return
 	var w: Dictionary = cards[card]
-	var tab := "register" if String(w["kind"]) == "warning" else "programmes"
-	var panel = main._windows.content(tab)
-	if panel == null:
-		return
 	if String(w["kind"]) == "warning":
-		panel.open_from_warning(String(w["type"]), String(w["region"]), int(w["month"]))
-	main._windows.open(tab)
+		# V5.4 A1: the card lands on the need lens (the map tinted by the card's own rule), its region open;
+		# Build here on that row opens the register. The register's warning bar (Leave it) is no longer
+		# the card's door: the card goes at its X, or once the type is tabled or building there.
+		var regions = main._windows.content("region")
+		if regions != null and regions.open_lens_at(String(w["type"]), String(w["region"])):
+			return
+		# No Regions tab to land on: the register's own bar, as before the lens.
+		var register = main._windows.content("register")
+		if register != null:
+			register.open_from_warning(String(w["type"]), String(w["region"]), int(w["month"]))
+			main._windows.open("register")
+		return
+	var panel = main._windows.content("programmes")
+	if panel != null:
+		main._windows.open("programmes")
 
 
 static func _programme(ns, programme_id: String) -> Dictionary:

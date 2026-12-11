@@ -88,6 +88,7 @@ func _process(_delta: float) -> bool:
 			_check_one_card_a_subject()
 			_check_refused_open_keeps_the_card()
 			_press(_go())
+			_check_open_lands_on_the_lens()
 		7:
 			_check_opened_from_the_warning()
 			_check_band_marks()
@@ -241,6 +242,18 @@ func _check_card_arrived() -> void:
 	var name := _region_name(String(_note["region"]))
 	if card == null or not _text_under(card).contains(name):
 		_fail("the warning card does not name %s: '%s'" % [name, "" if card == null else _text_under(card)])
+
+
+## V5.4 A1: the card's Open lands on the need lens of the card's type, its region open, and the register's
+## warning bar is then reached through the lens's Build here (opened here by hand, as that door does for a
+## banded row: open_from_warning, the card's own month), so the bar's own checks below stay.
+func _check_open_lands_on_the_lens() -> void:
+	var regions = _main._windows.content("region")
+	if not _main._windows.is_open("region") or String(regions._game.measure) != "unit:" + String(_note["type"]) \
+			or String(regions._game.open_region) != String(_note["region"]):
+		_fail("Open did not land on the lens (%s, open %s, region tab %s)" % [regions._game.measure, regions._game.open_region, _main._windows.is_open("region")])
+	_register.open_from_warning(String(_note["type"]), String(_note["region"]), (_note_month - 1) % 12 + 1)
+	_main._windows.open("register")
 
 
 func _check_opened_from_the_warning() -> void:

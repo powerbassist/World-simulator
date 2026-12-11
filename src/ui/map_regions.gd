@@ -15,10 +15,12 @@ extends Control
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Region = preload("res://src/core/region.gd")
+const RegionHatch = preload("res://src/ui/region_hatch.gd")
 
 ## The fill's opacity: a tint over the ground, the map still readable under it.
 const FILL_ALPHA := 0.42
 const RING_WIDTH := 3.0
+const HATCH_BOOST := 1.8
 ## The figure on each region (QA's T1 on #384): the body size in the bold figure face, on an
 ## ink chip with an edge hairline, so the road and rail lines cannot run through the digits.
 const LABEL_SIZE := UiTheme.SIZE_BASE
@@ -54,11 +56,19 @@ var _layout_key := []
 var _layout_origin := Vector2.ZERO
 var _layout := {}
 var _layout_rev := 0
+## region id -> true: the regions whose tint is drawn in stripes (region_hatch.gd), set_hatch().
+var _hatched := {}
+var _hatch
 
 
 func _init() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hatch = RegionHatch.new()
+	_hatch.overlay = self
+	# Behind the overlay's own drawing: the figure chips and the ring stay above the stripes.
+	_hatch.show_behind_parent = true
+	add_child(_hatch)
 	hide()
 
 
@@ -254,6 +264,31 @@ func set_tint(rows: Dictionary) -> void:
 	queue_redraw()
 
 
+## The regions drawn hatched, not solid (a build under way there).
+func set_hatch(ids: Array) -> void:
+	_hatched.clear()
+	for id in ids:
+		_hatched[String(id)] = true
+	queue_redraw()
+
+
+func is_hatched(region_id: String) -> bool:
+	return _hatched.has(region_id)
+
+
+## The hatched regions' tint, drawn on the child's canvas (it carries the stripe material).
+func draw_hatched(canvas: CanvasItem) -> void:
+	if _map == null:
+		return
+	canvas.draw_set_transform_matrix(_screen_transform())
+	for id in _hatched:
+		var fill := fill_of(id)
+		# Half the pixels are cut away, so the stripes carry more than the solid fill's alpha to read as strongly.
+		fill.a = minf(fill.a * HATCH_BOOST, 0.85)
+		if fill.a > 0.0 and _shapes.has(id):
+			canvas.draw_mesh(_shapes[id]["mesh"], null, Transform2D.IDENTITY, fill)
+
+
 func select(region_id: String) -> void:
 	selected = region_id
 	queue_redraw()
@@ -329,10 +364,11 @@ func _draw() -> void:
 	var t := _screen_transform()
 	for id in _shapes:
 		var fill := fill_of(id)
-		if fill.a > 0.0:
+		if fill.a > 0.0 and not _hatched.has(id):
 			draw_set_transform_matrix(t)
 			draw_mesh(_shapes[id]["mesh"], null, Transform2D.IDENTITY, fill)
 	draw_set_transform_matrix(Transform2D.IDENTITY)
+	_hatch.queue_redraw()
 	if _shapes.has(selected):
 		for ring: PackedVector2Array in _shapes[selected]["rings"]:
 			var pts := t * ring
