@@ -70,19 +70,28 @@ static func relink(state, loader) -> void:
 
 static func _links_of(state, loader, p: Dictionary, best: Dictionary) -> void:
 	var sections: Array = p.get("sections", [])
-	var speed := float(loader.line_modes[String(p["type"])]["speed_kmh"])
+	# A saved line in a mode this build's modes.json lost links nothing, loudly (#570 pass 2).
+	var speed := float(loader.line_modes.get(String(p["type"]), {}).get("speed_kmh", 0.0))
+	if speed <= 0.0:
+		push_error("line_links: line '%s' is in mode '%s', which has no speed: it links nothing" % [p.get("id", ""), p["type"]])
+		return
 	var i := 0
 	while i < sections.size():
 		var j := i
 		while j < sections.size() and _runs(state, p, j):
 			j += 1
-		# Sections i..j-1 run: stops i..j (section k joins stop k and stop k + 1).
+		# Sections i..j-1 run: stops i..j (section k joins stop k and stop k + 1). Each
+		# stop's place is found once: a scan of every city, ~3 ms a stop (#570 pass 2).
+		var places: Array = []
+		if j > i:
+			for k in range(i, j + 1):
+				places.append(_place(loader, _stop(sections, k)))
 		for a in range(i, j):
-			var from := _place(loader, _stop(sections, a))
+			var from: Dictionary = places[a - i]
 			var line_h := 0.0
 			for b in range(a + 1, j + 1):
 				line_h += _km(sections[b - 1]) / speed
-				var to := _place(loader, _stop(sections, b))
+				var to: Dictionary = places[b - i]
 				if from.is_empty() or to.is_empty() or from["region"] == to["region"]:
 					continue
 				var h: float = float(from["access"]) + line_h + NK.RAIL_STOP_H * (b - a - 1) + float(to["access"])
@@ -103,9 +112,13 @@ static func _stop(sections: Array, k: int) -> String:
 	return String(sections[k]["from"]) if k < sections.size() else String(sections[k - 1]["to"])
 
 
+## Summed in key order: a loaded register reads its keys sorted (the save sorts them), the
+## live one in the pricing's order, and the link must be the same float either way.
 static func _km(section: Dictionary) -> float:
+	var keys: Array = (section.get("km", {}) as Dictionary).keys()
+	keys.sort()
 	var km := 0.0
-	for c in section.get("km", {}):
+	for c in keys:
 		km += float(section["km"][c])
 	return km
 

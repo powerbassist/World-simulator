@@ -3,9 +3,11 @@ extends SceneTree
 ## V5.4e S3a: a built line changes the network (src/sim/line_links.gd). Pins the link
 ## arithmetic (access + line km at the mode's speed + a dwell per stop called between),
 ## that only stops inside one run of running sections are paired, that a world with no
-## line keeps the loader's own graph, that the decrease-only table equals a fresh one to
-## 1e-9 and is installed without a rebuild, that WorldMonth's Units step relinks, and that
-## a load re-derives the links from the register with no new key in the save.
+## line keeps the loader's own graph, that the updated table equals a fresh one to the bit
+## and is installed without a rebuild, that WorldMonth's Units step relinks, that a load
+## re-derives the links from the register with no new key in the save, and that a save,
+## a load and a month read every French trip exactly as a plain month does (#570 pass 2).
+## expects-error: which has no speed: it links nothing
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
@@ -21,6 +23,11 @@ const LK = preload("res://src/sim/lines_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 const Travel = preload("res://src/sim/diplomacy_travel.gd")
 const Region = preload("res://src/core/region.gd")
+const Campaign = preload("res://src/sim/campaign.gd")
+const CK = preload("res://src/sim/campaign_constants.gd")
+const Companies = preload("res://src/sim/companies.gd")
+const Industry = preload("res://src/sim/industry.gd")
+const VisitBooking = preload("res://src/ui/visit_booking.gd")
 
 const SLOT := "zz_test_line_links"
 
@@ -43,6 +50,13 @@ func _init() -> void:
 	_test_a_load_rederives_the_links()
 	_test_a_line_shortens_the_trip()
 	_test_a_faster_link_still_updates()
+	_test_a_load_continues_as_the_game_does()
+	_test_the_km_sum_ignores_key_order()
+	_test_a_mode_without_speed_links_nothing()
+	_test_a_reload_reads_the_same_days()
+	_test_the_booking_reads_the_line()
+	_test_the_campaign_month_reads_the_line()
+	_test_relocation_reads_the_line()
 	_finish()
 
 
@@ -127,14 +141,16 @@ func _test_no_line_keeps_the_content_graph() -> void:
 		_fail("the loader's graph was written")
 
 
-## The real graph warmed, then a line relinked: the installed table is the decrease-only
-## one (no rebuild: the cached graph IS the state's) and equals a fresh Dijkstra to 1e-9.
+## The real graph warmed, then a line relinked: the installed table is the updated one
+## (no rebuild: the cached graph IS the state's, and rows no link touches are the old
+## instances) and equals a fresh Dijkstra to the bit.
 func _test_the_table_is_updated_not_rebuilt() -> void:
 	var state = GameState.new_game(_loader, "FRA")
 	Net.warm(state.region_graph)
 	var before := Net.hours_between(state.region_graph, "FR1", "FRJ")
 	_line(state, "high_speed", ["FR1_paris", "FRI_bordeaux", "FRJ_toulouse"], [560.0, 245.0], [0, 1])
 	_line(state, "rail", ["FRD_le_havre", "FRD_caen", "FRH_rennes"], [90.0, 185.0], [0, 1])
+	var old_rows: Dictionary = Net._matrix_rows
 	var t0 := Time.get_ticks_usec()
 	LineLinks.relink(state, _loader)
 	print("test_line_links: relink with %d links in %d ms" % [(state.region_graph["lines"] as Array).size(), (Time.get_ticks_usec() - t0) / 1000])
@@ -146,17 +162,114 @@ func _test_the_table_is_updated_not_rebuilt() -> void:
 	if not after < before or after > link + 1e-9:
 		_fail("Paris-Toulouse reads %.2f h, from %.2f, over its own link's %.2f" % [after, before, link])
 	var updated: Dictionary = Net._matrix_rows
-	var fresh_graph: Dictionary = state.region_graph.duplicate(true)
-	var worst := 0.0
+	var kept := 0
 	for s in updated:
-		var row := Net.distances_from(fresh_graph, String(s))
-		if row.keys().size() != (updated[s] as Dictionary).keys().size():
-			_fail("row %s reaches %d regions updated, %d fresh" % [s, updated[s].size(), row.size()])
-			return
-		for t in row:
-			worst = maxf(worst, absf(float(row[t]) - float(updated[s].get(t, INF))))
-	if worst > 1e-9:
-		_fail("the updated table is %s off a fresh one" % str(worst))
+		kept += 1 if is_same(updated[s], old_rows.get(s)) else 0
+	print("test_line_links: %d of %d rows recomputed" % [updated.size() - kept, updated.size()])
+	if kept == 0 or kept == updated.size():
+		_fail("%d of %d rows kept: the update rebuilt everything or nothing" % [kept, updated.size()])
+	var fresh_graph: Dictionary = state.region_graph.duplicate(true)
+	var off := 0
+	for s in updated:
+		if Net.distances_from(fresh_graph, String(s)) != updated[s]:
+			off += 1
+	if off > 0:
+		_fail("%d rows of the updated table differ from a fresh Dijkstra's bits" % off)
+
+
+## Every French city pair's travel hours and days, the president's trips (city_hours).
+func _trips(graph: Dictionary) -> Dictionary:
+	var cities: Array = []
+	for r in _loader.regions["FRA"]:
+		for c in r.cities:
+			cities.append(c)
+	var out := {}
+	for a in cities:
+		for b in cities:
+			if a.id < b.id:
+				var h := Travel.city_hours(_loader, graph, "FRA", a, "FRA", b)
+				out["%s|%s" % [a.id, b.id]] = [h, Travel.days_for_hours(h)]
+	return out
+
+
+## #570 pass 2, TAKE 1. Two lines open inside a real month (the table updated in place),
+## the game is saved, and then: a plain month on the live state, against a load (every
+## network cache dropped, so the table is rebuilt from the register) and the same month.
+## Every French city pair reads the same hours to the bit and the same days, and the two
+## tables are equal row for row.
+func _test_a_load_continues_as_the_game_does() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	Net.warm(state.region_graph)
+	for p in [_line(state, "high_speed", ["FR1_paris", "FRI_bordeaux", "FRJ_toulouse"], [560.0, 245.0], []),
+			_line(state, "rail", ["FRD_le_havre", "FRD_caen", "FRH_rennes"], [90.0, 185.0], [])]:
+		p["months_left"] = 1
+	WorldMonth.tick_month(state, _loader)
+	if not state.region_graph.has("lines"):
+		_fail("the month opened no line: the comparison below reads nothing")
+		return
+	var clock := Clock.new()
+	clock.year = state.year
+	clock.month = state.month
+	var err := SaveManager.save_game(state, clock, SLOT)
+	if err != "":
+		_fail("the save failed: %s" % err)
+		return
+	WorldMonth.tick_month(state, _loader)
+	var live_rows: Dictionary = Net._matrix_rows
+	var live := _trips(state.region_graph)
+	Net.forget(Net._matrix_graph)
+	var back := SaveManager.load_game(SLOT, _loader)
+	SaveManager.delete_slot(SLOT)
+	if not bool(back.get("ok", false)):
+		_fail("the load failed: %s" % back)
+		return
+	var loaded = back["state"]
+	WorldMonth.tick_month(loaded, _loader)
+	if is_same(Net._matrix_rows, live_rows):
+		_fail("the loaded game read the live table: the comparison proves nothing")
+	if Net._matrix_rows != live_rows:
+		var off := 0
+		for s in live_rows:
+			off += 0 if live_rows[s] == Net._matrix_rows.get(s) else 1
+		_fail("a loaded game's table differs from the live one in %d rows" % off)
+	var reloaded := _trips(loaded.region_graph)
+	var differ: Array = []
+	for key in live:
+		if live[key] != reloaded.get(key):
+			differ.append("%s %s/%s" % [key, live[key], reloaded.get(key)])
+	if not differ.is_empty():
+		_fail("%d of %d French trips read otherwise after a load, e.g. %s" % [differ.size(), live.size(), differ[0]])
+
+
+## #570 pass 2, TAKE 3: a section's km summed in another key order gives the same link
+## float (0.1 + 0.2 + 0.3 is not 0.3 + 0.2 + 0.1 in doubles).
+func _test_the_km_sum_ignores_key_order() -> void:
+	var hours: Array = []
+	for order in [["plain", "rolling", "hills"], ["hills", "rolling", "plain"]]:
+		var state = GameState.new_game(_loader, "FRA")
+		var p := _line(state, "rail", ["FR1_paris", "FRJ_toulouse"], [0.6], [0])
+		var km := {"tunnel": 0.0, "water": 0.0}
+		var values := {"plain": 0.1, "rolling": 0.2, "hills": 0.3}
+		var ordered := {}
+		for c in order:
+			ordered[c] = values[c]
+		ordered.merge(km)
+		p["sections"][0]["km"] = ordered
+		hours.append(_hours(LineLinks.links(state, _loader), "FR1", "FRJ"))
+	if hours[0] != hours[1]:
+		_fail("one section's km in two key orders links %s and %s h" % [str(hours[0]), str(hours[1])])
+
+
+## #570 pass 2, TAKE 6: a saved line in a mode the build no longer prices links nothing
+## and says so, instead of an index error that stops the month.
+func _test_a_mode_without_speed_links_nothing() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	var p := _line(state, "high_speed", ["FR1_paris", "FRJ_toulouse"], [680.0], [0])
+	_line(state, "rail", ["FRD_le_havre", "FRH_rennes"], [275.0], [0])
+	p["type"] = "zz_no_such_mode"
+	var links := LineLinks.links(state, _loader)
+	if _hours(links, "FR1", "FRJ") != INF or _hours(links, "FRD", "FRH") == INF:
+		_fail("a line in an unknown mode linked, or stopped the other line linking: %s" % [links])
 
 
 ## A section whose works end inside a real month: WorldMonth's Units step relinks.
@@ -226,6 +339,139 @@ func _test_a_faster_link_still_updates() -> void:
 	var want := 680.0 / float(_loader.line_modes["high_speed"]["speed_kmh"])
 	if absf(Net.hours_between(state.region_graph, "FR1", "FRJ") - want) > 1e-9:
 		_fail("Paris-Toulouse reads %.4f h, not the high-speed link's %.4f" % [Net.hours_between(state.region_graph, "FR1", "FRJ"), want])
+
+
+## Every French city pair, after a save and a load, reads the hours and days it read before
+## (QA on 1a41dec8, Quentin's case: one built line, the table dropped before the load).
+func _test_a_reload_reads_the_same_days() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	Net.warm(state.region_graph)
+	_line(state, "high_speed", ["FR1_paris", "FRJ_toulouse"], [680.0], [0])
+	LineLinks.relink(state, _loader)
+	var paris = Region.find_city(_loader.regions["FRA"], "FR1_paris")
+	var toulouse = Region.find_city(_loader.regions["FRA"], "FRJ_toulouse")
+	var base := Travel.city_hours(_loader, _loader.region_graph, "FRA", paris, "FRA", toulouse)
+	var before := _trips(state.region_graph)
+	if not float(before["FR1_paris|FRJ_toulouse"][0]) < base - 1.0:
+		_fail("premise: the line shortens Paris-Toulouse (%f h, the content %f)" % [before["FR1_paris|FRJ_toulouse"][0], base])
+	var pol := Travel.days(_loader, state.region_graph, "FRA", "POL")
+	var clock := Clock.new()
+	clock.year = state.year
+	clock.month = state.month
+	if SaveManager.save_game(state, clock, SLOT) != "":
+		_fail("the save failed")
+		return
+	var back := SaveManager.load_game(SLOT, _loader)
+	SaveManager.delete_slot(SLOT)
+	if not bool(back.get("ok", false)):
+		_fail("the load failed: %s" % back)
+		return
+	var loaded = back["state"]
+	Net.forget(state.region_graph)  # the held table dropped: the loaded graph gets a fresh Dijkstra
+	var after := _trips(loaded.region_graph)
+	for key in before:
+		if before[key] != after.get(key):
+			_fail("after a save and a load %s reads %s, before %s" % [key, after.get(key), before[key]])
+			break
+	if Travel.days(_loader, loaded.region_graph, "FRA", "POL") != pol:
+		_fail("a capital-to-capital trip differs after the load")
+
+
+## QA on 1a41dec8 (Quentin): a Paris-Warsaw line takes the visit from 2 days to 1, and the
+## booking (visit_booking.gd, through Diplomacy.travel_days) prices it on the state's graph.
+func _test_the_booking_reads_the_line() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	Net.warm(state.region_graph)
+	var content_days := Travel.days(_loader, _loader.region_graph, "FRA", "POL")
+	_line(state, "high_speed", ["FR1_paris", "PL91_warsaw"], [1360.0], [0])
+	LineLinks.relink(state, _loader)
+	var days := Travel.days(_loader, state.region_graph, "FRA", "POL")
+	if not days < content_days:
+		_fail("premise: the line shortens FRA-POL: %d days, the content %d" % [days, content_days])
+	var meeting = null
+	for a in _loader.diplomatic_actions:
+		if a.opens_meeting:
+			meeting = a
+			break
+	var entry: Dictionary = VisitBooking.earliest_entry(state, _loader, meeting, "POL")
+	if entry.is_empty() or int(entry.get("travel_days", -1)) != days:
+		_fail("the booking prices the trip at %s days, the state's graph says %d" % [entry.get("travel_days", "none"), days])
+
+
+## Campaign.tick_month accrues at the site's factor on the state's graph: a line from Paris
+## to Ajaccio (3 days by the content, 1 by the line) moves the whole mean-one factor, and
+## the month's accrual is the authored rate at the line's factor, not the content's.
+func _test_the_campaign_month_reads_the_line() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	var ns = state.player()
+	_corsica(state)
+	var target: int = (ns.next_executive_year * 12 + ns.next_executive_month) - CK.CAMPAIGN_WINDOW_MONTHS
+	state.year = int((target - 1) / 12)
+	state.month = target - state.year * 12
+	var start = null
+	for a in _loader.campaign_actions:
+		if a.id == "start_ground_game":
+			start = a
+	Campaign.execute(state, ns, _loader, start, "FRM")
+	if not ns.campaign_running.has("ground_game"):
+		_fail("premise: the ground game did not start at Ajaccio")
+		return
+	var fresh := Campaign.fresh_factor(ns, _loader, state.region_graph, "FRM")
+	if fresh == Campaign.fresh_factor(ns, _loader, _loader.region_graph, "FRM"):
+		_fail("premise: the line does not move Ajaccio's reach factor")
+	var rate := float(Campaign.terms_of(_loader, "ground_game")["mobilisation"]["workers"])
+	Campaign.tick_month(state, _loader)
+	var got := float(ns.campaign_mobilisation.get("workers", 0.0))
+	if not is_equal_approx(got, rate * fresh):
+		_fail("the month accrued %f, the line's factor gives %f" % [got, rate * fresh])
+
+
+## Paris-Ajaccio at high speed, open: the content's 3 days fall to 1.
+func _corsica(state) -> void:
+	_line(state, "high_speed", ["FR1_paris", "FRM_ajaccio"], [900.0], [0])
+	LineLinks.relink(state, _loader)
+	var content := Campaign.travel_days_to(state.player(), _loader, _loader.region_graph, "FRM")
+	var now := Campaign.travel_days_to(state.player(), _loader, state.region_graph, "FRM")
+	if not now < content:
+		_fail("premise: the Ajaccio line takes the trip from %d days to %d" % [content, now])
+
+
+## Industry's relocation reads the nearest other region on the state's graph, and its memo
+## is keyed on that graph: a month with no line fills it, a line from the firm's region
+## to a neighbour opens, and the next month's nearest is the line's, at the line's cost.
+func _test_relocation_reads_the_line() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	var ns = state.player()
+	var home := ""
+	for company in Companies.majors_of(_loader, "FRA"):
+		var city := Companies.live_city_of(ns, company)
+		for r in _loader.regions["FRA"]:
+			for c in r.cities:
+				if c.id == city and home == "":
+					home = String(r.id)
+	if home == "":
+		_fail("premise: no French major sits in a French city")
+		return
+	var key := "FRA|" + home
+	Industry.tick_month(state, _loader)
+	if not Industry._best_region_memo.has(key):
+		_fail("premise: the month did not price a move from %s" % home)
+		return
+	var other := "FRE" if home != "FRE" else "FR1"
+	_line(state, "high_speed", [_principal(home), _principal(other)], [1.0], [0])
+	LineLinks.relink(state, _loader)
+	Industry.tick_month(state, _loader)
+	var want := float(Net.distance_row(state.region_graph, home)[other])
+	var got: Array = Industry._best_region_memo.get(key, ["", INF])
+	if String(got[0]) != other or float(got[1]) != want:
+		_fail("a month after the line opened the nearest region to %s reads %s, the line's is [%s, %f]" % [home, got, other, want])
+
+
+func _principal(region_id: String) -> String:
+	for r in _loader.regions["FRA"]:
+		if String(r.id) == region_id:
+			return String(r.cities[0].id)
+	return ""
 
 
 func _fail(message: String) -> void:

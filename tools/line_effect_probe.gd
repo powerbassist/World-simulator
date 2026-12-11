@@ -4,6 +4,8 @@ extends SceneTree
 ## game's own tick order. Dev only, never shipped.
 ##
 ##   APPDATA="$(mktemp -d)" godot --headless --path . --script res://tools/line_effect_probe.gd -- [--months=60]
+##   ... -- --timing    (#570 pass 2: a 10-stop and a 20-stop line opening at once, hand km;
+##                       links(), the table update and its parts, against a full build)
 ##
 ## Each case is a real route search stop to stop (the line draft's sections), voted through
 ## UnitBuild.open and inserted at month 1 THROUGH WorldMonth's step hook, before the Units
@@ -27,6 +29,9 @@ const ElevationLoader = preload("res://src/core/loaders/elevation_loader.gd")
 const Lines = preload("res://src/sim/lines.gd")
 const LK = preload("res://src/sim/lines_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
+const LineLinks = preload("res://src/sim/line_links.gd")
+const Travel = preload("res://src/sim/diplomacy_travel.gd")
+const NK = preload("res://src/sim/network_constants.gd")
 
 const CASES := [
 	["Paris-Lyon high speed", "high_speed", ["FR1_paris", "FRK_lyon"]],
@@ -42,14 +47,21 @@ var _city := {}
 
 func _init() -> void:
 	var months := 60
+	var timing := false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--months="):
 			months = int(arg.get_slice("=", 1))
+		timing = timing or arg == "--timing"
 	_loader = DataLoader.new()
 	_loader.load_all()
 	if not _loader.errors.is_empty() or not _grid():
 		printerr("line_effect_probe: load failed %s" % [_loader.errors])
 		quit(1)
+		return
+	if timing:
+		_timing(10)
+		_timing(20)
+		quit(0)
 		return
 	Net.warm(_loader.region_graph)
 	var base := _run(null, months)
@@ -109,18 +121,21 @@ func _run(row, months: int) -> Dictionary:
 	var state = GameState.new_game(_loader, "FRA")
 	var ns = state.player()
 	var start: Dictionary = ns.region_gdp_eur_bn.duplicate()
-	var timing := {"units_ms": 0}
-	var units_at := [0]
+	var timing := {"units_ms": 0, "rows": 0}
+	var units_at := [0, {}]
 	for m in months:
 		var hook := func(step: String, after: bool, _report: Dictionary) -> void:
 			if step != "Units":
 				return
 			if not after:
 				units_at[0] = Time.get_ticks_usec()
+				units_at[1] = Net._matrix_rows
 				if m == 0 and row != null:
 					_open(state, row)
 			elif m == 0:
 				timing["units_ms"] = (Time.get_ticks_usec() - units_at[0]) / 1000
+				for id in Net._matrix_rows:
+					timing["rows"] += 0 if is_same(Net._matrix_rows[id], units_at[1].get(id)) else 1
 		WorldMonth.tick_month(state, _loader, hook)
 	var list: Array = state.regions["FRA"]
 	var access := Regions.accessibility_for(ns, list, state.region_graph)
@@ -151,7 +166,8 @@ func _report(name: String, row: Dictionary, base: Dictionary, tip: Dictionary) -
 		for c in s["km"]:
 			total += float(s["km"][c])
 		km.append("%.0f" % total)
-	print("\n%s: sections %s km; month-1 Units step %d ms; links %s" % [name, ", ".join(km), int(tip["timing"]["units_ms"]), tip["lines"]])
+	print("\n%s: sections %s km; month-1 Units step %d ms, %d table rows recomputed; links %s" % [name, ", ".join(km),
+		int(tip["timing"]["units_ms"]), int(tip["timing"]["rows"]), tip["lines"]])
 	print("region | h from FR1 base>tip | access base>tip (d) | growth %% base>tip (d pp) | unemp %% base>tip (d pp)")
 	var ids: Array = (base["regions"] as Dictionary).keys()
 	ids.sort()
@@ -161,3 +177,51 @@ func _report(name: String, row: Dictionary, base: Dictionary, tip: Dictionary) -
 		print("%s | %.2f>%.2f | %.4f>%.4f (%+.4f) | %.3f>%.3f (%+.3f) | %.3f>%.3f (%+.3f)" % [id,
 			b["hours"], t["hours"], b["access"], t["access"], t["access"] - b["access"],
 			b["growth"], t["growth"], t["growth"] - b["growth"], b["unemp"], t["unemp"], t["unemp"] - b["unemp"]])
+
+
+## #570 pass 2, TAKE 2 and finding 5: a line of `n` stops through French cities (in the
+## regions' file order, city k of each in turn, hand km = great circle x 1.2), every section open, at once.
+func _timing(n: int) -> void:
+	var stops: Array = []
+	for k in 8:  # round the regions: city k of each, so consecutive stops change region
+		for r in _loader.regions["FRA"]:
+			if stops.size() < n and r.cities.size() > k:
+				stops.append(r.cities[k])
+	var sections: Array = []
+	for i in range(1, stops.size()):
+		var km := Travel.haversine_km(stops[i - 1].lonlat, stops[i].lonlat) * 1.2
+		sections.append({"from": stops[i - 1].id, "to": stops[i].id, "items": [], "km_region": {}, "km_nation": {"FRA": km},
+			"km": {"plain": km, "rolling": 0.0, "hills": 0.0, "tunnel": 0.0, "water": 0.0}})
+	var state = GameState.new_game(_loader, "FRA")
+	Net.warm(state.region_graph)
+	_open(state, {"kind": LK.KIND_LINE, "type": "high_speed", "op": UK.OP_BUILD, "path": [0, 0], "sections": sections})
+	var t := Time.get_ticks_usec()
+	var rows := LineLinks.links(state, _loader)
+	var links_ms := (Time.get_ticks_usec() - t) / 1000.0
+	var base: Dictionary = state.region_graph
+	var g := LineLinks.graph_for(state, _loader)
+	t = Time.get_ticks_usec()
+	var touched := {}
+	for row in rows:
+		Net._touched(Net._matrix_rows, String(row[0]), String(row[1]), float(row[2]) * NK.V_REF, touched)
+	var scan_ms := (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	Net.extend(base, g)
+	var extend_ms := (Time.get_ticks_usec() - t) / 1000.0
+	var updated: Dictionary = Net._matrix_rows
+	t = Time.get_ticks_usec()
+	Net._foreign_graph = {}
+	Net._foreign_rows = {}
+	Net._foreign_part(g)
+	var foreign_ms := (Time.get_ticks_usec() - t) / 1000.0
+	Net.forget(g)
+	t = Time.get_ticks_usec()
+	Net.warm(g)
+	var full_ms := (Time.get_ticks_usec() - t) / 1000.0
+	t = Time.get_ticks_usec()
+	state.region_graph = g
+	LineLinks.relink(state, _loader)  # a month with nothing new: links() and the compare
+	var quiet_ms := (Time.get_ticks_usec() - t) / 1000.0
+	print("%d stops, %d links: links() %.1f ms; extend %.0f ms (%d of %d rows recomputed; touched scan %.1f ms, foreign part %.0f ms); full build %.0f ms; bit-equal %s; a quiet month's relink %.1f ms" % [
+		stops.size(), rows.size(), links_ms, extend_ms, touched.size(), updated.size(), scan_ms, foreign_ms, full_ms,
+		updated == Net._matrix_rows, quiet_ms])

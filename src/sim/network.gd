@@ -248,11 +248,16 @@ static func hours_between(graph: Dictionary, from_id: String, to_id: String) -> 
 
 
 ## V5.4e S3a (docs/design/v5.4c-network-spec.md section 6): `graph`, which is `base` plus
-## line rows, takes over the table `base` holds by the DECREASE-ONLY update, one link at a
-## time: d(s, t) = min(d(s, t), d(s, u) + c + d(v, t), d(s, v) + c + d(u, t)), at most
-## 2 x 277^2 reads a link where a rebuild is 277 Dijkstras (about 3 s). Exact per added
-## edge; a link no shorter than the trip it joins changes nothing and is skipped. Sums
-## associate unlike a fresh Dijkstra's, so the two tables agree to 1e-9, not to the bit.
+## line rows, takes over the table `base` holds. The decrease test finds the rows a link can
+## change -- source s, link (u, v, c): d(s, u) + c < d(s, v) or d(s, v) + c < d(s, u), read
+## on base's table (a source a run of new links helps is helped by one of them directly) --
+## and only those rows are rebuilt, by distances_from() over `graph`: the very call a full
+## build makes, so the table is the one a load rebuilds, to the bit (#570 pass 2: a patched
+## sum differed in the last bits, and a trip's days take a ceil). Every other row is
+## already that Dijkstra's answer: no link shortens a trip from it, so no relaxation from it
+## changes a float. A trunk line touches nearly every row (Paris-Toulouse 220 of 277, a
+## 10-stop line 276): the month it opens costs about a full build, ~3 s measured
+## (tools/line_effect_probe.gd --timing), plus a scan of 277 rows a link.
 ## Seeds nothing (the first read builds the table) when `base` is not the cached table or
 ## `graph` drops one of base's links or slows it: a slower trip needs the full rebuild.
 static func extend(base: Dictionary, graph: Dictionary) -> void:
@@ -265,35 +270,31 @@ static func extend(base: Dictionary, graph: Dictionary) -> void:
 	for row in base.get("lines", []):  # a pair gone or slower is no decrease
 		if float(now.get("%s|%s" % [row[0], row[1]], INF)) > float(row[2]):
 			return
-	var rows: Dictionary = _matrix_rows.duplicate(true)
+	var touched := {}
 	for row in lines:
-		_decrease(rows, String(row[0]), String(row[1]), float(row[2]) * K.V_REF)
+		_touched(_matrix_rows, String(row[0]), String(row[1]), float(row[2]) * K.V_REF, touched)
+	# shallow: an untouched row is never written. No adjacency reset: _adjacency_cached()
+	# compares graphs by value, and `graph` (base plus lines) is never equal to base.
+	var rows: Dictionary = _matrix_rows.duplicate()
+	for region_id in touched:
+		rows[region_id] = distances_from(graph, String(region_id))
 	_matrix_graph = graph
 	_matrix_rows = rows
-	_adj_graph = {}
-	_adj = {}
 	_foreign_graph = {}
 	_foreign_rows = {}
 	_foreign_part(graph)
 
 
-static func _decrease(rows: Dictionary, u: String, v: String, c: float) -> void:
-	if not rows.has(u) or not rows.has(v) or float(rows[u].get(v, INF)) <= c:
-		return
-	var du: Dictionary = rows[u]
-	var dv: Dictionary = rows[v]
+## Every source whose trip to an end of the link (u, v, cost c) the link shortens, into
+## `out`. No shortcut on d(u, v) <= c: a float Dijkstra's triangle holds only to the last
+## bit (sums are taken in path order), and the scan is 277 reads a link.
+static func _touched(rows: Dictionary, u: String, v: String, c: float, out: Dictionary) -> void:
 	for s in rows:
+		if out.size() == rows.size():
+			return  # every row is rebuilt already: a trunk line's usual case
 		var ds: Dictionary = rows[s]
-		var via_u: float = float(ds.get(u, INF)) + c  # s to v through the link
-		var via_v: float = float(ds.get(v, INF)) + c
-		if via_u >= float(ds.get(v, INF)) and via_v >= float(ds.get(u, INF)):
-			continue  # the link shortens neither end's trip from s, so no trip from s
-		for t in rows:
-			# du and dv may already hold this link's gains (s = u or v came first): still
-			# real trips over the new graph, so the minimum stays exact.
-			var best := minf(via_u + float(dv.get(t, INF)), via_v + float(du.get(t, INF)))
-			if best < float(ds.get(t, INF)):
-				ds[t] = best
+		if float(ds.get(u, INF)) + c < float(ds.get(v, INF)) or float(ds.get(v, INF)) + c < float(ds.get(u, INF)):
+			out[s] = true
 
 
 ## The 277 shortest-path rows (one per region), built once per distinct graph and reused. See the
