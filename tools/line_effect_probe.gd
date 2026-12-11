@@ -1,0 +1,162 @@
+extends SceneTree
+
+## V5.4e S3a's measured player case: what an open line does to France over a term, in the
+## game's own tick order. Dev only, never shipped.
+##
+##   APPDATA="$(mktemp -d)" godot --headless --path . --script res://tools/line_effect_probe.gd -- [--months=60]
+##
+## Each case is a real route search stop to stop (the line draft's sections), voted through
+## UnitBuild.open and inserted at month 1 THROUGH WorldMonth's step hook, before the Units
+## step, with every section open and the programme done (paid: no capital bill, so the
+## only difference from the base run is the network). The Units step then relinks it. Per
+## French region: the network's hours from Paris, the accessibility index, GDP growth over
+## the run and unemployment at its end, each against the same run with no line. The
+## index is normalised to an output-weighted mean of 1 per nation, so the linked regions
+## rise and the rest fall: read the regions, not the national sum.
+
+const DataLoader = preload("res://src/core/data_loader.gd")
+const GameState = preload("res://src/core/game_state.gd")
+const WorldMonth = preload("res://src/sim/world_month.gd")
+const UnitPrice = preload("res://src/sim/unit_price.gd")
+const UnitBuild = preload("res://src/sim/unit_build.gd")
+const Regions = preload("res://src/sim/regions.gd")
+const Net = preload("res://src/sim/network.gd")
+const RouteSearch = preload("res://src/sim/route_search.gd")
+const ElevationLoader = preload("res://src/core/loaders/elevation_loader.gd")
+const Lines = preload("res://src/sim/lines.gd")
+const LK = preload("res://src/sim/lines_constants.gd")
+const UK = preload("res://src/sim/units_constants.gd")
+
+const CASES := [
+	["Paris-Lyon high speed", "high_speed", ["FR1_paris", "FRK_lyon"]],
+	["Paris-Bordeaux-Toulouse high speed", "high_speed", ["FR1_paris", "FRI_bordeaux", "FRJ_toulouse"]],
+	["Le Havre-Caen-Rennes rail", "rail", ["FRD_le_havre", "FRD_caen", "FRH_rennes"]],
+]
+
+var _loader
+var _search
+var _rn := {}
+var _city := {}
+
+
+func _init() -> void:
+	var months := 60
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--months="):
+			months = int(arg.get_slice("=", 1))
+	_loader = DataLoader.new()
+	_loader.load_all()
+	if not _loader.errors.is_empty() or not _grid():
+		printerr("line_effect_probe: load failed %s" % [_loader.errors])
+		quit(1)
+		return
+	Net.warm(_loader.region_graph)
+	var base := _run(null, months)
+	print("line_effect_probe: %d months from the scenario start, FRA" % months)
+	for c in CASES:
+		var row := _row(String(c[1]), c[2])
+		if row.is_empty():
+			quit(1)
+			return
+		Net.warm(_loader.region_graph)  # the game's case: the content table warm, a line opens
+		var tip := _run(row, months)
+		_report(String(c[0]), row, base, tip)
+	quit(0)
+
+
+func _grid() -> bool:
+	var errors: Array[String] = []
+	var grid := ElevationLoader.load_grid("res://data/network/elevation_1m.png", "res://data/network/elevation_1m.json", errors)
+	var regions := ElevationLoader.load_grid("res://data/network/regions_1m.png", "res://data/network/regions_1m.json", errors)
+	if not errors.is_empty():
+		return false
+	grid["region"] = regions["q"]
+	grid["region_ids"] = regions["region_ids"]
+	_search = RouteSearch.new(grid)
+	for nation_id in _loader.regions:
+		for r in _loader.regions[nation_id]:
+			_rn[String(r.id)] = String(nation_id)
+			for c in r.cities:
+				_city[c.id] = c.lonlat
+	return true
+
+
+## The bill row a draft of `stops` makes: one routed stretch per section.
+func _row(mode: String, stops: Array) -> Dictionary:
+	var sections: Array = []
+	for i in range(1, stops.size()):
+		var a: Vector2 = _city[stops[i - 1]]
+		var b: Vector2 = _city[stops[i]]
+		var h: int = _search.start({"points": [_search.city_cell(a.x, a.y, "FRA", _rn), _search.city_cell(b.x, b.y, "FRA", _rn)],
+			"mode": Lines.search_mode(_loader, mode), "home": "FRA", "region_nation": _rn})
+		while not _search.step(h, 1000000000):
+			pass
+		var r: Dictionary = _search.result(h)
+		if not bool(r.get("ok", false)):
+			printerr("line_effect_probe: no route %s-%s: %s" % [stops[i - 1], stops[i], r.get("reason")])
+			return {}
+		var items: Array = []
+		for item in r["items"]:
+			items.append({"kind": item["kind"], "km": item.get("km", 0.0), "class": item.get("class", "")})
+		sections.append({"from": stops[i - 1], "to": stops[i], "km": r["km"], "items": items,
+			"km_region": r["km_region"], "km_nation": r["km_nation"]})
+	return {"kind": LK.KIND_LINE, "type": mode, "op": UK.OP_BUILD, "path": [0, 0], "sections": sections}
+
+
+## One run; `row` is voted and opened through the hook before month 1's Units step.
+func _run(row, months: int) -> Dictionary:
+	var state = GameState.new_game(_loader, "FRA")
+	var ns = state.player()
+	var start: Dictionary = ns.region_gdp_eur_bn.duplicate()
+	var timing := {"units_ms": 0}
+	var units_at := [0]
+	for m in months:
+		var hook := func(step: String, after: bool, _report: Dictionary) -> void:
+			if step != "Units":
+				return
+			if not after:
+				units_at[0] = Time.get_ticks_usec()
+				if m == 0 and row != null:
+					_open(state, row)
+			elif m == 0:
+				timing["units_ms"] = (Time.get_ticks_usec() - units_at[0]) / 1000
+		WorldMonth.tick_month(state, _loader, hook)
+	var list: Array = state.regions["FRA"]
+	var access := Regions.accessibility_for(ns, list, state.region_graph)
+	var sites: Dictionary = state.project_sited_pct.get("FRA", {})
+	var out := {"timing": timing, "lines": state.region_graph.get("lines", []), "regions": {}}
+	for r in list:
+		var id := String(r.id)
+		out["regions"][id] = {"hours": Net.hours_between(state.region_graph, "FR1", id), "access": float(access.get(id, 0.0)),
+			"growth": 100.0 * (float(ns.region_gdp_eur_bn[id]) / float(start[id]) - 1.0),
+			"unemp": Regions.unemployment_pct(ns, list, id, access, sites)}
+	return out
+
+
+func _open(state, row: Dictionary) -> void:
+	var r := row.duplicate(true)
+	r["quote"] = UnitPrice.quote(state, state.player(), _loader, r)
+	var p := UnitBuild.open(state, state.player(), _loader, r)
+	p["state"] = UK.STATE_DONE
+	p["months_left"] = 0
+	for s in p["sections"]:
+		s["state"] = LK.SECTION_DONE
+
+
+func _report(name: String, row: Dictionary, base: Dictionary, tip: Dictionary) -> void:
+	var km: Array = []
+	for s in row["sections"]:
+		var total := 0.0
+		for c in s["km"]:
+			total += float(s["km"][c])
+		km.append("%.0f" % total)
+	print("\n%s: sections %s km; month-1 Units step %d ms; links %s" % [name, ", ".join(km), int(tip["timing"]["units_ms"]), tip["lines"]])
+	print("region | h from FR1 base>tip | access base>tip (d) | growth %% base>tip (d pp) | unemp %% base>tip (d pp)")
+	var ids: Array = (base["regions"] as Dictionary).keys()
+	ids.sort()
+	for id in ids:
+		var b: Dictionary = base["regions"][id]
+		var t: Dictionary = tip["regions"][id]
+		print("%s | %.2f>%.2f | %.4f>%.4f (%+.4f) | %.3f>%.3f (%+.3f) | %.3f>%.3f (%+.3f)" % [id,
+			b["hours"], t["hours"], b["access"], t["access"], t["access"] - b["access"],
+			b["growth"], t["growth"], t["growth"] - b["growth"], b["unemp"], t["unemp"], t["unemp"] - b["unemp"]])

@@ -1,0 +1,1 @@
+Added: A section of a line you build now carries traffic the month its works end: the trips it shortens between regions bring them closer to their markets, and a region it reaches grows a little faster.

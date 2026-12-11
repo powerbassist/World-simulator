@@ -96,8 +96,11 @@ static func adjacency(graph: Dictionary) -> Dictionary:
 	for i in edges.size():
 		var cost: float = float(hours[i]) * K.V_REF if priced else float(edges[i][2])
 		_link(out, String(edges[i][0]), String(edges[i][1]), cost)
-	for row in graph.get("express", []):
-		_link(out, String(row[0]), String(row[1]), float(row[2]) * K.V_REF)
+	# A built line's links (V5.4e S3a, src/sim/line_links.gd) are cost rows of express's
+	# shape, kept under their own key so the content's rows stay content.
+	for key in ["express", "lines"]:
+		for row in graph.get(key, []):
+			_link(out, String(row[0]), String(row[1]), float(row[2]) * K.V_REF)
 	for region_id in out.keys():
 		(out[region_id] as Array).sort_custom(func(x, y): return String(x[0]) < String(y[0]))
 	return out
@@ -242,6 +245,52 @@ static func distance_row(graph: Dictionary, from_id: String) -> Dictionary:
 static func hours_between(graph: Dictionary, from_id: String, to_id: String) -> float:
 	var d = distance_row(graph, from_id).get(to_id)
 	return INF if d == null else float(d) / K.V_REF
+
+
+## V5.4e S3a (docs/design/v5.4c-network-spec.md section 6): `graph`, which is `base` plus
+## line rows, takes over the table `base` holds by the DECREASE-ONLY update, one link at a
+## time: d(s, t) = min(d(s, t), d(s, u) + c + d(v, t), d(s, v) + c + d(u, t)), at most
+## 2 x 277^2 reads a link where a rebuild is 277 Dijkstras (about 3 s). Exact per added
+## edge; a link no shorter than the trip it joins changes nothing and is skipped. Sums
+## associate unlike a fresh Dijkstra's, so the two tables agree to 1e-9, not to the bit.
+## Seeds nothing (the first read builds the table) when `base` is not the cached table or
+## `graph` drops one of base's links: a slower trip needs the full rebuild.
+static func extend(base: Dictionary, graph: Dictionary) -> void:
+	if _matrix_rows.is_empty() or not _same_graph(base, _matrix_graph):
+		return
+	var lines: Array = graph.get("lines", [])
+	for row in base.get("lines", []):
+		if not lines.has(row):
+			return
+	var rows: Dictionary = _matrix_rows.duplicate(true)
+	for row in lines:
+		_decrease(rows, String(row[0]), String(row[1]), float(row[2]) * K.V_REF)
+	_matrix_graph = graph
+	_matrix_rows = rows
+	_adj_graph = {}
+	_adj = {}
+	_foreign_graph = {}
+	_foreign_rows = {}
+	_foreign_part(graph)
+
+
+static func _decrease(rows: Dictionary, u: String, v: String, c: float) -> void:
+	if not rows.has(u) or not rows.has(v) or float(rows[u].get(v, INF)) <= c:
+		return
+	var du: Dictionary = rows[u]
+	var dv: Dictionary = rows[v]
+	for s in rows:
+		var ds: Dictionary = rows[s]
+		var via_u: float = float(ds.get(u, INF)) + c  # s to v through the link
+		var via_v: float = float(ds.get(v, INF)) + c
+		if via_u >= float(ds.get(v, INF)) and via_v >= float(ds.get(u, INF)):
+			continue  # the link shortens neither end's trip from s, so no trip from s
+		for t in rows:
+			# du and dv may already hold this link's gains (s = u or v came first): still
+			# real trips over the new graph, so the minimum stays exact.
+			var best := minf(via_u + float(dv.get(t, INF)), via_v + float(du.get(t, INF)))
+			if best < float(ds.get(t, INF)):
+				ds[t] = best
 
 
 ## The 277 shortest-path rows (one per region), built once per distinct graph and reused. See the

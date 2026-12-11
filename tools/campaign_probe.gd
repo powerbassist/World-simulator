@@ -757,7 +757,7 @@ func _table_h_share_is_not_winning() -> void:
 func _ranked_sites(ns) -> Array:
 	var scored := []
 	for rid in ns.region_pop_share:
-		scored.append({"id": String(rid), "fresh": Campaign.fresh_factor(ns, _loader, String(rid))})
+		scored.append({"id": String(rid), "fresh": Campaign.fresh_factor(ns, _loader, _loader.region_graph, String(rid))})
 	scored.sort_custom(func(a, b): return float(a["fresh"]) > float(b["fresh"]))
 	var out := []
 	for entry in scored:
@@ -769,7 +769,7 @@ func _best_site(ns) -> String:
 	var best := ""
 	var best_factor := -1.0
 	for rid in ns.region_pop_share:
-		var f: float = Campaign.fresh_factor(ns, _loader, String(rid))
+		var f: float = Campaign.fresh_factor(ns, _loader, _loader.region_graph, String(rid))
 		if f > best_factor or (is_equal_approx(f, best_factor) and best != "" and String(rid) < best):
 			best_factor = f
 			best = String(rid)
