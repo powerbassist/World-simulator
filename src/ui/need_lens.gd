@@ -68,7 +68,7 @@ static func unit_text(loader, type_id: String) -> String:
 static func read(ns, loader, regions: Array, type_id: String) -> Dictionary:
 	var national := Units.national_figure(ns, loader, type_id)
 	var shown := Units.preview(ns, loader, type_id, {})
-	var gap := gaps(national, shown, String(loader.unit_types[type_id]["figure"]["better"]))
+	var gap := Units.gaps(ns, loader, type_id)
 	var band := Units.band(ns, loader, type_id)
 	var under_way := building(ns, type_id)
 	var keyed: Array = []
@@ -83,18 +83,6 @@ static func read(ns, loader, regions: Array, type_id: String) -> Dictionary:
 	for row in rows:
 		by_id[row["id"]] = row
 	return {"national": national, "band": band, "rows": rows, "by_id": by_id}
-
-
-## How far behind the nation each region stands. A copy of Units.band's formula, kept only until the sim
-## exposes it as a query (Units.gaps, pass 2 TAKE 2 on #571): then this goes and read() calls that.
-static func gaps(national: float, shown: Dictionary, better: String) -> Dictionary:
-	var out := {}
-	if national == 0.0:
-		return out
-	var sign := 1.0 if better == "lower" else -1.0
-	for id in shown:
-		out[String(id)] = sign * (float(shown[id]) / national - 1.0)
-	return out
 
 
 ## Region id -> the month (absolute, UnitPrice.now's count) its build under way opens; the earliest when
