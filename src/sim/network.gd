@@ -96,8 +96,11 @@ static func adjacency(graph: Dictionary) -> Dictionary:
 	for i in edges.size():
 		var cost: float = float(hours[i]) * K.V_REF if priced else float(edges[i][2])
 		_link(out, String(edges[i][0]), String(edges[i][1]), cost)
-	for row in graph.get("express", []):
-		_link(out, String(row[0]), String(row[1]), float(row[2]) * K.V_REF)
+	# A built line's links (V5.4e S3a, src/sim/line_links.gd) are cost rows of express's
+	# shape, kept under their own key so the content's rows stay content.
+	for key in ["express", "lines"]:
+		for row in graph.get(key, []):
+			_link(out, String(row[0]), String(row[1]), float(row[2]) * K.V_REF)
 	for region_id in out.keys():
 		(out[region_id] as Array).sort_custom(func(x, y): return String(x[0]) < String(y[0]))
 	return out
@@ -140,7 +143,15 @@ static func distances_from(graph: Dictionary, from_id: String) -> Dictionary:
 			var through: float = best_d + float(entry[1])
 			if not dist.has(other) or through < float(dist[other]):
 				dist[other] = through
-	return dist
+	# In the adjacency's order, not the order the search reached each region (#570 pass 3):
+	# a line can change which region the search reaches first without changing any
+	# distance, and a row kept from before the line must read as the row a full rebuild
+	# makes, key order included. No reader iterates a row; this is for the equality.
+	var out := {}
+	for region_id in adj:
+		if dist.has(region_id):
+			out[region_id] = dist[region_id]
+	return out
 
 
 ## Market potential: how much of the roster's output a region can reach, discounted
@@ -244,6 +255,83 @@ static func hours_between(graph: Dictionary, from_id: String, to_id: String) -> 
 	return INF if d == null else float(d) / K.V_REF
 
 
+## V5.4e S3a (docs/design/v5.4c-network-spec.md section 6): `graph`, which is `base` plus
+## line rows, takes over the table `base` holds -- in three calls, so the month can spread
+## the work over frames (#570 pass 3: whole, a trunk line froze the month that opened it
+## for ~3.7 s). plan() names the rows to rebuild, build_row() rebuilds one, install()
+## hands the result to the caches.
+##
+## The decrease test finds the rows a link can change -- source s, link (u, v, c):
+## d(s, u) + c < d(s, v) or d(s, v) + c < d(s, u), read on base's table (a source a run of
+## new links helps is helped by one of them directly) -- and only those rows are rebuilt,
+## by distances_from() over `graph`: the very call a full build makes, so the table is the
+## one a load rebuilds, to the bit (#570 pass 2: a patched sum differed in the last bits,
+## and a trip's days take a ceil). Every other row is already that Dijkstra's answer, and
+## so is its foreign sum, which reads that row alone. A trunk line touches nearly every
+## row (Paris-Toulouse 252 of 277). Every row is rebuilt when `base` is not the cached
+## table, or `graph` drops one of base's links or slows it: a slower trip is no decrease.
+##
+## {rows, foreign, todo}: the tables to fill (base's, shallow copies: a kept row is never
+## written) and the region ids to rebuild, in the table's order.
+static func plan(base: Dictionary, graph: Dictionary) -> Dictionary:
+	var all: Array = []
+	for region_id in graph.get("endowment", {}).keys():
+		all.append(String(region_id))
+	var full := {"rows": {}, "foreign": {}, "todo": all}
+	if _matrix_rows.is_empty() or not _same_graph(base, _matrix_graph) \
+			or _foreign_rows.is_empty() or not _same_graph(base, _foreign_graph):
+		return full
+	var now := {}
+	for row in graph.get("lines", []):
+		now["%s|%s" % [row[0], row[1]]] = float(row[2])
+	for row in base.get("lines", []):
+		if float(now.get("%s|%s" % [row[0], row[1]], INF)) > float(row[2]):
+			return full
+	var touched := {}
+	for row in graph.get("lines", []):
+		_touched(_matrix_rows, String(row[0]), String(row[1]), float(row[2]) * K.V_REF, touched)
+	var todo: Array = []
+	for region_id in _matrix_rows:
+		if touched.has(region_id):
+			todo.append(String(region_id))
+	return {"rows": _matrix_rows.duplicate(), "foreign": _foreign_rows.duplicate(), "todo": todo}
+
+
+## One region's row of `graph` and its foreign sum, into the plan: ~10-15 ms, a unit.
+static func build_row(graph: Dictionary, p: Dictionary, region_id: String) -> void:
+	var row := distances_from(graph, region_id)
+	p["rows"][region_id] = row
+	p["foreign"][region_id] = _foreign_sum(graph.get("endowment", {}), row, region_id)
+
+
+## The planned tables become the caches' for `graph`: the next read is a lookup.
+static func install(graph: Dictionary, p: Dictionary) -> void:
+	_matrix_graph = graph
+	_matrix_rows = p["rows"]
+	_foreign_graph = graph
+	_foreign_rows = p["foreign"]
+
+
+## The three calls at once, for a caller with no frames to spread them over.
+static func extend(base: Dictionary, graph: Dictionary) -> void:
+	var p := plan(base, graph)
+	for region_id in p["todo"]:
+		build_row(graph, p, String(region_id))
+	install(graph, p)
+
+
+## Every source whose trip to an end of the link (u, v, cost c) the link shortens, into
+## `out`. No shortcut on d(u, v) <= c: a float Dijkstra's triangle holds only to the last
+## bit (sums are taken in path order), and the scan is 277 reads a link.
+static func _touched(rows: Dictionary, u: String, v: String, c: float, out: Dictionary) -> void:
+	for s in rows:
+		if out.size() == rows.size():
+			return  # every row is rebuilt already: a trunk line's usual case
+		var ds: Dictionary = rows[s]
+		if float(ds.get(u, INF)) + c < float(ds.get(v, INF)) or float(ds.get(v, INF)) + c < float(ds.get(u, INF)):
+			out[s] = true
+
+
 ## The 277 shortest-path rows (one per region), built once per distinct graph and reused. See the
 ## cache comment above the constants for why this is a cache and not a computation
 ## the caller schedules.
@@ -324,19 +412,24 @@ static func _foreign_part(graph: Dictionary) -> Dictionary:
 	var rows: Dictionary = _distance_rows(graph)
 	var out: Dictionary = {}
 	for region_id in endowment.keys():
-		var dist: Dictionary = rows.get(String(region_id), {})
-		var sum: float = 0.0
-		for other in endowment.keys():
-			if String(other) == String(region_id):
-				continue
-			var d = dist.get(other)
-			if d == null:
-				continue
-			sum += float(endowment.get(other, 0.0)) * exp(-float(d) / (K.DECAY_H * K.V_REF))
-		out[String(region_id)] = sum
+		out[String(region_id)] = _foreign_sum(endowment, rows.get(String(region_id), {}), String(region_id))
 	_foreign_graph = graph
 	_foreign_rows = out
 	return out
+
+
+## One region's foreign sum off its own distance row: the one loop _foreign_part() and
+## build_row() share, so a row rebuilt alone sums to the bit what a full pass sums.
+static func _foreign_sum(endowment: Dictionary, dist: Dictionary, region_id: String) -> float:
+	var sum: float = 0.0
+	for other in endowment.keys():
+		if String(other) == region_id:
+			continue
+		var d = dist.get(other)
+		if d == null:
+			continue
+		sum += float(endowment.get(other, 0.0)) * exp(-float(d) / (K.DECAY_H * K.V_REF))
+	return sum
 
 
 ## Warms the per-graph caches. The 277x277 distance table costs ~3 s to build
