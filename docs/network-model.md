@@ -444,3 +444,10 @@ year, Warsaw-Poznan Belarus 0.23, Hamburg-Hannover each Nordic nation about 0.10
 nation whose market sits across one border gains most. Ireland's 0.31 is the largest total
 any run reached, under N3's 1.0. Both go to the author with N1.
 
+**Five years on** (`tools/line_effect_probe.gd --months=60`, France, the line open from
+month 1, against the same run with none): Bordeaux-Toulouse pays 0.0345 pp a year and
+France's GDP ends +0.063 %; Occitanie's (FRJ) output grows 10.83 % instead of 8.82 %, as
+its credit, about 0.40 pp a year, is placed whole in it. Paris-Bordeaux-Toulouse: 0.0551,
++0.104 %, FRJ +2.46 pp and FRI +0.48 pp over the run. Paris-Lyon, the control: 0.0024,
++0.005 %. Le Havre-Caen-Rennes by rail: 0.0000.
+
