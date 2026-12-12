@@ -20,6 +20,10 @@ var _unit := ""
 var _marked = null
 ## opts.figure: a value's printed text (the employers' jobs in the thousands format); absent, ChartStyle.figure.
 var _figure := Callable()
+## opts.gap: two rows only (a flow against a flow); the shorter bar's missing length is outlined, so the gap is a drawn thing.
+var _gap := false
+## opts.ink: one neutral hue, not the series'. A single series is never the accent (the Economy spec, section 4).
+var _ink := false
 
 
 func setup(rows: Array, opts := {}) -> void:
@@ -27,6 +31,8 @@ func setup(rows: Array, opts := {}) -> void:
 	_unit = String(opts.get("unit", ""))
 	_marked = opts.get("marked", null)
 	_figure = opts.get("figure", Callable())
+	_gap = bool(opts.get("gap", false)) and rows.size() == 2
+	_ink = bool(opts.get("ink", false))
 	custom_minimum_size = Vector2(0.0, ROW * UiTheme.text_scale() * rows.size())
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	queue_redraw()
@@ -61,7 +67,7 @@ func bar_rects() -> Array[Rect2]:
 ## Row i's bar fill: the series hue, or with opts.marked the WARN tone on a marked row and the neutral bar else.
 func bar_color(i: int) -> Color:
 	if _marked == null:
-		return ChartStyle.SERIES[0]
+		return UiTheme.NEUTRAL_BAR if _ink else ChartStyle.SERIES[0]
 	return UiTheme.WARN if i in _marked else UiTheme.NEUTRAL_BAR
 
 
@@ -88,8 +94,22 @@ func _draw() -> void:
 			box.corner_radius_top_right = int(ROUND)
 			box.corner_radius_bottom_right = int(ROUND)
 			draw_style_box(box, r)
-		draw_string(font, Vector2(r.end.x + PAD, mid), value_text(i) + _unit,
+		# With the gap outlined, both values stand past the longer bar, clear of the outline.
+		var at := maxf(r.end.x, maxf(rects[0].end.x, rects[1].end.x)) if _gap else r.end.x
+		draw_string(font, Vector2(at + PAD, mid), value_text(i) + _unit,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+	if _gap:
+		_draw_gap(rects)
+
+
+## The gap between two bars: a text-dim outline from the shorter's tip to the longer's, over the shorter's own row. The
+## figure beside the chart says it in numbers; this is where it sits.
+func _draw_gap(rects: Array[Rect2]) -> void:
+	var short: Rect2 = rects[0] if rects[0].end.x < rects[1].end.x else rects[1]
+	var far := maxf(rects[0].end.x, rects[1].end.x)
+	if far - short.end.x < 1.0:
+		return
+	draw_rect(Rect2(short.end.x, short.position.y, far - short.end.x, short.size.y), UiTheme.TEXT_DIM, false, 1.0)
 
 
 func _get_tooltip(at: Vector2) -> String:

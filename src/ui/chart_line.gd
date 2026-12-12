@@ -19,6 +19,8 @@ var _unit := ""
 var _zero := false
 var _range := Vector2(0.0, 1.0)
 var _spark := false
+## opts.ink: the one series in the text colour, not a palette slot (a single-measure chart: the economy's three).
+var _ink := false
 
 
 func setup(series: Array, months: Array, opts := {}) -> void:
@@ -27,6 +29,7 @@ func setup(series: Array, months: Array, opts := {}) -> void:
 	_unit = String(opts.get("unit", ""))
 	_zero = bool(opts.get("zero", false))
 	_spark = bool(opts.get("spark", false))
+	_ink = bool(opts.get("ink", false))
 	if opts.has("fixed"):
 		_range = opts["fixed"]
 	else:
@@ -126,7 +129,7 @@ func _draw() -> void:
 		var values: PackedFloat64Array = _series[i]["values"]
 		if values.size() < 2:
 			continue
-		var color: Color = ChartStyle.SERIES[mini(i, ChartStyle.SERIES.size() - 1)]
+		var color: Color = UiTheme.TEXT if _ink and _series.size() == 1 else ChartStyle.SERIES[mini(i, ChartStyle.SERIES.size() - 1)]
 		var pts := points(values, plot, _range)
 		draw_polyline(pts, color, 2.0, true)
 		var end := pts[-1]

@@ -24,11 +24,11 @@ const PartyChip = preload("res://src/ui/party_chip.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const ElectionK = preload("res://src/sim/election_constants.gd")
 const GrowthBlock = preload("res://src/ui/growth_block.gd")
+const EconomySheets = preload("res://src/ui/economy_sheets.gd")
+const EconomyDoor = preload("res://src/ui/economy_door.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 enum { ECONOMY, SEATS }
-
-## Ten years: a decade of monthly history is as far back as a reader compares.
-const ECONOMY_MONTHS := 120
 
 var _panel: Control
 var _kind := ECONOMY
@@ -40,7 +40,7 @@ var _span := "month"
 func _init(panel: Control, kind: int) -> void:
 	_panel = panel
 	_kind = kind
-	add_theme_constant_override("separation", 10)
+	add_theme_constant_override("separation", UiTheme.GAP_PANE)
 	name = "Charts"  # i18n: ok
 
 
@@ -59,10 +59,12 @@ func _process(_delta: float) -> void:
 	if sig == _signature:
 		return
 	_signature = sig
+	var held := EconomyDoor.held(self)  # a door the keyboard stood on is rebuilt with its sheet
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
 	_build(state)
+	EconomyDoor.hold(self, held)
 
 
 ## What the drawing depends on, cheap to take every visible frame. The game itself
@@ -81,42 +83,23 @@ func _signature_of(state) -> String:
 func _build(state) -> void:
 	match _kind:
 		ECONOMY:
-			var years := ChartSeries.last(state, ECONOMY_MONTHS)
 			var top := HBoxContainer.new()
-			top.add_theme_constant_override("separation", 24)
+			top.add_theme_constant_override("separation", UiTheme.GAP_PANE)
+			top.size_flags_vertical = Control.SIZE_EXPAND_FILL  # the page's spare height is the lines' (economy_panel.gd)
 			add_child(top)
+			var to_door := func(id: String) -> void: _panel.emit_signal("tab_requested", id)
+			for spec in EconomySheets.SHEETS:
+				EconomySheets.sheet(top, state, spec, to_door)
 			var block := GrowthBlock.new()
 			block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			block.size_flags_stretch_ratio = 2.0
-			block.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-			top.add_child(block)
+			add_child(block)
 			block.setup(state.history, int(state.player().months_in_term), _span,
-				func(id: String) -> void: _span = id,
-				func(id: String) -> void: _panel.emit_signal("tab_requested", id))
-			var side := VBoxContainer.new()
-			side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			side.add_theme_constant_override("separation", 10)
-			top.add_child(side)
-			_line(side, Strings.t("Unemployment"), ChartSeries.values(years, "unemployment_pct"), years, {"unit": "%"})
-			_line(side, Strings.t("Debt"), ChartSeries.values(years, "debt_to_gdp_pct"), years, {"unit": Strings.t("% of GDP")})
-			# The gap between the two lines is the deficit, month by month: the one
-			# figure the strip prints, drawn as what makes it.
-			var term := ChartSeries.term_window(state)
-			var box := ChartKit.line(self, Strings.t("Revenue and spending, % of GDP"), [
-				{"label": Strings.t("Revenue"), "values": ChartSeries.values(term, "total_revenue_pct_gdp")},
-				{"label": Strings.t("Spending"), "values": ChartSeries.values(term, "total_spending_pct_gdp")}],
-				ChartSeries.months(term), {"unit": "%"})
-			box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				func(id: String) -> void: _span = id, to_door)
 		SEATS:
 			var ns = state.player()
 			var seated := _seat_parts(ns, _panel.get("_loader"))
 			ChartKit.hemicycle(self, Strings.t("By party; the line is a majority"), seated[0],
 				{"marker": 0.5, "unit": Strings.t(" seats"), "places": 0, "colors": seated[1]})
-
-
-func _line(parent: Control, title: String, values: PackedFloat64Array, entries: Array, opts: Dictionary) -> void:
-	var box := ChartKit.line(parent, title, [{"label": title, "values": values}], ChartSeries.months(entries), opts)
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
 ## Parties in the data's order, a party without seats included, so a party keeps

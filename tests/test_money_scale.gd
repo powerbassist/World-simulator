@@ -196,13 +196,15 @@ func _words_of(node: Node) -> String:
 	return out
 
 
+## The page's one sum of money is the month's deficit, the top bar's own text (the two GDP tiles left it, R1): in the
+## shared formatter's scale, and no unit of its own.
 func _check_billions_on_the_economy_page() -> void:
-	var gdp := EffectsStrip.whole_text(float(_state.player().gdp_eur_bn))
-	if not gdp.ends_with("\u00a0bn\u00a0€"):
-		_fail("premise: France's GDP reads '%s'" % gdp)
+	var money := String(StripReadings.read("deficit", _state, _loader)["text"])
+	if not money.ends_with("\u00a0bn\u00a0€"):
+		_fail("premise: France's deficit reads '%s'" % money)
 	var words := _words_of(_panel)
-	if not words.contains(gdp + " | "):
-		_fail("the Economy page does not print the GDP as '%s': %s" % [gdp, words.left(200)])
+	if not words.contains(money + " | "):
+		_fail("the Economy page does not print the deficit as '%s': %s" % [money, words.left(200)])
 	if words.contains("EUR "):
 		_fail("the Economy page still writes its own unit: %s" % words.left(300))
 
