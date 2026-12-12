@@ -23,6 +23,7 @@ const Num = preload("res://src/ui/num.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const ChartBars = preload("res://src/ui/chart_bars.gd")
+const EconomySheets = preload("res://src/ui/economy_sheets.gd")
 
 const TERMS := ["trend", "gap", "demand", "external", "coercion", "firm", "regulation", "unrest",
 	"cycle", "inflation", "energy", "process", "clamp"]
@@ -284,6 +285,7 @@ func _check_page_doors() -> void:
 	for id in _asked:
 		if not wanted.has(id):
 			_fail("a door opens %s, which the spec does not name" % id)
+	_check_sheet_doors()
 	# Inflation has no verb in the sim, so its row has no door.
 	var inflation := _find(_panel, func(n: Node) -> bool: return n is Label and n.text == "Inflation")
 	if inflation == null or _find(inflation.get_parent(), func(n: Node) -> bool: return n is Button) != null:
@@ -299,6 +301,24 @@ func _check_page_doors() -> void:
 		if _asked != ["finances"]:
 			_fail("the filled button asks for %s, not finances" % [_asked])
 	_asked.clear()
+
+
+## Each chart sheet's own door asks for its own screen: the set above would pass a growth sheet that led to Energy.
+func _check_sheet_doors() -> void:
+	for spec in EconomySheets.SHEETS:
+		var host := VBoxContainer.new()
+		_panel.add_child(host)
+		var asked: Array = []
+		EconomySheets.sheet(host, _state, spec, func(id: String) -> void: asked.append(id))
+		var doors: Array = host.find_children("*", "Button", true, false).filter(
+			func(b: Node) -> bool: return b.theme_type_variation == ControlStyle.DOOR)
+		if doors.size() != 1:
+			_fail("the %s sheet has %d doors, not one" % [spec["key"], doors.size()])
+		else:
+			doors[0].pressed.emit()
+			if asked != ["finances"]:
+				_fail("the %s sheet's door asked for %s, not Finances" % [spec["key"], asked])
+		host.queue_free()
 
 
 func _check_colours() -> void:
