@@ -214,7 +214,8 @@ static func sited_pct(ns, loader) -> Dictionary:
 	# S3b-1: the lines' part, each region credited its own gain (src/sim/line_payoff.gd),
 	# scaled to what the lines pay after the rail works' offset (refresh()).
 	# shortcut: past N3 the clamped worth no longer equals the credits' mean, so served
-	# regions read more than the nation is paid; no probe nears it (0.31 at most), revisit then.
+	# regions read more than the nation is paid; the largest probe total is 0.31 (Ireland, from
+	# one foreign line), so a nation on the clamp is reachable: cap the credits if N1 stands.
 	if ns.line_potential_target_pct > 0.0 and ns.line_worth_pct > 0.0:
 		var scale: float = ns.line_potential_target_pct / ns.line_worth_pct
 		for region_id in ns.line_gain_by_region:

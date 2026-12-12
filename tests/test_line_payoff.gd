@@ -306,15 +306,27 @@ func _test_the_save_keeps_it() -> void:
 		return
 	var a = state.player()
 	var b = back["state"].player()
-	# To a float's print precision: a save's JSON keeps 14 digits, not every bit.
-	if not is_equal_approx(b.line_worth_pct, a.line_worth_pct) or b.line_gain_by_region.keys() != a.line_gain_by_region.keys() \
-			or not is_equal_approx(b.line_potential_target_pct, a.line_potential_target_pct) or a.line_worth_pct <= 0.0:
+	# The writer is full precision but the parser is not correctly rounded: about one float
+	# in eight comes back a bit off (test_save_continuity's EXACT_SHARE_FLOOR), so its bound.
+	if not _near(b.line_worth_pct, a.line_worth_pct) or b.line_gain_by_region.keys() != a.line_gain_by_region.keys() \
+			or not _near(b.line_potential_target_pct, a.line_potential_target_pct) or a.line_worth_pct <= 0.0:
 		_fail("the load read %s / %s / %s, not %s / %s / %s" % [b.line_worth_pct, b.line_gain_by_region,
 			b.line_potential_target_pct, a.line_worth_pct, a.line_gain_by_region, a.line_potential_target_pct])
 	for region_id in a.line_gain_by_region:
-		if not is_equal_approx(float(b.line_gain_by_region[region_id]), float(a.line_gain_by_region[region_id])) \
-				or not is_equal_approx(float(back["state"].project_sited_pct["FRA"][region_id]), float(state.project_sited_pct["FRA"][region_id])):
+		if not _near(float(b.line_gain_by_region[region_id]), float(a.line_gain_by_region[region_id])) \
+				or not _near(float(back["state"].project_sited_pct["FRA"][region_id]), float(state.project_sited_pct["FRA"][region_id])):
 			_fail("the load's credit or sited part for %s differs from the saved game's" % region_id)
+	# A month on from the save, both games: the loaded one pays as the unbroken one does.
+	WorldMonth.tick_month(state, _loader)
+	WorldMonth.tick_month(back["state"], _loader)
+	for field in ["line_worth_pct", "line_potential_target_pct", "potential_shift_pct", "gdp_eur_bn"]:
+		if not _near(float(b.get(field)), float(a.get(field))):
+			_fail("a month after the load %s reads %s, the unbroken game %s" % [field, b.get(field), a.get(field)])
+
+
+## test_save_continuity's bound: 1e-12 relative, 1e-12 absolute near zero.
+func _near(x: float, y: float) -> bool:
+	return absf(x - y) <= 1e-12 * maxf(1.0, maxf(absf(x), absf(y)))
 
 
 func _fail(message: String) -> void:
