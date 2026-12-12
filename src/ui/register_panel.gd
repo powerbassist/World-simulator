@@ -139,6 +139,14 @@ func open_for(region_id: String) -> void:
 	_dirty = true
 
 
+## The need lens's door (region_panel.gd): `open_for` on that type, so a region holding two types
+## opens on the one the player was looking at.
+func open_for_type(type_id: String, region_id: String) -> void:
+	if _offered().has(type_id):
+		_type = type_id
+	open_for(region_id)
+
+
 ## The region warning's door (register_warning.gd): the type's band_units in that region,
 ## and the warning's answers under the lede (register_door.gd).
 func open_from_warning(type_id: String, region_id: String, month: int) -> void:

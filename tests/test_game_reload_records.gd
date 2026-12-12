@@ -34,6 +34,7 @@ const NOT_PER_GAME := {
 	"glossary.gd:_loaded": "whether the glossary has been read",
 	"glossary_hint.gd:config_path": "where the settings file is (a test points it elsewhere)",
 	"grade.gd:_material": "the shared photograph grade material",
+	"region_hatch.gd:_material": "the shared stripe material of the map overlay",
 	"headlines.gd:_tables": "headline tables read from data/headlines/, a cache",
 	"icon.gd:_width": "a compiled regex",
 	"interface_size.gd:dpi_override": "a test's override of the screen dpi",
