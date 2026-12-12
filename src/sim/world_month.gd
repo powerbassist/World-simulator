@@ -415,6 +415,12 @@ static func _step(month: Month, step: String) -> Array:
 		# Budget.project() also runs: a forecast's copy would install its own graph in the
 		# network's one cached table. So a forecast does not see a section opening inside
 		# its horizon; it sees every section already open.
+		# RECORDED, not fixed (S3b-2, docs/design/v5.4e-line-payoff.md section 5): the
+		# budget's horizon (24 months) is shorter than a section's floor (30), so only a
+		# line already voted can open inside it, and what it pays reaches growth at the
+		# lag SHIFT_ADJUST: a 0.035 pp opening shows at most a third of itself, ~0.012 pp,
+		# by the horizon's end. Seeing it would put a section's row rebuilds, seconds, in
+		# every projection; the what-if (src/sim/line_whatif.gd) is where the figure is read.
 		#
 		# In units (#570 pass 3): the table's rows a new link changes are rebuilt one a
 		# unit, a frame apart in real time, and installed with the graph at the step's end.

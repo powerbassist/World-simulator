@@ -243,10 +243,12 @@ static func accessibility(graph: Dictionary, weights: Dictionary) -> Dictionary:
 ## before and after a line opens: the normalised index cannot show a nation's own rise,
 ## since its weighted mean is 1 by construction. accessibility()'s loop is left as it was,
 ## not routed through here, so the balance table cannot drift by a last bit.
-static func raw_potential(graph: Dictionary, weights: Dictionary) -> Dictionary:
+## S3b-2: `p`, a plan() whose rows are built, is read in place of the caches: the what-if
+## (src/sim/line_whatif.gd) reads a graph it never installs, so the table stays the live one.
+static func raw_potential(graph: Dictionary, weights: Dictionary, p: Dictionary = {}) -> Dictionary:
 	var endowment: Dictionary = graph.get("endowment", {})
-	var rows: Dictionary = _distance_rows(graph)
-	var foreign: Dictionary = _foreign_part(graph)
+	var rows: Dictionary = p["rows"] if not p.is_empty() else _distance_rows(graph)
+	var foreign: Dictionary = p["foreign"] if not p.is_empty() else _foreign_part(graph)
 	var out: Dictionary = {}
 	for region_id in weights.keys():
 		var dist: Dictionary = rows.get(String(region_id), {})
@@ -272,9 +274,10 @@ static func distance_row(graph: Dictionary, from_id: String) -> Dictionary:
 
 ## Hours of travel between two regions' principal cities over the network, INF where
 ## none -- V5.4c, the president's journeys (src/sim/diplomacy_travel.gd). The table's
-## row over V_REF: the same one Dijkstra the index and industry read.
-static func hours_between(graph: Dictionary, from_id: String, to_id: String) -> float:
-	var d = distance_row(graph, from_id).get(to_id)
+## row over V_REF: the same one Dijkstra the index and industry read. `p`: raw_potential()'s.
+static func hours_between(graph: Dictionary, from_id: String, to_id: String, p: Dictionary = {}) -> float:
+	var row: Dictionary = p["rows"].get(from_id, {}) if not p.is_empty() else distance_row(graph, from_id)
+	var d = row.get(to_id)
 	return INF if d == null else float(d) / K.V_REF
 
 

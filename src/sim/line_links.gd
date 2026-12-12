@@ -30,15 +30,15 @@ const LinePayoff = preload("res://src/sim/line_payoff.gd")
 
 
 ## Every running line's links, [region a, region b, hours], the fastest per region pair,
-## sorted so the graph reads the same whatever the register's order.
-static func links(state, loader) -> Array:
+## sorted so the graph reads the same whatever the register's order. `extra`: nation id ->
+## programmes read as if in its register (S3b-2's drawn line, never written into it).
+static func links(state, loader, extra: Dictionary = {}) -> Array:
 	var best := {}
 	var ids: Array = state.nations.keys()
 	ids.sort()
 	for id in ids:
-		for p in state.nations[id].unit_programmes:
-			if Lines.is_line(p):
-				_links_of(state, loader, p, best)
+		for p in _lines_of(state, id, extra):
+			_links_of(state, loader, p, best)
 	var keys: Array = best.keys()
 	keys.sort()
 	var out: Array = []
@@ -49,7 +49,11 @@ static func links(state, loader) -> Array:
 
 ## The state's graph: the loader's when no line runs, else a copy with the links.
 static func graph_for(state, loader) -> Dictionary:
-	var rows := links(state, loader)
+	return graph_of(loader, links(state, loader))
+
+
+## The graph a set of links() rows makes: the loader's when there is none.
+static func graph_of(loader, rows: Array) -> Dictionary:
 	if rows.is_empty():
 		return loader.region_graph
 	var g: Dictionary = loader.region_graph.duplicate()  # shallow: content shared, never written
@@ -76,12 +80,12 @@ static func relink_units(state, loader, then: Callable = Callable()) -> Array:
 	var rows := links(state, loader)
 	if rows == state.region_graph.get("lines", []):
 		return []
-	var g := graph_for(state, loader)
+	var g := graph_of(loader, rows)
 	# S3b-1: what the nations reach before the change, read first, so a table not yet
 	# cached is built for the old graph and the plan below can extend it. In the game the
 	# month's Access step has already cached it (accessibility on this graph), so this is a
 	# lookup; only a harness relinking a cold state pays the whole build here, in one call.
-	var by_nation := LinePayoff.shares(state, _payers(state, loader, rows))
+	var by_nation := LinePayoff.shares(state, payers(state, loader, rows, state.region_graph.get("lines", [])))
 	var was := LinePayoff.read(state.region_graph, by_nation)
 	var p := Net.plan(state.region_graph, g)
 	var units: Array = []
@@ -98,24 +102,33 @@ static func relink_units(state, loader, then: Callable = Callable()) -> Array:
 	return units
 
 
-## S3b-1, rule 5 as amended (Design, PR #578): the nations that pay for this relink, read
-## from the register: each whose own lines make a link the new graph holds and the old one
-## did not. Today the bill is the builder's alone (Lines' header: a partner's cost share is
-## stored, billed only from card S6), so the builder is the payer.
-static func _payers(state, loader, rows: Array) -> Array:
-	var old: Array = state.region_graph.get("lines", [])
+## S3b-1, rule 5 as amended (Design, PR #578): the nations that pay for a change of the
+## links from `old` rows to `rows`, read from the register (and `extra`, links()'): each
+## whose own lines make a link `rows` holds and `old` did not. Today the bill is the
+## builder's alone (Lines' header: a partner's cost share is stored, billed only from card
+## S6), so the builder is the payer.
+static func payers(state, loader, rows: Array, old: Array, extra: Dictionary = {}) -> Array:
 	var out: Array = []
 	var ids: Array = state.nations.keys()
 	ids.sort()
 	for id in ids:
 		var best := {}
-		for p in state.nations[id].unit_programmes:
-			if Lines.is_line(p):
-				_links_of(state, loader, p, best)
+		for p in _lines_of(state, id, extra):
+			_links_of(state, loader, p, best)
 		for row in best.values():
 			if rows.has(row) and not old.has(row):
 				out.append(id)
 				break
+	return out
+
+
+## Nation `id`'s lines: its register's, then `extra`'s.
+static func _lines_of(state, id, extra: Dictionary) -> Array:
+	var out: Array = []
+	for p in state.nations[id].unit_programmes:
+		if Lines.is_line(p):
+			out.append(p)
+	out.append_array(extra.get(id, []))
 	return out
 
 
