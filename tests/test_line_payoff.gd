@@ -46,6 +46,7 @@ func _init() -> void:
 	_test_more_hours_saved_pay_more()
 	_test_only_an_opening_changes_it()
 	_test_only_the_payer_is_paid()
+	_test_a_holder_of_an_old_line_is_not_paid_again()
 	_test_the_accumulator_is_clamped()
 	_test_the_clamp_cuts_the_credits_alike()
 	_test_a_fall_withdraws_nothing()
@@ -220,6 +221,34 @@ func _test_the_month_pays_it() -> void:
 		_fail("the month placed nothing in FRJ: %s" % [state.project_sited_pct.get("FRA", {})])
 
 
+## QA on #578: France holds an open line already linked; Germany opens one. France's old
+## links are in the new graph too, but none is NEW, so France is not a payer: its rise from
+## the German line is not paid. The German line is moved into Germany's register by hand.
+func _test_a_holder_of_an_old_line_is_not_paid_again() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	_short(state)
+	var fra = state.player()
+	var worth: float = fra.line_worth_pct
+	var credits: Dictionary = fra.line_gain_by_region.duplicate()
+	var p := _line(state, "high_speed", ["DE6_hamburg", "DE9_hannover"], [150.0], [0])
+	fra.unit_programmes.erase(p)
+	state.nations["DEU"].unit_programmes.append(p)
+	var fra_w := LinePayoff.shares(state, ["FRA"])
+	var was := LinePayoff.read(state.region_graph, fra_w)
+	LineLinks.relink(state, _loader)
+	Projects.refresh(state, _loader)
+	var now := LinePayoff.read(state.region_graph, fra_w)
+	var risen := false
+	for region_id in now["FRA"]:
+		risen = risen or float(now["FRA"][region_id]) > float(was["FRA"].get(region_id, INF))
+	if not risen:
+		_fail("Hamburg-Hannover raised no French region's reach: the test no longer reads an unpaid holder")
+	if state.nations["DEU"].line_worth_pct <= 0.0:
+		_fail("Germany's own line did not pay Germany")
+	if fra.line_worth_pct != worth or fra.line_gain_by_region != credits:
+		_fail("France, holding only an old line, was paid again: %s -> %s" % [worth, fra.line_worth_pct])
+
+
 ## Take 2 (#578 pass 2): an opening the clamp cuts credits the regions by the same fraction,
 ## so the credits' mean at the opening shares rises by what the nation is paid, no more.
 func _test_the_clamp_cuts_the_credits_alike() -> void:
@@ -371,6 +400,12 @@ func _test_the_flag_is_content() -> void:
 func _test_the_save_keeps_it() -> void:
 	var state = GameState.new_game(_loader, "FRA")
 	_short(state)
+	# Each field set apart from the others (QA on #578), so a reader that drops one, or
+	# re-derives one from another, cannot pass on the rest.
+	var fra = state.player()
+	fra.line_potential_target_pct = 0.0123
+	fra.line_gain_by_region["FRB"] = 0.777
+	state.project_sited_pct = Projects.sited_map(state, _loader)
 	var clock := Clock.new()
 	clock.year = state.year
 	clock.month = state.month

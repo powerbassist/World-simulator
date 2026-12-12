@@ -30,6 +30,10 @@ extends RefCounted
 ## LK.LINE_POTENTIAL_MAX_PCT, and an opening the clamp cuts credits the regions by the same
 ## fraction, so their mean never exceeds what the nation is paid.
 ##
+## RECORD for V5.4f (QA on #578): a payer is a nation whose lines add a link the old graph
+## lacked. Once Lines.served() can turn false, a section unserved then served again re-adds
+## its link and is paid a second time; V5.4f's operators owe that case a rule.
+##
 ## ACCUMULATED, NOT DERIVED: the weights are the opening month's, which no load can
 ## re-read, so the two fields are saved (nation_state.gd says why absent reads right).
 
