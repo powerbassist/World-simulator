@@ -50,6 +50,7 @@ func _init() -> void:
 	_test_a_build_that_closes_the_gap_leaves_the_band()
 	_test_the_stamps_survive_a_save()
 	_test_a_nation_with_no_stock_gets_none()
+	_test_the_band_reads_the_gaps()
 	_finish()
 
 
@@ -447,3 +448,40 @@ func _finish() -> void:
 		for failure in _failures:
 			printerr("FAIL: %s" % failure)
 		quit(1)
+
+
+## V5.4 (#571): Units.gaps is the number the band ranks. For both fixture types (one
+## `better` lower, one higher), every French region that holds the type: its gap is the one computed here from
+## the shown figures, and the band is exactly the UNIT_REGION_WORST largest gaps at or past
+## UNIT_REGION_BAND, each at the gap's own value.
+func _test_the_band_reads_the_gaps() -> void:
+	var ns = _state().player()
+	var directions := {}
+	for type_id in ["fixture_hospital", "fixture_school"]:
+		directions[String(_loader.unit_types[type_id]["figure"]["better"])] = true
+		var gaps := Units.gaps(ns, _loader, type_id)
+		var band := Units.band(ns, _loader, type_id)
+		var behind: Array = []
+		for r in _loader.regions[ns.id]:
+			var id := String(r.id)
+			if gaps.has(id) != (Units.start_capacity(_loader, ns.id, type_id, id) > 0.0):
+				_fail("%s: region %s has a gap %s, a stock %f" % [type_id, id, gaps.has(id), Units.start_capacity(_loader, ns.id, type_id, id)])
+			if not gaps.has(id):
+				if band.has(id):
+					_fail("%s: region %s is in band with no gap" % [type_id, id])
+				continue
+			if absf(float(gaps[id]) - _behind(ns, type_id, id)) > 1e-12:
+				_fail("%s %s: gap %f, the shown figures say %f" % [type_id, id, gaps[id], _behind(ns, type_id, id)])
+			if band.has(id) and band[id] != gaps[id]:
+				_fail("%s %s: band reads %f, gaps %f" % [type_id, id, band[id], gaps[id]])
+			if float(gaps[id]) >= UK.UNIT_REGION_BAND:
+				behind.append(float(gaps[id]))
+		behind.sort()
+		behind.reverse()
+		var want := mini(behind.size(), UK.UNIT_REGION_WORST)
+		if band.size() != want or (want > 0 and band.values().min() < behind[want - 1]):
+			_fail("%s: band %s is not the %d largest gaps of %s" % [type_id, band, want, behind])
+		if band.is_empty():
+			_fail("%s: an empty band proves nothing (the fixture keeps half the regions bad)" % type_id)
+	if directions.keys().size() != 2:
+		_fail("the fixture types cover %s, not both directions" % [directions.keys()])

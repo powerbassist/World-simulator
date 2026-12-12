@@ -3,7 +3,12 @@ extends SceneTree
 ## Frame-time probe for the three freezes the V5.0 play gate scored 1/5 on --
 ## V5.1-0a. Dev-only, never ships.
 ##
-##   APPDATA="$(mktemp -d)" godot --path . --script res://tools/month_frame_probe.gd -- [--months=N] [--drag-frames=N] [--json=PATH]
+##   APPDATA="$(mktemp -d)" godot --path . --script res://tools/month_frame_probe.gd -- [--months=N] [--drag-frames=N] [--json=PATH] [--line]
+##
+## --line (#570 pass 3): a Paris-Bordeaux-Toulouse high-speed line, voted at the start
+## with its works ending in the first month, so the months phase holds the month that
+## opens a trunk line (~250 of the network table's 277 rows rebuilt). Compare its worst
+## frame with a run without the flag.
 ##
 ## Run WINDOWED, not --headless: a headless frame draws nothing, so its time is
 ## not the time a player waits. tick_budget_probe.gd times the month's SYSTEMS;
@@ -38,6 +43,10 @@ extends SceneTree
 const MainScene := "res://src/ui/main.tscn"
 const Events = preload("res://src/sim/events.gd")
 const Programme = preload("res://src/sim/programme.gd")
+const UnitPrice = preload("res://src/sim/unit_price.gd")
+const UnitBuild = preload("res://src/sim/unit_build.gd")
+const LK = preload("res://src/sim/lines_constants.gd")
+const UK = preload("res://src/sim/units_constants.gd")
 
 const SETTLE_FRAMES := 30
 ## Frames after a month boundary that still belong to it: the boundary frame
@@ -71,6 +80,7 @@ var _site := Vector2.ZERO
 var _move_done := 0
 var _after_left := 0
 var _keep_open := false
+var _line := false
 
 
 func _initialize() -> void:
@@ -81,6 +91,7 @@ func _initialize() -> void:
 			_drag_frames = int(arg.get_slice("=", 1))
 		elif arg.begins_with("--json="):
 			_json_path = arg.get_slice("=", 1)
+		_line = _line or arg == "--line"
 	_main = load(MainScene).instantiate()
 	root.add_child(_main)
 
@@ -115,6 +126,8 @@ func _step(clock: Node) -> bool:
 			_phase_left -= 1
 			if _phase_left <= 0:
 				_main._windows.close_all()
+				if _line:
+					_open_line()
 				clock.set_speed(3)
 				clock.paused = false
 				_phase = "months"
@@ -280,3 +293,18 @@ func _report() -> void:
 		if file != null:
 			file.store_string(JSON.stringify({"phases": by_phase, "frames": _frames}, "  "))
 	quit(0)
+
+
+## --line: the trunk line, voted now, its works ending at the first month's Units step.
+func _open_line() -> void:
+	var state = _main._state
+	var stops := ["FR1_paris", "FRI_bordeaux", "FRJ_toulouse"]
+	var sections: Array = []
+	for i in 2:
+		var km: float = [560.0, 245.0][i]
+		sections.append({"from": stops[i], "to": stops[i + 1], "items": [], "km_region": {}, "km_nation": {"FRA": km},
+			"km": {"plain": km, "rolling": 0.0, "hills": 0.0, "tunnel": 0.0, "water": 0.0}})
+	var row := {"kind": LK.KIND_LINE, "type": "high_speed", "op": UK.OP_BUILD, "path": [1, 2], "sections": sections}
+	row["quote"] = UnitPrice.quote(state, state.player(), _main._loader, row)
+	var p := UnitBuild.open(state, state.player(), _main._loader, row)
+	p["months_left"] = 1  # a section opens once months_left reaches its lead: all of them

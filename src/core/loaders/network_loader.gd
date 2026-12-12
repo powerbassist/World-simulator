@@ -23,8 +23,10 @@ const LK = preload("res://src/sim/lines_constants.gd")
 
 ## The cells a mode must carry and the unit each must be in (data/network/modes.json, V5.4d
 ## T4). The file holds more (stations, curve radius, months per km); nothing reads them yet.
+## `speed_kmh` (V5.4e S3a) is a built line's time per km (src/sim/line_links.gd).
 const MODE_CELLS := {"price_per_km": "EUR_M_per_km", "tunnel_per_km": "EUR_M_per_km",
-	"bridge_navigable": "plain_km", "bridge_other": "plain_km", "max_grade": "ratio"}
+	"bridge_navigable": "plain_km", "bridge_other": "plain_km", "max_grade": "ratio",
+	"speed_kmh": "km_per_h"}
 
 
 static func load_network(loader, network_dir: String) -> void:

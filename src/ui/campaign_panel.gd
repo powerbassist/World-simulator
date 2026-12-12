@@ -305,10 +305,10 @@ func _build_site(ns) -> void:
 	if _site_region == "":
 		PanelKit.line(_body, tr("Pick a region."))
 		return
-	var days := Campaign.travel_days_to(ns, _loader, _site_region)
+	var days := Campaign.travel_days_to(ns, _loader, _state.region_graph, _site_region)
 	PanelKit.line(_body, tr_n("%d day's travel · reach ×%s a month · %d%% spoken to", "%d days' travel · reach ×%s a month · %d%% spoken to", days) % [
 		days,
-		Num.f(Campaign.factor_of(ns, _loader, _site_region), 2),
+		Num.f(Campaign.factor_of(ns, _loader, _state.region_graph, _site_region), 2),
 		roundi(Campaign.spoken(ns, _site_region) * 100.0),
 	])
 
@@ -326,7 +326,7 @@ func _site_text(ns, effort_id: String) -> String:
 	if site == "":
 		return tr("no meetings on the schedule -- the effort is reaching nobody")
 	var city := Campaign.site_city_name(_loader, ns, site)
-	var days := Campaign.travel_days_to(ns, _loader, site)
+	var days := Campaign.travel_days_to(ns, _loader, _state.region_graph, site)
 	return tr_n("meeting in %s (%s) · %d day · %d%% spoken to", "meeting in %s (%s) · %d days · %d%% spoken to", days) % [
 		Events.region_names(ns, _loader).get(site, site), city, days,
 		roundi(Campaign.spoken(ns, site) * 100.0),
