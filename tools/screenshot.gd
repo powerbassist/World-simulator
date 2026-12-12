@@ -2461,6 +2461,7 @@ func _stage_the_vote() -> void:
 	else:
 		ns.next_election_year = year
 		ns.next_election_month = month
+	_main._hud.ribbon.mark_dirty()  # its signature has no vote date: without this the time bar keeps the old one
 
 
 ## V1.6a. Ticks forward to the month France is deepest in a SLUMP, so a frame of the

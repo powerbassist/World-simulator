@@ -192,7 +192,7 @@ func _draw() -> void:
 		if date != "" and plot.end.x - dw >= taken + PAD:
 			draw_string(font, Vector2(plot.end.x - dw, base), date, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
 	_draw_fan(font, fs, plot)
-	_draw_ref(font, fs, plot, span)
+	_draw_ref(plot, span)
 	for i in _series.size():
 		var values: PackedFloat64Array = _series[i]["values"]
 		if values.size() < 1 or (values.size() < 2 and _fan.is_empty()):
@@ -207,6 +207,7 @@ func _draw() -> void:
 		if _fan.is_empty():
 			draw_string(font, Vector2(end.x + PAD, end.y + fs * 0.35), ChartStyle.figure(values[-1]) + _unit,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+	_draw_ref_word(font, fs, plot, span)
 
 
 ## The fan: a faint fill between two straight edges from today's point, the two ends printed beside the right edge, and
@@ -244,20 +245,92 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 		draw_string(font, Vector2(plot.end.x - w - 3.0, plot.position.y - 3.0), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
 
 
-## The reference level: dashed across the plot, named above its left end; not drawn when the axis does not reach it.
-func _draw_ref(font: Font, fs: int, plot: Rect2, span: float) -> void:
-	if _ref.is_empty():
+## The reference level: dashed across the plot, under the series; its word comes after them (_draw_ref_word).
+## Not drawn when the axis does not reach it.
+func _draw_ref(plot: Rect2, span: float) -> void:
+	var y := _ref_y(plot, span)
+	if y < 0.0:
 		return
+	draw_dashed_line(Vector2(plot.position.x, y), Vector2(plot.end.x, y), UiTheme.TEXT_DIM, 1.0, 4.0)
+
+
+## The dash's y in pixels, or -1 when there is none or the axis does not reach it.
+func _ref_y(plot: Rect2, span: float) -> float:
+	if _ref.is_empty():
+		return -1.0
 	var v := float(_ref["value"])
 	if v < _range.x or v > _range.y:
+		return -1.0
+	return plot.position.y + plot.size.y * (1.0 - (v - _range.x) / span)
+
+
+## The reference's word, drawn over everything and placed where nothing passes: scanned from the left along the side of
+## the dash the series does not start on (below it when the series starts at or above the level), then the other side;
+## a spot is free when no point of the series, of a fan edge, or either dot falls in its box. With none free it takes the
+## first spot, left of the dash.
+func _draw_ref_word(font: Font, fs: int, plot: Rect2, span: float) -> void:
+	var box := ref_word_box(font, fs, plot, span)
+	if box.size == Vector2.ZERO:
 		return
-	var y := plot.position.y + plot.size.y * (1.0 - (v - _range.x) / span)
-	draw_dashed_line(Vector2(plot.position.x, y), Vector2(plot.end.x, y), UiTheme.TEXT_DIM, 1.0, 4.0)
-	var text := String(_ref["text"])
-	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-	# On the sheet's own colour, so the series or a fan edge passing behind it does not strike it through.
-	draw_rect(Rect2(plot.position.x + PAD * 0.5 - 2.0, y - 3.0 - size.y + 3.0, size.x + 4.0, size.y), Color(UiTheme.SHEET, 0.85))
-	draw_string(font, Vector2(plot.position.x + PAD * 0.5, y - 3.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+	draw_string(font, Vector2(box.position.x, box.position.y + font.get_ascent(fs)), String(_ref["text"]),
+		HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+
+
+## Where the word goes, as its box (empty without a reference line); public so a test reads the placement.
+func ref_word_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
+	var y := _ref_y(plot, span)
+	if y < 0.0:
+		return Rect2()
+	var size := font.get_string_size(String(_ref["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	var obstacles := obstacles_of(plot)
+	var first := 0.0
+	if not _series.is_empty() and (_series[0]["values"] as PackedFloat64Array).size() > 0:
+		first = float((_series[0]["values"] as PackedFloat64Array)[0])
+	var below_first := first >= float(_ref["value"])
+	for below in [below_first, not below_first]:
+		var top := y + 2.0 if below else y - 2.0 - size.y
+		var x := plot.position.x + PAD * 0.5
+		while x + size.x <= plot.end.x:
+			var box := Rect2(x, top, size.x, size.y)
+			if not box_hit(box.grow(2.0), obstacles):
+				return box
+			x += 4.0
+	return Rect2(plot.position.x + PAD * 0.5, y - 2.0 - size.y, size.x, size.y)
+
+
+## Points along the marks a word must stay clear of: the series' line, a fan's two edges, and the dots, each as a sample every 3 px.
+func obstacles_of(plot: Rect2) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var runs: Array = []
+	if not _series.is_empty():
+		var values: PackedFloat64Array = _series[0]["values"]
+		if values.size() > 0:
+			var pts := points(values, plot, _range, _slots())
+			runs.append(pts)
+			out.append(pts[-1])
+			out.append(pts[-1] + Vector2(DOT_R + RING, 0.0))
+			out.append(pts[-1] - Vector2(DOT_R + RING, 0.0))
+			out.append(pts[-1] + Vector2(0.0, DOT_R + RING))
+			out.append(pts[-1] - Vector2(0.0, DOT_R + RING))
+	if not _fan.is_empty():
+		var f := fan_points()
+		runs.append(PackedVector2Array([f["today"], f["hi"]]))
+		runs.append(PackedVector2Array([f["today"], f["lo"]]))
+	for run in runs:
+		for i in run.size() - 1:
+			var a: Vector2 = run[i]
+			var b: Vector2 = run[i + 1]
+			var steps := maxi(int(a.distance_to(b) / 3.0), 1)
+			for k in steps + 1:
+				out.append(a.lerp(b, float(k) / float(steps)))
+	return out
+
+
+func box_hit(box: Rect2, obstacles: PackedVector2Array) -> bool:
+	for pt in obstacles:
+		if box.has_point(pt):
+			return true
+	return false
 
 
 ## The trend beside a figure: the line in the de-emphasis grey, only the current

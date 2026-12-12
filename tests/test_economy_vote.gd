@@ -58,6 +58,7 @@ func _process(_delta: float) -> bool:
 	_check_the_sheet(forecast, ns)
 	_check_the_fan_in_a_chart()
 	_check_door_order()
+	_check_the_reference_word()
 	forecast.free()
 	_finish()
 	return true
@@ -207,6 +208,38 @@ func _check_door_order() -> void:
 	if place != 0:
 		_fail("the door that holds the keyboard is place %d, with only one door left (a queued filled button counted)" % place)
 	host.free()
+
+
+## The reference's word sits where no line of the series or of the fan passes and no dot is: on the side of the dash the
+## series does not start on, at the opening clear of today's dot (Design's take on #577).
+func _check_the_reference_word() -> void:
+	var font := ThemeDB.fallback_font
+	var cases := {
+		"starts on the level, fan up and down": [PackedFloat64Array([7.5, 7.55, 7.62, 7.7, 7.69]), 7.5, 7.41, 7.79],
+		"starts above the level": [PackedFloat64Array([2.4, 2.0, 1.4, 1.0, 0.9]), 1.3, 0.2, 2.4],
+		"starts below the level": [PackedFloat64Array([0.0, 0.2, 0.5, 0.7, 0.92]), 1.3, 1.8, 2.7],
+		"the opening, one point": [PackedFloat64Array([7.69]), 7.5, 7.41, 7.79],
+	}
+	for name in cases:
+		var c: Array = cases[name]
+		var chart := ChartLine.new()
+		root.add_child(chart)
+		chart.size = Vector2(420.0, 180.0)
+		var values: PackedFloat64Array = c[0]
+		var months: Array = []
+		for i in values.size():
+			months.append([2029, i + 1])
+		chart.setup([{"label": "g", "values": values}], months,
+			{"fan": {"ahead": 8, "lo": c[2], "hi": c[3], "places": 1, "mark": "NEXT VOTE", "date": ""}, "min_span": 0.5,
+			"ref": {"value": c[1], "text": "structural"}})
+		var plot: Rect2 = chart.plot_rect()
+		var span := chart._range.y - chart._range.x
+		var box: Rect2 = chart.ref_word_box(font, 11, plot, span)
+		if box.size == Vector2.ZERO:
+			_fail("%s: the reference has no word" % name)
+		elif chart.box_hit(box, chart.obstacles_of(plot)):
+			_fail("%s: a line or a dot crosses the reference's word %s" % [name, box])
+		chart.free()
 
 
 func _check_the_fan_in_a_chart() -> void:
