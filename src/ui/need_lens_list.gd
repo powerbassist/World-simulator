@@ -16,8 +16,12 @@ const NeedLens = preload("res://src/ui/need_lens.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 
-## px at text size 100 %: the figure, how far behind, the action.
-const COLUMNS := [64.0, 76.0, 92.0]
+## px at text size 100 %: the figure, how far behind, the action. The action holds two buttons on a warned open row
+## (Build here and Leave it), so every row reserves that width and no row moves when one is opened or answered; the
+## figures' columns are only as wide as "4.82" and "▲ 15%" need, the name takes what is left.
+const COLUMNS := [38.0, 46.0, 166.0]
+## Between a row's cells: tighter than a box's own, the name's width being what it costs.
+const CELL_GAP := 4
 
 
 ## `lens` is NeedLens.read's one pass. `on_pick` takes a region id (the row's name), `on_build` a type id and
@@ -41,16 +45,18 @@ static func build(body: Control, loader, regions: Array, lens: Dictionary, type_
 	body.add_child(_heads())
 	for row: Dictionary in rows:
 		var id := String(row["id"])
-		body.add_child(_row(row, loader, type_id, id == open_region, refocus == id, on_pick, on_build))
+		var line := _row(row, loader, type_id, id == open_region, refocus == id, on_pick, on_build)
+		body.add_child(line)
 		# The warning's other answer, beside Build here on the open row (the parent's ruling on #571):
 		# only while its card is still waiting, so the button is never a dead control.
 		if id == open_region and bool(row["marked"]) and int(row["opens"]) < 0 and on_leave.is_valid() \
 				and warned.is_valid() and bool(warned.call(type_id, id)):
-			body.add_child(_leave(type_id, id, on_leave))
+			line.get_child(line.get_child_count() - 1).add_child(_leave(type_id, id, on_leave))
 
 
 static func _heads() -> HBoxContainer:
 	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", CELL_GAP)
 	var name := _cell(Strings.t("Region"), UiTheme.MICRO, 0.0)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name)
@@ -65,6 +71,7 @@ static func _row(row: Dictionary, loader, type_id: String, is_open: bool, refocu
 	var region = row["region"]
 	var id := String(row["id"])
 	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", CELL_GAP)
 	var pick := Button.new()
 	pick.text = String(region.region_name)
 	pick.theme_type_variation = UiTheme.SUBROW_BUTTON
@@ -91,16 +98,13 @@ static func _row(row: Dictionary, loader, type_id: String, is_open: bool, refocu
 
 
 ## "Leave it", the register bar's answer: nothing is spent and the region stays behind.
-static func _leave(type_id: String, region_id: String, on_leave: Callable) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_END
+static func _leave(type_id: String, region_id: String, on_leave: Callable) -> Button:
 	var leave := PanelKit.sized(Button.new())
 	leave.text = Strings.t("Leave it")
 	leave.tooltip_text = Strings.t("Nothing is spent; the region stays behind.")
 	leave.set_meta("lens_leave", true)
 	leave.pressed.connect(on_leave.bind(type_id, region_id))
-	row.add_child(leave)
-	return row
+	return leave
 
 
 ## The last column: the opening year, or Build here, or nothing.
@@ -110,6 +114,7 @@ static func _action(opens: int, wanted: bool, build: Callable) -> Control:
 		year.set_meta("lens_opens", true)
 		return year
 	var slot := HBoxContainer.new()
+	slot.add_theme_constant_override("separation", CELL_GAP)
 	slot.custom_minimum_size.x = COLUMNS[2] * UiTheme.text_scale()
 	slot.alignment = BoxContainer.ALIGNMENT_END
 	if wanted:

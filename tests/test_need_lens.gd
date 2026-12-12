@@ -16,6 +16,7 @@ const UnitPrice = preload("res://src/sim/unit_price.gd")
 const UnitWarnings = preload("res://src/sim/unit_warnings.gd")
 const RegisterWarning = preload("res://src/ui/register_warning.gd")
 const NeedLensList = preload("res://src/ui/need_lens_list.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 class Programmes extends RefCounted:
 	var unit_programmes: Array = []
@@ -27,6 +28,7 @@ class Reg extends RefCounted:
 
 
 var _failures: Array[String] = []
+var _rows_before := {}
 var _main
 var _panel
 var _overlay
@@ -73,6 +75,7 @@ func _process(_delta: float) -> bool:
 			_check_open_at_landed()
 			_check_list_edges()
 			_check_no_leave_without_a_card()
+			_rows_before = _row_places()
 			RegisterWarning.arrive(_main, {"units": [{"kind": UnitWarnings.KIND, "type": _type, "region": String(_banded[-1]), "figure": 1.0, "national": 2.0}]})
 			_panel.mark_dirty()
 		14:
@@ -317,7 +320,27 @@ func _check_leave_with_a_card() -> void:
 	if _leave_button() == null:
 		_fail("no Leave it on the open, warned row")
 		return
+	# Design's take on #571: the warned row holds both answers and no row moves for it.
+	var slot: Node = _leave_button().get_parent()
+	if slot.get_children().filter(func(b: Node) -> bool: return b.has_meta("lens_build")).size() != 1:
+		_fail("Leave it is not beside Build here in the open row")
+	var places := _row_places()
+	for id in _rows_before:
+		if places.get(id) != _rows_before[id]:
+			_fail("row %s moved for the warning: %s, was %s" % [id, places.get(id), _rows_before[id]])
+	var wide: float = NeedLensList.COLUMNS[2] * UiTheme.text_scale()
+	if (slot as Control).size.x > wide + 0.5:
+		_fail("the two buttons take %.0f px, more than the %.0f every row keeps for them" % [(slot as Control).size.x, wide])
 	_press(_leave_button())
+
+
+## Region id -> (the name's y, its width) on the list as laid out.
+func _row_places() -> Dictionary:
+	var out := {}
+	for b in _panel.find_children("*", "Button", true, false):
+		if b.has_meta("lens_region") and not b.is_queued_for_deletion():
+			out[String(b.get_meta("lens_region"))] = Vector2(b.global_position.y, b.size.x)
+	return out
 
 
 func _check_left() -> void:
