@@ -114,6 +114,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --region-sheet change --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --lens-building --open region
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --lens-warning --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --b7-cards
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --b7-lapse
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --compose
@@ -774,6 +775,9 @@ var _region_sheet := ""
 ## --lens-building (with --region-sheet unit:<type>): a programme of that type building in the lens's
 ## worst region, so the frame shows the hatch and the opening year (V5.4 A1).
 var _lens_building := false
+## --lens-warning (with --region-sheet unit:<type>): the regional warning's card waiting for the open region, so the list
+## shows "Leave it" under the open row beside "Build here" (V5.4 A1).
+var _lens_warning := false
 ## --region-about: the Regions tab with its About rows unfolded (#400 pass 2: the rows in the
 ## narrowest host a row has).
 var _region_about := false
@@ -1541,6 +1545,8 @@ func _init() -> void:
 			_region_sheet = next if not next.begins_with("--") and next != "" else "jobless"
 		elif args[i] == "--lens-building":
 			_lens_building = true
+		elif args[i] == "--lens-warning":
+			_lens_warning = true
 		elif args[i] == "--fund":
 			_fund = true
 		elif args[i] == "--fund-cap":
@@ -2980,6 +2986,13 @@ func _stage_the_region_sheet() -> void:
 			ns.unit_programmes.append({"id": "shot:1", "type": NeedLens.type_of(_region_sheet), "state": "building",
 				"rows": [{"region": String(banded[0]), "units": 1}], "voted": preload("res://src/sim/unit_price.gd").now(state),
 				"months_left": 30, "build_months": 48})
+		if _lens_warning and not banded.is_empty():
+			var type_id: String = NeedLens.type_of(_region_sheet)
+			var units = preload("res://src/sim/units.gd")
+			var shown: Dictionary = units.preview(ns, _main._loader, type_id, {})
+			preload("res://src/ui/register_warning.gd").arrive(_main, {"units": [{"kind": preload("res://src/sim/unit_warnings.gd").KIND,
+				"type": type_id, "region": String(banded[0]), "figure": float(shown.get(String(banded[0]), 0.0)),
+				"national": units.national_figure(ns, _main._loader, type_id)}]})
 	panel.mark_dirty()
 
 
