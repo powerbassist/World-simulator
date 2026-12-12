@@ -7,11 +7,10 @@ extends PanelContainer
 
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
-const ControlStyle = preload("res://src/ui/control_style.gd")
 const ApprovalList = preload("res://src/ui/approval_list.gd")
 const GrowthCauses = preload("res://src/ui/growth_causes.gd")
 const GrowthColumns = preload("res://src/ui/growth_columns.gd")
-const Domains = preload("res://src/ui/domains.gd")
+const EconomyDoor = preload("res://src/ui/economy_door.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
@@ -21,8 +20,7 @@ const MONTHS_DRAWN := 12
 const TABLE_W := 430.0
 const MOVED_W := 58.0
 const NOW_W := 66.0
-const DOOR_W := 100.0
-const ROW_H := 24.0
+const ROW_H := EconomyDoor.ROW_H
 const GAP := 10
 const INDENT := 14.0
 
@@ -40,7 +38,7 @@ func setup(history: Array, months_in_term: int, picked_span: String, on_span: Ca
 	span = picked_span
 	_on_span = on_span
 	_on_door = on_door
-	theme_type_variation = UiTheme.TILE_PANEL
+	theme_type_variation = UiTheme.PLATE  # a sheet of the page, not a tile in one (the Economy spec, section 2)
 	_build()
 
 
@@ -48,15 +46,17 @@ func _build() -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	var inset := MarginContainer.new()
-	for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-		inset.add_theme_constant_override(side, PanelKit.TILE_PAD)
-	add_child(inset)
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 8)
-	inset.add_child(root)
+	add_child(root)
 	var model: Dictionary = GrowthCauses.model(_history, span, _months_in_term)
 
+	# What the sheet sums up, said first (the Economy spec, section 2); with no terms yet there is nothing to sum up.
+	var lead_words := GrowthCauses.lead(model)
+	if lead_words != "":
+		var lead := _cell(root, lead_words, UiTheme.LEAD)  # i18n: row-ok worded by growth_causes.gd
+		lead.autowrap_mode = TextServer.AUTOWRAP_WORD
+		lead.name = "Lead"  # i18n: ok
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", GAP)
 	root.add_child(head)
@@ -77,9 +77,12 @@ func _build() -> void:
 	root.add_child(body)
 	var left := VBoxContainer.new()
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# The chart and the table share the sheet 5 to 7 (the artifact's): the columns' step is capped, so a chart given the
+	# whole of a wide sheet would draw its months in a corner.
+	left.size_flags_stretch_ratio = 5.0
 	left.add_theme_constant_override("separation", 4)
 	body.add_child(left)
-	_cell(left, Strings.t("Above and below the trend, by month"), UiTheme.MICRO).autowrap_mode = TextServer.AUTOWRAP_WORD
+	_cell(left, Strings.t("Against trend, by month"), UiTheme.MICRO).autowrap_mode = TextServer.AUTOWRAP_WORD
 	var chart := GrowthColumns.new()
 	left.add_child(chart)
 	chart.setup(GrowthCauses.months(_history, MONTHS_DRAWN), colours, names)
@@ -115,6 +118,8 @@ func _pick(id: String) -> void:
 func _table(parent: Control, model: Dictionary, colours: Dictionary, names: Dictionary) -> void:
 	var table := VBoxContainer.new()
 	table.custom_minimum_size.x = TABLE_W * UiTheme.text_scale()
+	table.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	table.size_flags_stretch_ratio = 7.0
 	table.add_theme_constant_override("separation", 0)
 	parent.add_child(table)
 	var top := _line(table, false)
@@ -139,7 +144,8 @@ func _table(parent: Control, model: Dictionary, colours: Dictionary, names: Dict
 		else:
 			_moved(row, family["moved"])
 			_figure(row, GrowthCauses.points(family["now"]), "", NOW_W)
-		_door(row, "")
+		# Your decisions has its door with nothing in force too: the lever is the screen, in force or not.
+		_door(row, "finances" if family["id"] == "yours" else "")
 		for cause in family["rows"]:
 			_cause(table, cause, INDENT, "", GrowthCauses.points(cause["now"]))
 	var total := _line(table)
@@ -212,14 +218,9 @@ func _figure(row: Control, words: String, variation: String, width: float) -> La
 func _door(row: Control, window: String) -> void:
 	var slot := HBoxContainer.new()
 	slot.alignment = BoxContainer.ALIGNMENT_END
-	slot.custom_minimum_size.x = DOOR_W * UiTheme.text_scale()
+	slot.custom_minimum_size.x = EconomyDoor.DOOR_W * UiTheme.text_scale()
 	row.add_child(slot)
 	if window == "":
 		return
-	var screen := Strings.t(Domains.title(Domains.domain_of(window)))
-	var door := PanelKit.button(Strings.t("%s ›") % screen, PanelKit.Size.S, int(ROW_H))
-	door.theme_type_variation = ControlStyle.DOOR
-	door.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	door.accessibility_name = Strings.t("Open %s") % screen
-	door.pressed.connect(func() -> void: _on_door.call(window))
+	var door := EconomyDoor.button(window, _on_door)
 	slot.add_child(door)
