@@ -142,23 +142,23 @@ func _check_meeting_gate() -> void:
 ## rule A (8.4 network hours at 8 a day; docs/design/v5.4c-network-spec.md 1.6;
 ## it was four at 280 great-circle km a day). This pins the rule against drift.
 func _check_travel_table() -> void:
-	var rome := Diplomacy.travel_days(_loader, PLAYER, "ITA")
+	var rome := Diplomacy.travel_days(_loader, _loader.region_graph, PLAYER, "ITA")
 	if rome != 2:
 		_failures.append("Paris-Rome prices at %d days, not rule A's 2 -- the network or the rule moved" % rome)
-	var belgium := Diplomacy.travel_days(_loader, PLAYER, "BEL")
-	var spain := Diplomacy.travel_days(_loader, PLAYER, "ESP")
+	var belgium := Diplomacy.travel_days(_loader, _loader.region_graph, PLAYER, "BEL")
+	var spain := Diplomacy.travel_days(_loader, _loader.region_graph, PLAYER, "ESP")
 	# Madrid and Vienna sit on the 8 h line (8.04 and 8.06 network hours at the V5.4c
 	# import): a re-import or a rail row that moves them a few minutes flips them to
 	# one day, so they are pinned beside Rome (#537 pass 2).
 	if spain != 2:
 		_failures.append("Paris-Madrid prices at %d days, not rule A's 2 -- the network or the rule moved" % spain)
-	var vienna := Diplomacy.travel_days(_loader, PLAYER, "AUT")
+	var vienna := Diplomacy.travel_days(_loader, _loader.region_graph, PLAYER, "AUT")
 	if vienna != 2:
 		_failures.append("Paris-Vienna prices at %d days, not rule A's 2 -- the network or the rule moved" % vienna)
 	# Warsaw-Kyiv sits mid-band, 7.46 network hours: one day at rule A's 8 h, two at
 	# 7, so it is the pin that holds TRAVEL_H_PER_DAY itself (every pin above reads
 	# two days at 7 h as at 8; QA's mutant on #537 survived them).
-	var kyiv := Diplomacy.travel_days(_loader, "POL", "UKR")
+	var kyiv := Diplomacy.travel_days(_loader, _loader.region_graph, "POL", "UKR")
 	if kyiv != 1:
 		_failures.append("Warsaw-Kyiv prices at %d days, not rule A's 1 -- the network or the rule moved" % kyiv)
 	if belgium >= spain:
@@ -166,7 +166,7 @@ func _check_travel_table() -> void:
 	for id in _loader.nations.keys():
 		if String(id) == PLAYER:
 			continue
-		var d := Diplomacy.travel_days(_loader, PLAYER, String(id))
+		var d := Diplomacy.travel_days(_loader, _loader.region_graph, PLAYER, String(id))
 		if d < DK.TRAVEL_DAYS_MIN or d > DK.TRAVEL_DAYS_MAX:
 			_failures.append("%s prices at %d days, outside [%d, %d]" % [
 				id, d, DK.TRAVEL_DAYS_MIN, DK.TRAVEL_DAYS_MAX,
@@ -178,12 +178,12 @@ func _check_travel_table() -> void:
 	for id in _loader.nations.keys():
 		if Travel.capital_lonlat(_loader, String(id)) == null:
 			_failures.append("%s's capital '%s' does not resolve -- its journeys price at the ceiling" % [id, _loader.nations[id].capital])
-	var chisinau := Diplomacy.travel_days(_loader, "POL", "MDA")
+	var chisinau := Diplomacy.travel_days(_loader, _loader.region_graph, "POL", "MDA")
 	if chisinau >= DK.TRAVEL_DAYS_MAX:
 		_failures.append("Warsaw-Chisinau prices at %d days, the ceiling; ~800 km is 3" % chisinau)
 	# The campaign's capital read is the second door to the same register.
 	var mlt_region := String(_loader.regions["MLT"][0].id)
-	var tour := Campaign.travel_days_to(_state.nations["MLT"], _loader, mlt_region)
+	var tour := Campaign.travel_days_to(_state.nations["MLT"], _loader, _state.region_graph, mlt_region)
 	if tour >= DK.TRAVEL_DAYS_MAX:
 		_failures.append("a Maltese campaign stop prices at %d days, the ceiling -- campaign.gd cannot find Valletta" % tour)
 
@@ -223,7 +223,7 @@ func _check_travel_faults_are_loud() -> void:
 		OS.add_logger(ear)
 		## expects-error: travel: the region graph is not loaded or not priced
 		## expects-error: travel: city 'FR1_paris' of nation 'ITA' lies in no region
-		var hours := Travel.city_hours(fault, String(c[2]), c[3], "ITA", rome)
+		var hours := Travel.city_hours(fault, fault.region_graph, String(c[2]), c[3], "ITA", rome)
 		OS.remove_logger(ear)
 		if hours != INF:
 			_failures.append("%s priced a trip at %.2f h, not INF" % [c[0], hours])
@@ -234,7 +234,7 @@ func _check_travel_faults_are_loud() -> void:
 	fault.region_graph = {"edges": [e0], "hours": [1.0]}
 	var quiet := ErrorEar.new()
 	OS.add_logger(quiet)
-	var none := Travel.city_hours(fault, "FRA", paris, "ITA", rome)
+	var none := Travel.city_hours(fault, fault.region_graph, "FRA", paris, "ITA", rome)
 	OS.remove_logger(quiet)
 	if none != INF or Travel.days_for_hours(none) != DK.TRAVEL_DAYS_MAX:
 		_failures.append("an unreachable pair priced at %.2f h, not INF and %d days" % [none, DK.TRAVEL_DAYS_MAX])

@@ -51,6 +51,11 @@
         "value": 0.3, "unit": "months_per_km", "mark": "N",
         "source": "stand-in: no source gave a build time per km of motorway",
         "note": "ECA SR 05/2013 gives none; ECA SR 09/2020 para 38 gives 13 years to PREPARE a motorway project, not to build it. Set below the high-speed median (0.43) because a road is faster to lay than a railway. Never read as a build pace: the pricer's build time is the longest of a 30-month floor, km from the line start at 60 km a year and the longest tunnel at 7.8 km a year; this cell is whole-line planning-to-opening time over length, kept as a reference only."
+      },
+      "speed_kmh": {
+        "value": 95, "unit": "km_per_h", "mark": "N",
+        "source": "stand-in: a car's door-to-door mean on a motorway, the road pace the network already prices every edge at (src/sim/network_constants.gd ROAD_KMH, V5.4c)",
+        "note": "Commercial door-to-door mean, not a speed limit. Applied to the route's own km (the drawn path), with no detour factor: the detour is what the drawn line removes. Replaced when a sourced motorway door-to-door mean is read."
       }
     },
     "rail": {
@@ -100,6 +105,11 @@
         "value": 0.4, "unit": "months_per_km", "mark": "N",
         "source": "stand-in: no source gave a build time per km of conventional railway",
         "note": "Set just under the high-speed median (0.43): same works, a lower specification. Whole-line durations of high-speed lines run 0.18 to 1.10 months per km (ECA SR 19/2018 Tables 2 and 4). Never read as a build pace: the pricer's build time is the longest of a 30-month floor, km from the line start at 60 km a year and the longest tunnel at 7.8 km a year; this cell is whole-line planning-to-opening time over length, kept as a reference only."
+      },
+      "speed_kmh": {
+        "value": 120, "unit": "km_per_h", "mark": "N",
+        "source": "stand-in: a conventional line's commercial door-to-door mean, Paris-Clermont-Ferrand (about 420 km in about 3 h 30) as the case",
+        "note": "Timetable reading not cited to a page: a mean over the whole run, stops included, so the line time adds only the stop dwell between two stops it links. Replaced when a sourced timetable mean is read."
       }
     },
     "high_speed": {
@@ -151,6 +161,11 @@
         "source": "ECA special report 19/2018: median over 11 audited lines of the duration from planning to operation (Table 2) divided by the line's length (Table 4)",
         "where": "http://op.europa.eu/webpub/eca/special-reports/high-speed-rail-19-2018/en/ Table 2 and Table 4",
         "note": "My division: 11 lines, 0.18 (Turin-Salerno, 15 years, 1007 km) to 1.10 (Milan-Venice, 25 years, 273 km), median 0.43 (Rhin-Rhone, 5 years, 138 km). Planning included and sections built side by side, so it is a whole-line pace, not a km laid per month. The figures come from a summarising fetch of the HTML edition, not the PDF. Never read as a build pace: the pricer's build time is the longest of a 30-month floor, km from the line start at 60 km a year and the longest tunnel at 7.8 km a year; this cell is whole-line planning-to-opening time over length, kept as a reference only."
+      },
+      "speed_kmh": {
+        "value": 220, "unit": "km_per_h", "mark": "N",
+        "source": "stand-in: a high-speed line's commercial door-to-door mean, Paris-Lyon (427 km in about 1 h 57) as the case",
+        "note": "Timetable reading not cited to a page: a mean over the whole run, not the line's top speed (300-320 km/h). Replaced when a sourced timetable mean is read."
       }
     }
   }
