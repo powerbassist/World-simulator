@@ -17,6 +17,15 @@ const UnitWarnings = preload("res://src/sim/unit_warnings.gd")
 const RegisterWarning = preload("res://src/ui/register_warning.gd")
 const NeedLensList = preload("res://src/ui/need_lens_list.gd")
 
+class Programmes extends RefCounted:
+	var unit_programmes: Array = []
+
+
+class Reg extends RefCounted:
+	var id := ""
+	var region_name := ""
+
+
 var _failures: Array[String] = []
 var _main
 var _panel
@@ -37,6 +46,8 @@ func _process(_delta: float) -> bool:
 	match _frame:
 		2:
 			_check_chips_are_the_datas()
+			_check_builds_under_way()
+			_check_buttons_on_the_rows()
 			_panel = _main._windows.content("region")
 			_overlay = _panel.get("_overlay")
 			_main._windows.open("region")
@@ -85,6 +96,66 @@ func _check_chips_are_the_datas() -> void:
 		got.sort()
 		if got != expected:
 			_fail("%s: the lenses %s are not the stock's types %s" % [nation_id, got, expected])
+
+
+## Only a build under way of the lens's type counts, and two of them in one region give the earliest opening (QA on #571).
+func _check_builds_under_way() -> void:
+	var ns := Programmes.new()
+	ns.unit_programmes = [
+		_programme("hospital", UK.STATE_BUILDING, "A", 30),
+		_programme("hospital", UK.STATE_BUILDING, "A", 12),
+		_programme("hospital", UK.STATE_BUILDING, "A", 40),
+		_programme("hospital", UK.STATE_DONE, "B", 5),
+		_programme("secondary_school", UK.STATE_BUILDING, "C", 5),
+	]
+	var out := NeedLens.building(ns, "hospital")
+	var soonest := UnitPrice.opens_at(ns.unit_programmes[1])
+	if int(out.get("A", -1)) != soonest:
+		_fail("A opens at %s, not the earliest of its three builds (%d)" % [out.get("A", -1), soonest])
+	if out.has("B"):
+		_fail("a finished programme counts as a build under way")
+	if out.has("C"):
+		_fail("another type's programme counts as this lens's build")
+
+
+func _programme(type_id: String, state: String, region: String, months_left: int) -> Dictionary:
+	return {"type": type_id, "state": state, "rows": [{"region": region, "units": 1}], "voted": 10, "months_left": months_left}
+
+
+## Build here stands on every marked row and on the open one, marked or not; Leave it only under the open, warned, marked row.
+func _check_buttons_on_the_rows() -> void:
+	var regions: Array = []
+	for id in ["A", "B", "C"]:
+		var region := Reg.new()
+		region.id = id
+		region.region_name = "Region " + id
+		regions.append(region)
+	var rows: Array = [
+		{"id": "A", "region": regions[0], "figure": 1.0, "gap": 0.5, "marked": true, "opens": -1},
+		{"id": "B", "region": regions[1], "figure": 1.5, "gap": 0.4, "marked": true, "opens": -1},
+		{"id": "C", "region": regions[2], "figure": 2.0, "gap": 0.1, "marked": false, "opens": -1},
+	]
+	var by_id := {}
+	for row in rows:
+		by_id[row["id"]] = row
+	var lens := {"national": 2.5, "band": {"A": 1, "B": 1}, "rows": rows, "by_id": by_id}
+	var warned := func(_t: String, _r: String) -> bool: return true
+	for open in ["C", "A"]:
+		var box := VBoxContainer.new()
+		NeedLensList.build(box, _main._loader, regions, lens, "hospital", open, "", _noop, _noop, warned, _noop)
+		var builds := _buttons_with(box, "lens_build")
+		var leaves := _buttons_with(box, "lens_leave")
+		var wanted_builds := 3 if open == "C" else 2
+		var wanted_leaves := 0 if open == "C" else 1
+		if builds != wanted_builds:
+			_fail("region %s open: Build here on %d rows, not %d" % [open, builds, wanted_builds])
+		if leaves != wanted_leaves:
+			_fail("region %s open: Leave it %d times, not %d" % [open, leaves, wanted_leaves])
+		box.free()
+
+
+func _buttons_with(box: Node, meta: String) -> int:
+	return box.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return b.has_meta(meta)).size()
 
 
 func _check_chip_per_type() -> void:
