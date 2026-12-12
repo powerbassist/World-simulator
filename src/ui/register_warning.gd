@@ -88,6 +88,16 @@ static func _answered(main, w: Dictionary) -> bool:
 	return p.is_empty() or p.has("answer")
 
 
+## The month the warning for a type in a region came, while its card still waits; -1 once it is answered or gone
+## (the lens's Build here and Leave it go through the warning only then).
+static func warning_month(type_id: String, region: String, main) -> int:
+	var cards: Dictionary = main.get_meta(CARDS, {})
+	for card in cards.keys():
+		if String(cards[card]["subject"]) == SUBJECT + type_id + "|" + region and main._hud.inbox.lane_of(String(card)) != "":
+			return int(cards[card]["month"])
+	return -1
+
+
 ## "Leave it" on the register's bar answers the warning.
 static func _left(type_id: String, region: String, main) -> void:
 	var cards: Dictionary = main.get_meta(CARDS, {})
@@ -151,13 +161,22 @@ static func _on_open(card: String, _index: int, main) -> void:
 	if not cards.has(card):
 		return
 	var w: Dictionary = cards[card]
-	var tab := "register" if String(w["kind"]) == "warning" else "programmes"
-	var panel = main._windows.content(tab)
-	if panel == null:
-		return
 	if String(w["kind"]) == "warning":
-		panel.open_from_warning(String(w["type"]), String(w["region"]), int(w["month"]))
-	main._windows.open(tab)
+		# V5.4 A1: the card lands on the need lens (the map tinted by the card's own rule), its region open;
+		# Build here on that row opens the register. The register's warning bar (Leave it) is no longer
+		# the card's door: the card goes at its X, or once the type is tabled or building there.
+		var regions = main._windows.content("region")
+		if regions != null and regions.open_lens_at(String(w["type"]), String(w["region"])):
+			return
+		# No Regions tab to land on: the register's own bar, as before the lens.
+		var register = main._windows.content("register")
+		if register != null:
+			register.open_from_warning(String(w["type"]), String(w["region"]), int(w["month"]))
+			main._windows.open("register")
+		return
+	var panel = main._windows.content("programmes")
+	if panel != null:
+		main._windows.open("programmes")
 
 
 static func _programme(ns, programme_id: String) -> Dictionary:

@@ -1,0 +1,2 @@
+Added: The Regions tab has a map lens for each need your nation tracks (hospital beds, pupils per teacher): the regions furthest behind are marked on the map, listed worst first with a Build here, and striped while a build there is under way.
+Changed: The warning card about a region behind on a need now opens the Regions tab on that need, with the region selected; Build here on its row opens the register.
