@@ -22,7 +22,6 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Num = preload("res://src/ui/num.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
-const EconomyVote = preload("res://src/ui/economy_vote.gd")
 const ChartLine = preload("res://src/ui/chart_line.gd")
 
 var _failures: Array[String] = []
@@ -101,9 +100,6 @@ func _run() -> void:
 	# in a box with a caption.
 	for label in _labels(_panel):
 		# A sentence (the growth sheet's lead) is its own caption.
-		# The vote's line is a date, not a headline figure.
-		if label.text == EconomyVote.title(EconomyVote.read(_state)):
-			continue
 		if label.theme_type_variation in [UiTheme.FIGURE, UiTheme.LEAD] and _has_digit(label.text) and not label.text.ends_with("."):
 			if _caption(label.get_parent()).is_empty():
 				_fail("the headline figure '%s' has no caption" % label.text)

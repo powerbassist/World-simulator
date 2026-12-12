@@ -29,7 +29,8 @@ var _range := Vector2(0.0, 1.0)
 var _spark := false
 ## opts.ink: the one series in the text colour, not a palette slot (a single-measure chart: the economy's three).
 var _ink := false
-## opts.fan: {ahead: months past today, lo, hi, places, mark: the vote's label or ""}; empty draws none.
+## opts.fan: {ahead: months past today, lo, hi, places, mark: the vote's label or "", note: a line under the mark, tip: the
+## hover over the fan}; empty draws none.
 var _fan := {}
 ## opts.ref: {value, text}: a level, dashed across the plot and named at its left end; empty draws none.
 var _ref := {}
@@ -161,8 +162,13 @@ func fan_labels() -> PackedStringArray:
 func margins_height() -> float:
 	var font := get_theme_default_font()
 	var fs := _font_size()
-	var mark := font.get_height(fs) + 2.0 if String(_fan.get("mark", "")) != "" else 0.0
-	return font.get_height(fs) + PAD + DOT_R + RING + mark
+	var above := _fan_heads().size() * font.get_height(fs)
+	return font.get_height(fs) + PAD + DOT_R + RING + (above + 2.0 if above > 0.0 else 0.0)
+
+
+## The lines over the plot's right end, the lowest first: the fan's note, then the vote's name.
+func _fan_heads() -> Array:
+	return [String(_fan.get("note", "")), String(_fan.get("mark", ""))].filter(func(t: String) -> bool: return t != "")
 
 
 func _font_size() -> int:
@@ -307,11 +313,13 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 			down = centre + h * 0.5
 		draw_string(font, Vector2(x, up - h * 0.5 + font.get_ascent(fs)), said[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
 		draw_string(font, Vector2(x, down - h * 0.5 + font.get_ascent(fs)), said[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
-	var mark := String(_fan.get("mark", ""))
-	if mark != "":
+	if String(_fan.get("mark", "")) != "":
 		draw_line(Vector2(plot.end.x, plot.position.y), Vector2(plot.end.x, plot.end.y), UiTheme.TEXT_DIM, 1.0)
-		var w := font.get_string_size(mark, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(font, Vector2(plot.end.x - w - 3.0, plot.position.y - 3.0), mark, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+	var base := plot.position.y - 3.0
+	for text: String in _fan_heads():
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(font, Vector2(plot.end.x - w - 3.0, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+		base -= h
 
 
 ## The reference level: dashed across the plot, under the series; its word comes after them (_draw_ref_word).
@@ -425,6 +433,8 @@ func _get_tooltip(at: Vector2) -> String:
 	if not has_line() or _months.is_empty():
 		return ""
 	var plot := plot_rect()
+	if not _fan.is_empty() and (at.x > float(fan_points()["today"].x) + DOT_R or at.y < plot.position.y):
+		return String(_fan.get("tip", ""))
 	var n := _months.size()
 	var i := clampi(roundi((at.x - plot.position.x) / plot.size.x * float(maxi(_slots(), n) - 1)), 0, maxi(_slots(), n) - 1) - _skip()
 	if i < 0 or i >= n:

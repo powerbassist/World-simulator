@@ -31,6 +31,8 @@ var _forecast := Forecast.new()
 ## The Finances page, which holds the one draft (share()); null where there is none (a test).
 var _books = null
 var _dirty := true
+## The vote's state and the bill button, shown in the workspace's header while this tab is open (window_manager.gd).
+var _action: HBoxContainer
 
 
 func _ready() -> void:
@@ -48,6 +50,7 @@ func _ready() -> void:
 	root.add_theme_constant_override("separation", UiTheme.GAP_PANE)
 	scroll.add_child(root)
 	add_child(_forecast)
+	_action = EconomyVote.action(func(id: String) -> void: tab_requested.emit(id))
 	var charts := PanelCharts.new(self, PanelCharts.ECONOMY)
 	charts.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(charts)
@@ -63,6 +66,21 @@ func share(books) -> void:
 
 func has_bill() -> bool:
 	return _books != null and _books.has_bill()
+
+
+func header_action() -> Control:
+	return _action
+
+
+## Called by the charts (panel_charts.gd) each time they redraw.
+func show_vote(vote: Dictionary) -> void:
+	EconomyVote.fill(_action, vote, not _forecast.now_ready(), has_bill())
+
+
+## Outside the workspace (a tab closed, a test) the header's row is in no tree and nobody else frees it.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_action):
+		_action.free()
 
 
 func setup(state, loader) -> void:

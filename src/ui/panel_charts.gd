@@ -81,10 +81,10 @@ func _signature_of(state) -> String:
 	match _kind:
 		SEATS:
 			return game + str(ns.seats_by_party)
-	var forecast = _panel.get("_forecast")  # the Economy page's; the vote sheet and the fans redraw as it lands
+	var forecast = _panel.get("_forecast")  # the Economy page's; the header's state and the fans redraw as it lands
 	var landed := "" if forecast == null else "/%d%s" % [forecast.landed, forecast.now_updating()]
 	if _panel.has_method("has_bill") and _panel.has_bill():
-		landed += "/bill"  # the vote sheet's button says it
+		landed += "/bill"  # the header's button says it
 	return game + "%d/%d%s" % [state.history.size(), int(ns.months_in_term), landed]
 
 
@@ -99,8 +99,7 @@ func _build(state) -> void:
 			var forecast = _panel.get("_forecast")
 			var vote := {} if forecast == null else EconomyVote.read(state)
 			if forecast != null:
-				var on_table: bool = _panel.has_method("has_bill") and _panel.has_bill()
-				move_child(EconomyVote.sheet(self, state, forecast, to_door, on_table).get_parent(), 0)  # above the charts' row
+				_panel.show_vote(vote)
 			var first: VBoxContainer = null
 			for spec in EconomySheets.SHEETS:
 				var key := String(spec["key"])
@@ -145,7 +144,7 @@ func _cap(row: Control, chart: Control, block: GrowthBlock) -> void:
 			_cap_height(block, block.get_combined_minimum_size().y + more)
 			spare += more
 		_cap_height(self, get_combined_minimum_size().y + spare)
-	# Every sheet's, not the row's alone: the vote sheet and the growth stub rewrap too.
+	# Every sheet's, not the row's alone: the growth stub rewraps too.
 	for child in get_children():
 		(child as Control).minimum_size_changed.connect(apply)
 	apply.call_deferred()

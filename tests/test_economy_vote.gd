@@ -18,6 +18,7 @@ const GameState = preload("res://src/core/game_state.gd")
 const Forecast = preload("res://src/ui/budget_forecast.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const EconomyVote = preload("res://src/ui/economy_vote.gd")
+const WindowManager = preload("res://src/ui/window_manager.gd")
 const ChartLine = preload("res://src/ui/chart_line.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const CycleK = preload("res://src/sim/cycle_constants.gd")
@@ -65,7 +66,7 @@ func _process(_delta: float) -> bool:
 	forecast.drain()
 	_check_the_range(forecast, ns)
 	_check_states(forecast, ns)
-	_check_the_sheet(forecast, ns)
+	_check_the_action()
 	_check_the_fan_in_a_chart()
 	_check_door_order()
 	_check_the_reference_word()
@@ -163,20 +164,24 @@ func _check_states(forecast, ns) -> void:
 	var beyond := EconomyVote.fan(kinds[60], forecast, ns, "growth_annual_pct")
 	if beyond.is_empty() or String(beyond["mark"]) != "" or int(beyond["ahead"]) != 24:
 		_fail("a vote beyond the forecast draws a mark or does not end on its last month: %s" % [beyond])
-	if String(EconomyVote.title(kinds[4])).to_lower().find("vote") < 0 or not String(EconomyVote.distance(kinds[4])).contains("4"):
-		_fail("the sheet's title and distance do not name the vote and its months: %s / %s (%s, state %d-%d)" % [EconomyVote.title(kinds[4]), EconomyVote.distance(kinds[4]), kinds[4]["vote"], _state.year, _state.month])
-	var year_of_vote := str((start + 4 - ((start + 3) % 12 + 1)) / 12)
-	if not String(EconomyVote.title(kinds[4])).contains(year_of_vote):
-		_fail("the title '%s' does not carry the vote's year %s" % [EconomyVote.title(kinds[4]), year_of_vote])
-	if not String(EconomyVote.distance(kinds[60])).contains("36"):
-		_fail("a vote 60 months away says '%s', not 36 months further" % EconomyVote.distance(kinds[60]))
+	# Within reach the header says nothing (the marks and the time bar do); this month and beyond reach it speaks.
+	if EconomyVote.said(kinds[4], false) != "" or EconomyVote.said(kinds[4], true) != Forecast.COMPUTING:
+		_fail("a vote 4 months away says '%s' / '%s' in the header" % [EconomyVote.said(kinds[4], false), EconomyVote.said(kinds[4], true)])
+	if EconomyVote.said(kinds[0], true) != "The vote is this month.":
+		_fail("the vote's month says '%s'" % EconomyVote.said(kinds[0], true))
+	if not EconomyVote.said(kinds[60], false).contains("36"):
+		_fail("a vote 60 months away says '%s', not 36 months further" % EconomyVote.said(kinds[60], false))
+	if within["note"] != "if nothing changes" or beyond["note"] != "if nothing changes" or String(within["tip"]) == "":
+		_fail("a fan does not say its condition: %s" % [within])
 	# A last term: the date is the term's end, never "the vote".
 	ns.term_limit = 2
 	ns.terms_served = 2
 	_set_vote(ns, start + 4)
 	var last := EconomyVote.read(_state)
-	if not bool(last["last_term"]) or EconomyVote.title(last).to_lower().contains("vote"):
-		_fail("a last term still calls its end a vote: %s" % EconomyVote.title(last))
+	last["kind"] = EconomyVote.Kind.THIS_MONTH
+	if not bool(last["last_term"]) or EconomyVote.said(last, false).to_lower().contains("vote"):
+		_fail("a last term still calls its end a vote: %s" % EconomyVote.said(last, false))
+	last["kind"] = EconomyVote.Kind.WITHIN
 	if String(EconomyVote.fan(last, forecast, ns, "growth_annual_pct")["mark"]) != "END OF TERM":
 		_fail("a last term's mark is not the end of the term")
 	ns.term_limit = 0
@@ -184,23 +189,37 @@ func _check_states(forecast, ns) -> void:
 	_set_vote(ns, start + 4)
 
 
-func _check_the_sheet(forecast, ns) -> void:
-	var host := VBoxContainer.new()
-	root.add_child(host)
+func _check_the_action() -> void:
 	var asked: Array = []
-	var body := EconomyVote.sheet(host, _state, forecast, func(id: String) -> void: asked.append(id))
-	var filled := body.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return b.theme_type_variation == UiTheme.PRIMARY)
+	var row := EconomyVote.action(func(id: String) -> void: asked.append(id))
+	root.add_child(row)
+	var filled := row.find_children("*", "Button", true, false).filter(func(b: Node) -> bool: return b.theme_type_variation == UiTheme.PRIMARY)
 	if filled.size() != 1:
-		_fail("the vote sheet has %d filled buttons, not one" % filled.size())
+		_fail("the header's action has %d filled buttons, not one" % filled.size())
 	else:
 		filled[0].pressed.emit()
 		if asked != ["finances"]:
 			_fail("the filled button asks for %s, not finances" % [asked])
-	# The author's pick A: one line. The ranges are the fans' own labels, not written a second time here.
-	var said: Array = _labels_of(body).map(func(l: Label) -> String: return l.text)
-	if said.size() != 2 or said[0] != EconomyVote.title(EconomyVote.read(_state)) or not String(said[1]).contains("away"):
-		_fail("the vote sheet says %s, not the sentence and its distance" % [said])
-	host.free()
+	row.free()
+
+
+## The header slot: the button shows with the Economy tab only, and back and forward carry it or drop it.
+func _check_the_header_slot() -> void:
+	var manager := WindowManager.new()
+	root.add_child(manager)
+	var page := EconomyPanel.new()
+	manager.register("economy", "Economy", page)
+	manager.register("finances", "Finances", Control.new())
+	page.setup(_game, _loader)
+	var action: Control = page.header_action()
+	var steps := [["opened", func() -> void: manager.open("economy"), true], ["another tab", func() -> void: manager.open("finances"), false],
+		["back", manager.back, true], ["forward", manager.forward, false], ["back again", manager.back, true],
+		["closed", manager.close_all, false]]
+	for step in steps:
+		step[1].call()
+		if action.is_inside_tree() != bool(step[2]):
+			_fail("%s: the Economy button is %s the header" % [step[0], "missing from" if step[2] else "left in"])
+	manager.free()
 
 
 ## A rebuilt page counts the doors it still has: a filled button on its way out (queued for deletion) is not one, or the
@@ -387,6 +406,7 @@ func _open_the_page() -> void:
 	_page.share(_books)
 	_page.size = Vector2(1400.0, 1400.0)
 	_page.setup(_game, _loader)
+	root.add_child(_page.header_action())  # the workspace puts it in its header; here only the tree matters
 
 
 func _check_the_page() -> bool:
@@ -398,6 +418,7 @@ func _check_the_page() -> bool:
 	if _frame < 16:
 		return false
 	_check_the_later_page()
+	_check_the_header_slot()
 	_finish()
 	return true
 
@@ -454,12 +475,12 @@ func _one(text: String) -> Label:
 	return found[0]
 
 
-## F2, F3: the vote's line is the page's one LEAD, a chart sheet is its title
+## F2, F3: no tile heads the page, a chart sheet is its title
 ## and its plot, "computing ..." is said once.
 func _check_the_head() -> void:
 	var leads: Array = _labels_of(_page).filter(func(l: Label) -> bool: return l.theme_type_variation == UiTheme.LEAD)
-	if leads.size() != 1 or not String(leads[0].text).begins_with("If nothing changes, at the vote of "):
-		_fail("the page's LEAD labels are %s, not the vote's line alone" % [leads.map(func(l: Label) -> String: return l.text)])
+	if not leads.is_empty():
+		_fail("the vote tile is gone and the page still leads with %s" % [leads.map(func(l: Label) -> String: return l.text)])
 	for pair in [["Growth", "GROWTH, A YEAR"], ["Unemployment", "UNEMPLOYMENT"], ["Debt", "DEBT, % OF GDP"]]:
 		var title := _one(pair[1])
 		var sheet := title.get_parent()
@@ -467,7 +488,7 @@ func _check_the_head() -> void:
 			_fail("the '%s' sheet carries more than its title and its plot" % pair[1])
 	if _page._forecast.now_ready():
 		_fail("the forecast landed before the computing state was read")
-	var computing: Array = _labels_of(_page).filter(func(l: Label) -> bool: return l.is_visible_in_tree() and l.text.contains(Forecast.COMPUTING))
+	var computing: Array = (_labels_of(_page) + _labels_of(_page.header_action())).filter(func(l: Label) -> bool: return l.is_visible_in_tree() and l.text.contains(Forecast.COMPUTING))
 	if computing.size() != 1:
 		_fail("'computing' is printed %d times" % computing.size())
 	var fills: Array = _labels_of(_page).filter(func(l: Label) -> bool: return l.text == "Fills in as the months pass.")
@@ -519,11 +540,7 @@ func _redraw() -> void:
 
 
 func _primary() -> Button:
-	for b in _page.find_children("*", "Button", true, false):
-		if not b.is_queued_for_deletion() and b.theme_type_variation == UiTheme.PRIMARY:
-			return b
-	_fail("the page has no filled button")
-	return Button.new()
+	return _page.header_action().get_node("Bill")
 
 
 ## The vote at absolute month `at` (year * 12 + month), on the executive clock, which Trends.vote_date reads for France.
