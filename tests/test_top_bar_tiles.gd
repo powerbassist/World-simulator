@@ -206,6 +206,8 @@ func _check_the_tiles_align() -> void:
 			var box: Control = _bar._boxes[id]
 			if box.visible and box.get_parent() == _bar._figures:
 				heights[roundi(box.get_combined_minimum_size().y)] = id
+				if box.get_theme_constant("separation") <= 0:
+					_fail("%s: the figure is pressed on its caption (row gap %d)" % [id, box.get_theme_constant("separation")])
 		if heights.size() > 1:
 			_fail("the tiles stand at %d heights: %s" % [heights.size(), heights])
 
