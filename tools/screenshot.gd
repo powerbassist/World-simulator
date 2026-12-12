@@ -295,6 +295,8 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-vote now
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-vote last
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open economy --economy-vote opening
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill drafted
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill tabled
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --unrest --open economy
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --press --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --cycle --open economy
@@ -374,6 +376,7 @@ const Companies = preload("res://src/sim/companies.gd")
 const Industry = preload("res://src/sim/industry.gd")
 const IndustryK = preload("res://src/sim/industry_constants.gd")
 const EK = preload("res://src/sim/economy_constants.gd")
+const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const Diplomacy = preload("res://src/sim/diplomacy.gd")
 const Glossary = preload("res://src/ui/glossary.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
@@ -563,6 +566,8 @@ var _forecast_computing := false
 ## R2 (the Economy page's vote sheet): --economy-vote beyond | now | last | opening moves the vote's date (beyond the
 ## forecast, this month), makes the term the last, or leaves one month of history; unset, the vote is where the game puts it.
 var _economy_vote := ""
+## R3: --economy-bill drafted | tabled puts a finance bill on the player's table, through the Finances page's draft.
+var _economy_bill := ""
 var _month_closing := false
 ## V5.1-0b. The dev console (src/ui/dev_console.gd): --console opens it after a few
 ## commands, --console-errors opens its Errors tab after a logged error and a
@@ -1565,6 +1570,8 @@ func _init() -> void:
 			_poll = String(args[i]).trim_prefix("--")
 		elif args[i] == "--economy-vote" and i + 1 < args.size():
 			_economy_vote = args[i + 1]
+		elif args[i] == "--economy-bill" and i + 1 < args.size():
+			_economy_bill = args[i + 1]
 		elif args[i] == "--forecast-computing":
 			_forecast_computing = true
 		elif args[i] == "--month-closing":
@@ -2092,6 +2099,8 @@ func _apply_view() -> void:
 			])
 	if _economy_vote != "":
 		_stage_the_vote()
+	if _economy_bill != "":
+		_stage_the_bill()
 	if _people_pick != "":
 		_stage_a_people_pick()
 	# After --open: the domain's first tab replaces whatever --open opened.
@@ -2431,6 +2440,22 @@ func _provoke_the_unions() -> void:
 	})
 
 	_tick_months(48)
+
+
+## R3: VAT and health up, drafted on the Finances page; "tabled" puts it before the Assembly and clears the draft.
+func _stage_the_bill() -> void:
+	if _economy_bill != "drafted" and _economy_bill != "tabled":
+		push_error("screenshot: --economy-bill '%s' is not one of drafted, tabled" % _economy_bill)
+		return
+	var finances = _main._windows.frame("finances")._content
+	var ns = _main._state.player()
+	finances._draft.set_value("tax_rates_pct", "vat", float(ns.tax_rates_pct["vat"]) + 5.0)
+	finances._draft.set_value("spending_pct_gdp", "health", float(ns.spending_pct_gdp["health"]) + 1.5)
+	if _economy_bill == "tabled":
+		if not bool(FinanceBill.table(_main._state, _main._loader, finances._draft.bill()).get("tabled", false)):
+			push_error("screenshot: --economy-bill: the bill did not table")
+		finances._draft.revert()
+	_main._windows.mark_all_dirty()
 
 
 ## R2: the vote's date for --economy-vote. The state's own months to the vote are moved, never the clock.
