@@ -26,6 +26,8 @@ const NK = preload("res://src/sim/network_constants.gd")
 const Lines = preload("res://src/sim/lines.gd")
 const Net = preload("res://src/sim/network.gd")
 const Travel = preload("res://src/sim/diplomacy_travel.gd")
+const LinePayoff = preload("res://src/sim/line_payoff.gd")
+const Projects = preload("res://src/sim/projects.gd")
 
 
 ## Every running line's links, [region a, region b, hours], the fastest per region pair,
@@ -74,13 +76,21 @@ static func relink_units(state, loader) -> Array:
 	if rows == state.region_graph.get("lines", []):
 		return []
 	var g := graph_for(state, loader)
+	# S3b-1: what the nations reach before the change, read first, so a table not yet
+	# cached is built for the old graph and the plan below can extend it.
+	var by_nation := LinePayoff.shares(state)
+	var was := LinePayoff.read(state.region_graph, by_nation)
 	var p := Net.plan(state.region_graph, g)
 	var units: Array = []
 	for region_id in p["todo"]:
 		units.append(func() -> void: Net.build_row(g, p, String(region_id)))
 	units.append(func() -> void:
 		Net.install(g, p)
-		state.region_graph = g)
+		state.region_graph = g
+		# Paid in the month the section opens, and read by the economy from the next one,
+		# a finished work's lag (Projects.refresh).
+		LinePayoff.accrue(state, by_nation, was, LinePayoff.read(g, by_nation))
+		Projects.refresh(state, loader))
 	return units
 
 

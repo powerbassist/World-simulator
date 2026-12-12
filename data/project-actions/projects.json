@@ -20,7 +20,8 @@
           "project_name": "The High-Speed Rail Spine",
           "build_months": 96,
           "cost_pct_gdp": 0.19,
-          "potential_growth_pct": 0.30
+          "potential_growth_pct": 0.30,
+          "replaced_by": "network"
         },
         "bloc_offset": { "urban": 0.12, "business": 0.09, "workers": 0.05, "rural": -0.10, "pensioners": -0.04 }
       }

@@ -149,7 +149,35 @@ static func tick_month(state, loader) -> void:
 	# in this function writes project_potential_target_pct now and economy's
 	# potential converges toward it from next month on. Budget.project() and the
 	# load path rebuild the same map from the same data -- Projects.sited_map().
+	refresh(state, loader)
+
+
+## V5.4e S3b-1 (docs/design/v5.4e-line-payoff.md section 3): what each nation's lines pay
+## on top of its rail works, then the sited map, which places it. Run here, where a work
+## completes (a forecast's copy included), and by the line's install (LineLinks), where a
+## section opens: either month, the economy reads it from the next one.
+##
+## THE RAIL IS PAID ONCE. A work whose `start` says it was replaced by the network
+## (K.REPLACED_BY_NETWORK: the Spine) counts as the nation's rail: once it has paid, its
+## lines pay only the part of their worth above it, so the nation's rail total is the larger
+## of the two, never the sum. Running, it has paid nothing and the lines pay in full;
+## cancelled, its entry left the register and the lines pay in full.
+static func refresh(state, loader) -> void:
+	var terms := _terms_by_project(loader)
+	for id in state.nations:
+		var ns = state.nations[id]
+		ns.line_potential_target_pct = maxf(0.0, ns.line_worth_pct - rail_paid_pct(ns, terms))
 	state.project_sited_pct = sited_map(state, loader)
+
+
+## Points a year the nation's finished rail works pay: the works the network replaced.
+static func rail_paid_pct(ns, terms: Dictionary) -> float:
+	var paid := 0.0
+	for pid in completed(ns):
+		var t: Dictionary = terms.get(String(pid), {})
+		if String(t.get("replaced_by", "")) == K.REPLACED_BY_NETWORK:
+			paid += float(t.get("potential_growth_pct", 0.0))
+	return paid
 
 
 ## nation id -> {region id -> points of growth per year}, the RAW sited payoffs of
@@ -181,6 +209,12 @@ static func sited_pct(ns, loader) -> Dictionary:
 		if region_id == "":
 			continue
 		out[region_id] = float(out.get(region_id, 0.0)) + payoff
+	# S3b-1: the lines' part, each region credited its own gain (src/sim/line_payoff.gd),
+	# scaled to what the lines pay after the rail works' offset (refresh()).
+	if ns.line_potential_target_pct > 0.0 and ns.line_worth_pct > 0.0:
+		var scale: float = ns.line_potential_target_pct / ns.line_worth_pct
+		for region_id in ns.line_gain_by_region:
+			out[region_id] = float(out.get(region_id, 0.0)) + float(ns.line_gain_by_region[region_id]) * scale
 	return out
 
 

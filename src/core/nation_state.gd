@@ -1151,6 +1151,24 @@ var projects := {}
 ## takes no loader, so a derived read there would mean handing one to the economy.
 var project_potential_target_pct: float = 0.0
 
+## V5.4e S3b-1 (docs/design/v5.4e-line-payoff.md section 2, src/sim/line_payoff.gd): what
+## the nation's open lines are worth, points of trend growth a year, accumulated section by
+## section as each opens and clamped at lines_constants.LINE_POTENTIAL_MAX_PCT; and each
+## region's credit, its own share of that gain, which Projects.sited_pct places through the
+## zero-mean `sited` term. SAVED, NOT DERIVED: each opening was weighed by that month's
+## output shares, which a load cannot re-read. absent_ok, no bump: absent reads "no line has
+## paid", the truth for every save a kit ever wrote (no kit holds an open section). A dev
+## save made between S3a (#570) and S3b-1 with an open section reads 0.0 too: those lines
+## then pay from their next opening only.
+var line_worth_pct: float = 0.0
+var line_gain_by_region := {}
+## What the lines pay on top of the rail work they replaced (the Spine), the addend
+## Economy._update_potential_shift() reads: max(0, worth - the work's paid payoff),
+## rewritten by Projects.refresh() in the month a section opens or a work completes.
+## Serialised for project_potential_target_pct's reason (the economy takes no loader);
+## absent_ok for line_worth_pct's.
+var line_potential_target_pct: float = 0.0
+
 ## V1.6f's computed spending line, recomputed once a month by Projects.tick_month()
 ## and read from here rather than called for -- the FIFTH to take this route after the
 ## bloc transfer, the deployment bill, the subsidy bill and the investment bill,
@@ -1828,17 +1846,12 @@ static func from_dict(d: Dictionary):
 
 
 func debt_to_gdp_pct() -> float:
-	if gdp_eur_bn <= 0.0:
-		return 0.0
-	return debt_eur_bn / gdp_eur_bn * 100.0
+	return 0.0 if gdp_eur_bn <= 0.0 else debt_eur_bn / gdp_eur_bn * 100.0
 
 
 ## The running costs of every line together, for the budget's sum: 0.0 with none.
 func unit_running_total_pct_gdp() -> float:
-	var total := 0.0
-	for line in unit_running_pct_gdp:
-		total += float(unit_running_pct_gdp[line])
-	return total
+	return float(unit_running_pct_gdp.values().reduce(func(t, v): return t + float(v), 0.0))  # key order, as before
 
 
 func player_spending_pct_gdp() -> float:

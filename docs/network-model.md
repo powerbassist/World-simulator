@@ -403,3 +403,44 @@ width or height, naming the edge and the axis; zero edges have coincident axes
 today. (`Rect2.has_point()` is half-open for the same reason — it
 excludes the right and bottom edges — so a tight bbox always excludes at least
 one of its two defining corners, which is why the box assertion grows by 0.001.)
+
+## 14. V5.4e S3b-1: what a drawn line pays the nation
+
+Until S3b-1 a line moved growth between regions and paid the nation nothing: the index is
+normalised to an output-weighted mean of 1 per nation. The author's option C
+([[v5.4e-line-payoff]]) pays it through the works' channel, and the measure is this
+model's: `src/sim/line_payoff.gd`.
+
+- **The measure.** The rise of the nation's output-weighted mean of ln(RAW market
+  potential) (`Network.raw_potential()`, the index before its normalisation), read on the
+  graph before a change and after it, with one set of weights: the output shares of the
+  month the section opens. Times `LINE_GROWTH_PER_LN` (N2, 25.4, derived from N1 on
+  Bordeaux-Toulouse at high speed drawn alone: +0.06 pp a year per 10 bn of its 5.76 bn
+  quote) it is a permanent addend to the target `Economy._update_potential_shift()`
+  converges to, clamped at `LINE_POTENTIAL_MAX_PCT` (N3, 1.0) on its accumulator.
+  Unsourced, a game-scale stand-in; the studies give a once-only gain 4 to 40 times
+  smaller.
+- **Where it is read.** In the Units step's relink (`LineLinks.relink_units`), when the
+  graph changes: the before-read first (the cached table), the after-read at the install.
+  No line, no relink, no float moves; a link no trip takes touches no row, so every rise
+  is exactly 0.0. Distances only shrink, so no rise is negative.
+- **Every nation is read**, whoever built the line: a nation is paid its own rise.
+- **The regions.** Each region is credited `LINE_GROWTH_PER_LN` x its own rise; the
+  credits' output-weighted mean is the nation's addend, so the zero-mean `sited` term
+  (`Projects.sited_pct`, §7) gives each region its own gain and the sum stays the nation's.
+- **Saved, not derived**: `line_worth_pct`, `line_gain_by_region`,
+  `line_potential_target_pct` on NationState, `absent_ok` (no kit save holds an open
+  section), no `SAVE_VERSION` move.
+
+**Measured** (`tools/line_effect_probe.gd --payoff`, 2026-12-12, before N2 was set; the
+figures below at 25.4): Bordeaux-Toulouse 0.035 pp a year; Paris-Lyon beside the existing
+line, the control, 0.002; Paris-Bordeaux-Toulouse 0.055; Le Havre-Caen-Rennes by rail
+0.0000; Munich-Berlin 0.014; Hamburg-Hannover 0.017; London-Birmingham 0.107;
+Manchester-Leeds by rail 0 (slower than today's trip); Warsaw-Krakow 0.039;
+Warsaw-Poznan 0.106. **Against the Spine's rate per point of GDP spent (0.197)**:
+London-Birmingham pays 0.81 a point, four times the work it replaced; Hamburg-Hannover
+0.21; every other line under it. **Neighbours**: London-Birmingham pays Ireland 0.31 pp a
+year, Warsaw-Poznan Belarus 0.23, Hamburg-Hannover each Nordic nation about 0.10: a small
+nation whose market sits across one border gains most. Ireland's 0.31 is the largest total
+any run reached, under N3's 1.0. Both go to the author with N1.
+

@@ -8,6 +8,9 @@ extends SceneTree
 ##                       links(), the table update and its parts, against a full build)
 ##   ... -- --units     (#570 pass 3: each unit of the month a section opens, Toulouse and a
 ##                       20-stop line, packed into frames by month_runner.gd's own rule)
+##   ... -- --payoff    (S3b-1, docs/design/v5.4e-line-payoff.md section 4: what each line
+##                       pays its nation, the constant N1 implies, the check against the
+##                       Spine's rate per point of GDP, and every nation paid)
 ##
 ## Each case is a real route search stop to stop (the line draft's sections), voted through
 ## UnitBuild.open and inserted at month 1 THROUGH WorldMonth's step hook, before the Units
@@ -35,8 +38,26 @@ const LineLinks = preload("res://src/sim/line_links.gd")
 const Travel = preload("res://src/sim/diplomacy_travel.gd")
 const NK = preload("res://src/sim/network_constants.gd")
 const MonthRunner = preload("res://src/ui/month_runner.gd")
+const LinePayoffK = preload("res://src/sim/lines_constants.gd")
+
+## [name, home, mode, stops]: N1's anchor first, the control second (spec section 4).
+const PAYOFF_CASES := [
+	["Bordeaux-Toulouse high speed (N1)", "FRA", "high_speed", ["FRI_bordeaux", "FRJ_toulouse"]],
+	["Paris-Lyon high speed (control)", "FRA", "high_speed", ["FR1_paris", "FRK_lyon"]],
+	["Paris-Bordeaux-Toulouse high speed", "FRA", "high_speed", ["FR1_paris", "FRI_bordeaux", "FRJ_toulouse"]],
+	["Le Havre-Caen-Rennes rail", "FRA", "rail", ["FRD_le_havre", "FRD_caen", "FRH_rennes"]],
+	["Munich-Berlin high speed", "DEU", "high_speed", ["DE2_munich", "DE2_nuremberg", "DEG_erfurt", "DED_leipzig", "DE3_berlin"]],
+	["Hamburg-Hannover high speed", "DEU", "high_speed", ["DE6_hamburg", "DE9_hannover"]],
+	["London-Birmingham high speed", "GBR", "high_speed", ["UKI_london", "UKG_birmingham"]],
+	["Manchester-Leeds rail", "GBR", "rail", ["UKD_manchester", "UKE_leeds"]],
+	["Warsaw-Krakow high speed", "POL", "high_speed", ["PL91_warsaw", "PL21_krakow"]],
+	["Warsaw-Poznan high speed", "POL", "high_speed", ["PL91_warsaw", "PL71_lodz", "PL41_poznan"]],
+]
+## The Spine's rate, points of growth a year per point of GDP spent: 0.30 for 0.19 x 8 years.
+const SPINE_PER_POINT := 0.30 / (0.19 * 96.0 / 12.0)
 
 const CASES := [
+	["Bordeaux-Toulouse high speed", "high_speed", ["FRI_bordeaux", "FRJ_toulouse"]],
 	["Paris-Lyon high speed", "high_speed", ["FR1_paris", "FRK_lyon"]],
 	["Paris-Bordeaux-Toulouse high speed", "high_speed", ["FR1_paris", "FRI_bordeaux", "FRJ_toulouse"]],
 	["Le Havre-Caen-Rennes rail", "rail", ["FRD_le_havre", "FRD_caen", "FRH_rennes"]],
@@ -63,8 +84,13 @@ func _init() -> void:
 		printerr("line_effect_probe: load failed %s" % [_loader.errors])
 		quit(1)
 		return
+	if OS.get_cmdline_user_args().has("--payoff"):
+		for c in PAYOFF_CASES:
+			_payoff(String(c[0]), String(c[1]), _row(String(c[2]), c[3], String(c[1])))
+		quit(0)
+		return
 	if units:
-		_units("Paris-Bordeaux-Toulouse high speed", _row("high_speed", CASES[1][2]))
+		_units("Paris-Bordeaux-Toulouse high speed", _row("high_speed", CASES[2][2]))
 		_units("20 stops high speed, hand km", _hand_row(20))
 		quit(0)
 		return
@@ -105,13 +131,13 @@ func _grid() -> bool:
 
 
 ## The bill row a draft of `stops` makes: one routed stretch per section.
-func _row(mode: String, stops: Array) -> Dictionary:
+func _row(mode: String, stops: Array, home: String = "FRA") -> Dictionary:
 	var sections: Array = []
 	for i in range(1, stops.size()):
 		var a: Vector2 = _city[stops[i - 1]]
 		var b: Vector2 = _city[stops[i]]
-		var h: int = _search.start({"points": [_search.city_cell(a.x, a.y, "FRA", _rn), _search.city_cell(b.x, b.y, "FRA", _rn)],
-			"mode": Lines.search_mode(_loader, mode), "home": "FRA", "region_nation": _rn})
+		var h: int = _search.start({"points": [_search.city_cell(a.x, a.y, home, _rn), _search.city_cell(b.x, b.y, home, _rn)],
+			"mode": Lines.search_mode(_loader, mode), "home": home, "region_nation": _rn})
 		while not _search.step(h, 1000000000):
 			pass
 		var r: Dictionary = _search.result(h)
@@ -150,7 +176,8 @@ func _run(row, months: int) -> Dictionary:
 	var list: Array = state.regions["FRA"]
 	var access := Regions.accessibility_for(ns, list, state.region_graph)
 	var sites: Dictionary = state.project_sited_pct.get("FRA", {})
-	var out := {"timing": timing, "lines": state.region_graph.get("lines", []), "regions": {}}
+	var out := {"timing": timing, "lines": state.region_graph.get("lines", []), "regions": {},
+		"gdp": float(ns.gdp_eur_bn), "paid": ns.line_potential_target_pct}
 	for r in list:
 		var id := String(r.id)
 		out["regions"][id] = {"hours": Net.hours_between(state.region_graph, "FR1", id), "access": float(access.get(id, 0.0)),
@@ -178,6 +205,8 @@ func _report(name: String, row: Dictionary, base: Dictionary, tip: Dictionary) -
 		km.append("%.0f" % total)
 	print("\n%s: sections %s km; month-1 Units step %d ms, %d table rows recomputed; links %s" % [name, ", ".join(km),
 		int(tip["timing"]["units_ms"]), int(tip["timing"]["rows"]), tip["lines"]])
+	print("France's lines pay %.4f pp/yr; GDP at the end %.1f > %.1f bn (%+.3f %%)" % [tip["paid"], base["gdp"], tip["gdp"],
+		100.0 * (tip["gdp"] / base["gdp"] - 1.0)])
 	print("region | h from FR1 base>tip | access base>tip (d) | growth %% base>tip (d pp) | unemp %% base>tip (d pp)")
 	var ids: Array = (base["regions"] as Dictionary).keys()
 	ids.sort()
@@ -320,3 +349,41 @@ func _pack(units: Array, cost: Dictionary, at: int) -> Dictionary:
 			out["step_most"] = maxi(out["step_most"], n)
 			out["step_worst"] = maxi(out["step_worst"], spent)
 	return out
+
+
+## --payoff: `row` voted for `home` and every section opened at once, then one relink, on a
+## fresh game. The nation's rise of its mean ln(raw potential) is its payoff over the shipped
+## constant; N1 (+0.06 pp a year per 10 bn of quote) names the constant this line implies.
+func _payoff(name: String, home: String, row: Dictionary) -> void:
+	if row.is_empty():
+		return
+	var state = GameState.new_game(_loader, home)
+	Net.warm(state.region_graph)
+	var r := row.duplicate(true)
+	r["quote"] = UnitPrice.quote(state, state.player(), _loader, r)
+	var quote_bn := float(r["quote"].get("estimate_eur_m", 0.0)) / 1000.0
+	var p := UnitBuild.open(state, state.player(), _loader, r)
+	p["state"] = UK.STATE_DONE
+	p["months_left"] = 0
+	for s in p["sections"]:
+		s["state"] = LK.SECTION_DONE
+	LineLinks.relink(state, _loader)
+	var ns = state.player()
+	var rise: float = ns.line_worth_pct / LinePayoffK.LINE_GROWTH_PER_LN
+	var points := 100.0 * quote_bn / float(ns.gdp_eur_bn)
+	var implied: float = 0.006 * quote_bn / rise if rise > 0.0 else INF
+	print("\n%s (%s): quote %.2f bn = %.3f pt of GDP; rise %.6f; pays %.4f pp/yr at k=%.3f; N1 implies k=%.3f; per pt of GDP %.4f (Spine %.4f)" % [
+		name, home, quote_bn, points, rise, ns.line_worth_pct, LinePayoffK.LINE_GROWTH_PER_LN, implied,
+		ns.line_worth_pct / points if points > 0.0 else 0.0, SPINE_PER_POINT])
+	var credits: Array = []
+	for region_id in ns.line_gain_by_region:
+		credits.append([String(region_id), float(ns.line_gain_by_region[region_id])])
+	credits.sort_custom(func(a, b): return a[1] > b[1])
+	print("  regions credited (pp/yr): %s" % [", ".join(credits.slice(0, 6).map(func(c): return "%s %+.4f" % c))])
+	var others: Array = []
+	var ids: Array = state.nations.keys()
+	ids.sort()
+	for id in ids:
+		if id != home and state.nations[id].line_worth_pct > 0.0:
+			others.append("%s %.5f" % [id, state.nations[id].line_worth_pct])
+	print("  other nations paid: %s" % [", ".join(others) if not others.is_empty() else "none"])

@@ -237,6 +237,29 @@ static func accessibility(graph: Dictionary, weights: Dictionary) -> Dictionary:
 	return out
 
 
+## V5.4e S3b-1: the RAW market potential of each region `weights` names -- accessibility()
+## before it is normalised, read on the same cached tables: the foreign part plus the
+## asking nation's live-share correction. src/sim/line_payoff.gd reads it on the graph
+## before and after a line opens: the normalised index cannot show a nation's own rise,
+## since its weighted mean is 1 by construction. accessibility()'s loop is left as it was,
+## not routed through here, so the balance table cannot drift by a last bit.
+static func raw_potential(graph: Dictionary, weights: Dictionary) -> Dictionary:
+	var endowment: Dictionary = graph.get("endowment", {})
+	var rows: Dictionary = _distance_rows(graph)
+	var foreign: Dictionary = _foreign_part(graph)
+	var out: Dictionary = {}
+	for region_id in weights.keys():
+		var dist: Dictionary = rows.get(String(region_id), {})
+		var potential: float = float(foreign.get(String(region_id), 0.0))
+		for other in weights.keys():
+			var d = dist.get(other)
+			if String(other) == String(region_id) or d == null or float(weights[other]) <= 0.0:
+				continue
+			potential += (float(weights[other]) - float(endowment.get(other, 0.0))) * exp(-float(d) / (K.DECAY_H * K.V_REF))
+		out[region_id] = potential
+	return out
+
+
 ## One region's row of the distance table -- V5.1-0a. The warmed table's row
 ## when it holds one, else distances_from() itself: the same floats either way,
 ## since the table IS distances_from() row by row. Industry's relocation read

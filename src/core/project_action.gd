@@ -228,8 +228,18 @@ static func _extract_project(raw, action_id: String, filename: String, errors: A
 	if out.has("build_months"):
 		out["build_months"] = float(int(out["build_months"]))
 
+	# V5.4e S3b-1: optional, and a flag rather than a quantity -- not a term, so not on
+	# K.PROJECT_OP_TERMS. Only a `start` names what replaced it.
+	if raw.has("replaced_by"):
+		if project_op != "start" or not K.REPLACED_BY.has(raw["replaced_by"]):
+			errors.append("%s: %s effects.project.replaced_by must be one of %s, on a 'start'" % [
+				filename, action_id, str(K.REPLACED_BY)
+			])
+		else:
+			out["replaced_by"] = String(raw["replaced_by"])
+
 	for key in raw.keys():
-		if key != "op" and key != "project_id" and key != "project_name" and not terms.has(key):
+		if key != "op" and key != "project_id" and key != "project_name" and key != "replaced_by" and not terms.has(key):
 			errors.append("%s: %s effects.project.%s is not a recognised term on a '%s' (%s)" % [
 				filename, action_id, key, project_op, str(terms)
 			])

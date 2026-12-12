@@ -202,6 +202,9 @@ const FIELDS := [
 	["projects", DEEP, COPIED, {}, false],  # bump 23
 	["project_potential_target_pct", SCALAR, VALUE, 0.0, false],
 	["project_bill_pct_gdp", SCALAR, VALUE, 0.0, true],  # rewritten by the next tick
+	["line_worth_pct", SCALAR, VALUE, 0.0, true],  # V5.4e S3b-1: no kit save holds an open line
+	["line_gain_by_region", DEEP, FLOAT_MAP, {}, true],  # V5.4e S3b-1: same
+	["line_potential_target_pct", SCALAR, VALUE, 0.0, true],  # V5.4e S3b-1: same
 	["last_project_result", NONE, NOT_SAVED, {}, true],  # display record of the last verb
 	["plants", DEEP, COPIED, {}, true],  # no verb wrote it before: empty is the truth
 	["plant_seq", SCALAR, VALUE, 0, true],  # no verb wrote it before: empty is the truth
