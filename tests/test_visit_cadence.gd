@@ -132,7 +132,7 @@ func _check_booking(interval: int) -> void:
 	state.day = 10
 	var host = state.nations["DEU"]
 	host.diplo_hosted_months[VERB] = 2
-	var travel: int = Diplomacy.travel_days(_loader, "FRA", "DEU")
+	var travel: int = Diplomacy.travel_days(_loader, _loader.region_graph, "FRA", "DEU")
 	var inside: Dictionary = Calendar.make_entry(CalendarK.KIND_DIPLOMATIC, START_YEAR, 4, 20, VERB, "DEU", "", "", "", "", travel)
 	var why: Dictionary = Calendar.refusal(state, inside)
 	if why != {"code": CalendarK.REFUSE_HOST, "date": {"year": START_YEAR, "month": 5, "day": 1}}:

@@ -102,6 +102,7 @@ const Exposure = preload("res://src/sim/exposure.gd")
 const Shadows = preload("res://src/sim/shadows.gd")
 const Elections = preload("res://src/sim/elections.gd")
 const UnitBuild = preload("res://src/sim/unit_build.gd")
+const LineLinks = preload("res://src/sim/line_links.gd")
 const FrontPage = preload("res://src/sim/front_page.gd")
 
 ## The step names `on_step` receives, in run order. tests/test_world_month.gd
@@ -408,8 +409,29 @@ static func _step(month: Month, step: String) -> Array:
 		# V5.3 c' (docs/design/v5.3-c-register.md): the unit programmes, a month on, and
 		# their two lines -- in Projects' slot for Projects' reason (bill -> deficit ->
 		# precondition), so a programme voted this month bills next month.
+		#
+		# V5.4e S3a: then the network re-reads the lines, so a section that opened this
+		# month carries traffic from the next step on. Here and not in UnitBuild, which
+		# Budget.project() also runs: a forecast's copy would install its own graph in the
+		# network's one cached table. So a forecast does not see a section opening inside
+		# its horizon; it sees every section already open.
+		#
+		# In units (#570 pass 3): the table's rows a new link changes are rebuilt one a
+		# unit, a frame apart in real time, and installed with the graph at the step's end.
+		# Inside the month, not after it: the next month reads the graph from its Access
+		# step on, and a table still unbuilt there would be built whole, in one frame.
+		# The units hold the month weakly: a unit queued on the month that held the month
+		# would be a reference cycle, leaked with the whole state when a month is dropped
+		# mid-step (a load or a quit while it closes; #570 pass 3, TAKE 1).
 		"Units":
-			month.report["units"] = UnitBuild.tick_month(state, loader)
+			var report: Dictionary = month.report
+			var held: WeakRef = weakref(month)
+			var programmes := func() -> void: report["units"] = UnitBuild.tick_month(state, loader)
+			var relink := func() -> void:
+				var m = held.get_ref()
+				if m != null:
+					m.units.append_array(LineLinks.relink_units(state, loader))
+			return [programmes, relink]
 		# V5.3 a: the regional development funds, a month on, and their bill -- after
 		# Budget like Projects', so a fund opened this month bills next month (the
 		# deficit is a precondition field; the bill -> deficit -> precondition loop).

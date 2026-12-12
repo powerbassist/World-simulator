@@ -522,7 +522,7 @@ func _selected_travel_days() -> int:
 	var action = _action_by_id(String(_act_pick.get_item_metadata(_act_pick.selected)))
 	if action == null or not action.opens_meeting:
 		return 0
-	return Diplomacy.travel_days(_loader, _state.player_nation_id, _selected_subject())
+	return Diplomacy.travel_days(_loader, _state.region_graph, _state.player_nation_id, _selected_subject())
 
 
 func _action_by_id(id: String):

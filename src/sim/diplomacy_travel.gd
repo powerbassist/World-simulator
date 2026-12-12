@@ -18,14 +18,14 @@ const NK = preload("res://src/sim/network_constants.gd")
 ## the embassy register without growing past its size baseline. The contract is
 ## that function's comment; the pricing is days_for_hours(city_hours()), capital to
 ## capital.
-static func days(loader, from_id: String, to_id: String) -> int:
+static func days(loader, graph: Dictionary, from_id: String, to_id: String) -> int:
 	var from_city = Capital.city(loader, from_id)
 	var to_city = Capital.city(loader, to_id)
 	if from_city == null or to_city == null:
 		capital_lonlat(loader, from_id)  # each missing capital reports its own error
 		capital_lonlat(loader, to_id)
 		return DK.TRAVEL_DAYS_MAX
-	return days_for_hours(city_hours(loader, from_id, from_city, to_id, to_city))
+	return days_for_hours(city_hours(loader, graph, from_id, from_city, to_id, to_city))
 
 
 ## RULE A (V5.4c spec 1.6, the parent's ruling, 2026-12-06): a journey takes
@@ -46,9 +46,10 @@ static func days_for_hours(hours: float) -> int:
 ## them -- the one INF that is content, priced at TRAVEL_DAYS_MAX without a word. A
 ## graph that is empty or unpriced, or a city in no region, is a load fault rather
 ## than geography: it errors loudly before reading as INF, or every partner would sit
-## TRAVEL_DAYS_MAX days away in silence (#537 pass 2).
-static func city_hours(loader, from_nation: String, from_city, to_nation: String, to_city) -> float:
-	var graph: Dictionary = loader.region_graph
+## TRAVEL_DAYS_MAX days away in silence (#537 pass 2). `graph` is the state's
+## (state.region_graph): the built lines shorten the trip (V5.4e S3a), and every reader of
+## the network passing the same graph keeps its one cached table (network.gd).
+static func city_hours(loader, graph: Dictionary, from_nation: String, from_city, to_nation: String, to_city) -> float:
 	if (graph.get("edges", []) as Array).is_empty() or not graph.has("hours"):
 		push_error("travel: the region graph is not loaded or not priced; every trip reads %d days" % DK.TRAVEL_DAYS_MAX)
 		return INF

@@ -204,7 +204,7 @@ func _occupancy_table(loader) -> void:
 				entry = Calendar.make_entry(
 					K.KIND_DIPLOMATIC, state.year, state.month, 15,
 					"state_visit", want, "", "", "", "",
-					Diplomacy.travel_days(loader, PLAYER, want)
+					Diplomacy.travel_days(loader, loader.region_graph, PLAYER, want)
 				)
 			attempted += 1
 			var booked_this := false

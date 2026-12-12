@@ -388,8 +388,8 @@ static func cooldown_key(action_id: String, target_id: String) -> String:
 ## MLT were missed by an exact match and priced at the ceiling). A nation with no
 ## city at all errors loudly and prices at the CEILING — a gap must never make
 ## travel free. The body is Travel.days(), moved for the size baseline.
-static func travel_days(loader, from_id: String, to_id: String) -> int:
-	return Travel.days(loader, from_id, to_id)
+static func travel_days(loader, graph: Dictionary, from_id: String, to_id: String) -> int:
+	return Travel.days(loader, graph, from_id, to_id)
 
 
 ## Whether the two leaders have met within the window — the reader half of

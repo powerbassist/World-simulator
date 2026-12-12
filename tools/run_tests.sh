@@ -382,6 +382,8 @@ tests=(
   tests/test_units.gd
   tests/test_unit_programmes.gd
   tests/test_lines.gd
+  tests/test_line_links.gd
+  tests/test_line_readers.gd
   tests/test_unit_overrun.gd
   tests/test_unit_envelope.gd
   tests/test_unit_warnings.gd

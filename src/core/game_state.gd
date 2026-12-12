@@ -783,7 +783,9 @@ var regions := {}  # nation id -> Array of Region
 ## state for the same reason the register is: economy.gd holds `state` and not the
 ## loader, and the network term needs the graph every tick. Also not serialised and
 ## re-attached on load, regions' own shape one file over; the three V2.7 absences
-## tests/test_save_load.gd pins say it in the save format's own words.
+## tests/test_save_load.gd pins say it in the save format's own words. Since V5.4e S3a
+## a world with an open line holds a new graph, the content's plus its links (`lines`,
+## src/sim/line_links.gd), re-derived from the register on load and never saved.
 var region_graph: Dictionary = {}
 
 ## Where finished projects' payoffs sit, V2.7 -- nation id -> {region id ->

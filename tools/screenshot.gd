@@ -3967,7 +3967,7 @@ func _fill_the_diary() -> void:
 				CalendarK.KIND_DIPLOMATIC, year, month, int(spec["day"]),
 				String(acts[0].id), String(target_id), "", "", "",
 				String(loader.nations[String(target_id)].leader_person_id),
-				Diplomacy.travel_days(loader, ns.id, String(target_id))
+				Diplomacy.travel_days(loader, state.region_graph, ns.id, String(target_id))
 			))
 			break
 
@@ -4213,7 +4213,7 @@ func _back_the_biggest_sector() -> void:
 func _ranked_sites(ns) -> Array:
 	var scored := []
 	for rid in ns.region_pop_share:
-		scored.append({"id": String(rid), "fresh": Campaign.fresh_factor(ns, _main._loader, String(rid))})
+		scored.append({"id": String(rid), "fresh": Campaign.fresh_factor(ns, _main._loader, _main._state.region_graph, String(rid))})
 	scored.sort_custom(func(a, b): return float(a["fresh"]) > float(b["fresh"]))
 	var out := []
 	for entry in scored:
