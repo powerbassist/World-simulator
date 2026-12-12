@@ -453,10 +453,6 @@ grid **finished** at +0.170 %/yr, and three unstarted projects with their terms.
 - **No per-nation project list, and U6c did not create one.** The action list is still
   global; what became per-nation is the **site**, on the nation file. See §1.
 
----
-
-Related: [[index]] · [[sector-model]] · [[economy-model]] · [[calendar-model]] · [[credit-model]] · [[companies-model]] · [[tax-model]] · [[opinion-model]] · [[decision-log]] · [[v1]]
-
 ## 16. V5.4e S3b-1: the rail is paid once
 
 A drawn line now pays its nation through the same target (the seventh addend,
@@ -477,3 +473,6 @@ completes, so the rule of [[v5.4e-line-payoff]] section 3:
 - `refresh()` runs in `tick_month()` (a forecast's copy included) and at a line's install,
   so either change reaches the economy the next month, a finished work's lag.
 
+---
+
+Related: [[index]] · [[sector-model]] · [[economy-model]] · [[calendar-model]] · [[credit-model]] · [[companies-model]] · [[tax-model]] · [[opinion-model]] · [[decision-log]] · [[v1]]

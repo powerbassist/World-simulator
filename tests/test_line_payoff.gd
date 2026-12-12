@@ -21,6 +21,7 @@ const LinePayoff = preload("res://src/sim/line_payoff.gd")
 const Projects = preload("res://src/sim/projects.gd")
 const Economy = preload("res://src/sim/economy.gd")
 const Regions = preload("res://src/sim/regions.gd")
+const Net = preload("res://src/sim/network.gd")
 const C = preload("res://src/sim/economy_constants.gd")
 const LK = preload("res://src/sim/lines_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
@@ -44,8 +45,11 @@ func _init() -> void:
 	_test_an_open_line_pays_where_it_saved()
 	_test_more_hours_saved_pay_more()
 	_test_only_an_opening_changes_it()
-	_test_every_nation_is_paid_its_own_gain()
+	_test_only_the_payer_is_paid()
 	_test_the_accumulator_is_clamped()
+	_test_the_clamp_cuts_the_credits_alike()
+	_test_a_fall_withdraws_nothing()
+	_test_raw_potential_is_the_index_unnormalised()
 	_test_the_month_pays_it()
 	_test_the_spine_is_never_paid_twice()
 	_test_a_completing_spine_offsets_in_its_month()
@@ -172,14 +176,24 @@ func _test_only_an_opening_changes_it() -> void:
 		_fail("the second section opening paid nothing more: %s -> %s" % [first, ns.line_worth_pct])
 
 
-## Property 5: France's line pays Spain too, by Spain's own rise; nobody reads who built.
-func _test_every_nation_is_paid_its_own_gain() -> void:
+## Property 5 as amended (Design's ruling on #578): France's line raises Spain's reach,
+## read the way the relink reads a payer's, and pays Spain nothing: Spain pays no bill.
+func _test_only_the_payer_is_paid() -> void:
 	var state = GameState.new_game(_loader, "FRA")
+	var spain := LinePayoff.shares(state, ["ESP"])
+	var was := LinePayoff.read(state.region_graph, spain)
 	_short(state)
-	if state.nations["ESP"].line_worth_pct <= 0.0:
-		_fail("Bordeaux-Toulouse paid Spain %s: a neighbour's gain is its own" % state.nations["ESP"].line_worth_pct)
-	if state.nations["ESP"].line_worth_pct >= state.player().line_worth_pct:
-		_fail("Spain gains %s from a French line, France %s" % [state.nations["ESP"].line_worth_pct, state.player().line_worth_pct])
+	var now := LinePayoff.read(state.region_graph, spain)
+	var risen := false
+	for region_id in now["ESP"]:
+		risen = risen or float(now["ESP"][region_id]) > float(was["ESP"].get(region_id, INF))
+	if not risen:
+		_fail("Bordeaux-Toulouse raised no Spanish region's reach: the test no longer reads an unpaid gain")
+	var esp = state.nations["ESP"]
+	if esp.line_worth_pct != 0.0 or not esp.line_gain_by_region.is_empty() or esp.line_potential_target_pct != 0.0:
+		_fail("a French line paid Spain %s (%s)" % [esp.line_worth_pct, esp.line_gain_by_region])
+	if state.player().line_worth_pct <= 0.0:
+		_fail("the builder was not paid")
 
 
 ## Property 7.
@@ -204,6 +218,71 @@ func _test_the_month_pays_it() -> void:
 		_fail("a month with a section opening left worth %s, addend %s" % [ns.line_worth_pct, ns.line_potential_target_pct])
 	if float(state.project_sited_pct.get("FRA", {}).get("FRJ", 0.0)) <= 0.0:
 		_fail("the month placed nothing in FRJ: %s" % [state.project_sited_pct.get("FRA", {})])
+
+
+## Take 2 (#578 pass 2): an opening the clamp cuts credits the regions by the same fraction,
+## so the credits' mean at the opening shares rises by what the nation is paid, no more.
+func _test_the_clamp_cuts_the_credits_alike() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	var ns = state.player()
+	ns.line_worth_pct = LK.LINE_POTENTIAL_MAX_PCT - 0.01
+	_short(state)
+	var shares: Dictionary = Regions.shares_of(ns, state.regions["FRA"])
+	var weighted := 0.0
+	var total := 0.0
+	for region_id in shares:
+		total += float(shares[region_id])
+		weighted += float(shares[region_id]) * float(ns.line_gain_by_region.get(region_id, 0.0))
+	if absf(weighted / total - 0.01) > 1e-12:
+		_fail("the clamp let 0.01 through and the credits rose by %.15f" % (weighted / total))
+
+
+## Take 1: a fall in reach (a slowed or dropped link) withdraws nothing from either
+## accumulator: accrue() read backwards, after an opening.
+func _test_a_fall_withdraws_nothing() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	var fra := LinePayoff.shares(state, ["FRA"])
+	var was := LinePayoff.read(state.region_graph, fra)
+	_short(state)
+	var now := LinePayoff.read(state.region_graph, fra)
+	var ns = state.player()
+	var worth: float = ns.line_worth_pct
+	var credits: Dictionary = ns.line_gain_by_region.duplicate()
+	LinePayoff.accrue(state, fra, now, was)
+	if ns.line_worth_pct != worth or ns.line_gain_by_region != credits:
+		_fail("a fall moved the payoff %s -> %s or the credits" % [worth, ns.line_worth_pct])
+	# Mixed: Toulouse's reach rises, Paris's falls; only the rise is paid.
+	var after: Dictionary = (now as Dictionary).duplicate(true)
+	after["FRA"]["FRJ"] = float(now["FRA"]["FRJ"]) + 0.01
+	after["FRA"]["FR1"] = float(now["FRA"]["FR1"]) - 0.005
+	LinePayoff.accrue(state, fra, now, after)
+	if float(ns.line_gain_by_region.get("FR1", 0.0)) < float(credits.get("FR1", 0.0)):
+		_fail("a region whose reach fell lost credit: %s -> %s" % [credits.get("FR1", 0.0), ns.line_gain_by_region.get("FR1")])
+	var shares: Dictionary = fra["FRA"]
+	var total := 0.0
+	for region_id in shares:
+		total += float(shares[region_id])
+	if absf(ns.line_worth_pct - worth - LK.LINE_GROWTH_PER_LN * 0.01 * float(shares["FRJ"]) / total) > 1e-12:
+		_fail("a mixed change paid %s, not Toulouse's rise alone" % (ns.line_worth_pct - worth))
+
+
+## Take 6: raw_potential() is accessibility() before its normalisation, to 1e-9, for every
+## French region on a graph with a line.
+func _test_raw_potential_is_the_index_unnormalised() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	_short(state)
+	var shares: Dictionary = Regions.shares_of(state.player(), state.regions["FRA"])
+	var raw := Net.raw_potential(state.region_graph, shares)
+	var index := Net.accessibility(state.region_graph, shares)
+	var weighted := 0.0
+	var total := 0.0
+	for region_id in shares:
+		weighted += float(shares[region_id]) * float(raw.get(region_id, 0.0))
+		total += float(shares[region_id])
+	for region_id in index:
+		var want: float = float(raw.get(region_id, 0.0)) / (weighted / total)
+		if absf(want - float(index[region_id])) > 1e-9:
+			_fail("region %s: raw over its mean %.12f, the index %.12f" % [region_id, want, index[region_id]])
 
 
 ## Section 3's three cases on Projects.refresh(), worth 0.5 against the Spine's 0.30: the

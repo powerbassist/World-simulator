@@ -1851,7 +1851,7 @@ func debt_to_gdp_pct() -> float:
 
 ## The running costs of every line together, for the budget's sum: 0.0 with none.
 func unit_running_total_pct_gdp() -> float:
-	return float(unit_running_pct_gdp.values().reduce(func(t, v): return t + float(v), 0.0))  # key order, as before
+	return float(unit_running_pct_gdp.values().reduce(func(t: float, v: Variant) -> float: return t + float(v), 0.0))  # key order, as before
 
 
 func player_spending_pct_gdp() -> float:

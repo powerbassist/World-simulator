@@ -73,6 +73,6 @@ const KM_AGREE := 0.001
 const LINE_GROWTH_PER_LN := 25.4
 ## N3: the bound on a nation's accumulated line payoff, points a year: the national works'
 ## own (projects_constants.PROJECT_POTENTIAL_MAX_PCT). A guard rail on an accumulator, never
-## a selector. Not far off for a small neighbour: one London-Birmingham line pays Ireland
-## 0.31 (measured 2026-12-12), so a few such lines abroad could reach it.
+## a selector. Only the payer is paid (line_payoff.gd, rule 5), and the largest total any
+## probe reached is a builder's 0.107 (London-Birmingham, 2026-12-12).
 const LINE_POTENTIAL_MAX_PCT := 1.0

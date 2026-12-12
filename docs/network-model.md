@@ -423,11 +423,17 @@ model's: `src/sim/line_payoff.gd`.
 - **Where it is read.** In the Units step's relink (`LineLinks.relink_units`), when the
   graph changes: the before-read first (the cached table), the after-read at the install.
   No line, no relink, no float moves; a link no trip takes touches no row, so every rise
-  is exactly 0.0. Distances only shrink, so no rise is negative.
-- **Every nation is read**, whoever built the line: a nation is paid its own rise.
-- **The regions.** Each region is credited `LINE_GROWTH_PER_LN` x its own rise; the
-  credits' output-weighted mean is the nation's addend, so the zero-mean `sited` term
-  (`Projects.sited_pct`, §7) gives each region its own gain and the sum stays the nation's.
+  is exactly 0.0. Only a positive rise is paid: a slowed or dropped link withdraws nothing.
+- **Only the payer is paid** (spec rule 5 as amended on PR #578, Design's ruling): the
+  nations whose own register holds a line with a new link (`LineLinks._payers`), today the
+  builder alone; a partner's stored cost share counts from card S6, when it is billed. A
+  neighbour's rise is read by the probe and not paid.
+- **The regions.** Each region is credited `LINE_GROWTH_PER_LN` x its own rise; at the
+  opening month's shares the credits' output-weighted mean is the nation's addend, so the
+  zero-mean `sited` term (`Projects.sited_pct`, §7) gives each region its own gain. Later
+  months zero-mean them at that month's shares, so the equality holds at the opening only:
+  the shares' drift moves the regions' spread, never the national level. An opening the N3
+  clamp cuts credits the regions by the same fraction.
 - **Saved, not derived**: `line_worth_pct`, `line_gain_by_region`,
   `line_potential_target_pct` on NationState, `absent_ok` (no kit save holds an open
   section), no `SAVE_VERSION` move.
@@ -439,10 +445,13 @@ line, the control, 0.002; Paris-Bordeaux-Toulouse 0.055; Le Havre-Caen-Rennes by
 Manchester-Leeds by rail 0 (slower than today's trip); Warsaw-Krakow 0.039;
 Warsaw-Poznan 0.106. **Against the Spine's rate per point of GDP spent (0.197)**:
 London-Birmingham pays 0.81 a point, four times the work it replaced; Hamburg-Hannover
-0.21; every other line under it. **Neighbours**: London-Birmingham pays Ireland 0.31 pp a
-year, Warsaw-Poznan Belarus 0.23, Hamburg-Hannover each Nordic nation about 0.10: a small
-nation whose market sits across one border gains most. Ireland's 0.31 is the largest total
-any run reached, under N3's 1.0. Both go to the author with N1.
+0.21; every other line under it, which goes to the author with N1. **Neighbours**, measured
+before the amended rule 5, would have been paid more than the builder: London-Birmingham
+0.31 pp a year to Ireland, Warsaw-Poznan 0.23 to Belarus, Hamburg-Hannover about 0.10 to
+each Nordic nation. Under rule 5 they are paid 0.0 (re-measured: every builder's figure
+unchanged, every other nation's payoff exactly 0.0; the probe still prints the rise they
+would have been paid). The largest total any run reaches is now a builder's: 0.107,
+Britain's from London-Birmingham, under N3's 1.0.
 
 **Five years on** (`tools/line_effect_probe.gd --months=60`, France, the line open from
 month 1, against the same run with none): Bordeaux-Toulouse pays 0.0345 pp a year and

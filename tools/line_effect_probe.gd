@@ -39,6 +39,7 @@ const Travel = preload("res://src/sim/diplomacy_travel.gd")
 const NK = preload("res://src/sim/network_constants.gd")
 const MonthRunner = preload("res://src/ui/month_runner.gd")
 const LinePayoffK = preload("res://src/sim/lines_constants.gd")
+const LinePayoff = preload("res://src/sim/line_payoff.gd")
 
 ## [name, home, mode, stops]: N1's anchor first, the control second (spec section 4).
 const PAYOFF_CASES := [
@@ -367,7 +368,12 @@ func _payoff(name: String, home: String, row: Dictionary) -> void:
 	p["months_left"] = 0
 	for s in p["sections"]:
 		s["state"] = LK.SECTION_DONE
+	# Every nation's rise, read the way the relink reads the payers', so a neighbour's
+	# unpaid gain stays measurable (Design's ruling on #578, options A and C).
+	var all := LinePayoff.shares(state, state.nations.keys())
+	var was := LinePayoff.read(state.region_graph, all)
 	LineLinks.relink(state, _loader)
+	var now := LinePayoff.read(state.region_graph, all)
 	var ns = state.player()
 	var rise: float = ns.line_worth_pct / LinePayoffK.LINE_GROWTH_PER_LN
 	var points := 100.0 * quote_bn / float(ns.gdp_eur_bn)
@@ -381,9 +387,22 @@ func _payoff(name: String, home: String, row: Dictionary) -> void:
 	credits.sort_custom(func(a, b): return a[1] > b[1])
 	print("  regions credited (pp/yr): %s" % [", ".join(credits.slice(0, 6).map(func(c): return "%s %+.4f" % c))])
 	var others: Array = []
-	var ids: Array = state.nations.keys()
-	ids.sort()
-	for id in ids:
-		if id != home and state.nations[id].line_worth_pct > 0.0:
-			others.append("%s %.5f" % [id, state.nations[id].line_worth_pct])
-	print("  other nations paid: %s" % [", ".join(others) if not others.is_empty() else "none"])
+	var paid: Array = []
+	for id in all:
+		if id == home:
+			continue
+		if state.nations[id].line_worth_pct != 0.0:
+			paid.append(id)
+		var w: Dictionary = all[id]
+		var weighted := 0.0
+		var total := 0.0
+		for region_id in w:
+			total += float(w[region_id])
+			if was[id].has(region_id) and now[id].has(region_id):
+				weighted += float(w[region_id]) * maxf(float(now[id][region_id]) - float(was[id][region_id]), 0.0)
+		if weighted > 0.0:
+			others.append([String(id), LinePayoffK.LINE_GROWTH_PER_LN * weighted / total])
+	others.sort_custom(func(a, b): return a[1] > b[1])
+	print("  other nations' rise, as pp/yr were it paid (not paid): %s" % [
+		", ".join(others.slice(0, 6).map(func(c): return "%s %.4f" % c)) if not others.is_empty() else "none"])
+	print("  other nations actually paid: %s" % ["none" if paid.is_empty() else ", ".join(paid)])
