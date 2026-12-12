@@ -18,6 +18,7 @@ const TermReads = preload("res://src/ui/term_reads.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
 const PollingPanel = preload("res://src/ui/polling_panel.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const TopBar = preload("res://src/ui/top_bar.gd")
 
 const DOWN := {"goal_value": 7.0, "progressbar": "down", "unit": "%", "current_value": "unemployment_pct"}
 const UP := {"goal_value": 53.0, "progressbar": "up", "unit": "%", "current_value": "growth_annual_pct"}
@@ -382,8 +383,10 @@ func _check_the_strip() -> void:
 	_check_the_tile(bar, "with no ruler")
 	_sort(box)
 	var caption: Label = bar._figure_captions["programme"]
-	var gap: float = change.global_position.y - caption.get_global_rect().end.y
-	if gap > 2.0:
+	# The words' ROW starts one row gap under the caption; a blank row between them is 13 px and more. Measured at the row,
+	# not the words: the row is held at the arrows' line height, which differs by platform, and the words centre in it.
+	var gap: float = (change.get_parent() as Control).global_position.y - caption.get_global_rect().end.y
+	if gap > TopBar.FIGURE_LINE_GAP + 2.0:
 		_fail("with no start a blank line of %.0f px stands between the caption and the words" % gap)
 	if _live(box, ProgrammeRuler).size() != 0 or change.text != "now %.2f%% · goal %.2f%%" % [goal + 0.45, goal]:
 		_fail("with no start the cell says '%s' with %d rulers" % [change.text, _live(box, ProgrammeRuler).size()])

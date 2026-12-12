@@ -43,9 +43,9 @@ const BAR_HEIGHT := 84
 const PROGRAMME_CAPTION_PX := 104
 ## A tile's ruler, as wide as the picture draws it.
 const RULER_PX := 96.0
-## Caption-to-value gap inside a stacked figure; negative pulls the two lines
-## together so the bar stays above the workspace dock.
-const FIGURE_LINE_GAP := -4
+## The gap between a tile's rows (caption, value, change). Never negative: at -4 the figure
+## sat pressed on its caption (the author, 2026-12-12).
+const FIGURE_LINE_GAP := 2
 const FIGURE_GAP := 26
 const FIGURE_GAP_MIN := 6
 ## The left edge of the first figure: the pane's own padding plus this gutter.
@@ -165,7 +165,7 @@ func _ready() -> void:
 ## A tile (gate 3, the author's pick "A : tuiles avec courbes"): the caption, then the value
 ## with its 18-month curve beside it, then a row under them -- the change in words with its
 ## glyph and tone, or the meter against its threshold, and a note (GDP's level, the mark in
-## words). The rows stack with a negative separation so the tile stays inside its slot.
+## words).
 func _build_figure(key: String, title: String) -> Control:
 	var box := VBoxContainer.new()
 	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
