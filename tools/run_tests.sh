@@ -342,6 +342,7 @@ tests=(
   tests/test_deal_scene.gd
   tests/test_diary_room.gd
   tests/test_economy_legend.gd
+  tests/test_economy_vote.gd
   tests/test_feelings.gd
   tests/test_placement_points.gd
   tests/test_button_sizes.gd

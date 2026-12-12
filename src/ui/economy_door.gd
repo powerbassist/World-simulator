@@ -8,6 +8,7 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const Domains = preload("res://src/ui/domains.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 ## A row's least height, a door's target; the door column's width at text size 100 %.
 const ROW_H := 24.0
@@ -32,9 +33,10 @@ static func hold(root: Control, place: int) -> void:
 		(doors[place] as Button).grab_focus()
 
 
+## The doors, in tree order: a door's own variation, and the vote sheet's one filled button (it opens Finances too).
 static func _doors(root: Control) -> Array:
 	return root.find_children("*", "Button", true, false).filter(  # i18n: ok a class name
-		func(b: Node) -> bool: return not b.is_queued_for_deletion() and b.theme_type_variation == ControlStyle.DOOR)
+		func(b: Node) -> bool: return not b.is_queued_for_deletion() and (b.theme_type_variation == ControlStyle.DOOR or b.theme_type_variation == UiTheme.PRIMARY))
 
 
 ## The button that opens `window`, `on_door` given its id; named for its screen, whole, to a screen reader.

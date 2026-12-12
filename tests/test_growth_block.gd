@@ -270,7 +270,7 @@ func _check_your_decisions_door() -> void:
 		_fail("the Your decisions row has no door when nothing is in force")
 
 
-## Every door on the page asks for its own screen, and none of them is a filled button (the Economy spec, R1).
+## Every door on the page asks for its own screen, and the page's one filled button is the vote sheet's (the Economy spec, R2).
 func _check_page_doors() -> void:
 	_asked.clear()
 	var doors: Array = _panel.find_children("*", "Button", true, false).filter(
@@ -290,9 +290,16 @@ func _check_page_doors() -> void:
 	var inflation := _find(_panel, func(n: Node) -> bool: return n is Label and n.text == "Inflation")
 	if inflation == null or _find(inflation.get_parent(), func(n: Node) -> bool: return n is Button) != null:
 		_fail("the Inflation row is missing or has a door")
-	for button in _panel.find_children("*", "Button", true, false):
-		if not button.is_queued_for_deletion() and button.theme_type_variation == UiTheme.PRIMARY:
-			_fail("the page carries a filled button: %s" % button.text)
+	# One filled button, the vote sheet's (R2), and it opens the finance bill's screen.
+	var filled: Array = _panel.find_children("*", "Button", true, false).filter(
+		func(b: Node) -> bool: return not b.is_queued_for_deletion() and b.theme_type_variation == UiTheme.PRIMARY)
+	if filled.size() != 1:
+		_fail("the page carries %d filled buttons, not one" % filled.size())
+	else:
+		_asked.clear()
+		filled[0].pressed.emit()
+		if _asked != ["finances"]:
+			_fail("the filled button asks for %s, not finances" % [_asked])
 	_asked.clear()
 
 
