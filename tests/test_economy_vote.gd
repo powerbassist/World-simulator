@@ -22,12 +22,18 @@ const ChartLine = preload("res://src/ui/chart_line.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const CycleK = preload("res://src/sim/cycle_constants.gd")
 const EconomyDoor = preload("res://src/ui/economy_door.gd")
+const EconomyPanel = preload("res://src/ui/economy_panel.gd")
+const FinanceBill = preload("res://src/sim/finance_bill.gd")
+const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 
 var _failures: Array[String] = []
 var _loader
 var _state
 var _frame := 0
+var _page
+var _books
+var _game
 
 
 func _init() -> void:
@@ -44,6 +50,8 @@ func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame < 2:
 		return false
+	if _frame > 2:
+		return _check_the_page()
 	var ns = _state.player()
 	var forecast := Forecast.new()
 	root.add_child(forecast)
@@ -59,9 +67,13 @@ func _process(_delta: float) -> bool:
 	_check_the_fan_in_a_chart()
 	_check_door_order()
 	_check_the_reference_word()
+	_check_the_window_of_past()
+	_check_what_the_fan_prints()
+	_check_the_word_with_no_free_spot()
+	_check_the_word_obstacles()
 	forecast.free()
-	_finish()
-	return true
+	_open_the_page()
+	return false
 
 
 func _check_the_rule() -> void:
@@ -269,6 +281,202 @@ func _check_the_fan_in_a_chart() -> void:
 	if chart.has_line() or not chart.fan_points().is_empty():
 		_fail("a chart with no fan and one point draws")
 	chart.free()
+
+
+## F1 (Design's fix list on #577): with a fan the width is twelve months of past plus the fan's months whatever the history
+## holds, so today's point does not move; and the axis spans at least twice the fan, which then never takes over half the plot.
+func _check_the_window_of_past() -> void:
+	var chart := ChartLine.new()
+	root.add_child(chart)
+	chart.size = Vector2(420.0, 180.0)
+	for case in [[1, 16], [5, 16], [13, 4]]:
+		var values := PackedFloat64Array()
+		var months: Array = []
+		for i in int(case[0]):
+			values.append(7.69)
+			months.append([2029, 1 + i % 12])
+		chart.setup([{"label": "u", "values": values}], months,
+			{"fan": {"ahead": case[1], "lo": 7.21, "hi": 7.98, "places": 1, "mark": "", "date": ""}, "past": 12, "min_span": 0.5})
+		var plot: Rect2 = chart.plot_rect()
+		var at: float = (chart.fan_points()["today"].x - plot.position.x) / plot.size.x
+		if not is_equal_approx(at, 12.0 / float(12 + int(case[1]))):
+			_fail("%d months of history, %d ahead: today's point at %.3f of the width" % [case[0], case[1], at])
+		if chart._range.y - chart._range.x < 2.0 * (7.98 - 7.21) - 1e-9:
+			_fail("the axis %s does not span twice the fan" % chart._range)
+	# F3: no figure at the line's end, and no margin kept for one.
+	chart.setup([{"label": "u", "values": PackedFloat64Array([7.0, 8.0])}], [[2029, 1], [2029, 2]], {"end_label": false})
+	if not is_equal_approx(chart.plot_rect().end.x, chart.size.x - ChartLine.PAD * 2.0):
+		_fail("a chart with no end label keeps room for it: %s" % [chart.plot_rect()])
+	chart.free()
+
+
+## F12 (QA's surviving mutant): what the two ends of a fan print, and one figure when both round alike.
+func _check_what_the_fan_prints() -> void:
+	var chart := ChartLine.new()
+	root.add_child(chart)
+	var fan := {"ahead": 4, "lo": 1.04, "hi": 2.46, "places": 1, "mark": "", "date": ""}
+	chart.setup([{"label": "g", "values": PackedFloat64Array([1.5])}], [[2029, 1]], {"fan": fan, "unit": "% of GDP"})
+	if chart.fan_labels() != PackedStringArray(["2.5%", "1.0%"]):
+		_fail("the fan's ends print %s" % [chart.fan_labels()])
+	fan["hi"] = 1.02
+	fan["lo"] = 0.98
+	chart.setup([{"label": "g", "values": PackedFloat64Array([1.0])}], [[2029, 1]], {"fan": fan, "unit": "%"})
+	if chart.fan_labels() != PackedStringArray(["1.0%"]):
+		_fail("two ends that round alike print %s" % [chart.fan_labels()])
+	chart.free()
+
+
+## F12: with no free spot the reference's word takes the first one, left of the dash and above it.
+func _check_the_word_with_no_free_spot() -> void:
+	var chart := ChartLine.new()
+	root.add_child(chart)
+	chart.size = Vector2(60.0, 180.0)
+	chart.setup([{"label": "g", "values": PackedFloat64Array([1.0, 2.0])}], [[2029, 1], [2029, 2]],
+		{"ref": {"value": 1.5, "text": "a word wider than the plot"}})
+	var plot: Rect2 = chart.plot_rect()
+	var font := ThemeDB.fallback_font
+	var span: float = chart._range.y - chart._range.x
+	var box: Rect2 = chart.ref_word_box(font, 11, plot, span)
+	var want := Vector2(plot.position.x + ChartLine.PAD * 0.5, chart._ref_y(plot, span) - 2.0 - box.size.y)
+	if box.size == Vector2.ZERO or not box.position.is_equal_approx(want):
+		_fail("with no free spot the word stands at %s, not %s" % [box.position, want])
+	chart.free()
+
+
+## F12: the word stays off the series' line, both edges of the fan, and today's dot.
+func _check_the_word_obstacles() -> void:
+	var chart := ChartLine.new()
+	root.add_child(chart)
+	chart.size = Vector2(420.0, 180.0)
+	chart.setup([{"label": "g", "values": PackedFloat64Array([1.0, 1.0])}], [[2029, 1], [2029, 2]],
+		{"fan": {"ahead": 4, "lo": -1.0, "hi": 3.0, "places": 1, "mark": "", "date": ""}})
+	var plot: Rect2 = chart.plot_rect()
+	var obstacles: PackedVector2Array = chart.obstacles_of(plot)
+	var f: Dictionary = chart.fan_points()
+	var today: Vector2 = f["today"]
+	var wanted := {
+		"the line": (Vector2(plot.position.x, today.y) + today) * 0.5,
+		"the upper edge": today.lerp(f["hi"], 0.5),
+		"the lower edge": today.lerp(f["lo"], 0.5),
+		"today's dot": today + Vector2(0.0, ChartLine.DOT_R + ChartLine.RING),
+	}
+	for name in wanted:
+		if not Array(obstacles).any(func(p: Vector2) -> bool: return p.distance_to(wanted[name]) <= 2.0):
+			_fail("the word may cross %s" % name)
+	chart.free()
+
+
+## The real page on the opening day, in a workspace of its own.
+func _open_the_page() -> void:
+	_game = GameState.new_game(_loader, "FRA")
+	_game.year = 2026  # the clock's date, which main.gd sets
+	_game.month = 1
+	_books = FinancesPanel.new()
+	_page = EconomyPanel.new()
+	root.add_child(_books)
+	root.add_child(_page)
+	_books.setup(_game, _loader)
+	_books.hide()
+	_page.share(_books)
+	_page.size = Vector2(1400.0, 1400.0)
+	_page.setup(_game, _loader)
+
+
+func _check_the_page() -> bool:
+	if _frame < 8:
+		return false
+	_check_the_head()
+	_check_the_opening_height()
+	_check_the_verb_and_the_held_button()
+	_finish()
+	return true
+
+
+func _labels_of(node: Node) -> Array:
+	return node.find_children("*", "Label", true, false).filter(func(l: Node) -> bool: return not l.is_queued_for_deletion())
+
+
+func _one(text: String) -> Label:
+	var found: Array = _labels_of(_page).filter(func(l: Label) -> bool: return l.text == text)
+	if found.size() != 1:
+		_fail("'%s' stands %d times on the page, not once" % [text, found.size()])
+		return Label.new()
+	return found[0]
+
+
+## F2, F3: the vote's line is the page's one LEAD, its three columns stand over their charts, a chart sheet is its title
+## and its plot, "computing ..." is said once.
+func _check_the_head() -> void:
+	var leads: Array = _labels_of(_page).filter(func(l: Label) -> bool: return l.theme_type_variation == UiTheme.LEAD)
+	if leads.size() != 1 or not String(leads[0].text).begins_with("Vote, "):
+		_fail("the page's LEAD labels are %s, not the vote's line alone" % [leads.map(func(l: Label) -> String: return l.text)])
+	for pair in [["Growth", "GROWTH, A YEAR"], ["Unemployment", "UNEMPLOYMENT"], ["Debt", "DEBT, % OF GDP"]]:
+		var column := _one(pair[0])
+		var title := _one(pair[1])
+		if absf(column.global_position.x - title.global_position.x) > 2.0:
+			_fail("'%s' stands at x %.0f, its chart's title at %.0f" % [pair[0], column.global_position.x, title.global_position.x])
+		var sheet := title.get_parent()
+		if _labels_of(sheet).size() != 1 or not sheet.find_children("*", "Button", true, false).is_empty():
+			_fail("the '%s' sheet carries more than its title and its plot" % pair[1])
+	if _page._forecast.now_ready():
+		_fail("the forecast landed before the computing state was read")
+	var computing: Array = _labels_of(_page).filter(func(l: Label) -> bool: return l.is_visible_in_tree() and l.text.contains(Forecast.COMPUTING))
+	if computing.size() != 1:
+		_fail("'computing' is printed %d times" % computing.size())
+	var fills: Array = _labels_of(_page).filter(func(l: Label) -> bool: return l.text == "Fills in as the months pass.")
+	if fills.size() != 1:
+		_fail("'Fills in' is said %d times at the opening" % fills.size())
+
+
+## F1b: no plot over 240 px times the text size, and the opening's page ends over the map.
+func _check_the_opening_height() -> void:
+	var charts: Array = _page.find_children("*", "Control", true, false).filter(
+		func(c: Node) -> bool: return c.get_script() == ChartLine and not c.is_queued_for_deletion())
+	if charts.size() != 3:
+		_fail("the page draws %d line charts" % charts.size())
+	for chart in charts:
+		var plot: float = chart.plot_rect().size.y
+		if plot > 240.0 * UiTheme.text_scale() + 0.5:
+			_fail("a plot is %.0f px tall" % plot)
+	var end: float = _page._rows.get_global_rect().end.y - _page.global_position.y
+	if end > _page.size.y - 100.0:
+		_fail("the opening's page runs to %.0f of %.0f: no map under it" % [end, _page.size.y])
+
+
+## F10: the button says which it is; F12: a rebuild keeps the keyboard on it.
+func _check_the_verb_and_the_held_button() -> void:
+	var button := _primary()
+	if button.text != "Start a finance bill":
+		_fail("with no bill the button reads '%s'" % button.text)
+	var draft = _books.shared_draft()
+	var kind := String(_game.player().tax_rates_pct.keys()[0])
+	draft.set_value(FinanceDraft.TAX, kind, draft.live(FinanceDraft.TAX, kind) + 5.0)
+	button.grab_focus()
+	_redraw()
+	button = _primary()
+	if button.text != "Open the finance bill":
+		_fail("with a rate drafted the button reads '%s'" % button.text)
+	if root.gui_get_focus_owner() != button:
+		_fail("a rebuild left the keyboard on %s, not on the filled button" % root.gui_get_focus_owner())
+	FinanceBill.table(_game, _loader, draft.bill())
+	draft.revert()
+	_redraw()
+	if _primary().text != "Open the finance bill":
+		_fail("with the bill before the Assembly the button reads '%s'" % _primary().text)
+
+
+func _redraw() -> void:
+	_page.mark_dirty()
+	_page._process(0.0)
+	_page.find_child("Charts", true, false)._process(0.0)
+
+
+func _primary() -> Button:
+	for b in _page.find_children("*", "Button", true, false):
+		if not b.is_queued_for_deletion() and b.theme_type_variation == UiTheme.PRIMARY:
+			return b
+	_fail("the page has no filled button")
+	return Button.new()
 
 
 ## The vote at absolute month `at` (year * 12 + month), on the executive clock, which Trends.vote_date reads for France.

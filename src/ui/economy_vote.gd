@@ -84,26 +84,46 @@ static func fan(r: Dictionary, forecast, ns, key: String) -> Dictionary:
 		"mark": mark, "date": DateText.month_year(end.y, end.x)}
 
 
-## The sheet itself, on `parent`: a heading, "if nothing changes" with the distance, the three ranges with today's figure under
-## each, and the screen's one filled button. `on_door` is given the window it opens.
-static func sheet(parent: Control, state, forecast, on_door: Callable) -> VBoxContainer:
+## The sheet itself, on `parent`, the head of the page: the vote's line (the screen's one LEAD) with its distance, "if nothing
+## changes" and the screen's one filled button; under them the three ranges, each over its chart, with today's figure.
+## `on_door` is given the window the button opens; `on_table` says a finance bill is drafted or before the Assembly.
+static func sheet(parent: Control, state, forecast, on_door: Callable, on_table := false) -> VBoxContainer:
 	var ns = state.player()
 	var r := read(state)
-	var body := PanelKit.sheet(parent, title(r))
+	var body := PanelKit.sheet(parent)
 	var this_month := int(r["kind"]) == Kind.THIS_MONTH
+	var waiting: bool = not this_month and not forecast.now_ready()
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", UiTheme.GAP_PANE)
+	body.add_child(head)
+	var line := PanelKit.plain_line(head, title(r))
+	line.theme_type_variation = UiTheme.LEAD
+	line.autowrap_mode = TextServer.AUTOWRAP_OFF
+	# The distance, or "computing ..." said once for the three ranges; it takes what the row leaves.
+	var far := PanelKit.plain_line(head, Strings.t(Forecast.COMPUTING) if waiting else distance(r))
+	if waiting:
+		far.theme_type_variation = UiTheme.CAPTION
+	far.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	far.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if not this_month:
-		var head := HBoxContainer.new()
-		body.add_child(head)
 		var cond := PanelKit.plain_line(head, Strings.t("If nothing changes"))
 		cond.mouse_filter = Control.MOUSE_FILTER_PASS
 		# Systems' sentence (Q2), said once, on this sheet: the figures' footing, in a tooltip so the page's prose holds.
 		cond.tooltip_text = Strings.t("If nothing changes: today's laws and budget, the world and the events the coming months bring, and no vote of yours, no election and no change in opinion.")
-		cond.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cond.autowrap_mode = TextServer.AUTOWRAP_OFF
-		PanelKit.plain_line(head, distance(r)).autowrap_mode = TextServer.AUTOWRAP_OFF
+		cond.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var go := PanelKit.button(Strings.t("Open the finance bill") if on_table else Strings.t("Start a finance bill"), PanelKit.Size.L)
+	go.theme_type_variation = UiTheme.PRIMARY
+	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	go.pressed.connect(func() -> void: on_door.call("finances"))
+	head.add_child(go)
+	# The columns are the chart sheets' width and start where their text starts: the sheet's two paddings are given back.
+	var wrap := MarginContainer.new()
+	wrap.add_theme_constant_override("margin_right", -2 * int((body.get_parent() as Control).get_theme_stylebox("panel").get_margin(SIDE_LEFT)))
+	body.add_child(wrap)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", UiTheme.GAP_PANE)
-	body.add_child(row)
+	wrap.add_child(row)
 	var texts: Dictionary = forecast.vote_texts(ns, int(r["ahead"])) if not this_month else {}
 	var mark := Forecast.UPDATING if forecast.now_updating() else ""
 	for spec in EconomySheets.SHEETS:
@@ -118,15 +138,9 @@ static func sheet(parent: Control, state, forecast, on_door: Callable) -> VBoxCo
 		var big := Label.new()
 		big.theme_type_variation = UiTheme.FIGURE
 		big.name = "Range"  # i18n: ok
-		big.text = today if this_month else String(texts[KEYS[key]]) + mark
+		big.text = today if this_month else ("" if waiting else String(texts[KEYS[key]]) + mark)
 		box.add_child(big)
 		if not this_month:
 			PanelKit.plain_line(box, Strings.t("Today %s") % today).theme_type_variation = UiTheme.FIGURE_LABEL
-	# R3 makes the verb ("Open the finance bill" with one on the table, "Start" without); R2's is the noun, the page's words being counted.
-	var go := PanelKit.button(Strings.t("Finance bill"), PanelKit.Size.L, PanelKit.BTN_H_MAIN)
-	go.theme_type_variation = UiTheme.PRIMARY
-	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	go.pressed.connect(func() -> void: on_door.call("finances"))
-	row.add_child(go)
 	return body
 

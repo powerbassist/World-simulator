@@ -31,6 +31,9 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 enum { ECONOMY, SEATS }
 
+## The tallest a chart sheet's plot gets, at text size 100 %: past it a fan reads as a wall (Design's fix list on #577, F1).
+const PLOT_CAP := 240.0
+
 var _panel: Control
 var _kind := ECONOMY
 var _signature := ""
@@ -80,6 +83,8 @@ func _signature_of(state) -> String:
 			return game + str(ns.seats_by_party)
 	var forecast = _panel.get("_forecast")  # the Economy page's; the vote sheet and the fans redraw as it lands
 	var landed := "" if forecast == null else "/%d%s" % [forecast.landed, forecast.now_updating()]
+	if _panel.has_method("has_bill") and _panel.has_bill():
+		landed += "/bill"  # the vote sheet's button says it
 	return game + "%d/%d%s" % [state.history.size(), int(ns.months_in_term), landed]
 
 
@@ -94,7 +99,9 @@ func _build(state) -> void:
 			var forecast = _panel.get("_forecast")
 			var vote := {} if forecast == null else EconomyVote.read(state)
 			if forecast != null:
-				move_child(EconomyVote.sheet(self, state, forecast, to_door).get_parent(), 0)  # above the charts' row
+				var on_table: bool = _panel.has_method("has_bill") and _panel.has_bill()
+				move_child(EconomyVote.sheet(self, state, forecast, to_door, on_table).get_parent(), 0)  # above the charts' row
+			var first: VBoxContainer = null
 			for spec in EconomySheets.SHEETS:
 				var key := String(spec["key"])
 				var extra := {}
@@ -104,17 +111,41 @@ func _build(state) -> void:
 				var fan := {} if forecast == null else EconomyVote.fan(vote, forecast, state.player(), key)
 				if not fan.is_empty():
 					extra["fan"] = fan
-				EconomySheets.sheet(top, state, spec, to_door, extra)
+				var sheet := EconomySheets.sheet(top, state, spec, extra)
+				first = sheet if first == null else first
 			var block := GrowthBlock.new()
 			block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			add_child(block)
 			block.setup(state.history, int(state.player().months_in_term), _span,
 				func(id: String) -> void: _span = id, to_door)
+			# The spare height is shared equally by the chart row and the growth sheet's chart; with no chart there yet,
+			# the page ends under its last row.
+			if block.filled:
+				block.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			_cap(top, first.get_meta("chart"), block.filled)
 		SEATS:
 			var ns = state.player()
 			var seated := _seat_parts(ns, _panel.get("_loader"))
 			ChartKit.hemicycle(self, Strings.t("By party; the line is a majority"), seated[0],
 				{"marker": 0.5, "unit": Strings.t(" seats"), "places": 0, "colors": seated[1]})
+
+
+## Holds the charts' plots under PLOT_CAP. A maximum size only clamps the node it is on (Control.custom_maximum_size, 4.7),
+## so it goes on the row, whose leftover the growth sheet takes -- and on this whole block where the growth sheet has no
+## chart to take it (`block_fills` false). The sizes follow the sheets' own minimums, so a title that wraps is counted.
+func _cap(row: Control, chart: Control, block_fills: bool) -> void:
+	custom_maximum_size = Vector2(-1, -1)
+	var apply := func() -> void:
+		var spare: float = PLOT_CAP * UiTheme.text_scale() + chart.margins_height() - chart.custom_minimum_size.y
+		_cap_height(row, row.get_combined_minimum_size().y + spare)
+		_cap_height(self, -1.0 if block_fills else get_combined_minimum_size().y + spare)
+	row.minimum_size_changed.connect(apply)
+	apply.call_deferred()
+
+
+static func _cap_height(node: Control, height: float) -> void:
+	if not is_equal_approx(node.custom_maximum_size.y, height):
+		node.custom_maximum_size = Vector2(-1, height)
 
 
 ## Parties in the data's order, a party without seats included, so a party keeps

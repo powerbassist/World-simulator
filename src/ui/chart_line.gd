@@ -18,6 +18,8 @@ const Num = preload("res://src/ui/num.gd")
 const DOT_R := 4.0
 const RING := 2.0
 const PAD := 6.0
+## A fan takes at most half the plot's height: the axis spans at least this many times the fan's own range.
+const FAN_ROOM := 2.0
 
 var _series: Array = []
 var _months: Array = []
@@ -31,6 +33,10 @@ var _ink := false
 var _fan := {}
 ## opts.ref: {value, text}: a level, dashed across the plot and named at its left end; empty draws none.
 var _ref := {}
+## opts.past: with a fan, the months of past the width keeps whatever the history holds, so today's point never moves.
+var _past := 0
+## opts.end_label: the series' figure at its right end; a page that prints it elsewhere turns it off.
+var _end_label := true
 
 
 func setup(series: Array, months: Array, opts := {}) -> void:
@@ -42,6 +48,8 @@ func setup(series: Array, months: Array, opts := {}) -> void:
 	_ink = bool(opts.get("ink", false))
 	_fan = opts.get("fan", {})
 	_ref = opts.get("ref", {})
+	_past = int(opts.get("past", 0))
+	_end_label = bool(opts.get("end_label", true))
 	if opts.has("fixed"):
 		_range = opts["fixed"]
 	else:
@@ -54,11 +62,13 @@ func setup(series: Array, months: Array, opts := {}) -> void:
 		if lo > hi and _fan.is_empty():
 			lo = 0.0
 			hi = 1.0
+		var least := float(opts.get("min_span", 1.0))
 		if not _fan.is_empty():
 			# The fan's two ends are always inside the axis (the spec's N5).
 			lo = minf(lo, float(_fan["lo"]))
 			hi = maxf(hi, float(_fan["hi"]))
-		_range = ChartStyle.nice_range(lo, hi, _zero, float(opts.get("min_span", 1.0)))
+			least = maxf(least, FAN_ROOM * (float(_fan["hi"]) - float(_fan["lo"])))
+		_range = ChartStyle.nice_range(lo, hi, _zero, least)
 	# No line, no plot: an empty grid with an invented scale reads as data. The
 	# builder's caption says the chart fills in.
 	custom_minimum_size = Vector2(0.0, ChartStyle.HEIGHT * UiTheme.text_scale() if has_line() else 0.0)
@@ -69,14 +79,15 @@ func setup(series: Array, months: Array, opts := {}) -> void:
 
 
 ## Evenly spaced along x, the range mapped onto the plot with y growing upward. `slots` is the number of month slots the
-## plot's width is shared by when the values fill only its first part (a fan follows them); 0 means the values fill it.
-static func points(values: PackedFloat64Array, plot: Rect2, range: Vector2, slots := 0) -> PackedVector2Array:
+## plot's width is shared by when the values fill only part of it (a fan follows them); 0 means the values fill it. `skip`
+## is the empty slots before the first value.
+static func points(values: PackedFloat64Array, plot: Rect2, range: Vector2, slots := 0, skip := 0) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	var n := values.size()
-	var across := maxi(n, slots)
+	var across := maxi(n + skip, slots)
 	var span := maxf(range.y - range.x, 1e-9)
 	for i in n:
-		var x := plot.position.x + (plot.size.x * (float(i) / float(across - 1)) if across > 1 else 0.0)
+		var x := plot.position.x + (plot.size.x * (float(i + skip) / float(across - 1)) if across > 1 else 0.0)
 		var y := plot.position.y + plot.size.y * (1.0 - (values[i] - range.x) / span)
 		out.append(Vector2(x, y))
 	return out
@@ -99,10 +110,19 @@ func zero_y() -> float:
 	return plot.position.y + plot.size.y * (1.0 - (0.0 - _range.x) / maxf(_range.y - _range.x, 1e-9))
 
 
-## The month slots the plot's width is shared by: the history's points and the months of the fan after today's.
+## The month slots the plot's width is shared by: the history's points, the months of past still to come (opts.past)
+## and the months of the fan after today's.
 func _slots() -> int:
-	var n := (_series[0]["values"] as PackedFloat64Array).size() if not _series.is_empty() else 0
-	return n + (int(_fan["ahead"]) if not _fan.is_empty() else 0)
+	return _skip() + _count() + (int(_fan["ahead"]) if not _fan.is_empty() else 0)
+
+
+func _count() -> int:
+	return (_series[0]["values"] as PackedFloat64Array).size() if not _series.is_empty() else 0
+
+
+## The empty slots left of the first month while the history is shorter than the window: the line grows leftward.
+func _skip() -> int:
+	return maxi(_past + 1 - _count(), 0) if not _fan.is_empty() else 0
 
 
 ## The fan in plot pixels: today's point, and the range's two ends at the vote's month (the plot's right edge).
@@ -113,7 +133,7 @@ func fan_points() -> Dictionary:
 	var plot := plot_rect()
 	var values: PackedFloat64Array = _series[0]["values"]
 	var today := points(PackedFloat64Array([values[-1]]), plot, _range, 1)[0]
-	today.x = plot.position.x + plot.size.x * (float(values.size() - 1) / float(maxi(_slots() - 1, 1)))
+	today.x = plot.position.x + plot.size.x * (float(_skip() + values.size() - 1) / float(maxi(_slots() - 1, 1)))
 	var span := maxf(_range.y - _range.x, 1e-9)
 	var hi := Vector2(plot.end.x, plot.position.y + plot.size.y * (1.0 - (float(_fan["hi"]) - _range.x) / span))
 	var lo := Vector2(plot.end.x, plot.position.y + plot.size.y * (1.0 - (float(_fan["lo"]) - _range.x) / span))
@@ -123,6 +143,23 @@ func fan_points() -> Dictionary:
 ## A fan end's figure with the unit's symbol only ("%" of "% of GDP"): the sheet's title says the rest, and the ends sit in a narrow margin.
 func _end_text(v: float) -> String:
 	return Num.f(v, int(_fan.get("places", 1))) + _unit.split(" ")[0]
+
+
+## What the fan prints at its two ends, the upper first; one figure when both round alike.
+func fan_labels() -> PackedStringArray:
+	if _fan.is_empty():
+		return PackedStringArray()
+	var top := _end_text(float(_fan["hi"]))
+	var bottom := _end_text(float(_fan["lo"]))
+	return PackedStringArray([top]) if top == bottom else PackedStringArray([top, bottom])
+
+
+## The chart's height beyond its plot: the month band below, the dot's room and the vote's name above.
+func margins_height() -> float:
+	var font := get_theme_default_font()
+	var fs := _font_size()
+	var mark := font.get_height(fs) + 2.0 if String(_fan.get("mark", "")) != "" else 0.0
+	return font.get_height(fs) + PAD + DOT_R + RING + mark
 
 
 func _font_size() -> int:
@@ -143,7 +180,7 @@ func plot_rect() -> Rect2:
 	if _fan.is_empty():
 		for s in _series:
 			var values: PackedFloat64Array = s["values"]
-			if values.size() >= 2:
+			if _end_label and values.size() >= 2:
 				right = maxf(right, font.get_string_size(ChartStyle.figure(values[-1]) + _unit, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
 	else:
 		# The fan's two printed ends take the end value's place at the right.
@@ -151,7 +188,7 @@ func plot_rect() -> Rect2:
 			font.get_string_size(_end_text(float(_fan["hi"])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
 	var band := font.get_height(fs) + PAD
 	# The vote's name sits over its mark, on a band of its own above the plot.
-	var top := DOT_R + RING + (font.get_height(fs) + 2.0 if String(_fan.get("mark", "")) != "" else 0.0)
+	var top := margins_height() - band
 	return Rect2(left + PAD, top, maxf(size.x - left - right - PAD * 3.0, 1.0),
 		maxf(size.y - band - top, 1.0))
 
@@ -173,17 +210,20 @@ func _draw() -> void:
 		draw_string(font, Vector2(0.0, y + fs * 0.35), ChartStyle.tick_text(t, _range), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
 	if _months.size() >= 1:
 		var base := plot.end.y + font.get_ascent(fs) + PAD * 0.5
-		var first := _month_text(0)
-		var first_w := font.get_string_size(first, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(font, Vector2(plot.position.x, base), first, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
-		var taken := plot.position.x + first_w  # the right end of what is printed under the plot so far
-		if _months.size() >= 2:
+		# Until the window of past is full the left edge carries no date: it would be a month before the game began.
+		var full := _skip() == 0
+		var taken := plot.position.x  # the right end of what is printed under the plot so far
+		if full:
+			var first := _month_text(0)
+			taken += font.get_string_size(first, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			draw_string(font, Vector2(plot.position.x, base), first, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+		if _months.size() >= 2 or not full:
 			var last := _month_text(_months.size() - 1)
 			var w := font.get_string_size(last, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			var last_x := plot.end.x - w
 			if not _fan.is_empty():
 				# With a fan, the last month of the history is under today's point.
-				last_x = clampf(float(fan_points()["today"].x) - w * 0.5, taken + PAD, plot.end.x - w)
+				last_x = clampf(float(fan_points()["today"].x) - w * 0.5, taken + (PAD if full else 0.0), plot.end.x - w)
 			draw_string(font, Vector2(last_x, base), last, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
 			taken = last_x + w
 		# ...and the vote's date is the right end, when there is room for it.
@@ -198,13 +238,13 @@ func _draw() -> void:
 		if values.size() < 1 or (values.size() < 2 and _fan.is_empty()):
 			continue
 		var color: Color = UiTheme.TEXT if _ink and _series.size() == 1 else ChartStyle.SERIES[mini(i, ChartStyle.SERIES.size() - 1)]
-		var pts := points(values, plot, _range, _slots())
+		var pts := points(values, plot, _range, _slots(), _skip())
 		if pts.size() >= 2:
 			draw_polyline(pts, color, 2.0, true)
 		var end := pts[-1]
 		draw_circle(end, DOT_R + RING, UiTheme.HULL)
 		draw_circle(end, DOT_R, color)
-		if _fan.is_empty():
+		if _fan.is_empty() and _end_label:
 			draw_string(font, Vector2(end.x + PAD, end.y + fs * 0.35), ChartStyle.figure(values[-1]) + _unit,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
 	_draw_ref_word(font, fs, plot, span)
@@ -221,23 +261,22 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 	draw_line(f["today"], f["hi"], UiTheme.TEXT_DIM, 1.5, true)
 	draw_line(f["today"], f["lo"], UiTheme.TEXT_DIM, 1.5, true)
 	var x: float = plot.end.x + PAD
-	var top_text := _end_text(float(_fan["hi"]))
-	var bottom_text := _end_text(float(_fan["lo"]))
+	var said := fan_labels()
 	var h := font.get_height(fs)
 	var up: float = f["hi"].y
 	var down: float = f["lo"].y
-	if top_text == bottom_text:
+	if said.size() == 1:
 		# Both ends round to one figure: said once, between the edges.
 		var mid := (up + down) * 0.5
-		draw_string(font, Vector2(x, mid - h * 0.5 + font.get_ascent(fs)), top_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+		draw_string(font, Vector2(x, mid - h * 0.5 + font.get_ascent(fs)), said[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
 	else:
 		# Two labels, spaced by their real height: when the ends are closer than that, they part around their middle.
 		if down - up < h:
 			var centre := (up + down) * 0.5
 			up = centre - h * 0.5
 			down = centre + h * 0.5
-		draw_string(font, Vector2(x, up - h * 0.5 + font.get_ascent(fs)), top_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
-		draw_string(font, Vector2(x, down - h * 0.5 + font.get_ascent(fs)), bottom_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+		draw_string(font, Vector2(x, up - h * 0.5 + font.get_ascent(fs)), said[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+		draw_string(font, Vector2(x, down - h * 0.5 + font.get_ascent(fs)), said[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
 	var mark := String(_fan.get("mark", ""))
 	if mark != "":
 		draw_line(Vector2(plot.end.x, plot.position.y), Vector2(plot.end.x, plot.end.y), UiTheme.TEXT_DIM, 1.0)
@@ -305,7 +344,7 @@ func obstacles_of(plot: Rect2) -> PackedVector2Array:
 	if not _series.is_empty():
 		var values: PackedFloat64Array = _series[0]["values"]
 		if values.size() > 0:
-			var pts := points(values, plot, _range, _slots())
+			var pts := points(values, plot, _range, _slots(), _skip())
 			runs.append(pts)
 			out.append(pts[-1])
 			out.append(pts[-1] + Vector2(DOT_R + RING, 0.0))
@@ -357,9 +396,9 @@ func _get_tooltip(at: Vector2) -> String:
 		return ""
 	var plot := plot_rect()
 	var n := _months.size()
-	var i := clampi(roundi((at.x - plot.position.x) / plot.size.x * float(maxi(_slots(), n) - 1)), 0, maxi(_slots(), n) - 1)
-	if i >= n:
-		return ""  # past today: the fan's ends are printed, the path is not drawn
+	var i := clampi(roundi((at.x - plot.position.x) / plot.size.x * float(maxi(_slots(), n) - 1)), 0, maxi(_slots(), n) - 1) - _skip()
+	if i < 0 or i >= n:
+		return ""  # before the first month, or past today: the fan's ends are printed, the path is not drawn
 	var lines := PackedStringArray([_month_text(i)])
 	for s in _series:
 		var values: PackedFloat64Array = s["values"]

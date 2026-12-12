@@ -28,6 +28,8 @@ var _rows: HBoxContainer
 ## The forecast the vote sheet and the fans read (R2): the page's own, run under today's policy while the page shows;
 ## Finances has its own, and the two print one range at 24 months (budget_forecast.gd half_width_at).
 var _forecast := Forecast.new()
+## The Finances page, which holds the one draft (share()); null where there is none (a test).
+var _books = null
 var _dirty := true
 
 
@@ -52,6 +54,15 @@ func _ready() -> void:
 	_rows = HBoxContainer.new()
 	_rows.add_theme_constant_override("separation", UiTheme.GAP_PANE)
 	root.add_child(_rows)
+
+
+## The Finances page lends what the vote sheet's button says: whether a finance bill is on the table.
+func share(books) -> void:
+	_books = books
+
+
+func has_bill() -> bool:
+	return _books != null and _books.has_bill()
 
 
 func setup(state, loader) -> void:

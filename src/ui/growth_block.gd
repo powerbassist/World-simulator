@@ -11,7 +11,8 @@ const ApprovalList = preload("res://src/ui/approval_list.gd")
 const GrowthCauses = preload("res://src/ui/growth_causes.gd")
 const GrowthColumns = preload("res://src/ui/growth_columns.gd")
 const EconomyDoor = preload("res://src/ui/economy_door.gd")
-const DateText = preload("res://src/ui/date_text.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
+const EconomySheets = preload("res://src/ui/economy_sheets.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 
@@ -25,6 +26,8 @@ const GAP := 10
 const INDENT := 14.0
 
 var span := "month"
+## Whether there is a chart yet: false at the opening, when the sheet is its title and one sentence.
+var filled := false
 var _history: Array = []
 var _months_in_term := 0
 var _on_span: Callable
@@ -51,20 +54,18 @@ func _build() -> void:
 	add_child(root)
 	var model: Dictionary = GrowthCauses.model(_history, span, _months_in_term)
 
-	# What the sheet sums up, said first (the Economy spec, section 2); with no terms yet there is nothing to sum up.
-	var lead_words := GrowthCauses.lead(model)
-	if lead_words != "":
-		var lead := _cell(root, lead_words, UiTheme.LEAD)  # i18n: row-ok worded by growth_causes.gd
-		lead.autowrap_mode = TextServer.AUTOWRAP_WORD
-		lead.name = "Lead"  # i18n: ok
+	filled = not model.is_empty()
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", GAP)
 	root.add_child(head)
-	var title := _cell(head, _title(model), UiTheme.MICRO, true)
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD
 	if model.is_empty():
+		_cell(head, Strings.t("What drives growth · pp a year"), UiTheme.MICRO, true).autowrap_mode = TextServer.AUTOWRAP_WORD
 		_cell(root, Strings.t("Fills in as the months pass."), UiTheme.CAPTION)
 		return
+	# What the sheet sums up, with the span picker on its row; the title is the table's first header cell.
+	var lead := _cell(head, GrowthCauses.lead(model), ControlStyle.STRONG, true)  # i18n: row-ok worded by growth_causes.gd
+	lead.autowrap_mode = TextServer.AUTOWRAP_WORD
+	lead.name = "Lead"  # i18n: ok
 	var spans: Array = []
 	for pick in [["month", Strings.t("Last month")], ["year", Strings.t("This year")], ["term", Strings.t("The term")]]:
 		spans.append({"id": pick[0], "label": pick[1]})
@@ -74,30 +75,17 @@ func _build() -> void:
 	var names := {"yours": Strings.t("Your decisions"), "out": Strings.t("Outside your hands"), "knock": Strings.t("Knock-on effects")}
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation", 24)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL  # the sheet's spare height is the chart's
 	root.add_child(body)
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var chart := GrowthColumns.new()
+	chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	chart.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# The chart and the table share the sheet 5 to 7 (the artifact's): the columns' step is capped, so a chart given the
 	# whole of a wide sheet would draw its months in a corner.
-	left.size_flags_stretch_ratio = 5.0
-	left.add_theme_constant_override("separation", 4)
-	body.add_child(left)
-	_cell(left, Strings.t("Against trend, by month"), UiTheme.MICRO).autowrap_mode = TextServer.AUTOWRAP_WORD
-	var chart := GrowthColumns.new()
-	left.add_child(chart)
+	chart.size_flags_stretch_ratio = 5.0
+	body.add_child(chart)
 	chart.setup(GrowthCauses.months(_history, MONTHS_DRAWN), colours, names)
-	_cell(left, Strings.t("Columns: what pushes it, keyed at right."), UiTheme.CAPTION).autowrap_mode = TextServer.AUTOWRAP_WORD
 	_table(body, model, colours, names)
-
-
-func _title(model: Dictionary) -> String:
-	var since: Dictionary = model.get("since", {})
-	if since.is_empty():
-		return Strings.t("What drives growth · pp a year")
-	var month := int(since["month"])
-	var when: String = DateText.month_long(month) if int(since["year"]) == int(model["now"]["year"]) \
-		else DateText.month_long_year(month, int(since["year"]))
-	return Strings.t("What drives growth · pp a year, moved since %s") % when
 
 
 func _pick(id: String) -> void:
@@ -123,14 +111,17 @@ func _table(parent: Control, model: Dictionary, colours: Dictionary, names: Dict
 	table.add_theme_constant_override("separation", 0)
 	parent.add_child(table)
 	var top := _line(table, false)
-	_cell(top, "", "", true)
+	top.set_meta("header", true)
+	_cell(top, Strings.t("What drives growth · pp a year"), UiTheme.MICRO, true).autowrap_mode = TextServer.AUTOWRAP_WORD
 	_figure(top, Strings.t("Moved"), UiTheme.MICRO, MOVED_W).uppercase = true
 	_figure(top, Strings.t("Now"), UiTheme.MICRO, NOW_W).uppercase = true
 	_door(top, "")
 
 	var trend: Dictionary = model["trend"]
-	_cause(table, trend, 0.0, UiTheme.CAPTION, Strings.t("%s%%") % Num.f(trend["now"], 2))
+	_cause(table, trend, 0.0, Strings.t("%s%%") % Num.f(trend["now"], 2))
 	for family in model["families"]:
+		# A family with one cause is one row, the two names on it: two rows would print the same pair of figures.
+		var lone: Dictionary = family["rows"][0] if (family["rows"] as Array).size() == 1 else {}
 		var row := _line(table)
 		row.set_meta("family", family["id"])
 		var label := HBoxContainer.new()
@@ -138,16 +129,23 @@ func _table(parent: Control, model: Dictionary, colours: Dictionary, names: Dict
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(label)
 		label.add_child(ApprovalList.swatch(colours[family["id"]]))
-		_cell(label, names[family["id"]], UiTheme.HEADING, true).uppercase = true
+		_cell(label, names[family["id"]], UiTheme.HEADING, lone.is_empty()).uppercase = true
+		if not lone.is_empty():
+			row.set_meta("term", lone["term"])
+			_cell(label, lone["name"], "", true).autowrap_mode = TextServer.AUTOWRAP_WORD  # i18n: row-ok worded by growth_causes.gd
 		if (family["rows"] as Array).is_empty():
 			_figure(row, Strings.t("nothing in force"), UiTheme.CAPTION, MOVED_W + NOW_W + GAP / UiTheme.text_scale())
 		else:
 			_moved(row, family["moved"])
-			_figure(row, GrowthCauses.points(family["now"]), "", NOW_W)
+			_figure(row, GrowthCauses.points(family["now"]), "", NOW_W).set_meta("column", "now")
 		# Your decisions has its door with nothing in force too: the lever is the screen, in force or not.
-		_door(row, "finances" if family["id"] == "yours" else "")
-		for cause in family["rows"]:
-			_cause(table, cause, INDENT, "", GrowthCauses.points(cause["now"]))
+		var door: String = "finances" if family["id"] == "yours" else ""
+		if not lone.is_empty() and String(lone["door"]) != "":
+			door = lone["door"]
+		_door(row, door)
+		if lone.is_empty():
+			for cause in family["rows"]:
+				_cause(table, cause, INDENT, GrowthCauses.points(cause["now"]))
 	var total := _line(table)
 	total.set_meta("term", "growth")
 	_cell(total, Strings.t("Growth, a year"), "", true)
@@ -156,7 +154,7 @@ func _table(parent: Control, model: Dictionary, colours: Dictionary, names: Dict
 	_door(total, "")
 
 
-func _cause(table: Control, cause: Dictionary, indent: float, moved_look: String, now: String) -> void:
+func _cause(table: Control, cause: Dictionary, indent: float, now: String) -> void:
 	var row := _line(table)
 	row.set_meta("term", cause["term"])
 	if indent > 0.0:
@@ -164,20 +162,18 @@ func _cause(table: Control, cause: Dictionary, indent: float, moved_look: String
 		gap.custom_minimum_size.x = indent * UiTheme.text_scale() - GAP
 		row.add_child(gap)
 	_cell(row, cause["name"], "", true).autowrap_mode = TextServer.AUTOWRAP_WORD  # i18n: row-ok worded by growth_causes.gd
-	var moved := _moved(row, cause["moved"])
-	if moved_look != "" and absf(cause["moved"]) < GrowthCauses.ZERO:
-		moved.theme_type_variation = moved_look
+	_moved(row, cause["moved"])
 	_figure(row, now, "", NOW_W).set_meta("column", "now")
 	_door(row, cause["door"])
 
 
-## A change: green and signed up, red and signed down, dim at zero, a dash with nothing to compare.
+## A change: green and signed up, red and signed down, dim when too small to name, a dash with nothing to compare.
 func _moved(row: Control, value: float) -> Label:
 	var words := PanelKit.MISSING
 	var look := UiTheme.CAPTION
 	if not is_nan(value):
 		words = GrowthCauses.points(value)
-		if absf(value) >= GrowthCauses.ZERO:
+		if absf(value) >= EconomySheets.FLAT:
 			look = UiTheme.GOOD_TEXT if value > 0.0 else UiTheme.BAD_TEXT
 	var label := _figure(row, words, look, MOVED_W)
 	label.set_meta("column", "moved")

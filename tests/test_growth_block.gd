@@ -59,6 +59,7 @@ func _process(_delta: float) -> bool:
 	_frame += 1
 	match _frame:
 		4:
+			_check_the_head_of_the_sheet()
 			_moved_before = _cell("demand", "moved")
 			if _moved_before == "":
 				_fail("the table has no row for the budget")
@@ -110,6 +111,9 @@ func _process(_delta: float) -> bool:
 			_without_money_readings()
 		24:
 			_check_no_bars_without_readings()
+			_months_of(_one_knock_cause())
+		27:
+			_check_a_lone_cause_and_a_small_move()
 			_finish()
 	return false
 
@@ -230,11 +234,11 @@ func _check_lead() -> void:
 		if v > up:
 			up = v
 			best = term
-	# A cause is quoted by its plain name and the figure the table prints for it, never by its "easing" form.
+	# A cause is quoted by its plain name, never by its "easing" form, and without its figure.
 	for pair in [["Drag: ", worst], ["Lift: ", best]]:
 		var now: float = history[-1]["growth_terms"][pair[1]]
 		var plain := "Cooling off" if pair[1] == "gap" and now < 0.0 else GrowthCauses.line_name(pair[1])
-		var said: String = pair[0] + plain + " (" + GrowthCauses.points(now) + ")."
+		var said: String = pair[0] + plain + "."  # the figure is in the table, two rows under (F5)
 		if not lead.contains(said):
 			_fail("the lead does not say '%s': '%s'" % [said, lead])
 	if lead.contains("easing") or lead.contains("points"):
@@ -261,6 +265,58 @@ func _check_lead() -> void:
 
 func _n(value: float) -> String:
 	return Num.f(value, 2).replace("-", "\u2212")
+
+
+## F5: one row over the table and the chart (the sentence and the picker), the sentence not in LEAD, the title in the
+## table's header, no caption over or under the chart.
+func _check_the_head_of_the_sheet() -> void:
+	var lead := _find(_panel, func(n: Node) -> bool: return n is Label and n.name == "Lead")
+	if lead == null:
+		_fail("the growth sheet has no sentence")
+		return
+	if lead.theme_type_variation != ControlStyle.STRONG:
+		_fail("the sentence is drawn as %s, not strong at body size" % lead.theme_type_variation)
+	if lead.get_parent().find_children("*", "Button", true, false).size() != 3:
+		_fail("the span picker is not on the sentence's row")
+	var words := _words(_panel)
+	for gone in ["Against trend, by month", "Columns: what pushes it, keyed at right.", "moved since"]:
+		if words.contains(gone):
+			_fail("'%s' still stands on the growth sheet" % gone)
+	var row := _find(_panel, func(n: Node) -> bool: return n.get_meta("header", false))
+	if row == null or not _words(row).contains("What drives growth"):
+		_fail("the table's header row does not say what the table is")
+
+
+## March with Catch-up as the only knock-on cause, moving by 0.02 point since February.
+func _one_knock_cause() -> Array:
+	var history := _history()
+	for entry in history:
+		for term in ["unrest", "inflation", "clamp"]:
+			entry["growth_annual_pct"] -= entry["growth_terms"][term]
+			entry["growth_terms"][term] = 0.0
+	history[-2]["growth_terms"]["gap"] = 0.28
+	history[-1]["growth_terms"]["gap"] = 0.30
+	return history
+
+
+## F6: a family with one cause is one row, the family's name and the cause's on it; a move under 0.05 point is dim.
+func _check_a_lone_cause_and_a_small_move() -> void:
+	var family := _find(_panel, func(n: Node) -> bool: return n.get_meta("family", "") == "knock")
+	if family == null:
+		_fail("no knock-on row")
+		return
+	var said := _words(family)
+	if not said.to_lower().contains("knock-on effects") or not said.contains("Catch-up"):
+		_fail("the lone cause's row reads '%s'" % said)
+	if family.get_meta("term", "") != "gap":
+		_fail("the lone cause's row is not the cause's too")
+	var rows: Array = _panel.find_children("*", "", true, false).filter(
+		func(n: Node) -> bool: return not n.is_queued_for_deletion() and n.get_meta("term", "") == "gap")
+	if rows.size() != 1:
+		_fail("Catch-up stands on %d rows, not one" % rows.size())
+	var moved := _find(family, func(n: Node) -> bool: return n.get_meta("column", "") == "moved")
+	if moved == null or moved.theme_type_variation != UiTheme.CAPTION:
+		_fail("a move of 0.02 point is not dim")
 
 
 ## "Your decisions" has its door to Finances with nothing in force too.
@@ -308,16 +364,12 @@ func _check_sheet_doors() -> void:
 	for spec in EconomySheets.SHEETS:
 		var host := VBoxContainer.new()
 		_panel.add_child(host)
-		var asked: Array = []
-		EconomySheets.sheet(host, _state, spec, func(id: String) -> void: asked.append(id))
+		EconomySheets.sheet(host, _state, spec)
 		var doors: Array = host.find_children("*", "Button", true, false).filter(
 			func(b: Node) -> bool: return b.theme_type_variation == ControlStyle.DOOR)
-		if doors.size() != 1:
-			_fail("the %s sheet has %d doors, not one" % [spec["key"], doors.size()])
-		else:
-			doors[0].pressed.emit()
-			if asked != ["finances"]:
-				_fail("the %s sheet's door asked for %s, not Finances" % [spec["key"], asked])
+		# F3: a chart sheet's figures share the vote sheet's button; it has no door of its own.
+		if not doors.is_empty():
+			_fail("the %s sheet has %d doors, not none" % [spec["key"], doors.size()])
 		host.queue_free()
 
 
@@ -369,12 +421,12 @@ func _check_said_once() -> void:
 	for sentence in ["\nunemployment\n", "\nDebt %s%% of GDP." % Num.f(ns.debt_to_gdp_pct(), 1)]:
 		if words.contains(sentence):
 			_fail("'%s' is said again under the chart sheets" % sentence.strip_edges())
-	# The positive half: each figure is on its own chart sheet, once, with a history and without.
-	for pair in [["UNEMPLOYMENT", "%s%%" % Num.f(ns.unemployment_pct, 2)], ["DEBT", "%s%%" % Num.f(ns.debt_to_gdp_pct(), 1)]]:
-		var titles: Array = _panel.find_children("*", "Label", true, false).filter(
-			func(l: Node) -> bool: return not l.is_queued_for_deletion() and l.text.begins_with(pair[0]) and l.text.contains(pair[1]))
-		if titles.size() != 1:
-			_fail("%s %s stands on %d chart sheet titles, not one" % [pair[0], pair[1], titles.size()])
+	# The positive half: each figure stands once, under its range on the vote sheet (F3: no figure in a chart's title).
+	for figure in ["%s%%" % Num.f(ns.unemployment_pct, 2), "%s%%" % Num.f(ns.debt_to_gdp_pct(), 1)]:
+		var said: Array = _panel.find_children("*", "Label", true, false).filter(
+			func(l: Node) -> bool: return not l.is_queued_for_deletion() and l.text.contains(figure))
+		if said.size() != 1:
+			_fail("%s is printed %d times, not once" % [figure, said.size()])
 
 
 ## The keyboard on the first door of the sheets of rows, then the page rebuilds them (a month ticked).
@@ -388,7 +440,7 @@ func _hold_a_door() -> void:
 	_panel._refresh()
 
 
-## History whose last month lacks revenue and spending: one stated line, never two zero bars.
+## History whose last month lacks revenue and spending: the sheet's rows without the two bars, never two zero bars.
 func _without_money_readings() -> void:
 	var history := _history()
 	for entry in history:
@@ -400,8 +452,9 @@ func _without_money_readings() -> void:
 func _check_no_bars_without_readings() -> void:
 	if _find(_panel, func(n: Node) -> bool: return n.get_script() == ChartBars and n._gap) != null:
 		_fail("revenue and spending are drawn from a history that carries neither")
-	if not _words(_panel).contains("Fills in as the months pass."):
-		_fail("the finances sheet says nothing when its readings are missing")
+	# F1: "Fills in" is the growth sheet's sentence alone, and only before its first terms.
+	if _words(_panel).contains("Fills in as the months pass.") or not _words(_panel).contains("Debt service"):
+		_fail("the finances sheet without its readings is not its rows alone")
 
 
 func _find(node: Node, wanted: Callable) -> Node:

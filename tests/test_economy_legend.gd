@@ -21,6 +21,8 @@ const StripReadings = preload("res://src/ui/strip_readings.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Num = preload("res://src/ui/num.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
+const EconomyVote = preload("res://src/ui/economy_vote.gd")
 
 var _failures: Array[String] = []
 var _panel
@@ -37,6 +39,7 @@ func _init() -> void:
 	# Off the start values, so a growth and a balance cannot coincide by rounding.
 	ns.growth_annual_pct = -0.09
 	ns.deficit_pct_gdp = 0.987
+	ns.inflation_pct += 0.4  # a drift, so the row has a note to place
 	_panel = EconomyPanel.new()
 	root.add_child(_panel)
 	# The width of the page at the smaller interface size: a wrap measured in a narrower one is no wrap a player sees.
@@ -68,9 +71,17 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
 	var ns = _state.player()
 	var growth := StripReadings.growth_text(ns)
-	var titled := _labels(_panel).filter(func(l: Label) -> bool: return l.text.contains(growth) and l.text.begins_with(Strings.t("Growth, a year").to_upper()))
-	if titled.is_empty():
-		_fail("no sheet is titled with the strip's growth '%s'" % growth)
+	# F3 (Design's fix list on #577): no figure in a chart's title; today's growth stands on the vote sheet, in the strip's text.
+	if _labels(_panel).filter(func(l: Label) -> bool: return l.text == Strings.t("Today %s") % growth).is_empty():
+		_fail("the vote sheet does not print the strip's growth '%s'" % growth)
+	# F7: the deficit is a row, not a second headline figure; the page's figure size is the vote's ranges.
+	for label in _labels(_panel):
+		if label.theme_type_variation in [UiTheme.FIGURE, UiTheme.FIGURE_ALERT, UiTheme.FIGURE_GOOD] and label.name != "Range":
+			_fail("'%s' is drawn at figure size" % label.text)
+	# F8: a short drift note stands on its row's own line.
+	var inflation := _labels(_panel).filter(func(l: Label) -> bool: return l.text == "Inflation")
+	if inflation.is_empty() or inflation[0].get_parent().get_parent().get_child_count() != 1:
+		_fail("Inflation is not one line")
 
 	# One reading for both (the B10 pin, restored at #418 pass 2): the figure and its word.
 	var money: Dictionary = StripReadings.read("deficit", _state, _loader)
@@ -78,13 +89,19 @@ func _run() -> void:
 	var balance_box = _figure_box(bar)
 	if balance_box == null:
 		_fail("the panel's budget balance does not print the top bar's '%s'" % bar)
-	elif not _caption(balance_box).to_lower().begins_with(String(money["caption"]).to_lower()) or not _caption(balance_box).ends_with("% of GDP"):
-		_fail("the panel's balance is captioned '%s', not the top bar's '%s'" % [_caption(balance_box), money["caption"]])
+	else:
+		# The row's name, on the figure's line.
+		var named: String = balance_box.get_child(0).text
+		if not named.to_lower().begins_with(String(money["caption"]).to_lower()) or not named.ends_with("% of GDP"):
+			_fail("the panel's balance is named '%s', not the top bar's '%s'" % [named, money["caption"]])
 
 	# No headline figure left bare: every LEAD or FIGURE label holding a digit sits
 	# in a box with a caption.
 	for label in _labels(_panel):
 		# A sentence (the growth sheet's lead) is its own caption.
+		# The vote's line is a date, not a headline figure.
+		if label.text == EconomyVote.title(EconomyVote.read(_state)):
+			continue
 		if label.theme_type_variation in [UiTheme.FIGURE, UiTheme.LEAD] and _has_digit(label.text) and not label.text.ends_with("."):
 			if _caption(label.get_parent()).is_empty():
 				_fail("the headline figure '%s' has no caption" % label.text)
@@ -92,7 +109,7 @@ func _run() -> void:
 
 func _figure_box(value: String):
 	for label in _labels(_panel):
-		if label.text == value and label.theme_type_variation == UiTheme.FIGURE:
+		if label.text == value and label.theme_type_variation == ControlStyle.STRONG:
 			return label.get_parent()
 	return null
 
