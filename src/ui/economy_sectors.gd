@@ -54,4 +54,4 @@ static func _regions(body: Control, loader, ns) -> void:
 			hi = v
 			richest = region.region_name
 	if hi > 0.0:
-		PanelKit.line(body, Strings.t("Output per head against the nation's: %s x%s, %s x%s.") % [richest, Num.f(hi, 2), poorest, Num.f(lo, 2)])
+		PanelKit.line(body, Strings.t("Per head: %s \u00d7%s, %s \u00d7%s.") % [richest, Num.f(hi, 2), poorest, Num.f(lo, 2)])

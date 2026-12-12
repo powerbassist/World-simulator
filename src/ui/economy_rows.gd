@@ -43,7 +43,7 @@ static func finances(body: Control, state, loader, on_door: Callable) -> void:
 			{"unit": "%", "gap": true, "ink": true})
 	else:
 		PanelKit.line(body, Strings.t("Fills in as the months pass."))
-	PanelKit.line(body, Strings.t("Debt service costs %s%% of GDP.") % Num.f(ns.debt_service_pct_gdp, 1))
+	PanelKit.line(body, Strings.t("Debt service %s%% of GDP.") % Num.f(ns.debt_service_pct_gdp, 1))
 	# Never silent, the dependency ratio's rule: every game has a rating and a borrowing rate from the first frame. Red once
 	# the rating has fallen out of the band the anchor sits in; the anchor is computed, so a content edit cannot call a
 	# normal rating a downgrade.
@@ -51,7 +51,7 @@ static func finances(body: Control, state, loader, on_door: Callable) -> void:
 	var spread := Num.fs(Credit.spread_pct(ns), 2)
 	var rated := Strings.t("Rated %s. Borrowing at %s%%, %s on the anchor.") % [rating, Num.f(Credit.yield_pct(ns), 2), spread]
 	if is_zero_approx(snappedf(Credit.spread_pct(ns), 0.01)):
-		rated = Strings.t("Rated %s. Borrowing at %s%%, on the anchor.") % [rating, Num.f(Credit.yield_pct(ns), 2)]
+		rated = Strings.t("Rated %s. Borrowing at %s%%.") % [rating, Num.f(Credit.yield_pct(ns), 2)]
 	# Red only when the rating is worse than the anchor's band: a rate under the anchor is not bad news.
 	var worse: bool = Credit.spread_pct(ns) > 0.0 and rating != Credit.rating_for(EconomyK.DEBT_REAL_RATE_PCT)
 	PanelKit.line(body, rated, PanelKit.Tone.BAD if worse else PanelKit.Tone.DIM)

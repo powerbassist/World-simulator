@@ -26,6 +26,7 @@ const ElectionK = preload("res://src/sim/election_constants.gd")
 const GrowthBlock = preload("res://src/ui/growth_block.gd")
 const EconomySheets = preload("res://src/ui/economy_sheets.gd")
 const EconomyDoor = preload("res://src/ui/economy_door.gd")
+const EconomyVote = preload("res://src/ui/economy_vote.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 enum { ECONOMY, SEATS }
@@ -77,7 +78,9 @@ func _signature_of(state) -> String:
 	match _kind:
 		SEATS:
 			return game + str(ns.seats_by_party)
-	return game + "%d/%d" % [state.history.size(), int(ns.months_in_term)]
+	var forecast = _panel.get("_forecast")  # the Economy page's; the vote sheet and the fans redraw as it lands
+	var landed := "" if forecast == null else "/%d%s" % [forecast.landed, forecast.now_updating()]
+	return game + "%d/%d%s" % [state.history.size(), int(ns.months_in_term), landed]
 
 
 func _build(state) -> void:
@@ -88,8 +91,20 @@ func _build(state) -> void:
 			top.size_flags_vertical = Control.SIZE_EXPAND_FILL  # the page's spare height is the lines' (economy_panel.gd)
 			add_child(top)
 			var to_door := func(id: String) -> void: _panel.emit_signal("tab_requested", id)
+			var forecast = _panel.get("_forecast")
+			var vote := {} if forecast == null else EconomyVote.read(state)
+			if forecast != null:
+				move_child(EconomyVote.sheet(self, state, forecast, to_door).get_parent(), 0)  # above the charts' row
 			for spec in EconomySheets.SHEETS:
-				EconomySheets.sheet(top, state, spec, to_door)
+				var key := String(spec["key"])
+				var extra := {}
+				var ref := EconomySheets.level(state.player(), key)
+				if not ref.is_empty():
+					extra["ref"] = ref
+				var fan := {} if forecast == null else EconomyVote.fan(vote, forecast, state.player(), key)
+				if not fan.is_empty():
+					extra["fan"] = fan
+				EconomySheets.sheet(top, state, spec, to_door, extra)
 			var block := GrowthBlock.new()
 			block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			add_child(block)

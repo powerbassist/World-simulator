@@ -255,6 +255,7 @@
    "tests/test_diary_month_page.gd",
    "tests/test_deal_scene.gd",
    "tests/test_economy_legend.gd",
+   "tests/test_economy_vote.gd",
    "tests/test_priorities.gd",
    "tests/test_briefing_effects.gd",
    "tests/test_territory.gd",
