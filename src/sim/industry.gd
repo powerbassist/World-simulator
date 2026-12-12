@@ -47,9 +47,9 @@ const Processes = preload("res://src/sim/processes.gd")
 const Net = preload("res://src/sim/network.gd")
 const EK = preload("res://src/sim/economy_constants.gd")
 
-## The relocation distance tables are a pure function of loader content: the
-## graph is built once by RegionsLoader.load_region_graph, never mutated after (only
-## clear()ed by the next load_all), and duplicate_state()'s deep copy
+## The relocation distance tables are a pure function of the state's graph (content,
+## plus the open lines' links since V5.4e S3a: a new graph, never a written one), and
+## duplicate_state()'s deep copy
 ## duplicates content. One memo therefore serves every graph the process
 ## holds, keyed on the graph's structural hash -- any content difference
 ## clears it, so a stale table is not reachable. BEFORE the memo the machine
@@ -81,7 +81,7 @@ static func tick_month(state, loader) -> void:
 	# machine's 17 ms month, and multiplied ~1,400x on a budget-panel refresh
 	# (two 24-month projections through the machine, the pass-4 fleet's
 	# measured find).
-	var graph_key: int = loader.region_graph.hash()
+	var graph_key: int = state.region_graph.hash()
 	var ids: Array = state.nations.keys()
 	ids.sort()
 	for id in ids:
@@ -103,7 +103,7 @@ static func _tick_nation(state, ns, loader, graph_key: int) -> void:
 	_failures(ns, majors, month)
 	_bids(state, ns, loader, majors, month)
 	_invest(ns, loader, majors, month)
-	_relocate(ns, loader, majors, month, graph_key)
+	_relocate(ns, loader, state.region_graph, majors, month, graph_key)
 
 
 # --- Investment drift -----------------------------------------------------------
@@ -241,11 +241,10 @@ static func _invest(ns, loader, majors: Array, month: int) -> void:
 ## one transform -- no second distance invented), and the move lands on that
 ## nearest region: a firm relocates next door when it relocates at all. The
 ## register's `city` is the override; the authored city stays content.
-static func _relocate(ns, loader, majors: Array, month: int, graph_key: int) -> void:
+static func _relocate(ns, loader, graph: Dictionary, majors: Array, month: int, graph_key: int) -> void:
 	var maps: Array = _maps_of(loader, ns.id)
 	var city_region: Dictionary = maps[0]
 	var region_cities: Dictionary = maps[1]
-	var graph: Dictionary = loader.region_graph
 	if _dist_memo_graph != graph_key:
 		_dist_memo.clear()
 		_best_region_memo.clear()

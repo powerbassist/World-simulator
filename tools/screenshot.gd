@@ -112,6 +112,9 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --play DEU --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --region-sheet --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --region-sheet change --open region
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --open region
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --lens-building --open region
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --lens-warning --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --b7-cards
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --b7-lapse
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --compose
@@ -783,6 +786,12 @@ var _fund := false
 ## Screen 6 (the author's direction A): the worst region's sheet open beside the tinted map.
 ## --region-sheet [measure]: the measure the map's chips pick, "jobless" when none follows.
 var _region_sheet := ""
+## --lens-building (with --region-sheet unit:<type>): a programme of that type building in the lens's
+## worst region, so the frame shows the hatch and the opening year (V5.4 A1).
+var _lens_building := false
+## --lens-warning (with --region-sheet unit:<type>): the regional warning's card waiting for the open region, so the list
+## shows "Leave it" under the open row beside "Build here" (V5.4 A1).
+var _lens_warning := false
 ## --region-about: the Regions tab with its About rows unfolded (#400 pass 2: the rows in the
 ## narrowest host a row has).
 var _region_about := false
@@ -1548,6 +1557,10 @@ func _init() -> void:
 		elif args[i] == "--region-sheet":
 			var next := String(args[i + 1]) if i + 1 < args.size() else ""
 			_region_sheet = next if not next.begins_with("--") and next != "" else "jobless"
+		elif args[i] == "--lens-building":
+			_lens_building = true
+		elif args[i] == "--lens-warning":
+			_lens_warning = true
 		elif args[i] == "--fund":
 			_fund = true
 		elif args[i] == "--fund-cap":
@@ -3036,6 +3049,22 @@ func _stage_the_region_sheet() -> void:
 	var panel = _main._windows.content("region")
 	panel._game.open_region = String(panel.worst_first(state, ns, regions, access)[0].id)
 	panel._game.measure = _region_sheet
+	var NeedLens = preload("res://src/ui/need_lens.gd")
+	if NeedLens.is_lens(_region_sheet):
+		var banded: Array = preload("res://src/sim/units.gd").band(ns, _main._loader, NeedLens.type_of(_region_sheet)).keys()
+		if not banded.is_empty():
+			panel._game.open_region = String(banded[0])
+		if _lens_building and not banded.is_empty():
+			ns.unit_programmes.append({"id": "shot:1", "type": NeedLens.type_of(_region_sheet), "state": "building",
+				"rows": [{"region": String(banded[0]), "units": 1}], "voted": preload("res://src/sim/unit_price.gd").now(state),
+				"months_left": 30, "build_months": 48})
+		if _lens_warning and not banded.is_empty():
+			var type_id: String = NeedLens.type_of(_region_sheet)
+			var units = preload("res://src/sim/units.gd")
+			var shown: Dictionary = units.preview(ns, _main._loader, type_id, {})
+			preload("res://src/ui/register_warning.gd").arrive(_main, {"units": [{"kind": preload("res://src/sim/unit_warnings.gd").KIND,
+				"type": type_id, "region": String(banded[0]), "figure": float(shown.get(String(banded[0]), 0.0)),
+				"national": units.national_figure(ns, _main._loader, type_id)}]})
 	panel.mark_dirty()
 
 
@@ -4023,7 +4052,7 @@ func _fill_the_diary() -> void:
 				CalendarK.KIND_DIPLOMATIC, year, month, int(spec["day"]),
 				String(acts[0].id), String(target_id), "", "", "",
 				String(loader.nations[String(target_id)].leader_person_id),
-				Diplomacy.travel_days(loader, ns.id, String(target_id))
+				Diplomacy.travel_days(loader, state.region_graph, ns.id, String(target_id))
 			))
 			break
 
@@ -4269,7 +4298,7 @@ func _back_the_biggest_sector() -> void:
 func _ranked_sites(ns) -> Array:
 	var scored := []
 	for rid in ns.region_pop_share:
-		scored.append({"id": String(rid), "fresh": Campaign.fresh_factor(ns, _main._loader, String(rid))})
+		scored.append({"id": String(rid), "fresh": Campaign.fresh_factor(ns, _main._loader, _main._state.region_graph, String(rid))})
 	scored.sort_custom(func(a, b): return float(a["fresh"]) > float(b["fresh"]))
 	var out := []
 	for entry in scored:

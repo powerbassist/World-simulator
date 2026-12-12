@@ -453,6 +453,26 @@ grid **finished** at +0.170 %/yr, and three unstarted projects with their terms.
 - **No per-nation project list, and U6c did not create one.** The action list is still
   global; what became per-nation is the **site**, on the nation file. See §1.
 
+## 16. V5.4e S3b-1: the rail is paid once
+
+A drawn line now pays its nation through the same target (the seventh addend,
+`ns.line_potential_target_pct`, [[network-model]] §14). A save from an earlier build can
+hold the High-Speed Rail Spine, which left the offer and still pays its 0.30 when it
+completes, so the rule of [[v5.4e-line-payoff]] section 3:
+
+- A `start` action may say `"replaced_by": "network"` (`projects_constants.REPLACED_BY`,
+  checked at load; the Spine is the only row that carries it). A finished work with that
+  flag counts as the nation's rail (`Projects.rail_paid_pct`).
+- `Projects.refresh()` writes `line_potential_target_pct = max(0, lines' worth - rail
+  paid)`, so the nation's rail total is the larger of the two, never the sum. Running, the
+  Spine has paid nothing and the lines pay in full; the month it completes (the same tick)
+  they fall to the part above 0.30; cancelled, its entry left the register and they pay in
+  full. A work without the flag offsets nothing.
+- The lines' regional credits are scaled by the same ratio in `sited_pct()`, so the
+  regions read what the nation is paid.
+- `refresh()` runs in `tick_month()` (a forecast's copy included) and at a line's install,
+  so either change reaches the economy the next month, a finished work's lag.
+
 ---
 
 Related: [[index]] · [[sector-model]] · [[economy-model]] · [[calendar-model]] · [[credit-model]] · [[companies-model]] · [[tax-model]] · [[opinion-model]] · [[decision-log]] · [[v1]]

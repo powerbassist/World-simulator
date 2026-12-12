@@ -30,6 +30,8 @@ const RegionSheet = preload("res://src/ui/region_sheet.gd")
 const RegionTint = preload("res://src/ui/region_tint.gd")
 const RegionState = preload("res://src/ui/region_state.gd")
 const RegionAbout = preload("res://src/ui/region_about.gd")
+const NeedLens = preload("res://src/ui/need_lens.gd")
+const NeedLensList = preload("res://src/ui/need_lens_list.gd")
 
 ## The figure columns, px at text size 100 %: per head, jobless, sites.
 const COLUMNS := [86.0, 76.0, 56.0]
@@ -56,6 +58,12 @@ var _refocus := ""
 var _overlay
 ## Opens the construction register on a region (regions_shell.gd sets it).
 var open_register: Callable
+## The need lens's Build here: the register on a unit type and a region (regions_shell.gd sets it).
+var open_register_type: Callable
+## Whether the warning for a type and a region still waits as a card, and the player's "Leave it" to it
+## (regions_shell.gd sets both: the register's warning_left answer, from the lens's open row).
+var need_warned: Callable
+var leave_need: Callable
 ## V5.4d: opens the "New line" sheet (line_mode.gd), the same wiring.
 var open_line: Callable
 var _body: VBoxContainer
@@ -218,20 +226,32 @@ func _refresh() -> void:
 	var regions: Array = _loader.regions.get(ns.id, [])
 	var access: Dictionary = Regions.accessibility_for(ns, regions, _state.region_graph)
 	var sites: Dictionary = TerritorySites.by_region(ns, _loader)
-	_chips()
-	_body.add_child(_column_heads())
-	for region in worst_first(_state, ns, regions, access):
-		_body.add_child(_region_line(ns, regions, region, access, (sites.get(region.id, []) as Array).size()))
-		if region.id == _game.open_region:
-			_body.add_child(_opened(ns, regions, region, access, sites.get(region.id, [])))
+	# A lens the nation no longer offers (a load swaps the nation) gives way to the default.
+	if NeedLens.is_lens(_game.measure) and not NeedLens.types(_loader, ns.id).has(NeedLens.type_of(_game.measure)):
+		_game.measure = "jobless"
+	_chips(ns)
+	var type_id := NeedLens.type_of(_game.measure)
+	# One pass over the sim's figures for the list, the tint and the hatch (need_lens.gd).
+	var lens: Dictionary = NeedLens.read(ns, _loader, regions, type_id) if NeedLens.is_lens(_game.measure) else {}
+	if not lens.is_empty():
+		NeedLensList.build(_body, _loader, regions, lens, type_id, _game.open_region, _refocus, _pick, open_register_type, need_warned, _leave)
+		if _refocus != "about":
+			_refocus = ""
+	else:
+		_body.add_child(_column_heads())
+		for region in worst_first(_state, ns, regions, access):
+			_body.add_child(_region_line(ns, regions, region, access, (sites.get(region.id, []) as Array).size()))
+			if region.id == _game.open_region:
+				_body.add_child(_opened(ns, regions, region, access, sites.get(region.id, [])))
 	_about(ns, regions)
 	if _overlay != null:
-		_overlay.set_tint(RegionTint.rows(_state, ns, regions, access, _game.measure))
+		_overlay.set_tint(NeedLens.tint(lens, regions) if not lens.is_empty() else RegionTint.rows(_state, ns, regions, access, _game.measure))
+		_overlay.set_hatch(NeedLens.hatched(lens) if not lens.is_empty() else [])
 		_overlay.select(_game.open_region)
 
 
 ## The map's measure, one chip each; the 12-month chip waits until the sample holds two months.
-func _chips() -> void:
+func _chips(ns) -> void:
 	var row := PanelKit.buttons(_body)
 	PanelKit.plain_line(row, tr("Map"), PanelKit.Tone.DIM).autowrap_mode = TextServer.AUTOWRAP_OFF
 	var held := not (RegionTint.changes(_state.player(), _loader.regions.get(_state.player().id, []))["here"] as Dictionary).is_empty()
@@ -245,6 +265,39 @@ func _chips() -> void:
 		chip.tooltip_text = tr("No change yet: the regions are sampled once a month.") if chip.disabled else ""
 		chip.pressed.connect(func() -> void: _game.measure = measure; _dirty = true)
 		row.add_child(chip)
+	# One lens per unit type the nation's data offers (need_lens.gd): never a fixed list.
+	for type_id: String in NeedLens.types(_loader, ns.id):
+		var chip := PanelKit.sized(Button.new())
+		var measure := NeedLens.measure_of(type_id)
+		chip.text = NeedLens.label(_loader, type_id)
+		PanelKit.toggle(chip)
+		chip.button_pressed = measure == _game.measure
+		chip.set_meta("measure", measure)
+		chip.tooltip_text = tr("Where the %s figure is furthest behind the nation's: %s.") % [chip.text, NeedLens.unit_text(_loader, type_id)]
+		chip.pressed.connect(func() -> void: _game.measure = measure; _dirty = true)
+		row.add_child(chip)
+
+
+func _leave(type_id: String, region_id: String) -> void:
+	if leave_need.is_valid():
+		leave_need.call(type_id, region_id)
+	_dirty = true
+
+
+## The warning card's Open (register_warning.gd): the Regions tab on that type's lens, the region open
+## and centred on the map. False when the tab will not open (a scene holds the screen).
+func open_lens_at(type_id: String, region_id: String) -> bool:
+	if not NeedLens.types(_loader, _state.player().id).has(type_id):
+		return false
+	# A refused open leaves the tab as it was: open_region_at clears the city and the fund's refusal first.
+	var before: Array = [_game.measure, _game.city_id, _game.fund_refusal]
+	_game.measure = NeedLens.measure_of(type_id)
+	if open_region_at(region_id):
+		return true
+	_game.measure = before[0]
+	_game.city_id = before[1]
+	_game.fund_refusal = before[2]
+	return false
 
 
 ## The map's click (regions_shell.gd): open the region's sheet without moving the map.

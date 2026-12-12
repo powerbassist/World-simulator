@@ -88,6 +88,9 @@ func _process(_delta: float) -> bool:
 			_check_one_card_a_subject()
 			_check_refused_open_keeps_the_card()
 			_press(_go())
+			_check_open_lands_on_the_lens()
+		6:
+			_press_build_here_on_the_lens()
 		7:
 			_check_opened_from_the_warning()
 			_check_band_marks()
@@ -241,6 +244,25 @@ func _check_card_arrived() -> void:
 	var name := _region_name(String(_note["region"]))
 	if card == null or not _text_under(card).contains(name):
 		_fail("the warning card does not name %s: '%s'" % [name, "" if card == null else _text_under(card)])
+
+
+## V5.4 A1: the card's Open lands on the need lens of the card's type, its region open.
+func _check_open_lands_on_the_lens() -> void:
+	var regions = _main._windows.content("region")
+	if not _main._windows.is_open("region") or String(regions._game.measure) != "unit:" + String(_note["type"]) \
+			or String(regions._game.open_region) != String(_note["region"]):
+		_fail("Open did not land on the lens (%s, open %s, region tab %s)" % [regions._game.measure, regions._game.open_region, _main._windows.is_open("region")])
+
+
+## The lens's Build here, pressed for real: with the card waiting it goes through the warning's door, so the
+## register opens with the warning's bar (pass 2 TAKE 1 on #571).
+func _press_build_here_on_the_lens() -> void:
+	var regions = _main._windows.content("region")
+	for b in regions.find_children("*", "Button", true, false):
+		if b.has_meta("lens_build"):
+			_press(b)
+			return
+	_fail("the lens has no Build here on the warned region")
 
 
 func _check_opened_from_the_warning() -> void:

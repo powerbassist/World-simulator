@@ -478,6 +478,10 @@ static func _update_potential_shift(state, ns) -> void:
 		# project has been COMPLETED -- not merely started -- which is what keeps the
 		# balance harness bit-identical with this whole layer live.
 		+ ns.project_potential_target_pct
+		# V5.4e S3b-1: the drawn lines' payoff, the same shape a seventh time, bounded on
+		# its own accumulator (lines_constants.LINE_POTENTIAL_MAX_PCT) and already net of
+		# the rail work it replaced (Projects.refresh). Exactly 0.0 until a section opens.
+		+ ns.line_potential_target_pct
 	)
 
 	ns.potential_shift_pct += (target - ns.potential_shift_pct) * C.SHIFT_ADJUST / 12.0

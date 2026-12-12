@@ -265,7 +265,7 @@ func _test_an_effort_accrues_every_month() -> void:
 	# formula is the spec, not a re-implementation: the same three numbers
 	# campaign_constants.gd's comment records.
 	var rate: float = float(Campaign.terms_of(_loader, EFFORT)["mobilisation"]["workers"])
-	var fresh: float = Campaign.fresh_factor(ns, _loader, _site(ns))
+	var fresh: float = Campaign.fresh_factor(ns, _loader, _loader.region_graph, _site(ns))
 	var faded: float = 1.0 - pow(0.5, 1.0 / K.SATURATION_HALF_LIFE_MONTHS)
 	for i in range(3):
 		Campaign.tick_month(state, _loader)
@@ -525,7 +525,7 @@ func _test_the_fresh_factor_is_mean_one() -> void:
 	var total := 0.0
 	var count := 0.0
 	for region in _loader.regions.get(PLAYER, []):
-		total += Campaign.fresh_factor(ns, _loader, String(region.id))
+		total += Campaign.fresh_factor(ns, _loader, _loader.region_graph, String(region.id))
 		count += 1.0
 	if absf(total / count - 1.0) > 1e-12:
 		_fail("the fresh factor's uniform mean is %.15f, not 1.0" % (total / count))
@@ -540,20 +540,20 @@ func _test_the_factor_varies_and_saturation_bites() -> void:
 	var best := -1.0
 	var worst := INF
 	for rid in ids:
-		best = maxf(best, Campaign.fresh_factor(ns, _loader, String(rid)))
-		worst = minf(worst, Campaign.fresh_factor(ns, _loader, String(rid)))
+		best = maxf(best, Campaign.fresh_factor(ns, _loader, _loader.region_graph, String(rid)))
+		worst = minf(worst, Campaign.fresh_factor(ns, _loader, _loader.region_graph, String(rid)))
 	if best <= worst:
 		_fail("the fresh factor does not vary across the nation's regions")
 
 	var rid := _site(ns)
 	ns.campaign_saturation[rid] = 1.0
-	if Campaign.factor_of(ns, _loader, rid) != 0.0:
+	if Campaign.factor_of(ns, _loader, _loader.region_graph, rid) != 0.0:
 		_fail("a fully spoken-to region still offers reach")
 	ns.campaign_saturation[rid] = 0.5
-	var half: float = Campaign.factor_of(ns, _loader, rid)
-	if not is_equal_approx(half, Campaign.fresh_factor(ns, _loader, rid) * 0.5):
+	var half: float = Campaign.factor_of(ns, _loader, _loader.region_graph, rid)
+	if not is_equal_approx(half, Campaign.fresh_factor(ns, _loader, _loader.region_graph, rid) * 0.5):
 		_fail("the discount is not (1 - spoken): %f" % half)
-	if Campaign.factor_of(ns, _loader, rid) >= Campaign.fresh_factor(ns, _loader, rid):
+	if Campaign.factor_of(ns, _loader, _loader.region_graph, rid) >= Campaign.fresh_factor(ns, _loader, _loader.region_graph, rid):
 		_fail("saturation did not discount the site")
 
 
@@ -578,10 +578,10 @@ func _test_travel_anchors_under_rule_a() -> void:
 		if not states.has(nid):
 			states[nid] = GameState.new_game(_loader, nid)
 		var ns = states[nid].nations[nid]
-		var days := Campaign.travel_days_to(ns, _loader, String(row[1]))
+		var days := Campaign.travel_days_to(ns, _loader, _loader.region_graph, String(row[1]))
 		if days != int(row[2]):
 			_fail("%s's capital to %s prices at %d days, not rule A's %d" % [nid, row[1], days, row[2]])
-		var fresh: float = Campaign.fresh_factor(ns, _loader, String(row[1]))
+		var fresh: float = Campaign.fresh_factor(ns, _loader, _loader.region_graph, String(row[1]))
 		if absf(fresh - float(row[3])) > 1e-5:
 			_fail("%s's fresh factor at %s is %.6f, not the pinned %.6f" % [nid, row[1], fresh, row[3]])
 
@@ -596,12 +596,12 @@ func _test_the_tour_leaves_the_capital() -> void:
 	var ns = state.player()
 	_wind_to(state, K.CAMPAIGN_WINDOW_MONTHS)
 	var home := _site(ns)
-	if Campaign.travel_days_to(ns, _loader, home) != 1:
+	if Campaign.travel_days_to(ns, _loader, _loader.region_graph, home) != 1:
 		_fail("the capital's own journey is not one day")
 	var farthest := ""
 	var farthest_days := 0
 	for rid in Campaign.region_ids(ns, _loader):
-		var days := Campaign.travel_days_to(ns, _loader, String(rid))
+		var days := Campaign.travel_days_to(ns, _loader, _loader.region_graph, String(rid))
 		if days > farthest_days:
 			farthest_days = days
 			farthest = String(rid)
@@ -612,12 +612,12 @@ func _test_the_tour_leaves_the_capital() -> void:
 	Campaign.tick_month(state, _loader)
 	Campaign.tick_month(state, _loader)
 
-	var camped: float = Campaign.factor_of(ns, _loader, home)
+	var camped: float = Campaign.factor_of(ns, _loader, _loader.region_graph, home)
 	var best_other := 0.0
 	for rid in Campaign.region_ids(ns, _loader):
 		if String(rid) == home:
 			continue
-		best_other = maxf(best_other, Campaign.factor_of(ns, _loader, String(rid)))
+		best_other = maxf(best_other, Campaign.factor_of(ns, _loader, _loader.region_graph, String(rid)))
 	if best_other <= camped:
 		_fail("after two meeting months at the capital no other region out-offers it (%f vs %f)" % [best_other, camped])
 

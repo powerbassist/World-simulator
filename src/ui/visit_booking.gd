@@ -32,7 +32,7 @@ const SEARCH_DAYS := 62
 ## `target_id` on, as the entry the Diary would book; {} when none in SEARCH_DAYS.
 static func earliest_entry(state, loader, action, target_id: String) -> Dictionary:
 	var person := leader_of(state, target_id)
-	var travel: int = Diplomacy.travel_days(loader, state.player_nation_id, target_id)
+	var travel: int = Diplomacy.travel_days(loader, state.region_graph, state.player_nation_id, target_id)
 	var y := int(state.year)
 	var m := int(state.month)
 	var d := int(state.day)

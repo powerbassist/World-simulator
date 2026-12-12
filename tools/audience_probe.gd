@@ -565,7 +565,7 @@ func _pack(state) -> Array:
 				String(CabinetK.PORTFOLIO_KEYS[0]), String(state.player().coalition_party_ids[0]))
 		else:
 			entry = Calendar.make_entry(CalK.KIND_DIPLOMATIC, state.year, state.month, 15,
-				"state_visit", want, "", "", "", "", Diplomacy.travel_days(_loader, PLAYER, want))
+				"state_visit", want, "", "", "", "", Diplomacy.travel_days(_loader, _loader.region_graph, PLAYER, want))
 		var days: Array = [15]
 		for d in range(1, dim + 1):
 			if d != 15:

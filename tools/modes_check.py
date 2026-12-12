@@ -40,6 +40,7 @@ UNITS = {
     "max_grade": "ratio",
     "min_radius": "m",
     "planning_to_operation_months_per_km": "months_per_km",
+    "speed_kmh": "km_per_h",
 }
 MARKS = ("V", "P", "N")
 MAX_GRADE = 0.15

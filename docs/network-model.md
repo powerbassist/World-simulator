@@ -403,3 +403,60 @@ width or height, naming the edge and the axis; zero edges have coincident axes
 today. (`Rect2.has_point()` is half-open for the same reason — it
 excludes the right and bottom edges — so a tight bbox always excludes at least
 one of its two defining corners, which is why the box assertion grows by 0.001.)
+
+## 14. V5.4e S3b-1: what a drawn line pays the nation
+
+Until S3b-1 a line moved growth between regions and paid the nation nothing: the index is
+normalised to an output-weighted mean of 1 per nation. The author's option C
+([[v5.4e-line-payoff]]) pays it through the works' channel, and the measure is this
+model's: `src/sim/line_payoff.gd`.
+
+- **The measure.** The rise of the nation's output-weighted mean of ln(RAW market
+  potential) (`Network.raw_potential()`, the index before its normalisation), read on the
+  graph before a change and after it, with one set of weights: the output shares of the
+  month the section opens. Times `LINE_GROWTH_PER_LN` (N2, 25.4, derived from N1 on
+  Bordeaux-Toulouse at high speed drawn alone: +0.06 pp a year per 10 bn of its 5.76 bn
+  quote) it is a permanent addend to the target `Economy._update_potential_shift()`
+  converges to, clamped at `LINE_POTENTIAL_MAX_PCT` (N3, 1.0) on its accumulator.
+  Unsourced, a game-scale stand-in; the studies give a once-only gain 4 to 40 times
+  smaller.
+- **Where it is read.** In the Units step's relink (`LineLinks.relink_units`), when the
+  graph changes: the before-read first (the cached table), the after-read at the install.
+  No line, no relink, no float moves; a link no trip takes touches no row, so every rise
+  is exactly 0.0. Only a positive rise is paid: a slowed or dropped link withdraws nothing.
+- **Only the payer is paid** (spec rule 5 as amended on PR #578, Design's ruling): the
+  nations whose own register holds a line with a new link (`LineLinks._payers`), today the
+  builder alone; a partner's stored cost share counts from card S6, when it is billed. A
+  neighbour's rise is read by the probe and not paid.
+- **The regions.** Each region is credited `LINE_GROWTH_PER_LN` x its own rise; at the
+  opening month's shares the credits' output-weighted mean is the nation's addend, so the
+  zero-mean `sited` term (`Projects.sited_pct`, §7) gives each region its own gain. Later
+  months zero-mean them at that month's shares, so the equality holds at the opening only:
+  the shares' drift moves the regions' spread, never the national level. An opening the N3
+  clamp cuts credits the regions by the same fraction.
+- **Saved, not derived**: `line_worth_pct`, `line_gain_by_region`,
+  `line_potential_target_pct` on NationState, `absent_ok` (no kit save holds an open
+  section), no `SAVE_VERSION` move.
+
+**Measured** (`tools/line_effect_probe.gd --payoff`, 2026-12-12, before N2 was set; the
+figures below at 25.4): Bordeaux-Toulouse 0.035 pp a year; Paris-Lyon beside the existing
+line, the control, 0.002; Paris-Bordeaux-Toulouse 0.055; Le Havre-Caen-Rennes by rail
+0.0000; Munich-Berlin 0.014; Hamburg-Hannover 0.017; London-Birmingham 0.107;
+Manchester-Leeds by rail 0 (slower than today's trip); Warsaw-Krakow 0.039;
+Warsaw-Poznan 0.106. **Against the Spine's rate per point of GDP spent (0.197)**:
+London-Birmingham pays 0.81 a point, four times the work it replaced; Hamburg-Hannover
+0.21; every other line under it, which goes to the author with N1. **Neighbours**, measured
+before the amended rule 5, would have been paid more than the builder: London-Birmingham
+0.31 pp a year to Ireland, Warsaw-Poznan 0.23 to Belarus, Hamburg-Hannover about 0.10 to
+each Nordic nation. Under rule 5 they are paid 0.0 (re-measured: every builder's figure
+unchanged, every other nation's payoff exactly 0.0; the probe still prints the rise they
+would have been paid). The largest total any run reaches is now a builder's: 0.107,
+Britain's from London-Birmingham, under N3's 1.0.
+
+**Five years on** (`tools/line_effect_probe.gd --months=60`, France, the line open from
+month 1, against the same run with none): Bordeaux-Toulouse pays 0.0345 pp a year and
+France's GDP ends +0.063 %; Occitanie's (FRJ) output grows 10.83 % instead of 8.82 %, as
+its credit, about 0.40 pp a year, is placed whole in it. Paris-Bordeaux-Toulouse: 0.0551,
++0.104 %, FRJ +2.46 pp and FRI +0.48 pp over the run. Paris-Lyon, the control: 0.0024,
++0.005 %. Le Havre-Caen-Rennes by rail: 0.0000.
+

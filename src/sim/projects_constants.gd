@@ -124,3 +124,11 @@ const PRECONDITION_OPS := ["<", "<=", ">", ">=", "=="]
 ## against the reachable peak, and if the peak sits ON it then the clamp and not the
 ## content is setting the number -- docs/economy-model.md's IMPULSE_MAX finding.
 const PROJECT_POTENTIAL_MAX_PCT := 1.0
+
+## V5.4e S3b-1 (docs/design/v5.4e-line-payoff.md section 3): the values a `start` action's
+## optional `replaced_by` may carry. "network": the work is the nation's rail, which drawn
+## lines now pay for, so its nation's rail total is the larger of what the work paid and
+## what its lines are worth, never the sum (Projects.rail_paid_pct). Content, read by a
+## general rule: the Spine is the only row that carries it.
+const REPLACED_BY_NETWORK := "network"
+const REPLACED_BY := [REPLACED_BY_NETWORK]

@@ -195,7 +195,7 @@ static func tick_month(state, loader) -> Array:
 			ns.campaign_running.erase(eid)
 			ns.campaign_sites.erase(eid)
 			stopped.append({"nation_id": String(id), "effort_id": String(eid)})
-		_accrue(ns, terms, loader)
+		_accrue(ns, terms, loader, state.region_graph)
 	return stopped
 
 
@@ -220,14 +220,14 @@ static func _decay(ns) -> void:
 ##
 ## Sorted, because a Dictionary's key order is insertion order and two runs that reached
 ## the same state by different routes must tick alike.
-static func _accrue(ns, terms: Dictionary, loader) -> void:
+static func _accrue(ns, terms: Dictionary, loader, graph: Dictionary) -> void:
 	var running: Array = ns.campaign_running.duplicate()
 	running.sort()
 	for eid in running:
 		var site := site_of(ns, String(eid))
 		var factor := 1.0
 		if site != "":
-			factor = factor_of(ns, loader, site)
+			factor = factor_of(ns, loader, graph, site)
 			ns.campaign_saturation[site] = minf(1.0, float(ns.campaign_saturation.get(site, 0.0)) + 1.0)
 		var mobilisation: Dictionary = terms.get(String(eid), {}).get("mobilisation", {})
 		var blocs: Array = mobilisation.keys()
@@ -304,17 +304,17 @@ static func site_city_name(loader, ns, region_id: String) -> String:
 ## Days the journey from the capital to the region's principal city occupies -- the
 ## same pricing Diplomacy.travel_days() applies between capitals (rule A, V5.4c),
 ## applied inside one nation.
-static func travel_days_to(ns, loader, region_id: String) -> int:
-	return _days_to_city(loader, ns.id, Capital.city(loader, ns.id), principal_city(loader, ns, region_id))
+static func travel_days_to(ns, loader, graph: Dictionary, region_id: String) -> int:
+	return _days_to_city(loader, graph, ns.id, Capital.city(loader, ns.id), principal_city(loader, ns, region_id))
 
 
-static func _days_to_city(loader, nation_id: String, capital, city) -> int:
+static func _days_to_city(loader, graph: Dictionary, nation_id: String, capital, city) -> int:
 	if capital == null:
 		Travel.capital_lonlat(loader, nation_id)  # a nation with no city errors there
 		return int(DK.TRAVEL_DAYS_MAX)
 	if city == null:  # a region with no city: no site to travel to, content's own answer
 		return int(DK.TRAVEL_DAYS_MAX)
-	return Travel.days_for_hours(Travel.city_hours(loader, nation_id, capital, nation_id, city))
+	return Travel.days_for_hours(Travel.city_hours(loader, graph, nation_id, capital, nation_id, city))
 
 
 ## The site's reach factor for ONE month: fresh reach-per-day times the unspoken
@@ -322,8 +322,8 @@ static func _days_to_city(loader, nation_id: String, capital, city) -> int:
 ## fresh half is mean-one in UNIFORM weights over the nation's regions, so the
 ## average CHOICE delivers the authored rate and only the choice varies it -- the
 ## property tests/test_campaign.gd asserts to 1e-12.
-static func factor_of(ns, loader, region_id: String) -> float:
-	return fresh_factor(ns, loader, region_id) * (1.0 - spoken(ns, region_id))
+static func factor_of(ns, loader, graph: Dictionary, region_id: String) -> float:
+	return fresh_factor(ns, loader, graph, region_id) * (1.0 - spoken(ns, region_id))
 
 
 ## Share of the nation / travel days, normalised mean-one in UNIFORM weights over
@@ -341,7 +341,7 @@ static func factor_of(ns, loader, region_id: String) -> float:
 ## the population-weighted mean of the factor under uniform sits near 1.4, so a
 ## touring campaign runs hotter than V1.7a's expected price and the window pays for it
 ## by shrinking to 6.
-static func fresh_factor(ns, loader, region_id: String) -> float:
+static func fresh_factor(ns, loader, graph: Dictionary, region_id: String) -> float:
 	var weighted := 0.0
 	var weight_sum := 0.0
 	var fresh := 0.0
@@ -356,7 +356,7 @@ static func fresh_factor(ns, loader, region_id: String) -> float:
 			continue
 		var share: float = float(ns.region_pop_share[String(region.id)]) \
 			* float(ns.city_pop_share[String(city.id)])
-		var days := _days_to_city(loader, ns.id, capital, city)
+		var days := _days_to_city(loader, graph, ns.id, capital, city)
 		var value := share / float(days)
 		weighted += value * 1.0
 		weight_sum += 1.0

@@ -2297,7 +2297,7 @@ func _campaign_stop_action(loader, effort_id: String) -> Variant:
 ## window: the fresh factor times the saturation discount as it decays under the
 ## meeting it holds every month. The ranking score's scale, not a prediction.
 func _camp_window_factor(ns, loader, site: String) -> float:
-	var fresh: float = Campaign.fresh_factor(ns, loader, site)
+	var fresh: float = Campaign.fresh_factor(ns, loader, loader.region_graph, site)  # no line in a probe: the state graph IS this one
 	var spoken := 0.0
 	var total := 0.0
 	for month in CampaignK.CAMPAIGN_WINDOW_MONTHS:

@@ -28,6 +28,7 @@ const SAVE_DIR := "user://saves/"
 const TEMP_SUFFIX := ".tmp"
 const GameState = preload("res://src/core/game_state.gd")
 const Projects = preload("res://src/sim/projects.gd")
+const LineLinks = preload("res://src/sim/line_links.gd")
 const Orgs = preload("res://src/sim/orgs.gd")
 const Coercion = preload("res://src/sim/coercion.gd")
 const Sectors = preload("res://src/sim/sectors.gd")
@@ -171,8 +172,10 @@ static func load_game(slot: String, loader = null) -> Dictionary:
 		# The region register is CONTENT on the loader and is not serialised, so the
 		# load path re-attaches it -- NationState.eu_member's shape, one level up.
 		state.regions = loader.regions
-		# V2.7: the transport graph, same shape, same reason.
-		state.region_graph = loader.region_graph
+		# V2.7: the transport graph, same shape, same reason; V5.4e S3a: with the open
+		# lines' links re-derived from the register the save carries (never saved), and
+		# the table rebuilt in full by the boot's warm.
+		state.region_graph = LineLinks.graph_for(state, loader)
 		# V2.7: the sited-project payoffs are derived, not serialised, so the load
 		# path rebuilds them from the loaded registers and the geometry -- the same
 		# derivation Projects.tick_month() runs, and it cannot disagree with it
