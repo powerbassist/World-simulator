@@ -170,10 +170,11 @@ func _check_the_meters() -> void:
 		_fail("the majority meter reads %s of %s marked at %s" % [seats.value, seats.top, seats.mark])
 
 
-## The tiles stand in the strip's slot at every offered text size.
+## The tiles stand in the strip's slot at every offered text size (0.9, 1.0) and one step above,
+## as room to spare. The interface size scales the whole canvas, so it cannot change this fit.
 func _check_the_tiles_fit_their_slot() -> void:
 	var state = _with_history(_state(), 4.4, 5.3)
-	for scale in [0.9, 1.0]:
+	for scale in [0.9, 1.0, 1.15]:
 		UiTheme.set_text_scale(scale)
 		_bar.theme = UiTheme.build()
 		_bar.refresh(state, null, _loader)
