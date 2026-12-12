@@ -139,7 +139,9 @@ func _cap(row: Control, chart: Control, block_fills: bool) -> void:
 		var spare: float = PLOT_CAP * UiTheme.text_scale() + chart.margins_height() - chart.custom_minimum_size.y
 		_cap_height(row, row.get_combined_minimum_size().y + spare)
 		_cap_height(self, -1.0 if block_fills else get_combined_minimum_size().y + spare)
-	row.minimum_size_changed.connect(apply)
+	# Every sheet's, not the row's alone: the vote sheet and the growth stub rewrap too.
+	for child in get_children():
+		(child as Control).minimum_size_changed.connect(apply)
 	apply.call_deferred()
 
 
