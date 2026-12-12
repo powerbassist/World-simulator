@@ -54,6 +54,11 @@ SAME_SCREEN = 0.5
 # Px a node drawn later covers beyond its rect when the pixels under it are compared: its
 # antialiased edge and a sheet's contact shadow spill a few px out.
 COVER_GROW = 4
+# The page's own words are French (the author reads them, 2026-12-12), with U+00A0 before : ? % and
+# inside guillemets. A change kind stays an English key in marks; this is how the page says it.
+NB = "\u00a0"
+KINDS = {"text": "texte", "restyled": "restylé", "moved": "déplacé", "resized": "redimensionné",
+         "new": "nouveau", "drawn": "redessiné"}
 
 CSS = """@font-face{font-family:Archivo;src:url(data:font/ttf;base64,%(font)s);font-weight:100 900;font-stretch:62%% 125%%}
 :root{color-scheme:dark}body{margin:0;background:#111;color:#ddd;font:14px Archivo,sans-serif}
@@ -68,7 +73,8 @@ header,table{margin:8px 16px}#game{margin-left:16px}label{margin-right:12px}.scr
 #game:checked~.scroll #stage{background-image:url(%(frame)s)}
 #game:checked~.scroll .n,#game:checked~.scroll .n *{background:none!important;border-color:transparent!important;
 box-shadow:none!important;color:transparent!important}
-table{border-collapse:collapse;font-size:12px}td{border-top:1px solid #333;padding:2px 8px;vertical-align:top}"""
+table{border-collapse:collapse;font-size:12px}td{border-top:1px solid #333;padding:2px 8px;vertical-align:top}
+th{padding:2px 8px;text-align:left;color:#999;font-weight:normal}"""
 
 
 def px(value):
@@ -198,12 +204,12 @@ def frame_compare(old_png, new_png):
     try:
         from PIL import Image, ImageChops, ImageDraw
     except ImportError:
-        return "Pillow is not installed"
+        return "Pillow n'est pas installé"
     if not old_png or not Path(old_png).exists():
-        return "no frame beside the base"
+        return "pas d'image à côté de la base"
     a, b = (Image.open(p).convert("RGB") for p in (old_png, new_png))
     if a.size != b.size:
-        return "the two frames differ in size"
+        return "les deux images n'ont pas la même taille"
 
     def pixels(clip, covers):
         x, y, w, h = clip
@@ -272,7 +278,10 @@ def element(ident, node, crop, frame, changed=False):
                 style.append("box-shadow:%s %s %s %s" % (px(shadow["x"]), px(shadow["y"]), px(shadow["size"]), shadow["color"]))
         if node["rebuilt"] and node["text"]:
             inner = text_span(node, box["pad"] if box else [0, 0, 0, 0], widths)
-    hit = crop or redrawn(node) or (game_drawn(node) or node["custom_draw"]) and not node["behind"]
+    # A container whose look is a stylebox (a sheet, a pane, a tile) is a target too, page without a
+    # bare frame included: else a click on a tile goes through to the map and the comment anchors on
+    # #stage. Its children come later in the DOM, so their text and drawn leaves still win.
+    hit = crop or redrawn(node) or (game_drawn(node) or node["custom_draw"] or paints_box(node.get("box"))) and not node["behind"]
     title = " · ".join(p for p in (ident, node["script"].rsplit("/", 1)[-1] or node["class"], node["text"][:80]) if p)
     # The four attributes come first: a comment thread quotes the opening tag, and paths run long.
     return '<div id="%s" data-comment-target data-script="%s" data-node="%s" class="n%s" title="%s" style="%s">%s</div>' % (
@@ -301,29 +310,34 @@ def text_span(node, pad, widths):
 def base_label(base):
     """'commit abc' when the base knows its commit, else the file or folder it was read from."""
     commit = base.get("commit")
-    return "commit %s" % commit if commit not in (None, "", "unknown") else base.get("source", "an earlier dump")
+    return "commit %s" % commit if commit not in (None, "", "unknown") else base.get("source", "une capture antérieure")
+
+
+def count(n, word):
+    """'1 encadré', '0 retiré', '3 encadrés': French keeps 0 and 1 singular."""
+    return "%d %s%s" % (n, word, "" if n <= 1 else "s")
 
 
 def summary(numbered, marks, removed, since):
     if since is None:
-        return "First version, nothing to compare."
+        return "Première version, rien à comparer."
     since = html.escape(since)
     if not marks and not removed:
-        return "Nothing changed since %s." % since
+        return "Rien n'a changé depuis %s." % since
     def few(items, what):
         # A moved container moves every node in it: the outlines show them all, the header a few.
-        return items[:LISTED] + (["%d more %s" % (len(items) - LISTED, what)] if len(items) > LISTED else [])
+        return items[:LISTED] + (["%s de plus" % count(len(items) - LISTED, what)] if len(items) > LISTED else [])
 
-    parts = few(["%s %s" % (ident, "/".join(marks[node["path"], node["script"]])) for ident, node in numbered
-                 if (node["path"], node["script"]) in marks], "outlined")
+    parts = few(["%s %s" % (ident, "/".join(KINDS[k] for k in marks[node["path"], node["script"]])) for ident, node in numbered
+                 if (node["path"], node["script"]) in marks], "encadré")
     # An auto name (@Label@1779) tells a reader nothing; the text it showed does.
-    parts += few(["removed %s (%s)" % ('"%s"' % " ".join(n["text"].split())[:40] if n["text"] else n["path"].rsplit("/", 1)[-1],
-                                       n["script"].rsplit("/", 1)[-1] or n["class"]) for n in removed], "removed")
-    return "Changed since %s (%d outlined, %d removed): %s." % (
-        since, len(marks), len(removed), html.escape(", ".join(parts)))
+    parts += few(["retiré %s (%s)" % ("«" + NB + " ".join(n["text"].split())[:40] + NB + "»" if n["text"] else n["path"].rsplit("/", 1)[-1],
+                                      n["script"].rsplit("/", 1)[-1] or n["class"]) for n in removed], "retiré")
+    return "Changements depuis %s (%s, %s)%s: %s." % (
+        since, count(len(marks), "encadré"), count(len(removed), "retiré"), NB, html.escape(", ".join(parts)))
 
 
-def page(dump, prefix, state, commit, frame, bare=None, font="", base=None, pixels="no frames given"):
+def page(dump, prefix, state, commit, frame, bare=None, font="", base=None, pixels="aucune image donnée"):
     """base: the earlier dump to mark changes against, None for a first version. pixels: frame_compare()'s
     test over the two captures, or the reason drawn content was not compared (said in the header)."""
     nodes = dump["nodes"] if bare else [dict(node, rebuilt=False) for node in dump["nodes"]]
@@ -335,7 +349,8 @@ def page(dump, prefix, state, commit, frame, bare=None, font="", base=None, pixe
     if base is not None and nodes and base["nodes"] and (
             (base.get("width"), base.get("height")) != (dump["width"], dump["height"])
             or paired < SAME_SCREEN * min(len(nodes), len(base["nodes"]))):
-        warning = "Is %s the same screen? %d of %d nodes pair, %sx%s against %sx%s. " % (
+        warning = "Même écran que %s" + NB + "? Nœuds appariés" + NB + ": %d sur %d, %sx%s contre %sx%s. "
+        warning = warning % (
             since, paired, len(nodes), base.get("width"), base.get("height"), dump["width"], dump["height"])
     numbered = [("%s%d" % (prefix, i + 1), node) for i, node in enumerate(nodes)]
     # Godot draws by canvas layer, then z, then tree order; sorted() keeps the tree order.
@@ -343,32 +358,33 @@ def page(dump, prefix, state, commit, frame, bare=None, font="", base=None, pixe
     note, compared = "", set()
     if base is not None and callable(pixels):
         compared = drawn_changes(numbered, marks, removed, pairs, pixels)
-        # Which ones: the table's last column says "by picture" on each.
-        note = " %d drawn node%s compared by picture (marked in the table)." % (len(compared), "" if len(compared) == 1 else "s")
+        # Which ones: the table's last column says "à l'image" on each.
+        note = " Nœuds dessinés comparés à l'image" + NB + ": %d (marqués dans le tableau)." % len(compared)
     elif base is not None:
         # Never an unqualified "Nothing changed": a chart can be redrawn with every field the same.
-        note = " Drawn content (charts, sliders, images) was not compared: %s." % pixels
+        note = " Le contenu dessiné (graphiques, curseurs, images) n'a pas été comparé" + NB + ": %s." % pixels
     cut = crops([node for _, node in numbered])
     listed = sorted(numbered, key=lambda pair: int(pair[0][len(prefix):]))
     frame, bare = html.escape(frame), html.escape(bare or frame)
-    out = ['<meta charset="utf-8"><title>%s critique</title>' % html.escape(state.split(",")[0]),
+    out = ['<meta charset="utf-8"><title>Critique · %s</title>' % html.escape(state.split(",")[0]),
            "<style>%s</style>" % (CSS % {"w": dump["width"], "h": dump["height"], "frame": frame, "bare": bare, "font": font}),
-           '<input type="checkbox" id="what" checked><label for="what">What changed</label>',
-           '<input type="checkbox" id="game"><label for="game">Game frame</label>',
-           "".join('<input type="radio" name="zoom" id="z%s"%s><label for="z%s">%s%%</label>'
-                   % (z, " checked" if z == 75 else "", z, z) for z in (50, 75, 100)),
-           "<header>%s · commit %s · hover shows the id, a comment quotes the node and its script</header>"
+           '<input type="checkbox" id="what" checked><label for="what">Ce qui a changé</label>',
+           '<input type="checkbox" id="game"><label for="game">Image du jeu</label>',
+           "".join('<input type="radio" name="zoom" id="z%s"%s><label for="z%s">%s%s%%</label>'
+                   % (z, " checked" if z == 75 else "", z, z, NB) for z in (50, 75, 100)),
+           "<header>%s · commit %s · le survol montre l'identifiant, un commentaire cite le nœud et son script</header>"
            % (html.escape(state), html.escape(commit)),
-           '<header class="changes">%s%s%s</header>' % (html.escape(warning), summary(listed, marks, removed, since),
-                                                       html.escape(note)),
+           '<header class="changes">%s%s%s</header>' % (html.escape(warning, False), summary(listed, marks, removed, since),
+                                                       html.escape(note, False)),
            '<div class="scroll"><div id="stage">']
     out += [element(ident, node, i in cut, frame, (node["path"], node["script"]) in marks)
             for i, (ident, node) in enumerate(numbered)]
     out.append("</div></div><table>")
+    out.append("<tr><th>Id</th><th>Classe</th><th>Script</th><th>Texte</th><th>Chemin</th><th>Comparé</th></tr>")
     for ident, node in listed:
         out.append("<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (ident, *(
             html.escape(v) for v in (node["class"], node["script"], node["text"], node["path"])),
-            "by picture" if (node["path"], node["script"]) in compared else ""))
+            "à l'image" if (node["path"], node["script"]) in compared else ""))
     out.append("</table>")
     return "\n".join(out)
 
@@ -400,11 +416,22 @@ def selftest():
     assert "url(f.png) -10px -50px" in tags["B4"], "a barely covered slider is cut from the frame"
     assert "url(f.png)" not in tags["B1"] and 'class="n"' in tags["B1"], "a covered map stays in the base, clickable"
     assert 'class="n pass"' in tags["B5"], "a container that draws nothing lets the click through"
+    # A sheet (a PanelContainer with a Plate stylebox) is a comment target on a page without a bare
+    # frame too, where nothing is rebuilt: the author's click on a tile anchored on #stage before.
+    plate = node("/root/Sheet", "PanelContainer", [0, 0, 50, 50], rebuilt=False, variation="Plate",
+                 box={"bg": "rgba(30,30,30,1.000)", "border": "", "widths": [0, 0, 0, 0], "radii": [0, 0, 0, 0],
+                      "pad": [0, 0, 0, 0]})
+    assert ' class="n"' in element("S1", plate, False, "f.png"), "a sheet lets the click through"
+    assert ' class="n pass"' in element("S2", dict(plate, behind=True), False, "f.png"), "show_behind_parent stays pass"
+    assert ' class="n pass"' in element("S3", dict(plate, box=dict(plate["box"], bg="")), False, "f.png"), \
+        "a stylebox that paints nothing stays pass"
     only = page(dump, "B", "s", "c", "f.png")
     assert "b.png" not in only and "&lt;</span>" not in only, "without a bare frame nothing is redrawn"
     assert 'id="B2" data-comment-target' in only and "url(f.png) -10px -10px" in only
-    assert "First version, nothing to compare." in out and " chg" not in out
-    assert '<input type="checkbox" id="what" checked>' in out, "the What changed box is on by default"
+    assert "Première version, rien à comparer." in out and " chg" not in out
+    assert '<input type="checkbox" id="what" checked><label for="what">Ce qui a changé</label>' in out, "on by default"
+    assert '<input type="radio" name="zoom" id="z75" checked><label for="z75">75\u00a0%</label>' in out, "75 % by default"
+    assert out.count(" checked>") == 2 and "<th>Chemin</th>" in out
     # The fixture pair: one label retexted, one box moved, one node new, one removed, one nudged by rounding,
     # one restyled, and one whose auto name drifted (@Label@5 -> @Label@6) with nothing else changed.
     gone = node("/root/Gone", "Label", [0, 90, 9, 9], text="bye", index_path=[9], **label)
@@ -416,8 +443,9 @@ def selftest():
     diff = page(new, "B", "s", "c", "f.png", "b.png", base=old)
     tags = {line.split('"')[1]: line for line in diff.splitlines() if line.startswith("<div id=")}
     assert [i for i, tag in tags.items() if " chg" in tag] == ["B3", "B4", "B6", "B7"], "B5 moved 2 px, B8 renamed: no change"
-    assert 'Changed since commit abc (4 outlined, 1 removed): B3 text, B4 moved, B6 restyled, B7 new, removed &quot;bye&quot; (a.gd).' in diff
-    assert "same screen" not in diff
+    assert ("Changements depuis commit abc (4 encadrés, 1 retiré)\u00a0: B3 texte, B4 déplacé, B6 restylé, B7 nouveau, "
+            "retiré «\u00a0bye\u00a0» (a.gd).") in diff
+    assert "Même écran" not in diff
     assert predates([{"path": "/a"}]) and not predates(new["nodes"]), "an old dump on either side is refused"
     # A named node retexted and restyled after a sibling went in before it: still the same node, not new +
     # removed. A box filled another colour and a label resized in place, both with the variation unchanged.
@@ -427,25 +455,26 @@ def selftest():
     shifted[2] = dict(shifted[2], color="rgba(9,9,9,1.000)")
     moved = page(dict(dump, nodes=[node("/root/First", "Label", [0, 0, 5, 5], text="x", index_path=[0], **label)] + shifted),
                  "B", "s", "c", "f.png", "b.png", base={"nodes": nodes, "width": 100, "height": 100})
-    assert "Changed since an earlier dump (4 outlined, 0 removed): B1 new, B3 resized, B4 restyled, B7 text/restyled." in moved
+    assert ("Changements depuis une capture antérieure (4 encadrés, 0 retiré)\u00a0: B1 nouveau, B3 redimensionné, "
+            "B4 restylé, B7 texte/restylé.") in moved
     many = page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": [], "commit": "unknown", "source": "PAGE_DIR"})
-    assert "Changed since PAGE_DIR (8 outlined, 0 removed)" in many and "B8 new" in many
+    assert "Changements depuis PAGE_DIR (8 encadrés, 0 retiré)" in many and "B8 nouveau" in many
     other = [node("/root/@X@%d" % i, "Label", [0, 0, 1, 1], text="t%d" % i, index_path=[50 + i], **label) for i in range(8)]
-    assert "Is commit z the same screen? 2 of 8 nodes pair, 100x100 against 100x100." in page(
+    assert "Même écran que commit z\u00a0? Nœuds appariés\u00a0: 2 sur 8, 100x100 contre 100x100." in page(
         new, "B", "s", "c", "f.png", "b.png", base={"nodes": other[:6] + nodes[:2], "commit": "z", "width": 100, "height": 100})
-    assert "Is commit z the same screen? 8 of 8 nodes pair, 50x100 against 100x100." in page(
+    assert "Même écran que commit z\u00a0? Nœuds appariés\u00a0: 8 sur 8, 50x100 contre 100x100." in page(
         new, "B", "s", "c", "f.png", "b.png", base=dict(new, commit="z", width=50))
     global LISTED
     LISTED, kept = 2, LISTED
     try:
-        assert "B1 new, B2 new, 6 more outlined." in page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": []})
-        assert "Changed since an earlier dump" in page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": []})
+        assert "B1 nouveau, B2 nouveau, 6 encadrés de plus." in page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": []})
+        assert "Changements depuis une capture antérieure" in page(new, "B", "s", "c", "f.png", "b.png", base={"nodes": []})
     finally:
         LISTED = kept
     again = page(new, "B", "s", "c", "f.png", "b.png", base=dict(new, commit="c"))
-    assert "Nothing changed since commit c." in again and " chg" not in again
-    assert "Drawn content (charts, sliders, images) was not compared: Pillow is not installed." in page(
-        new, "B", "s", "c", "f.png", "b.png", base=dict(new, commit="c"), pixels="Pillow is not installed")
+    assert "Rien n'a changé depuis commit c." in again and " chg" not in again
+    assert "Le contenu dessiné (graphiques, curseurs, images) n'a pas été comparé\u00a0: Pillow n'est pas installé." in page(
+        new, "B", "s", "c", "f.png", "b.png", base=dict(new, commit="c"), pixels="Pillow n'est pas installé")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         # Through main(): an old-format MAIN dump is refused even when the base is current.
@@ -472,21 +501,22 @@ def selftest():
             plain = frame("a.png")
             # The slider B4 redrawn where nothing lies over it: outlined. Under the badge B6 drawn later: not.
             slid = page(dump, "B", "s", "c", "f.png", "b.png", base=same, pixels=frame_compare(plain, frame("b.png", (30, 55))))
-            assert "Changed since commit c (1 outlined, 0 removed): B4 drawn. 2 drawn nodes compared by picture" in slid
-            assert "not compared" not in slid and slid.count("<td>by picture</td>") == 2, "the map B1 and the slider B4"
-            assert "<td>/root/Slider</td><td>by picture</td>" in slid and "<td>/root/Next</td><td></td>" in slid
+            assert ("Changements depuis commit c (1 encadré, 0 retiré)\u00a0: B4 redessiné. "
+                    "Nœuds dessinés comparés à l'image\u00a0: 2") in slid
+            assert "pas été comparé" not in slid and slid.count("<td>à l'image</td>") == 2, "the map B1 and the slider B4"
+            assert "<td>/root/Slider</td><td>à l'image</td>" in slid and "<td>/root/Next</td><td></td>" in slid
             under = page(dump, "B", "s", "c", "f.png", "b.png", base=same, pixels=frame_compare(plain, frame("c.png", (11, 51))))
-            assert "Nothing changed since commit c." in under and " chg" not in under
-            assert "B1 drawn" in page(dump, "B", "s", "c", "f.png", "b.png", base=same,
+            assert "Rien n'a changé depuis commit c." in under and " chg" not in under
+            assert "B1 redessiné" in page(dump, "B", "s", "c", "f.png", "b.png", base=same,
                                       pixels=frame_compare(plain, frame("d.png", (90, 90)))), "the map where it shows"
             noise = Image.open(plain)
             noise.putpixel((90, 90), (21, 21, 21))
             noise.save(tmp / "e.png")
-            assert "Nothing changed" in page(dump, "B", "s", "c", "f.png", "b.png", base=same,
+            assert "Rien n'a changé" in page(dump, "B", "s", "c", "f.png", "b.png", base=same,
                                              pixels=frame_compare(plain, tmp / "e.png")), "one level is render noise"
-            assert frame_compare(tmp / "none.png", plain) == "no frame beside the base"
+            assert frame_compare(tmp / "none.png", plain) == "pas d'image à côté de la base"
             Image.new("RGB", (50, 50)).save(tmp / "small.png")
-            assert frame_compare(tmp / "small.png", plain) == "the two frames differ in size"
+            assert frame_compare(tmp / "small.png", plain) == "les deux images n'ont pas la même taille"
             # Through main(): the first run's folder, with its frame, is the second run's base.
             for name, image in (("one", plain), ("two", tmp / "b.png")):
                 (tmp / (name + ".json")).write_text(json.dumps(dump))
@@ -494,7 +524,7 @@ def selftest():
             main([str(tmp / "one.json"), "--out", str(tmp / "p1"), "--commit", "abc"])
             main([str(tmp / "two.json"), "--out", str(tmp / "p2"), "--base", str(tmp / "p1")])
             second = (tmp / "p2" / "index.html").read_text(encoding="utf-8")
-            assert "Changed since commit abc (1 outlined, 0 removed): T4 drawn." in second, second[-600:]
+            assert "Changements depuis commit abc (1 encadré, 0 retiré)\u00a0: T4 redessiné." in second, second[-600:]
     print("panel_page selftest ok")
 
 
