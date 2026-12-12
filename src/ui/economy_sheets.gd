@@ -32,8 +32,8 @@ static func sheet(parent: Control, state, spec: Dictionary, extra := {}) -> VBox
 	var entries := ChartSeries.last(state, POINTS)
 	var values := ChartSeries.values(entries, String(spec["key"]))
 	var months := ChartSeries.months(entries)
-	if values.is_empty() and extra.has("fan"):
-		# The first day has no history yet: today's own figure is the fan's one point.
+	if values.is_empty():
+		# The first day has no history yet: today's own figure is the one point, with or without a fan.
 		values = PackedFloat64Array([today(state.player(), String(spec["key"]))])
 		months = [[int(state.year), int(state.month)]]
 	var shown := Strings.t(String(spec["name"]))  # i18n: row-ok SHEETS' names are msgids

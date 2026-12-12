@@ -98,8 +98,8 @@ static func points(values: PackedFloat64Array, plot: Rect2, range: Vector2, slot
 
 
 func has_line() -> bool:
-	if not _fan.is_empty() and not _series.is_empty() and (_series[0]["values"] as PackedFloat64Array).size() >= 1:
-		return true  # the opening: today's point, then the fan
+	if (not _fan.is_empty() or _dot != "") and not _series.is_empty() and (_series[0]["values"] as PackedFloat64Array).size() >= 1:
+		return true  # today's point alone: the fan goes on from it at the opening, its figure stands beside it meanwhile
 	for s in _series:
 		if (s["values"] as PackedFloat64Array).size() >= 2:
 			return true
@@ -126,7 +126,7 @@ func _count() -> int:
 
 ## The empty slots left of the first month while the history is shorter than the window: the line grows leftward.
 func _skip() -> int:
-	return maxi(_past + 1 - _count(), 0) if not _fan.is_empty() else 0
+	return maxi(_past + 1 - _count(), 0) if not _fan.is_empty() or _dot != "" else 0
 
 
 ## The fan in plot pixels: today's point, and the range's two ends at the vote's month (the plot's right edge).
@@ -244,7 +244,7 @@ func _draw() -> void:
 	_draw_ref(plot, span)
 	for i in _series.size():
 		var values: PackedFloat64Array = _series[i]["values"]
-		if values.size() < 1 or (values.size() < 2 and _fan.is_empty()):
+		if values.size() < 1 or (values.size() < 2 and _fan.is_empty() and _dot == ""):
 			continue
 		var color: Color = UiTheme.TEXT if _ink and _series.size() == 1 else ChartStyle.SERIES[mini(i, ChartStyle.SERIES.size() - 1)]
 		var pts := points(values, plot, _range, _slots(), _skip())

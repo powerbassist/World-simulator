@@ -24,6 +24,7 @@ const ControlStyle = preload("res://src/ui/control_style.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const ChartBars = preload("res://src/ui/chart_bars.gd")
 const EconomySheets = preload("res://src/ui/economy_sheets.gd")
+const ChartLine = preload("res://src/ui/chart_line.gd")
 
 const TERMS := ["trend", "gap", "demand", "external", "coercion", "firm", "regulation", "unrest",
 	"cycle", "inflation", "energy", "process", "clamp"]
@@ -326,7 +327,7 @@ func _check_your_decisions_door() -> void:
 		_fail("the Your decisions row has no door when nothing is in force")
 
 
-## Every door on the page asks for its own screen, and the page's one filled button is the vote sheet's (the Economy spec, R2).
+## Every door on the page asks for its own screen, and the one filled button stands in the workspace's header (R2).
 func _check_page_doors() -> void:
 	_asked.clear()
 	var doors: Array = _panel.find_children("*", "Button", true, false).filter(
@@ -346,11 +347,12 @@ func _check_page_doors() -> void:
 	var inflation := _find(_panel, func(n: Node) -> bool: return n is Label and n.text == "Inflation")
 	if inflation == null or _find(inflation.get_parent(), func(n: Node) -> bool: return n is Button) != null:
 		_fail("the Inflation row is missing or has a door")
-	# One filled button, the vote sheet's (R2), and it opens the finance bill's screen.
-	var filled: Array = _panel.find_children("*", "Button", true, false).filter(
-		func(b: Node) -> bool: return not b.is_queued_for_deletion() and b.theme_type_variation == UiTheme.PRIMARY)
-	if filled.size() != 1:
-		_fail("the page carries %d filled buttons, not one" % filled.size())
+	# One filled button, the header's (R2: header_action()), none in the page; it opens the finance bill's screen.
+	var is_filled := func(b: Node) -> bool: return not b.is_queued_for_deletion() and b.theme_type_variation == UiTheme.PRIMARY
+	var inside: Array = _panel.find_children("*", "Button", true, false).filter(is_filled)
+	var filled: Array = _panel.header_action().find_children("*", "Button", true, false).filter(is_filled)
+	if not inside.is_empty() or filled.size() != 1:
+		_fail("%d filled buttons in the page and %d in the header, not none and one" % [inside.size(), filled.size()])
 	else:
 		_asked.clear()
 		filled[0].pressed.emit()
@@ -367,7 +369,7 @@ func _check_sheet_doors() -> void:
 		EconomySheets.sheet(host, _state, spec)
 		var doors: Array = host.find_children("*", "Button", true, false).filter(
 			func(b: Node) -> bool: return b.theme_type_variation == ControlStyle.DOOR)
-		# F3: a chart sheet's figures share the vote sheet's button; it has no door of its own.
+		# F3: a chart sheet has no door of its own; the header's button serves all three.
 		if not doors.is_empty():
 			_fail("the %s sheet has %d doors, not none" % [spec["key"], doors.size()])
 		host.queue_free()
@@ -413,20 +415,27 @@ func _months_of(history: Array) -> void:
 
 
 ## With a chart line drawn the figure is on the chart; with none it is only in the column.
-## The page says each figure once: unemployment and debt are on their chart sheet's title, in the history or without it,
-## and never again as a caption or a sentence under the sheets (R1 of the Economy spec).
+## The page says each figure once: unemployment and debt are beside today's dot on their charts, in the history or without
+## it, and never again as a caption or a sentence under the sheets (R1 of the Economy spec).
 func _check_said_once() -> void:
 	var ns = _panel.get("_state").player()
 	var words := "\n" + _words(_panel)
 	for sentence in ["\nunemployment\n", "\nDebt %s%% of GDP." % Num.f(ns.debt_to_gdp_pct(), 1)]:
 		if words.contains(sentence):
 			_fail("'%s' is said again under the chart sheets" % sentence.strip_edges())
-	# The positive half: each figure stands once, under its range on the vote sheet (F3: no figure in a chart's title).
+	# The positive half: each figure is drawn beside today's dot (has_line: _draw returns early without it), in no Label.
+	var drawn: Array = _panel.find_children("*", "Control", true, false).filter(
+		func(c: Node) -> bool: return c is ChartLine and not c.is_queued_for_deletion() and c.has_line())
+	# Without a fan too, today keeps the right end of the past's room: one point is not drawn at the left edge.
+	for chart in drawn:
+		if chart._fan.is_empty() and chart._slots() != chart._past + 1:
+			_fail("a chart without a fan lays %d slots, not %d" % [chart._slots(), chart._past + 1])
 	for figure in ["%s%%" % Num.f(ns.unemployment_pct, 2), "%s%%" % Num.f(ns.debt_to_gdp_pct(), 1)]:
 		var said: Array = _panel.find_children("*", "Label", true, false).filter(
 			func(l: Node) -> bool: return not l.is_queued_for_deletion() and l.text.contains(figure))
-		if said.size() != 1:
-			_fail("%s is printed %d times, not once" % [figure, said.size()])
+		var dots := drawn.filter(func(c: Node) -> bool: return c._dot == figure).size()
+		if dots != 1 or not said.is_empty():
+			_fail("%s is drawn on %d dots and %d labels, not on one dot alone" % [figure, dots, said.size()])
 
 
 ## The keyboard on the first door of the sheets of rows, then the page rebuilds them (a month ticked).

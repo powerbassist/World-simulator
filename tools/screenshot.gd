@@ -298,6 +298,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-vote now
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-vote last
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open economy --economy-vote opening
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open economy --economy-vote opening --forecast-computing
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill drafted
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill tabled
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --unrest --open economy
@@ -566,7 +567,7 @@ var _open := ""
 ## before it lands. --month-closing photographs a month mid-close, the clock
 ## held across frames (src/ui/month_runner.gd).
 var _forecast_computing := false
-## R2 (the Economy page's vote sheet): --economy-vote beyond | now | last | opening moves the vote's date (beyond the
+## R2 (the Economy page's header state): --economy-vote beyond | now | last | opening moves the vote's date (beyond the
 ## forecast, this month), makes the term the last, or leaves one month of history; unset, the vote is where the game puts it.
 var _economy_vote := ""
 ## R3: --economy-bill drafted | tabled puts a finance bill on the player's table, through the Finances page's draft.

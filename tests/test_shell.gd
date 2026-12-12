@@ -295,7 +295,9 @@ func _check_the_sidebar_returns_to_economy() -> void:
 		windows.open("economy")
 		panel.find_child("Charts", true, false)._process(0.0)
 		panel._refresh()
-		var buttons: Array = panel.find_children("*", "Button", true, false).filter(
+		# The filled button stands in the workspace's header (R2), the doors in the page.
+		var from: Node = windows.dock().get_child(0) if look == UiTheme.PRIMARY else panel
+		var buttons: Array = from.find_children("*", "Button", true, false).filter(
 			func(b: Node) -> bool: return not b.is_queued_for_deletion() and b.theme_type_variation == look)
 		if buttons.is_empty():
 			_fail("Economy shows no %s button" % look)
