@@ -51,10 +51,13 @@ static func answer(state, loader, ns, row: Dictionary) -> Dictionary:
 ## {units: Callables to run in order, result: filled by the last}. `row` is a line's bill
 ## row (LineDraft.row()); refused (Lines.refusal), there are no units and the result is
 ## {ok: false, refusal}. Otherwise {ok: true, openings: [{months, sections (indices),
-## worth_pct, growth_pct, pairs: [{from, to, before_h, after_h}], offset: {} or {pct,
-## works}}]}, in opening order. worth_pct is what the opening adds to the nation's lines'
-## worth (after the clamp), growth_pct what it buys a year once open (after the offset);
-## offset is there when the rail works cut it. pairs: both regions in the line's nations,
+## worth_pct, growth_pct, total_pct, pairs: [{from, to, before_h, after_h}], offset: {} or
+## {pct, works}}]}, in opening order. worth_pct is what the opening adds to the nation's
+## lines' worth (after the clamp), growth_pct what it buys a year once open (after the
+## offset, at that month's rail works), total_pct what all the nation's lines pay once it
+## is open: the figure the economy reads, which a rail work completing between two
+## openings lowers, so the growths' sum is not it; offset is there when the rail works cut
+## the opening. pairs: both regions in the line's nations,
 ## sorted, each one whose hours drop at that opening.
 static func start(state, loader, ns, row: Dictionary) -> Dictionary:
 	var refusal := Lines.refusal(ns, row)
@@ -70,7 +73,11 @@ static func start(state, loader, ns, row: Dictionary) -> Dictionary:
 	var base: Dictionary = state.region_graph
 	var old: Array = base.get("lines", [])
 	var graph := base
-	var plan := {}
+	# The live table, held: the last unit reads the base through it, so a month that installs
+	# another graph while the units run (S3c spreads them over frames) is not undone by a
+	# rebuild of this one. Net.plan() below needs it cached, which this read also ensures.
+	var plan := Net.table(base)
+	var base_plan := plan
 	var steps: Array = []
 	var units: Array = []
 	for m in months:
@@ -95,19 +102,25 @@ static func start(state, loader, ns, row: Dictionary) -> Dictionary:
 			old = rows
 		steps.append(step)
 	var result := {}
-	units.append(func() -> void: result.merge(_answer(state, loader, ns, base, steps, _regions(state, ns, q))))
+	units.append(func() -> void: result.merge(_answer(state, loader, ns, base, base_plan, steps, _regions(state, ns, q))))
 	return {"units": units, "result": result}
 
 
-static func _answer(state, loader, ns, base: Dictionary, steps: Array, regions: Array) -> Dictionary:
+static func _answer(state, loader, ns, base: Dictionary, base_plan: Dictionary, steps: Array, regions: Array) -> Dictionary:
 	var works := Projects.rail_works(ns, loader)
 	var worth: float = ns.line_worth_pct
 	var was_graph := base
-	var was_plan := {}
+	var was_plan := base_plan
 	var openings: Array = []
 	for step in steps:
+		var rail := 0.0
+		var paid_by: Array = []
+		for w in works:
+			if bool(w["done"]) or int(w["months_left"]) <= int(step["months"]):
+				rail += float(w["pct"])
+				paid_by.append(w["id"])
 		var o := {"months": step["months"], "sections": step["sections"], "worth_pct": 0.0, "growth_pct": 0.0,
-			"pairs": [], "offset": {}}
+			"total_pct": maxf(0.0, worth - rail), "pairs": [], "offset": {}}
 		openings.append(o)
 		if is_same(step["graph"], was_graph):
 			continue  # this opening links nothing new: the graph, and every figure, as before
@@ -116,17 +129,12 @@ static func _answer(state, loader, ns, base: Dictionary, steps: Array, regions: 
 			var add := float(LinePayoff.gain(by_nation[ns.id], LinePayoff.read(was_graph, by_nation, was_plan)[ns.id],
 				LinePayoff.read(step["graph"], by_nation, step["plan"])[ns.id])["add"])
 			if add > 0.0:
-				var rail := 0.0
-				var paid_by: Array = []
-				for w in works:
-					if bool(w["done"]) or int(w["months_left"]) <= int(step["months"]):
-						rail += float(w["pct"])
-						paid_by.append(w["id"])
 				var now := LinePayoff.next_worth(worth, add)
 				o["worth_pct"] = now - worth
 				o["growth_pct"] = maxf(0.0, now - rail) - maxf(0.0, worth - rail)
 				if float(o["growth_pct"]) < float(o["worth_pct"]):
 					o["offset"] = {"pct": rail, "works": paid_by}
+				o["total_pct"] = maxf(0.0, now - rail)
 				worth = now
 		for i in regions.size():
 			for j in range(i + 1, regions.size()):

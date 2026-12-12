@@ -262,6 +262,13 @@ static func raw_potential(graph: Dictionary, weights: Dictionary, p: Dictionary 
 	return out
 
 
+## S3b-2: `graph`'s cached tables as a plan()-shaped {rows, foreign}, built if missing, for
+## raw_potential()'s and hours_between()'s `p`: a reader holding it can read `graph` later,
+## after the caches moved on, without rebuilding them for it (install() swaps, never writes).
+static func table(graph: Dictionary) -> Dictionary:
+	return {"rows": _distance_rows(graph), "foreign": _foreign_part(graph)}
+
+
 ## One region's row of the distance table -- V5.1-0a. The warmed table's row
 ## when it holds one, else distances_from() itself: the same floats either way,
 ## since the table IS distances_from() row by row. Industry's relocation read

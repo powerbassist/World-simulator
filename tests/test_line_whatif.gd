@@ -33,8 +33,10 @@ func _init() -> void:
 		return
 	_test_the_answer_is_what_the_month_pays()
 	_test_nothing_is_written()
+	_test_a_month_between_the_units_keeps_its_table()
 	_test_a_line_that_saves_no_time_buys_nothing()
 	_test_the_spine_offsets_with_its_reason()
+	_test_a_spine_completing_between_openings_lowers_the_total()
 	_test_a_refused_row_has_no_answer()
 	_finish()
 
@@ -99,6 +101,8 @@ func _test_the_answer_is_what_the_month_pays() -> void:
 		if float(o["worth_pct"]) != ns.line_worth_pct - worth or float(o["growth_pct"]) != ns.line_potential_target_pct - target:
 			_fail("opening %d: the what-if buys %s (worth %s), the month %s (worth %s)" % [k, o["growth_pct"], o["worth_pct"],
 				ns.line_potential_target_pct - target, ns.line_worth_pct - worth])
+		if float(o["total_pct"]) != ns.line_potential_target_pct:
+			_fail("opening %d: the what-if's total %s, the month's target %s" % [k, o["total_pct"], ns.line_potential_target_pct])
 		if float(o["growth_pct"]) <= 0.0:
 			_fail("opening %d buys nothing: the test no longer reads a paying line" % k)
 		worth = ns.line_worth_pct
@@ -140,6 +144,30 @@ func _test_nothing_is_written() -> void:
 	if not is_same(Net._matrix_rows, table) or not is_same(Net._foreign_rows, foreign) \
 			or not is_same(Net._matrix_graph, graph) or not is_same(Net._foreign_graph, graph):
 		_fail("the what-if moved or rebuilt the network's cached table")
+
+
+## S3c runs the units a frame apart: a month that installs another graph meanwhile (a
+## register line's section opening) must keep its table; the what-if's last unit reads the
+## base through the table it held, never by rebuilding the old graph's (pass 1 on #581).
+func _test_a_month_between_the_units_keeps_its_table() -> void:
+	var state = _game()
+	var job: Dictionary = LineWhatIf.start(state, _loader, state.player(),
+		_row("high_speed", ["FRI_bordeaux", "FRJ_toulouse"], [245.0]))
+	var graph: Dictionary = state.region_graph
+	var row := _row("high_speed", ["FR1_paris", "FRJ_toulouse"], [680.0])
+	row["quote"] = UnitPrice.quote(state, state.player(), _loader, row)
+	var p: Dictionary = UnitBuild.open(state, state.player(), _loader, row)
+	p["sections"][0]["state"] = LK.SECTION_DONE
+	LineLinks.relink(state, _loader)
+	if is_same(state.region_graph, graph):
+		_fail("Paris-Toulouse open installed no graph: the test no longer reads a month between the units")
+	var live: Dictionary = Net._matrix_rows
+	for unit in job["units"]:
+		(unit as Callable).call()
+	if not bool(job["result"].get("ok", false)):
+		_fail("the what-if run across a month answered %s" % [job["result"]])
+	if not is_same(Net._matrix_rows, live) or not is_same(Net._matrix_graph, state.region_graph):
+		_fail("the what-if's last unit rebuilt the old graph's table over the month's")
 
 
 ## Property 2's control: Paris-Lyon by slow rail over 3 000 km shortens no trip, so its
@@ -185,6 +213,26 @@ func _test_the_spine_offsets_with_its_reason() -> void:
 				_fail("Spine %s: the line answered %s, not %s with the Spine's reason" % [c[0], o, want])
 		elif float(o["growth_pct"]) != add or not offset.is_empty():
 			_fail("Spine %s: the line answered %s, not its whole %s" % [c[0], o, add])
+
+
+## A running Spine that completes between the two openings: the first opening's total is
+## the lines' whole worth, the second's the part above the Spine, so the growths' sum is not
+## the total and total_pct carries what the economy reads.
+func _test_a_spine_completing_between_openings_lowers_the_total() -> void:
+	var state = _game()
+	var ns = state.player()
+	var spine := float(Projects.terms_of(_loader, SPINE)["potential_growth_pct"])
+	var row := _row("high_speed", ["FRI_bordeaux", "FRJ_toulouse", "FRL_marseille"], [245.0, 320.0])
+	var q: Dictionary = UnitPrice.quote(state, ns, _loader, row)
+	ns.line_worth_pct = 0.5
+	ns.projects = {SPINE: {"months_left": int(q["sections"][0]["build_months"]) + 1, "done": false}}
+	var o: Array = LineWhatIf.answer(state, _loader, ns, row)["openings"]
+	var first := 0.5 + float(o[0]["worth_pct"])
+	var second := first + float(o[1]["worth_pct"]) - spine
+	if float(o[0]["total_pct"]) != first or absf(float(o[1]["total_pct"]) - second) > 1e-12 \
+			or float(o[1]["growth_pct"]) != float(o[1]["worth_pct"]):
+		_fail("the Spine completing between openings: totals %s / %s, not %s / %s (growth %s)" % [
+			o[0]["total_pct"], o[1]["total_pct"], first, second, o[1]["growth_pct"]])
 
 
 func _test_a_refused_row_has_no_answer() -> void:
