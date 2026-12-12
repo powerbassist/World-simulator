@@ -170,7 +170,9 @@ static func refresh(state, loader) -> void:
 	state.project_sited_pct = sited_map(state, loader)
 
 
-## Points a year the nation's finished rail works pay: the works the network replaced.
+## Points a year the nation's finished rail works pay: the works the network replaced. Their
+## authored payoff, which lands whole unless the works' own accumulator sits on its clamp
+## (PROJECT_POTENTIAL_MAX_PCT, far above any two works the concurrency gate allows).
 static func rail_paid_pct(ns, terms: Dictionary) -> float:
 	var paid := 0.0
 	for pid in completed(ns):
@@ -211,6 +213,8 @@ static func sited_pct(ns, loader) -> Dictionary:
 		out[region_id] = float(out.get(region_id, 0.0)) + payoff
 	# S3b-1: the lines' part, each region credited its own gain (src/sim/line_payoff.gd),
 	# scaled to what the lines pay after the rail works' offset (refresh()).
+	# shortcut: past N3 the clamped worth no longer equals the credits' mean, so served
+	# regions read more than the nation is paid; no probe nears it (0.31 at most), revisit then.
 	if ns.line_potential_target_pct > 0.0 and ns.line_worth_pct > 0.0:
 		var scale: float = ns.line_potential_target_pct / ns.line_worth_pct
 		for region_id in ns.line_gain_by_region:

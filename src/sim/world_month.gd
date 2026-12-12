@@ -430,7 +430,10 @@ static func _step(month: Month, step: String) -> Array:
 			var relink := func() -> void:
 				var m = held.get_ref()
 				if m != null:
-					m.units.append_array(LineLinks.relink_units(state, loader))
+					# S3b-1: then what the lines pay, net of the rail work they replaced, in the
+					# install unit once the payoff is accrued (src/sim/line_payoff.gd).
+					m.units.append_array(LineLinks.relink_units(state, loader,
+						func() -> void: Projects.refresh(state, loader)))
 			return [programmes, relink]
 		# V5.3 a: the regional development funds, a month on, and their bill -- after
 		# Budget like Projects', so a fund opened this month bills next month (the

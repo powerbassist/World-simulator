@@ -46,6 +46,7 @@ func _init() -> void:
 	_test_only_an_opening_changes_it()
 	_test_every_nation_is_paid_its_own_gain()
 	_test_the_accumulator_is_clamped()
+	_test_the_month_pays_it()
 	_test_the_spine_is_never_paid_twice()
 	_test_a_completing_spine_offsets_in_its_month()
 	_test_the_economy_reads_it()
@@ -72,10 +73,11 @@ func _line(state, mode: String, stops: Array, km: Array, open: Array) -> Diction
 	return p
 
 
-## Bordeaux-Toulouse at high speed, open, relinked: N1's line.
+## Bordeaux-Toulouse at high speed, open, relinked and refreshed (WorldMonth's Units step).
 func _short(state) -> void:
 	_line(state, "high_speed", ["FRI_bordeaux", "FRJ_toulouse"], [245.0], [0])
 	LineLinks.relink(state, _loader)
+	Projects.refresh(state, _loader)
 
 
 func _paid_nowhere(state, why: String) -> void:
@@ -187,6 +189,21 @@ func _test_the_accumulator_is_clamped() -> void:
 	_short(state)
 	if state.player().line_worth_pct != LK.LINE_POTENTIAL_MAX_PCT:
 		_fail("the accumulator went to %.12f past its bound %s" % [state.player().line_worth_pct, LK.LINE_POTENTIAL_MAX_PCT])
+
+
+## In the game's own month: a line opened before the Units step is paid by that step and
+## the refresh it queues, so the economy's addend is set when the month closes.
+func _test_the_month_pays_it() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	var hook := func(step: String, after: bool, _report: Dictionary) -> void:
+		if step == "Units" and not after:
+			_line(state, "high_speed", ["FRI_bordeaux", "FRJ_toulouse"], [245.0], [0])
+	WorldMonth.tick_month(state, _loader, hook)
+	var ns = state.player()
+	if ns.line_worth_pct <= 0.0 or ns.line_potential_target_pct != ns.line_worth_pct:
+		_fail("a month with a section opening left worth %s, addend %s" % [ns.line_worth_pct, ns.line_potential_target_pct])
+	if float(state.project_sited_pct.get("FRA", {}).get("FRJ", 0.0)) <= 0.0:
+		_fail("the month placed nothing in FRJ: %s" % [state.project_sited_pct.get("FRA", {})])
 
 
 ## Section 3's three cases on Projects.refresh(), worth 0.5 against the Spine's 0.30: the
