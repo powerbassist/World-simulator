@@ -23,6 +23,7 @@ const Num = preload("res://src/ui/num.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const EconomyVote = preload("res://src/ui/economy_vote.gd")
+const ChartLine = preload("res://src/ui/chart_line.gd")
 
 var _failures: Array[String] = []
 var _panel
@@ -71,12 +72,13 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
 	var ns = _state.player()
 	var growth := StripReadings.growth_text(ns)
-	# F3 (Design's fix list on #577): no figure in a chart's title; today's growth stands on the vote sheet, in the strip's text.
-	if _labels(_panel).filter(func(l: Label) -> bool: return l.text == Strings.t("Today %s") % growth).is_empty():
-		_fail("the vote sheet does not print the strip's growth '%s'" % growth)
-	# F7: the deficit is a row, not a second headline figure; the page's figure size is the vote's ranges.
+	# F3 (Design's fix list on #577): no figure in a chart's title; today's growth stands on the chart's dot, in the strip's text.
+	if _panel.find_children("*", "Control", true, false).filter(
+			func(c: Node) -> bool: return c.get_script() == ChartLine and not c.is_queued_for_deletion() and c._dot == growth).is_empty():
+		_fail("no chart prints the strip's growth '%s' on its dot" % growth)
+	# F7: the deficit is a row, not a second headline figure; the page draws no figure at figure size.
 	for label in _labels(_panel):
-		if label.theme_type_variation in [UiTheme.FIGURE, UiTheme.FIGURE_ALERT, UiTheme.FIGURE_GOOD] and label.name != "Range":
+		if label.theme_type_variation in [UiTheme.FIGURE, UiTheme.FIGURE_ALERT, UiTheme.FIGURE_GOOD]:
 			_fail("'%s' is drawn at figure size" % label.text)
 	# F8: a short drift note stands on its row's own line.
 	var inflation := _labels(_panel).filter(func(l: Label) -> bool: return l.text == "Inflation")

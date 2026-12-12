@@ -122,7 +122,7 @@ func _build(state) -> void:
 			# the page ends under its last row.
 			if block.filled:
 				block.size_flags_vertical = Control.SIZE_EXPAND_FILL
-			_cap(top, first.get_meta("chart"), block.filled)
+			_cap(top, first.get_meta("chart"), block)
 		SEATS:
 			var ns = state.player()
 			var seated := _seat_parts(ns, _panel.get("_loader"))
@@ -130,15 +130,21 @@ func _build(state) -> void:
 				{"marker": 0.5, "unit": Strings.t(" seats"), "places": 0, "colors": seated[1]})
 
 
-## Holds the charts' plots under PLOT_CAP. A maximum size only clamps the node it is on (Control.custom_maximum_size, 4.7),
-## so it goes on the row, whose leftover the growth sheet takes -- and on this whole block where the growth sheet has no
-## chart to take it (`block_fills` false). The sizes follow the sheets' own minimums, so a title that wraps is counted.
-func _cap(row: Control, chart: Control, block_fills: bool) -> void:
+## Holds every plot under PLOT_CAP, the growth sheet's columns too. A maximum size only clamps the node it is on
+## (Control.custom_maximum_size, 4.7), so it goes on the chart row, on the growth sheet and on this whole block, which
+## then ends over the map. The sizes follow the sheets' own minimums, so a title that wraps is counted.
+func _cap(row: Control, chart: Control, block: GrowthBlock) -> void:
 	custom_maximum_size = Vector2(-1, -1)
 	var apply := func() -> void:
 		var spare: float = PLOT_CAP * UiTheme.text_scale() + chart.margins_height() - chart.custom_minimum_size.y
 		_cap_height(row, row.get_combined_minimum_size().y + spare)
-		_cap_height(self, -1.0 if block_fills else get_combined_minimum_size().y + spare)
+		if block.filled:
+			# The columns share their row with the table: what the row can still grow by is over the taller of the two.
+			var more: float = maxf(PLOT_CAP * UiTheme.text_scale() + block.columns.margins_height()
+				- (block.columns.get_parent() as Control).get_combined_minimum_size().y, 0.0)
+			_cap_height(block, block.get_combined_minimum_size().y + more)
+			spare += more
+		_cap_height(self, get_combined_minimum_size().y + spare)
 	# Every sheet's, not the row's alone: the vote sheet and the growth stub rewrap too.
 	for child in get_children():
 		(child as Control).minimum_size_changed.connect(apply)

@@ -26,6 +26,8 @@ const EconomyPanel = preload("res://src/ui/economy_panel.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
+const WorldMonth = preload("res://src/sim/world_month.gd")
+const GrowthBlock = preload("res://src/ui/growth_block.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -194,12 +196,10 @@ func _check_the_sheet(forecast, ns) -> void:
 		filled[0].pressed.emit()
 		if asked != ["finances"]:
 			_fail("the filled button asks for %s, not finances" % [asked])
-	var ranges := body.find_children("Range", "Label", true, false)
-	if ranges.size() != 3:
-		_fail("the sheet carries %d ranges, not three" % ranges.size())
-	for label in ranges:
-		if not String(label.text).contains(" to "):
-			_fail("a range on the sheet reads '%s'" % label.text)
+	# The author's pick A: one line. The ranges are the fans' own labels, not written a second time here.
+	var said: Array = _labels_of(body).map(func(l: Label) -> String: return l.text)
+	if said.size() != 2 or said[0] != EconomyVote.title(EconomyVote.read(_state)) or not String(said[1]).contains("away"):
+		_fail("the vote sheet says %s, not the sentence and its distance" % [said])
 	host.free()
 
 
@@ -363,6 +363,13 @@ func _check_the_word_obstacles() -> void:
 	for name in wanted:
 		if not Array(obstacles).any(func(p: Vector2) -> bool: return p.distance_to(wanted[name]) <= 2.0):
 			_fail("the word may cross %s" % name)
+	# Today's figure stands by its dot, off every line.
+	chart.setup([{"label": "g", "values": PackedFloat64Array([1.0, 1.4, 1.2])}], [[2029, 1], [2029, 2], [2029, 3]],
+		{"fan": {"ahead": 4, "lo": -1.0, "hi": 3.0, "places": 1, "mark": "", "date": ""}, "past": 12, "dot": "+1.20%"})
+	plot = chart.plot_rect()
+	var said: Rect2 = chart.dot_box(ThemeDB.fallback_font, 11, plot, chart._range.y - chart._range.x)
+	if said.size == Vector2.ZERO or chart.box_hit(said, chart.obstacles_of(plot)):
+		_fail("today's figure is missing or a line crosses it: %s" % [said])
 	chart.free()
 
 
@@ -383,13 +390,56 @@ func _open_the_page() -> void:
 
 
 func _check_the_page() -> bool:
-	if _frame < 8:
+	if _frame == 8:
+		_check_the_head()
+		_check_the_opening_height()
+		_check_the_verb_and_the_held_button()
+		_play_a_year()
+	if _frame < 16:
 		return false
-	_check_the_head()
-	_check_the_opening_height()
-	_check_the_verb_and_the_held_button()
+	_check_the_later_page()
 	_finish()
 	return true
+
+
+## A year of history and both drifts, for what the opening cannot show.
+func _play_a_year() -> void:
+	var ns = _game.player()
+	for i in 13:
+		_game.month += 1
+		if _game.month > 12:
+			_game.month = 1
+			_game.year += 1
+		WorldMonth.tick_month(_game, _loader)
+	# Both rows drifted from the start: energy by its mix, the retired by their share.
+	ns.plants["p1"] = {"source_id": "nuclear_epr", "region_id": "FR10", "months_left": 0, "done": true}
+	ns.start_old_share -= 0.01
+	_redraw()
+
+
+## F4-A: the growth sheet's columns stop at the other plots' cap. F8: the long name stays on one line, its drift under it,
+## and a short name keeps its drift on the row's line.
+func _check_the_later_page() -> void:
+	var block: Control = _page.find_children("*", "PanelContainer", true, false).filter(
+		func(c: Node) -> bool: return c.get_script() == GrowthBlock and not c.is_queued_for_deletion())[0]
+	if not block.filled:
+		_fail("thirteen months of history and the growth sheet has no chart")
+		return
+	var plot: float = block.columns.size.y - block.columns.margins_height()
+	if plot > 240.0 * UiTheme.text_scale() + 0.5:
+		_fail("the growth chart's plot is %.0f px tall" % plot)
+	for name in ["Retired per 100 of working age", "Energy imported"]:
+		var label := _one(name)
+		if label.get_line_count() != 1:
+			_fail("'%s' wraps to %d lines" % [name, label.get_line_count()])
+		var drift: Array = label.get_parent().get_parent().find_children("*", "", true, false).filter(
+			func(c: Node) -> bool: return (c is Label or c.get_class() == "RichTextLabel") and String(c.get("text")).contains("since the start"))
+		if drift.size() != 1:
+			_fail("'%s' carries %d drift notes" % [name, drift.size()])
+			continue
+		var under: bool = drift[0].global_position.y >= label.global_position.y + label.size.y - 0.5
+		if under != name.begins_with("Retired"):
+			_fail("'%s': its drift is %s the row's line" % [name, "under" if under else "on"])
 
 
 func _labels_of(node: Node) -> Array:
@@ -404,17 +454,14 @@ func _one(text: String) -> Label:
 	return found[0]
 
 
-## F2, F3: the vote's line is the page's one LEAD, its three columns stand over their charts, a chart sheet is its title
+## F2, F3: the vote's line is the page's one LEAD, a chart sheet is its title
 ## and its plot, "computing ..." is said once.
 func _check_the_head() -> void:
 	var leads: Array = _labels_of(_page).filter(func(l: Label) -> bool: return l.theme_type_variation == UiTheme.LEAD)
-	if leads.size() != 1 or not String(leads[0].text).begins_with("Vote, "):
+	if leads.size() != 1 or not String(leads[0].text).begins_with("If nothing changes, at the vote of "):
 		_fail("the page's LEAD labels are %s, not the vote's line alone" % [leads.map(func(l: Label) -> String: return l.text)])
 	for pair in [["Growth", "GROWTH, A YEAR"], ["Unemployment", "UNEMPLOYMENT"], ["Debt", "DEBT, % OF GDP"]]:
-		var column := _one(pair[0])
 		var title := _one(pair[1])
-		if absf(column.global_position.x - title.global_position.x) > 2.0:
-			_fail("'%s' stands at x %.0f, its chart's title at %.0f" % [pair[0], column.global_position.x, title.global_position.x])
 		var sheet := title.get_parent()
 		if _labels_of(sheet).size() != 1 or not sheet.find_children("*", "Button", true, false).is_empty():
 			_fail("the '%s' sheet carries more than its title and its plot" % pair[1])

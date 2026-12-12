@@ -28,6 +28,8 @@ const INDENT := 14.0
 var span := "month"
 ## Whether there is a chart yet: false at the opening, when the sheet is its title and one sentence.
 var filled := false
+## The chart once there is one, for panel_charts.gd's height cap.
+var columns: GrowthColumns
 var _history: Array = []
 var _months_in_term := 0
 var _on_span: Callable
@@ -78,6 +80,7 @@ func _build() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL  # the sheet's spare height is the chart's
 	root.add_child(body)
 	var chart := GrowthColumns.new()
+	columns = chart
 	chart.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	chart.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	# The chart and the table share the sheet 5 to 7 (the artifact's): the columns' step is capped, so a chart given the

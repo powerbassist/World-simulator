@@ -43,6 +43,11 @@ func plot_end() -> float:
 	return size.y - scaled(UNDER)
 
 
+## The chart's height beyond its plot (the room above it, the month labels and the key under it).
+func margins_height() -> float:
+	return scaled(TOP) + scaled(UNDER)
+
+
 ## Nothing is picked at rest; the outline follows the keyboard's walk through the months.
 func outlines_pick() -> bool:
 	return has_focus()

@@ -1,14 +1,15 @@
 extends RefCounted
 
-## The Economy page's vote sheet and the fans of its charts (docs/design/v5.4-economy.md, R2): where growth, unemployment and
-## debt will stand on the day of the player's vote if nothing changes, as the forecast's range, with today's figure under each.
-## The one filled button of the screen is here.
+## The Economy page's vote line and the fans of its charts (docs/design/v5.4-economy.md, R2): one line on a sheet says that
+## the ranges at the fans' ends are what stands at the vote if nothing changes, and carries the screen's one filled button
+## (the author's pick A, 2026-12-12: the tile of three ranges said everything its charts already said). Today's figures are on
+## the charts' dots (chart_line.gd opts "dot").
 ##
 ## The vote is Trends.vote_date, whatever the nation (the time bar's own clock). Nothing here computes a forecast: the page's
 ## BudgetForecast does, and the half-width of its range is one rule written there (budget_forecast.gd half_width_at), which at
 ## 24 months is Finances' own. Four states of the date (the spec's section 4): the vote 1 to 24 months away (the fan ends on its
-## mark), beyond the forecast (the fan ends on the forecast's last month, no mark), this month (today's figures, no range, no
-## fan), and a last term, where the date is the end of the term and nothing is voted on it (Systems' answer, Q3).
+## mark), beyond the forecast (the fan ends on the forecast's last month, no mark), this month (no fan), and a last term, where
+## the date is the end of the term and nothing is voted on it (Systems' answer, Q3).
 
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
@@ -40,7 +41,7 @@ static func read(state) -> Dictionary:
 		"end": Vector2i(floori(total / 12.0), total % 12 + 1)}
 
 
-## The sheet's heading.
+## The sheet's one line: what the fans' ends are, and when.
 static func title(r: Dictionary) -> String:
 	var vote: Vector2i = r["vote"]
 	match int(r["kind"]):
@@ -48,12 +49,14 @@ static func title(r: Dictionary) -> String:
 			return Strings.t("Your term ends this month.") if bool(r["last_term"]) else Strings.t("The vote is this month.")
 		Kind.BEYOND:
 			var end: Vector2i = r["end"]
-			return Strings.t("In two years, %s") % DateText.month_long_year(end.y, end.x)
+			return Strings.t("If nothing changes, in two years, %s") % DateText.month_long_year(end.y, end.x)
 	var when := DateText.month_long_year(vote.y, vote.x)
-	return Strings.t("Term end, %s") % when if bool(r["last_term"]) else Strings.t("Vote, %s") % when
+	if bool(r["last_term"]):
+		return Strings.t("If nothing changes, at your term end in %s") % when
+	return Strings.t("If nothing changes, at the vote of %s") % when
 
 
-## What the right of the "if nothing changes" line says, or "" when the sheet says nothing there.
+## What stands beside the line, or "" when there is nothing more to say.
 static func distance(r: Dictionary) -> String:
 	var vote: Vector2i = r["vote"]
 	var months := int(r["months"])
@@ -84,11 +87,10 @@ static func fan(r: Dictionary, forecast, ns, key: String) -> Dictionary:
 		"mark": mark, "date": DateText.month_year(end.y, end.x)}
 
 
-## The sheet itself, on `parent`, the head of the page: the vote's line (the screen's one LEAD) with its distance, "if nothing
-## changes" and the screen's one filled button; under them the three ranges, each over its chart, with today's figure.
-## `on_door` is given the window the button opens; `on_table` says a finance bill is drafted or before the Assembly.
+## The sheet itself, on `parent`, the head of the page: the vote's line (the screen's one LEAD), its distance, and at the right
+## the screen's one filled button. `on_door` is given the window the button opens; `on_table` says a finance bill is drafted
+## or before the Assembly.
 static func sheet(parent: Control, state, forecast, on_door: Callable, on_table := false) -> VBoxContainer:
-	var ns = state.player()
 	var r := read(state)
 	var body := PanelKit.sheet(parent)
 	var this_month := int(r["kind"]) == Kind.THIS_MONTH
@@ -99,48 +101,21 @@ static func sheet(parent: Control, state, forecast, on_door: Callable, on_table 
 	var line := PanelKit.plain_line(head, title(r))
 	line.theme_type_variation = UiTheme.LEAD
 	line.autowrap_mode = TextServer.AUTOWRAP_OFF
-	# The distance, or "computing ..." said once for the three ranges; it takes what the row leaves.
-	var far := PanelKit.plain_line(head, Strings.t(Forecast.COMPUTING) if waiting else distance(r))
-	if waiting:
-		far.theme_type_variation = UiTheme.CAPTION
+	if not this_month:
+		line.mouse_filter = Control.MOUSE_FILTER_PASS
+		# Systems' sentence (Q2), said once: the figures' footing, in a tooltip so the page's prose holds.
+		line.tooltip_text = Strings.t("If nothing changes: today's laws and budget, the world and the events the coming months bring, and no vote of yours, no election and no change in opinion.")
+	# The distance, or "computing ..." said once for the three fans; a forecast being redone marks it.
+	var said := Strings.t(Forecast.COMPUTING) if waiting else distance(r)
+	if not waiting and not this_month and forecast.now_updating():
+		said += Forecast.UPDATING
+	var far := PanelKit.plain_line(head, said)
+	far.theme_type_variation = UiTheme.CAPTION
 	far.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	far.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	if not this_month:
-		var cond := PanelKit.plain_line(head, Strings.t("If nothing changes"))
-		cond.mouse_filter = Control.MOUSE_FILTER_PASS
-		# Systems' sentence (Q2), said once, on this sheet: the figures' footing, in a tooltip so the page's prose holds.
-		cond.tooltip_text = Strings.t("If nothing changes: today's laws and budget, the world and the events the coming months bring, and no vote of yours, no election and no change in opinion.")
-		cond.autowrap_mode = TextServer.AUTOWRAP_OFF
-		cond.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var go := PanelKit.button(Strings.t("Open the finance bill") if on_table else Strings.t("Start a finance bill"), PanelKit.Size.L)
 	go.theme_type_variation = UiTheme.PRIMARY
 	go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	go.pressed.connect(func() -> void: on_door.call("finances"))
 	head.add_child(go)
-	# The columns are the chart sheets' width and start where their text starts: the sheet's two paddings are given back.
-	var wrap := MarginContainer.new()
-	wrap.add_theme_constant_override("margin_right", -2 * int((body.get_parent() as Control).get_theme_stylebox("panel").get_margin(SIDE_LEFT)))
-	body.add_child(wrap)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", UiTheme.GAP_PANE)
-	wrap.add_child(row)
-	var texts: Dictionary = forecast.vote_texts(ns, int(r["ahead"])) if not this_month else {}
-	var mark := Forecast.UPDATING if forecast.now_updating() else ""
-	for spec in EconomySheets.SHEETS:
-		var key := String(spec["key"])
-		var box := VBoxContainer.new()
-		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(box)
-		# "Growth" and not the chart sheet's "Growth, a year": the sheets just below say the year, and the page's words are counted.
-		var cap := PanelKit.plain_line(box, Strings.t("Growth") if key == "growth_annual_pct" else Strings.t(String(spec["name"])))  # i18n: row-ok SHEETS' names are msgids
-		cap.theme_type_variation = UiTheme.FIGURE_LABEL
-		var today := EconomySheets.figure(ns, key)
-		var big := Label.new()
-		big.theme_type_variation = UiTheme.FIGURE
-		big.name = "Range"  # i18n: ok
-		big.text = today if this_month else ("" if waiting else String(texts[KEYS[key]]) + mark)
-		box.add_child(big)
-		if not this_month:
-			PanelKit.plain_line(box, Strings.t("Today %s") % today).theme_type_variation = UiTheme.FIGURE_LABEL
 	return body
-

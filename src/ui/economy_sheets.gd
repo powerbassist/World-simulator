@@ -2,8 +2,8 @@ extends RefCounted
 
 ## The Economy page's three chart sheets (the spec's section 2, sheet 2; R1): growth, unemployment and debt, each on its own
 ## sheet titled in words, the last year as one line in the text colour and, with a forecast, its fan. Today's figure
-## stands above it on the vote sheet, whose button is the three charts' door. Built by panel_charts.gd, the node that
-## rebuilds with the game's history.
+## stands on the line's last point; the vote line's button above is the three charts' door. Built by panel_charts.gd, the
+## node that rebuilds with the game's history.
 
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
@@ -39,7 +39,7 @@ static func sheet(parent: Control, state, spec: Dictionary, extra := {}) -> VBox
 	var shown := Strings.t(String(spec["name"]))  # i18n: row-ok SHEETS' names are msgids
 	var body := PanelKit.sheet(parent, Strings.t(String(spec["title"])))  # i18n: row-ok and its titles
 	var opts := {"unit": Strings.t(String(spec["unit"])), "min_span": spec["span"], "zero": spec["zero"], "ink": true,
-		"past": POINTS - 1, "end_label": false}
+		"past": POINTS - 1, "end_label": false, "dot": figure(state.player(), String(spec["key"]))}
 	opts.merge(extra)
 	var box := ChartKit.line(body, "", [{"label": shown, "values": values}], months, opts)
 	# The kit's own title (the sheet's heading names the chart) and its "Fills in" caption (said once, on the growth sheet).

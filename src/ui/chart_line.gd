@@ -37,6 +37,8 @@ var _ref := {}
 var _past := 0
 ## opts.end_label: the series' figure at its right end; a page that prints it elsewhere turns it off.
 var _end_label := true
+## opts.dot: today's figure in the caller's own text, printed beside today's point, where no line passes; "" prints none.
+var _dot := ""
 
 
 func setup(series: Array, months: Array, opts := {}) -> void:
@@ -50,6 +52,7 @@ func setup(series: Array, months: Array, opts := {}) -> void:
 	_ref = opts.get("ref", {})
 	_past = int(opts.get("past", 0))
 	_end_label = bool(opts.get("end_label", true))
+	_dot = String(opts.get("dot", ""))
 	if opts.has("fixed"):
 		_range = opts["fixed"]
 	else:
@@ -248,6 +251,33 @@ func _draw() -> void:
 			draw_string(font, Vector2(end.x + PAD, end.y + fs * 0.35), ChartStyle.figure(values[-1]) + _unit,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
 	_draw_ref_word(font, fs, plot, span)
+	var said := dot_box(font, fs, plot, span)
+	if said.size != Vector2.ZERO:
+		draw_rect(said.grow_individual(3.0, 0.0, 3.0, 0.0), Color(UiTheme.HULL, 0.8))
+		draw_string(font, Vector2(said.position.x, said.position.y + font.get_ascent(fs)), _dot, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+
+
+## Where today's figure goes, as its box (empty without one): above or below today's point, on the past's side first, the
+## first spot no line, dot or reference word takes; with none free, the first spot. Public so a test reads the placement.
+func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
+	if _dot == "" or _count() == 0:
+		return Rect2()
+	var end := points(_series[0]["values"], plot, _range, _slots(), _skip())[-1]
+	var size := font.get_string_size(_dot, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	var gap := DOT_R + RING + 1.0
+	var obstacles := obstacles_of(plot)
+	var word := ref_word_box(font, fs, plot, span)
+	var spots: Array = []
+	for rise in [0.0, 8.0, 18.0]:
+		for x in [end.x - size.x - 2.0, end.x - size.x * 0.5]:
+			spots.append(Vector2(x, end.y - gap - size.y - rise))
+			spots.append(Vector2(x, end.y + gap + rise))
+	for spot: Vector2 in spots:
+		var box := Rect2(spot, size)
+		if box.position.x >= plot.position.x and box.end.x <= plot.end.x and box.position.y >= 0.0 and box.end.y <= plot.end.y \
+				and not box_hit(box.grow(1.0), obstacles) and not (word.size != Vector2.ZERO and word.intersects(box)):
+			return box
+	return Rect2(Vector2(maxf(spots[0].x, plot.position.x), maxf(spots[0].y, 0.0)), size)
 
 
 ## The fan: a faint fill between two straight edges from today's point, the two ends printed beside the right edge, and

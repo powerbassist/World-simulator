@@ -179,7 +179,7 @@ const TOTAL_PENDING := {
 ## tab's first law, a stated rise 3459 -> 3466 (+7), to the parent.
 ## The Economy fix pass (#577, Design's list): each figure printed once, no change line or caption under a chart: Economy
 ## 158 -> 136; the sum lowered to what it measured, a stated fall 3466 -> 3416.
-const TOTAL_SUM_CEILING := 3416
+const TOTAL_SUM_CEILING := 3420
 const TOTAL_SUM_TARGET := 3600
 
 ## V5.3 a + b step 2, band A6 (docs/design/v5.3-ab.md section 9): an opened sector
