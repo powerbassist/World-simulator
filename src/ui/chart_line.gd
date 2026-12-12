@@ -220,11 +220,23 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 	draw_line(f["today"], f["hi"], UiTheme.TEXT_DIM, 1.5, true)
 	draw_line(f["today"], f["lo"], UiTheme.TEXT_DIM, 1.5, true)
 	var x: float = plot.end.x + PAD
-	# The upper end sits above its edge's end, the lower below, so two close ends never print over each other.
-	draw_string(font, Vector2(x, f["hi"].y + fs * 0.35 - (fs * 0.45 if absf(f["hi"].y - f["lo"].y) < fs * 1.2 else 0.0)),
-		_end_text(float(_fan["hi"])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
-	draw_string(font, Vector2(x, f["lo"].y + fs * 0.35 + (fs * 0.45 if absf(f["hi"].y - f["lo"].y) < fs * 1.2 else 0.0)),
-		_end_text(float(_fan["lo"])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+	var top_text := _end_text(float(_fan["hi"]))
+	var bottom_text := _end_text(float(_fan["lo"]))
+	var h := font.get_height(fs)
+	var up: float = f["hi"].y
+	var down: float = f["lo"].y
+	if top_text == bottom_text:
+		# Both ends round to one figure: said once, between the edges.
+		var mid := (up + down) * 0.5
+		draw_string(font, Vector2(x, mid - h * 0.5 + font.get_ascent(fs)), top_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+	else:
+		# Two labels, spaced by their real height: when the ends are closer than that, they part around their middle.
+		if down - up < h:
+			var centre := (up + down) * 0.5
+			up = centre - h * 0.5
+			down = centre + h * 0.5
+		draw_string(font, Vector2(x, up - h * 0.5 + font.get_ascent(fs)), top_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+		draw_string(font, Vector2(x, down - h * 0.5 + font.get_ascent(fs)), bottom_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
 	var mark := String(_fan.get("mark", ""))
 	if mark != "":
 		draw_line(Vector2(plot.end.x, plot.position.y), Vector2(plot.end.x, plot.end.y), UiTheme.TEXT_DIM, 1.0)

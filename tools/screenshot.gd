@@ -2433,31 +2433,6 @@ func _provoke_the_unions() -> void:
 	_tick_months(48)
 
 
-## V1.6a. Ticks forward to the month France is deepest in a SLUMP, so a frame of the
-## economy panel or the budget panel shows the cycle doing something.
-##
-## Exists for --coerce's reason: a frame of a channel sitting at its epoch zero proves
-## nothing about it. And unlike every other setup flag on this list it commits NO BUDGET
-## AT ALL -- the row it captures is *recessions arriving whether or not deserved*, so a
-## flag that provoked one with a budget would be photographing the wrong mechanic.
-##
-## The trough is FOUND rather than guessed: src/sim/cycle.gd is a pure function of the
-## clock, so the worst month can be read off it before the run starts. That is the same
-## property the forecast band on src/ui/budget_panel.gd rests on, exercised from the
-## other end.
-## Run the economy hot until the price level has moved, and capture THAT. V1.6b.
-##
-## The flag exists for the reason --orgs and --unrest do: the readout is a DEVIATION
-## against the nation's own start, so it reads exactly +0.0 on a new game and a frame
-## of that proves nothing about the line, the sign or the thirteenth issue's place on
-## the polling agenda.
-##
-## Through Budget.commit() rather than by writing ns.inflation_pct, because that field
-## has exactly ONE writer and tests/test_inflation.gd fails if a second appears -- a
-## tool that poked it directly would capture a state the model cannot reach. Which also
-## means the frame is honest about how SMALL the reachable movement is: the probe
-## measures 0.145 points, so the caption moves by a tenth and the panel has to be
-## legible at that size or the line is not doing its job.
 ## R2: the vote's date for --economy-vote. The state's own months to the vote are moved, never the clock.
 func _stage_the_vote() -> void:
 	var state = _main._state
@@ -2488,6 +2463,31 @@ func _stage_the_vote() -> void:
 		ns.next_election_month = month
 
 
+## V1.6a. Ticks forward to the month France is deepest in a SLUMP, so a frame of the
+## economy panel or the budget panel shows the cycle doing something.
+##
+## Exists for --coerce's reason: a frame of a channel sitting at its epoch zero proves
+## nothing about it. And unlike every other setup flag on this list it commits NO BUDGET
+## AT ALL -- the row it captures is *recessions arriving whether or not deserved*, so a
+## flag that provoked one with a budget would be photographing the wrong mechanic.
+##
+## The trough is FOUND rather than guessed: src/sim/cycle.gd is a pure function of the
+## clock, so the worst month can be read off it before the run starts. That is the same
+## property the forecast band on src/ui/budget_panel.gd rests on, exercised from the
+## other end.
+## Run the economy hot until the price level has moved, and capture THAT. V1.6b.
+##
+## The flag exists for the reason --orgs and --unrest do: the readout is a DEVIATION
+## against the nation's own start, so it reads exactly +0.0 on a new game and a frame
+## of that proves nothing about the line, the sign or the thirteenth issue's place on
+## the polling agenda.
+##
+## Through Budget.commit() rather than by writing ns.inflation_pct, because that field
+## has exactly ONE writer and tests/test_inflation.gd fails if a second appears -- a
+## tool that poked it directly would capture a state the model cannot reach. Which also
+## means the frame is honest about how SMALL the reachable movement is: the probe
+## measures 0.145 points, so the caption moves by a tenth and the panel has to be
+## legible at that size or the line is not doing its job.
 ## V1.6c. Run the debt up until the bond market notices, so the economy panel's new
 ## caption is photographed saying something.
 ##

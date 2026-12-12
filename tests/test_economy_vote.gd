@@ -21,6 +21,8 @@ const EconomyVote = preload("res://src/ui/economy_vote.gd")
 const ChartLine = preload("res://src/ui/chart_line.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const CycleK = preload("res://src/sim/cycle_constants.gd")
+const EconomyDoor = preload("res://src/ui/economy_door.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -55,6 +57,7 @@ func _process(_delta: float) -> bool:
 	_check_states(forecast, ns)
 	_check_the_sheet(forecast, ns)
 	_check_the_fan_in_a_chart()
+	_check_door_order()
 	forecast.free()
 	_finish()
 	return true
@@ -184,6 +187,25 @@ func _check_the_sheet(forecast, ns) -> void:
 	for label in ranges:
 		if not String(label.text).contains(" to "):
 			_fail("a range on the sheet reads '%s'" % label.text)
+	host.free()
+
+
+## A rebuilt page counts the doors it still has: a filled button on its way out (queued for deletion) is not one, or the
+## keyboard comes back one door too far.
+func _check_door_order() -> void:
+	var host := VBoxContainer.new()
+	root.add_child(host)
+	var gone := Button.new()
+	gone.theme_type_variation = UiTheme.PRIMARY
+	host.add_child(gone)
+	var door := Button.new()
+	door.theme_type_variation = ControlStyle.DOOR
+	host.add_child(door)
+	gone.queue_free()
+	door.grab_focus()
+	var place := EconomyDoor.held(host)
+	if place != 0:
+		_fail("the door that holds the keyboard is place %d, with only one door left (a queued filled button counted)" % place)
 	host.free()
 
 

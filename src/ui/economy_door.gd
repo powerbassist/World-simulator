@@ -26,7 +26,6 @@ static func held(root: Control) -> int:
 	return _doors(root).find(focused)
 
 
-## (The vote sheet's one filled button counts as a door: it opens Finances too.)
 ## The keyboard back on the door that held it (the same place among the doors, the sheets being built the same way).
 static func hold(root: Control, place: int) -> void:
 	var doors := _doors(root)
@@ -34,9 +33,10 @@ static func hold(root: Control, place: int) -> void:
 		(doors[place] as Button).grab_focus()
 
 
+## The doors, in tree order: a door's own variation, and the vote sheet's one filled button (it opens Finances too).
 static func _doors(root: Control) -> Array:
 	return root.find_children("*", "Button", true, false).filter(  # i18n: ok a class name
-		func(b: Node) -> bool: return not b.is_queued_for_deletion() and b.theme_type_variation == ControlStyle.DOOR or b.theme_type_variation == UiTheme.PRIMARY)
+		func(b: Node) -> bool: return not b.is_queued_for_deletion() and (b.theme_type_variation == ControlStyle.DOOR or b.theme_type_variation == UiTheme.PRIMARY))
 
 
 ## The button that opens `window`, `on_door` given its id; named for its screen, whole, to a screen reader.
