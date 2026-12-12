@@ -26,6 +26,7 @@ const NK = preload("res://src/sim/network_constants.gd")
 const Lines = preload("res://src/sim/lines.gd")
 const Net = preload("res://src/sim/network.gd")
 const Travel = preload("res://src/sim/diplomacy_travel.gd")
+const LinePayoff = preload("res://src/sim/line_payoff.gd")
 
 
 ## Every running line's links, [region a, region b, hours], the fastest per region pair,
@@ -58,8 +59,8 @@ static func graph_for(state, loader) -> Dictionary:
 
 ## The month's re-read, WorldMonth's Units step, whole: a new link installs the new graph
 ## with its table (Net.extend). Nothing when nothing changed.
-static func relink(state, loader) -> void:
-	for unit in relink_units(state, loader):
+static func relink(state, loader, then: Callable = Callable()) -> void:
+	for unit in relink_units(state, loader, then):
 		(unit as Callable).call()
 
 
@@ -69,19 +70,53 @@ static func relink(state, loader) -> void:
 ## into a plan nothing reads until then: a reader between two units (none runs inside a
 ## step) would see the old graph whole. [] when nothing changed; the read of the links
 ## themselves is this call, a few ms.
-static func relink_units(state, loader) -> Array:
+## `then` runs in the last unit, after the payoff is accrued: the caller's follow-up
+## (WorldMonth passes Projects.refresh), so the install stays the step's last unit.
+static func relink_units(state, loader, then: Callable = Callable()) -> Array:
 	var rows := links(state, loader)
 	if rows == state.region_graph.get("lines", []):
 		return []
 	var g := graph_for(state, loader)
+	# S3b-1: what the nations reach before the change, read first, so a table not yet
+	# cached is built for the old graph and the plan below can extend it. In the game the
+	# month's Access step has already cached it (accessibility on this graph), so this is a
+	# lookup; only a harness relinking a cold state pays the whole build here, in one call.
+	var by_nation := LinePayoff.shares(state, _payers(state, loader, rows))
+	var was := LinePayoff.read(state.region_graph, by_nation)
 	var p := Net.plan(state.region_graph, g)
 	var units: Array = []
 	for region_id in p["todo"]:
 		units.append(func() -> void: Net.build_row(g, p, String(region_id)))
 	units.append(func() -> void:
 		Net.install(g, p)
-		state.region_graph = g)
+		state.region_graph = g
+		# Paid in the month the section opens; WorldMonth's `then` is Projects.refresh(), so
+		# the economy reads it from the next month, a finished work's lag.
+		LinePayoff.accrue(state, by_nation, was, LinePayoff.read(g, by_nation))
+		if then.is_valid():
+			then.call())
 	return units
+
+
+## S3b-1, rule 5 as amended (Design, PR #578): the nations that pay for this relink, read
+## from the register: each whose own lines make a link the new graph holds and the old one
+## did not. Today the bill is the builder's alone (Lines' header: a partner's cost share is
+## stored, billed only from card S6), so the builder is the payer.
+static func _payers(state, loader, rows: Array) -> Array:
+	var old: Array = state.region_graph.get("lines", [])
+	var out: Array = []
+	var ids: Array = state.nations.keys()
+	ids.sort()
+	for id in ids:
+		var best := {}
+		for p in state.nations[id].unit_programmes:
+			if Lines.is_line(p):
+				_links_of(state, loader, p, best)
+		for row in best.values():
+			if rows.has(row) and not old.has(row):
+				out.append(id)
+				break
+	return out
 
 
 static func _links_of(state, loader, p: Dictionary, best: Dictionary) -> void:

@@ -60,3 +60,19 @@ const WHOLE := 1e-9
 ## agree: the search adds the same steps twice in two orders (km by class, km by run), so
 ## only a float's last bits may differ. A metre is far above that and far below any item.
 const KM_AGREE := 0.001
+
+## V5.4e S3b-1 (docs/design/v5.4e-line-payoff.md section 2): what an open line pays its
+## nation, points of trend growth a year per unit rise of the nation's output-weighted mean
+## of ln(raw market potential) (src/sim/line_payoff.gd). N2, derived from N1 by
+## tools/line_effect_probe.gd --payoff: Bordeaux-Toulouse at high speed, drawn alone, pays
+## +0.06 pp a year per 10 bn of its quote. AN UNSOURCED STAND-IN: the studies (spec section
+## 1) give a once-only gain 4 to 40 times smaller, where this adds to growth for good. A
+## game-scale figure, like the national works' own ladder it was pinned on, and the author's
+## to accept. Measured 2026-12-12: that line's quote is 5.76 bn and its rise 0.001359, so
+## 0.006 x 5.76 / 0.001359 = 25.4.
+const LINE_GROWTH_PER_LN := 25.4
+## N3: the bound on a nation's accumulated line payoff, points a year: the national works'
+## own (projects_constants.PROJECT_POTENTIAL_MAX_PCT). A guard rail on an accumulator, never
+## a selector. Only the payer is paid (line_payoff.gd, rule 5), and the largest total any
+## probe reached is a builder's 0.107 (London-Birmingham, 2026-12-12).
+const LINE_POTENTIAL_MAX_PCT := 1.0
