@@ -35,6 +35,7 @@ tests=(
   tests/test_works_page.gd
   tests/test_region_sheet.gd
   tests/test_region_map.gd
+  tests/test_need_lens.gd
   tests/test_region_load.gd
   tests/test_region_arrival.gd
   tests/test_called_event.gd
