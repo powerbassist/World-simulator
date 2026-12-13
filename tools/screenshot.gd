@@ -302,7 +302,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill drafted
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill tabled
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill flat
-##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill spend
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill tax
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill newtax
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill computing
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill drafted --economy-vote beyond
@@ -577,8 +577,8 @@ var _forecast_computing := false
 ## R2 (the Economy page's header state): --economy-vote beyond | now | last | opening moves the vote's date (beyond the
 ## forecast, this month), makes the term the last, or leaves one month of history; unset, the vote is where the game puts it.
 var _economy_vote := ""
-## R3: --economy-bill drafted | tabled | flat | spend | newtax puts a finance bill on the player's table, through the Finances page's
-## draft (flat: too small to see; spend: health up alone, so a line reads "worse"; newtax: a tabled new tax alone); computing drafts it after the forecast has landed, so the
+## R3: --economy-bill drafted | tabled | flat | tax | newtax puts a finance bill on the player's table, through the Finances page's
+## draft (flat: too small to see; tax: VAT up alone, so a line reads "worse"; newtax: a tabled new tax alone); computing drafts it after the forecast has landed, so the
 ## frame holds the line before its effect is there.
 var _economy_bill := ""
 var _month_closing := false
@@ -2472,8 +2472,8 @@ func _provoke_the_unions() -> void:
 func _stage_the_bill() -> void:
 	if _economy_bill == "computing":
 		return  # drafted once the forecast has landed (_process)
-	if not ["drafted", "tabled", "flat", "spend", "newtax"].has(_economy_bill):
-		push_error("screenshot: --economy-bill '%s' is not one of drafted, tabled, flat, spend, newtax, computing" % _economy_bill)
+	if not ["drafted", "tabled", "flat", "tax", "newtax"].has(_economy_bill):
+		push_error("screenshot: --economy-bill '%s' is not one of drafted, tabled, flat, tax, newtax, computing" % _economy_bill)
 		return
 	var finances = _draft_the_bill()
 	var ns = _main._state.player()
@@ -2490,9 +2490,8 @@ func _draft_the_bill():
 	var finances = _main._windows.frame("finances")._content
 	var ns = _main._state.player()
 	var vat := 0.1 if _economy_bill == "flat" else 5.0
-	if _economy_bill != "spend":
-		finances._draft.set_value("tax_rates_pct", "vat", float(ns.tax_rates_pct["vat"]) + vat)
-	if _economy_bill != "flat":
+	finances._draft.set_value("tax_rates_pct", "vat", float(ns.tax_rates_pct["vat"]) + vat)
+	if _economy_bill != "flat" and _economy_bill != "tax":
 		finances._draft.set_value("spending_pct_gdp", "health", float(ns.spending_pct_gdp["health"]) + 1.5)
 	return finances
 
