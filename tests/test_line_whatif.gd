@@ -59,10 +59,18 @@ func _row(mode: String, stops: Array, km: Array) -> Dictionary:
 
 
 ## A new game whose cached table is its own graph, as the month's Access step leaves it.
-func _game():
-	var state = GameState.new_game(_loader, "FRA")
+func _game(nation := "FRA"):
+	var state = GameState.new_game(_loader, nation)
 	Net.hours_between(state.region_graph, "FR1", "FRJ")
 	return state
+
+
+## A line row whose sections carry their own km by nation (a partner's share included).
+func _line(stops: Array, km: Array, by_nation: Array) -> Dictionary:
+	var row := _row("high_speed", stops, km)
+	for k in km.size():
+		row["sections"][k]["km_nation"] = by_nation[k]
+	return row
 
 
 ## FRA region pair "a|b" -> hours, for every pair of France's regions.
@@ -206,8 +214,13 @@ func _test_a_cold_table_is_built_in_units() -> void:
 	var state = _game()
 	Net.forget(state.region_graph)
 	var job: Dictionary = LineWhatIf.start(state, _loader, state.player(), row)
-	if not Net._matrix_rows.is_empty() or (job["queue"] as Array).size() != (job["regions"] as Array).size() + 1:
-		_fail("on a cold table start() built %d rows and queued %d units" % [Net._matrix_rows.size(), (job["queue"] as Array).size()])
+	var kept := 0
+	for region_id in state.region_graph.get("endowment", {}):
+		if (job["regions"] as Array).has(String(region_id)):
+			kept += 1
+	if not Net._matrix_rows.is_empty() or (job["queue"] as Array).size() <= 1 or (job["queue"] as Array).size() != kept + 1:
+		_fail("on a cold table start() built %d rows and queued %d units, not its %d kept rows and the opening" % [
+			Net._matrix_rows.size(), (job["queue"] as Array).size(), kept])
 	while not LineWhatIf.done(job):
 		LineWhatIf.run_unit(job)
 	if not Net._matrix_rows.is_empty():
@@ -218,24 +231,34 @@ func _test_a_cold_table_is_built_in_units() -> void:
 
 ## S3c-1 (QA on #581): the answer reads the rows of the line nations' regions alone, so
 ## only those are built; every other row of a plan stays the base table's copy (or absent,
-## cold). The answer must be the bytes an every-row build gives on the same state, warm and
-## cold, over a line with a partner (its regions are in the set too), and it must build
-## fewer rows, or the compare proves nothing. A reader of a region outside the set reads
-## an old row and goes red here.
+## cold), and Net's readers fail loudly on one (Net.unbuilt). The answer must be the bytes
+## the truly unfiltered build (`every_row`: no row skipped, no `kept`) gives on the same
+## state, and it must build fewer rows, or the compare proves nothing. Warm and cold for
+## the first two; warm for a sweep over the four playable nations, two lines crossing a
+## border (the partner's regions are in the set too) and Paris-Lille, whose growth counts
+## Belgian regions it never lists (the potential's foreign part, read off a kept row).
 func _test_only_the_rows_read_are_built() -> void:
-	var partner := _row("high_speed", ["FR1_paris", "FRF_strasbourg", "DE1_stuttgart"], [400.0, 140.0])
-	partner["sections"][1]["km_nation"] = {"FRA": 5.0, "DEU": 135.0}
-	var cases := {"two openings": _row("high_speed", ["FRI_bordeaux", "FRJ_toulouse", "FRL_marseille"], [245.0, 320.0]),
-		"with a partner": partner}
-	for label in cases:
-		for cold in [false, true]:
+	var cases := [
+		["Bordeaux-Toulouse-Marseille", "FRA", _line(["FRI_bordeaux", "FRJ_toulouse", "FRL_marseille"], [245.0, 320.0], [{"FRA": 245.0}, {"FRA": 320.0}]), true],
+		["Paris-Strasbourg-Stuttgart", "FRA", _line(["FR1_paris", "FRF_strasbourg", "DE1_stuttgart"], [400.0, 140.0], [{"FRA": 400.0}, {"FRA": 5.0, "DEU": 135.0}]), true],
+		["Paris-Lille", "FRA", _line(["FR1_paris", "FRE_lille"], [225.0], [{"FRA": 225.0}]), false],
+		["Paris-Lille-Brussels", "FRA", _line(["FR1_paris", "FRE_lille", "BE1_brussels"], [225.0, 110.0], [{"FRA": 225.0}, {"FRA": 20.0, "BEL": 90.0}]), false],
+		["Berlin-Hamburg", "DEU", _line(["DE3_berlin", "DE6_hamburg"], [290.0], [{"DEU": 290.0}]), false],
+		["Berlin-Poznan-Warsaw", "DEU", _line(["DE3_berlin", "PL41_poznan", "PL91_warsaw"], [270.0, 310.0], [{"DEU": 80.0, "POL": 190.0}, {"POL": 310.0}]), false],
+		["London-Manchester", "GBR", _line(["UKI_london", "UKD_manchester"], [300.0], [{"GBR": 300.0}]), false],
+		["Warsaw-Krakow", "POL", _line(["PL91_warsaw", "PL21_krakow"], [290.0], [{"POL": 290.0}]), false],
+	]
+	for c in cases:
+		var colds: Array = [false, true] if bool(c[3]) else [false]
+		for cold in colds:
 			var built := {}
 			var answers := {}
+			var name := "%s, %s" % [c[0], "cold" if cold else "warm"]
 			for every in [false, true]:
-				var state = _game()
+				var state = _game(String(c[1]))
 				if cold:
 					Net.forget(state.region_graph)
-				var job: Dictionary = LineWhatIf.start(state, _loader, state.player(), cases[label], every)
+				var job: Dictionary = LineWhatIf.start(state, _loader, state.player(), c[2], every)
 				while not LineWhatIf.done(job):
 					LineWhatIf.run_unit(job)
 				var n := 0
@@ -244,13 +267,23 @@ func _test_only_the_rows_read_are_built() -> void:
 						n += 1
 				built[every] = n
 				answers[every] = job["result"]
-				if label == "with a partner" and not (job["regions"] as Array).has("DE1"):
-					_fail("the partner line's set misses Stuttgart's region: %s" % [job["regions"]])
-			var name := "%s, %s" % [label, "cold" if cold else "warm"]
+				for step in job.get("steps", []):
+					var pl: Dictionary = step["plan"]
+					if every and pl.has("kept"):
+						_fail("%s: the every-row build skipped rows" % name)
+					if not every and not is_same(pl, job["base_plan"]) and (not Net.unbuilt(pl, "ITC") or Net.unbuilt(pl, String(job["regions"][0]))):
+						_fail("%s: the filtered plan does not name its kept rows" % name)
+				for k in (c[2]["sections"] as Array).size():
+					for n_id in c[2]["sections"][k]["km_nation"]:
+						for r in state.regions.get(String(n_id), []):
+							if not (job["regions"] as Array).has(String(r.id)):
+								_fail("%s: the set misses %s's region %s" % [name, n_id, r.id])
 			if not bool(answers[false].get("ok", false)) or (answers[false]["openings"] as Array).is_empty():
 				_fail("%s: no answer, %s" % [name, answers[false]])
 			elif var_to_bytes(answers[false]) != var_to_bytes(answers[true]):
 				_fail("%s: the filtered what-if answered %s, every row %s" % [name, answers[false], answers[true]])
+			elif float(answers[false]["openings"][0]["growth_pct"]) <= 0.0:
+				_fail("%s: the first opening buys nothing, so its rows were never compared" % name)
 			if int(built[false]) >= int(built[true]):
 				_fail("%s: the filtered what-if built %d rows, every row %d" % [name, built[false], built[true]])
 

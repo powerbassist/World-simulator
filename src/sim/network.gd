@@ -251,6 +251,8 @@ static func raw_potential(graph: Dictionary, weights: Dictionary, p: Dictionary 
 	var foreign: Dictionary = p["foreign"] if not p.is_empty() else _foreign_part(graph)
 	var out: Dictionary = {}
 	for region_id in weights.keys():
+		if not p.is_empty():
+			unbuilt(p, String(region_id), true)
 		var dist: Dictionary = rows.get(String(region_id), {})
 		var potential: float = float(foreign.get(String(region_id), 0.0))
 		for other in weights.keys():
@@ -260,6 +262,19 @@ static func raw_potential(graph: Dictionary, weights: Dictionary, p: Dictionary 
 			potential += (float(weights[other]) - float(endowment.get(other, 0.0))) * exp(-float(d) / (K.DECAY_H * K.V_REF))
 		out[region_id] = potential
 	return out
+
+
+## S3c-1: whether `region_id`'s row of the plan `p` was left unbuilt. The what-if builds
+## only the rows its answer reads and names them in `p.kept`; every other row is the base
+## table's copy, or absent, and a read of one gives an OLD distance with no other sign. So
+## raw_potential() and hours_between() call this with `loud`: such a read is an error line,
+## which fails the test that makes it (tools/suite_runner.py). A plan with no `kept` is whole.
+static func unbuilt(p: Dictionary, region_id: String, loud := false) -> bool:
+	var kept: Dictionary = p.get("kept", {})
+	var bad := p.has("kept") and not kept.has(region_id)
+	if bad and loud:
+		push_error("Net: read of the unbuilt row %s of a what-if plan (line_whatif.gd builds only its kept rows)" % region_id)
+	return bad
 
 
 ## S3b-2: whether the caches hold `graph`'s table and foreign part, so table() is a lookup.
@@ -289,6 +304,8 @@ static func distance_row(graph: Dictionary, from_id: String) -> Dictionary:
 ## none -- V5.4c, the president's journeys (src/sim/diplomacy_travel.gd). The table's
 ## row over V_REF: the same one Dijkstra the index and industry read. `p`: raw_potential()'s.
 static func hours_between(graph: Dictionary, from_id: String, to_id: String, p: Dictionary = {}) -> float:
+	if not p.is_empty():
+		unbuilt(p, from_id, true)
 	var row: Dictionary = p["rows"].get(from_id, {}) if not p.is_empty() else distance_row(graph, from_id)
 	var d = row.get(to_id)
 	return INF if d == null else float(d) / K.V_REF
