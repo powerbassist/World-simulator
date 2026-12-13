@@ -25,11 +25,13 @@ var _state
 var _loader
 ## The three sheets of rows, rebuilt on a refresh; the charts rebuild themselves with the history (panel_charts.gd).
 var _rows: HBoxContainer
-## The forecast the vote sheet and the fans read (R2): the page's own, run under today's policy while the page shows;
-## Finances has its own, and the two print one range at 24 months (budget_forecast.gd half_width_at).
+## The forecast the fans read: the Finances page's once it lends it (share(), R3), so one computation answers both pages;
+## the page's own where there is no Finances page (a test).
 var _forecast := Forecast.new()
 ## The Finances page, which holds the one draft (share()); null where there is none (a test).
 var _books = null
+## "Your bill" (finances_panel.gd read_bill()), {} with none.
+var _bill := {}
 var _dirty := true
 ## The vote's state and the bill button, shown in the workspace's header while this tab is open (window_manager.gd).
 var _action: HBoxContainer
@@ -59,9 +61,13 @@ func _ready() -> void:
 	root.add_child(_rows)
 
 
-## The Finances page lends what the vote sheet's button says: whether a finance bill is on the table.
+## The Finances page lends its draft and forecast, which it sets up and marks itself.
 func share(books) -> void:
+	remove_child(_forecast)
+	_forecast.free()
 	_books = books
+	_forecast = books.forecast()
+	_forecast.viewer = self
 
 
 func has_bill() -> bool:
@@ -86,12 +92,14 @@ func _notification(what: int) -> void:
 func setup(state, loader) -> void:
 	_state = state
 	_loader = loader
-	_forecast.setup(state, loader, EconomyVote.HORIZON)
+	if _books == null:
+		_forecast.setup(state, loader, EconomyVote.HORIZON)
 	_dirty = true
 
 
 func mark_dirty() -> void:
-	_forecast.state_changed()
+	if _books == null:
+		_forecast.state_changed()
 	_dirty = true
 
 
@@ -106,6 +114,7 @@ func _refresh() -> void:
 	if _state.player() == null:
 		return
 	WindowManager.fill_page(self, "economy")  # the page is the workspace's height at least; a taller one scrolls
+	_bill = _books.read_bill() if _books != null else {}
 	# A door the keyboard stood on is freed with its sheet: the same place among the doors takes the focus back.
 	var held := EconomyDoor.held(_rows)
 	for child in _rows.get_children():

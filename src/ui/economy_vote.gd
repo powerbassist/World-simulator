@@ -17,6 +17,8 @@ const Strings = preload("res://src/ui/strings.gd")
 const Trends = preload("res://src/ui/trends.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const Forecast = preload("res://src/ui/budget_forecast.gd")
+const EconomySheets = preload("res://src/ui/economy_sheets.gd")
+const Num = preload("res://src/ui/num.gd")
 
 ## The forecast's reach in months: Finances' PROJECTION_MONTHS (tests/test_economy_vote.gd pins the two together).
 const HORIZON := 24
@@ -59,8 +61,9 @@ static func said(r: Dictionary, waiting: bool) -> String:
 
 
 ## The fan chart `key` carries (chart_line.gd opts "fan"), or {} when the vote is this month; without its two ends while the
-## first forecast computes.
-static func fan(r: Dictionary, forecast, ns, key: String) -> Dictionary:
+## first forecast computes. With a finance bill on the table (`bill`, finances_panel.gd read_bill()) and the ends there,
+## "bill" is what the chart adds for it (with_bill()).
+static func fan(r: Dictionary, forecast, ns, key: String, bill := {}) -> Dictionary:
 	if int(r["kind"]) == Kind.THIS_MONTH:
 		return {}
 	var span: Dictionary = {}
@@ -78,7 +81,36 @@ static func fan(r: Dictionary, forecast, ns, key: String) -> Dictionary:
 		"tip": Strings.t("If nothing changes: today's laws and budget, the world and the events the coming months bring, and no vote of yours, no election and no change in opinion.")}
 	if not span.is_empty():
 		out.merge({"lo": float(span["lo"]), "hi": float(span["hi"]), "places": int(span["places"])})
+		if not bill.is_empty():
+			out["bill"] = with_bill(bill, forecast, int(r["ahead"]), key, span)
+			# With other rows beside it, a new tax still reads nothing in the forecast: said on the fan's hover.
+			if bool(bill.get("forecast", false)) and bool(bill.get("new_tax", false)):
+				out["tip"] += "\n" + Strings.t("A new tax is not in this forecast.")
 	return out
+
+
+## "With your bill" for one chart (R3, the author's pick A): {text, color} the line under the fan's condition, and, with a
+## visible effect, {lo, hi} the same fan moved by what the bill adds or takes on the vote's month (past the forecast, its
+## last one). Under 0.05 point it is "no visible effect"; a bill the forecast takes no row of is never called that.
+static func with_bill(bill: Dictionary, forecast, ahead: int, key: String, span: Dictionary) -> Dictionary:
+	if not bool(bill.get("forecast", false)):
+		var why := Strings.t("with your bill: a new tax is not in this forecast") if bool(bill.get("new_tax", false)) \
+			else Strings.t("with your bill: not forecast")
+		return {"text": why, "color": UiTheme.TEXT_DIM}
+	var effect: Dictionary = forecast.effect_at(ahead)
+	if not effect.has(KEYS[key]):
+		return {"text": Strings.t("with your bill ..."), "color": UiTheme.TEXT_DIM}
+	# A newer one on its way, marked once a sheet: the condition's own mark says it when "now" is computing too.
+	var mark := Forecast.UPDATING if forecast.updating() and not forecast.now_updating() else ""
+	var change := float(effect[KEYS[key]])
+	if absf(change) < EconomySheets.FLAT:
+		return {"text": Strings.t("with your bill: no visible effect") + mark, "color": UiTheme.TEXT_DIM}
+	# The strip's grammar (strip_changes.gd): the triangle is the figure's direction, the word is the news.
+	var good := (change > 0.0) == (key == "growth_annual_pct")
+	var figure := "%s %s" % ["▲" if change > 0.0 else "▼", Strings.t("%s pt") % Num.f(absf(change), 1)]  # i18n: ok a glyph and a figure
+	var said := Strings.t("with your bill %s better") % figure if good else Strings.t("with your bill %s worse") % figure
+	return {"text": said + mark, "color": UiTheme.GOOD if good else UiTheme.BAD,
+		"lo": float(span["lo"]) + change, "hi": float(span["hi"]) + change}
 
 
 ## The header's part of the page: a short state (said()) and the screen's one filled button. Built once, the panel's own, so

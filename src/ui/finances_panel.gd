@@ -219,29 +219,71 @@ func _paint(ns) -> void:
 		_dirty = true
 		return
 	_paint_due = false
-	if FinanceAutumn.sweep(_state, _loader, _draft):
-		_open_id = ""
-		_on_structure_changed()
-		_autumn_dropped = true
+	_sweep_autumn()
 	FinanceRows.paint_rates(_ctx)
 	_foot.refresh(_state, _loader, _draft, _price)
 	# A document with nothing to say (the draft discarded or tabled) is put away; one with a draft follows it.
 	if _draft.is_empty():
 		_put_sheet_away()
 	_sheet.refresh()
-	var drafted: bool = not _draft.is_empty()
-	# One screen, one figure (the parent's ruling after #368): the ranges forecast and the deficit line price the same whole
-	# bill as the footer and the sheet (FinancePrice.whole), not the new rows alone. The ranges forecast cannot take a kind
-	# put in force nor a tabled programme's or fund's cost: its debt range is the whole bill less those two.
-	var whole := {}
-	var amendment := false
-	if drafted:
-		var refused := String(FinanceRead.draft(_state, _loader, _draft.bill())["refusal"]) != ""
-		whole = _price.whole(_loader, _draft, refused)
-		amendment = not refused and FinanceBillLaw.tabled(ns) != null  # the bill document's own test
-	_forecast.want(FinanceMoves.wanted(whole["pending"] if drafted else _draft.pending(), _draft), drafted or _draft.has_moves())
+	var asked := _ask_forecast()
+	var whole: Dictionary = asked["priced"]
+	var amendment: bool = not _draft.is_empty() and not bool(asked["refused"]) and FinanceBillLaw.tabled(ns) != null  # the bill document's own test
 	var note := Strings.t("The autumn month is over: its creations and abolitions were taken out of the draft.") if _autumn_dropped else ""
 	_head.refresh(ns, _book, _draft.count() if _draft.count() > 0 else _draft.moves().size(), whole, _forecast, note, _draft.births().size(), amendment)
+
+
+## Asks the page's ONE forecast for what is drafted: {priced (FinancePrice.whole, {} with no rate drafted), refused}.
+## One screen, one figure (the parent's ruling after #368): the ranges forecast and the deficit line price the same whole
+## bill as the footer and the sheet (FinancePrice.whole), not the new rows alone. The ranges forecast cannot take a kind
+## put in force nor a tabled programme's or fund's cost: its debt range is the whole bill less those two.
+func _ask_forecast() -> Dictionary:
+	var drafted: bool = not _draft.is_empty()
+	var priced := {}
+	var refused := false
+	if drafted:
+		refused = String(FinanceRead.draft(_state, _loader, _draft.bill())["refusal"]) != ""
+		priced = _price.whole(_loader, _draft, refused)
+	_forecast.want(FinanceMoves.wanted(priced["pending"] if drafted else _draft.pending(), _draft), drafted or _draft.has_moves())
+	return {"priced": priced, "refused": refused}
+
+
+## The forecast, lent to the Economy page: one computation, so the two pages cannot disagree.
+func forecast() -> Forecast:
+	return _forecast
+
+
+## The Economy page's "with your bill" (R3): the rows drafted here with the bill before the Assembly, as this page prices
+## them, or that bill alone with nothing drafted. Asks the one forecast for it. {} with no bill (has_bill()'s test); else
+## {forecast: whether that forecast takes any of its rows, new_tax: whether it puts a new tax in force}.
+func read_bill() -> Dictionary:
+	if _state == null or _state.player() == null:
+		return {}
+	_sweep_autumn()
+	var ns = _state.player()
+	var held: Dictionary = ns.tabled_bill.get("finance", {}) if FinanceBillLaw.tabled(ns) != null else {}
+	if _draft.is_empty() and FinanceBillLaw.tabled(ns) != null:
+		_forecast.want(FinanceMoves.wanted(_price.tabled(_loader)["pending"], _draft), true)
+	else:
+		_ask_forecast()  # with no bill at all too: a bill that is gone is not computed for any more
+	if not has_bill():
+		return {}
+	var out := {"forecast": false, "new_tax": false}
+	for bill: Dictionary in [held, _draft.bill()]:
+		for key in bill:
+			if key == FinanceBill.CREATE:
+				out["new_tax"] = true
+			elif key in FinanceBill.CHANNELS or key == FinanceBill.PROGRESSIVITY or key == FinanceBill.ABOLISH:
+				out["forecast"] = true
+	return out
+
+
+## The autumn month is over: its creations and abolitions leave the draft, and the page says so.
+func _sweep_autumn() -> void:
+	if FinanceAutumn.sweep(_state, _loader, _draft):
+		_open_id = ""
+		_on_structure_changed()
+		_autumn_dropped = true
 
 
 ## The width the page stops at in columns (window_manager.gd reads it); INF as one table.

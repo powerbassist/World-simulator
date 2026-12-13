@@ -84,9 +84,7 @@ func _signature_of(state) -> String:
 		SEATS:
 			return game + str(ns.seats_by_party)
 	var forecast = _panel.get("_forecast")  # the Economy page's; the header's state and the fans redraw as it lands
-	var landed := "" if forecast == null else "/%d%s" % [forecast.landed, forecast.now_updating()]
-	if _panel.has_method("has_bill") and _panel.has_bill():
-		landed += "/bill"  # the header's button says it
+	var landed := "" if forecast == null else "/%s%s" % [forecast.mark(), _panel.get("_bill")]  # the bill: line and button
 	return game + "%d/%d%s" % [state.history.size(), int(ns.months_in_term), landed]
 
 
@@ -109,7 +107,7 @@ func _build(state) -> void:
 				var ref := EconomySheets.level(state.player(), key)
 				if not ref.is_empty():
 					extra["ref"] = ref
-				var fan := {} if forecast == null else EconomyVote.fan(vote, forecast, state.player(), key)
+				var fan := {} if forecast == null else EconomyVote.fan(vote, forecast, state.player(), key, _panel.get("_bill"))
 				if not fan.is_empty():
 					extra["fan"] = fan
 				var sheet := EconomySheets.sheet(top, state, spec, extra)

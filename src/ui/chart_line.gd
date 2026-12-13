@@ -13,6 +13,7 @@ extends Control
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
+const ChartBill = preload("res://src/ui/chart_bill.gd")
 const Num = preload("res://src/ui/num.gd")
 
 const DOT_R := 4.0
@@ -32,7 +33,8 @@ var _spark := false
 ## opts.ink: the one series in the text colour, not a palette slot (a single-measure chart: the economy's three).
 var _ink := false
 ## opts.fan: {ahead: months past today, lo, hi, places, mark: the vote's label or "", note: a line under the mark, tip: the
-## hover over the fan}; empty draws none. Without lo and hi the forecast is still computing: the months, the mark and the head
+## hover over the fan, bill: {text, color, lo, hi} the line about the player's finance bill and, with lo and hi, the fan
+## redrawn there as an accent outline}; empty draws none. Without lo and hi the forecast is still computing: the months, the mark and the head
 ## lines are laid out and only the wedge and its two figures wait, so nothing moves when it lands (Design's take on #577).
 var _fan := {}
 ## opts.ref: {value, text}: a level, dashed across the plot and named at its left end; empty draws none.
@@ -78,6 +80,9 @@ func setup(series: Array, months: Array, opts := {}) -> void:
 			lo = minf(lo, float(_fan["lo"]))
 			hi = maxf(hi, float(_fan["hi"]))
 			least = maxf(least, FAN_ROOM * (float(_fan["hi"]) - float(_fan["lo"])))
+		if _bill().has("lo"):
+			lo = minf(lo, float(_bill()["lo"]))
+			hi = maxf(hi, float(_bill()["hi"]))
 		_range = ChartStyle.nice_range(lo, hi, _zero, least)
 	# No line, no plot: an empty grid with an invented scale reads as data. The
 	# builder's caption says the chart fills in.
@@ -176,10 +181,34 @@ func margins_height() -> float:
 	return font.get_height(fs) + PAD + DOT_R + RING + (above + 2.0 if above > 0.0 else 0.0)
 
 
-## The lines over the plot's right end as [text, size], the lowest first: the fan's note, then the vote's name.
+## The lines over the plot's right end as [text, size, colour], the lowest first: the bill's, the fan's note, then the
+## vote's name. The bill's is there only with a bill, so the plot gives up its height only then.
 func _fan_heads() -> Array:
-	return [[String(_fan.get("note", "")), _figure_size()], [String(_fan.get("mark", "")), _font_size()]].filter(
+	return [[String(_bill().get("text", "")), _figure_size(), _bill().get("color", UiTheme.TEXT_DIM)],
+		[String(_fan.get("note", "")), _figure_size(), UiTheme.TEXT_DIM],
+		[String(_fan.get("mark", "")), _font_size(), UiTheme.TEXT_DIM]].filter(
 		func(head: Array) -> bool: return head[0] != "")
+
+
+func _bill() -> Dictionary:
+	return _fan.get("bill", {})
+
+
+## Where each head line is drawn, as boxes in _fan_heads()' order: today's figure stays off them.
+func head_boxes(plot: Rect2) -> Array[Rect2]:
+	var font := get_theme_default_font()
+	var out: Array[Rect2] = []
+	var base := plot.position.y - 3.0
+	for head: Array in _fan_heads():
+		var w := head_font(font).get_string_size(head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1]).x
+		out.append(Rect2(plot.end.x - w - 3.0, base - font.get_ascent(head[1]), w, font.get_height(head[1])))
+		base -= font.get_height(head[1])
+	return out
+
+
+## The bill's fan in plot pixels, {today, hi, lo} like fan_points(); {} without a visible effect.
+func bill_points() -> Dictionary:
+	return ChartBill.points(_bill(), fan_points()["today"], plot_rect(), _range) if _bill().has("lo") else {}
 
 
 func _font_size() -> int:
@@ -295,6 +324,7 @@ func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 	var gap := DOT_R + RING + 1.0
 	var obstacles := obstacles_of(plot)
 	var dash := _ref_y(plot, span)
+	var heads := head_boxes(plot)
 	var spots: Array = []
 	for rise in [0.0, 8.0, 18.0]:
 		for x in [end.x - size.x - 2.0, end.x - size.x * 0.5]:
@@ -304,7 +334,8 @@ func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 		var box := Rect2(spot, size)
 		if box.position.x >= plot.position.x and box.end.x <= plot.end.x and box.position.y >= 0.0 and box.end.y <= plot.end.y \
 				and not box_hit(box.grow(1.0), obstacles) \
-				and not (dash >= 0.0 and box.position.y < dash + DASH_CLEAR and box.end.y > dash - DASH_CLEAR):
+				and not (dash >= 0.0 and box.position.y < dash + DASH_CLEAR and box.end.y > dash - DASH_CLEAR) \
+				and not heads.any(func(head: Rect2) -> bool: return head.intersects(box)):
 			return box
 	return Rect2(Vector2(maxf(spots[0].x, plot.position.x), maxf(spots[0].y, 0.0)), size)
 
@@ -316,12 +347,11 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 		return
 	if String(_fan.get("mark", "")) != "":
 		draw_line(Vector2(plot.end.x, plot.position.y), Vector2(plot.end.x, plot.end.y), UiTheme.TEXT_DIM, 1.0)
-	var base := plot.position.y - 3.0
-	for head: Array in _fan_heads():
-		var face := head_font(font)
-		var w := face.get_string_size(head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1]).x
-		draw_string(face, Vector2(plot.end.x - w - 3.0, base), head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1], UiTheme.TEXT_DIM)
-		base -= font.get_height(head[1])
+	var heads := _fan_heads()
+	var boxes := head_boxes(plot)
+	for i in heads.size():
+		draw_string(head_font(font), Vector2(boxes[i].position.x, boxes[i].position.y + font.get_ascent(heads[i][1])), heads[i][0],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, heads[i][1], heads[i][2])
 	if not _fan.has("lo"):
 		return
 	var f := fan_points()
@@ -329,6 +359,9 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 		draw_colored_polygon(PackedVector2Array([f["today"], f["hi"], f["lo"]]), Color(UiTheme.NEUTRAL_BAR, 0.45))
 	draw_line(f["today"], f["hi"], UiTheme.TEXT_DIM, 1.5, true)
 	draw_line(f["today"], f["lo"], UiTheme.TEXT_DIM, 1.5, true)
+	var mine := bill_points()
+	if not mine.is_empty():
+		ChartBill.draw(self, mine, boxes[0])
 	var x: float = plot.end.x + PAD
 	var said := fan_labels()
 	var big := _figure_size()
@@ -443,6 +476,10 @@ func obstacles_of(plot: Rect2) -> PackedVector2Array:
 		var f := fan_points()
 		runs.append(PackedVector2Array([f["today"], f["hi"]]))
 		runs.append(PackedVector2Array([f["today"], f["lo"]]))
+	var mine := bill_points()
+	if not mine.is_empty():
+		runs.append(PackedVector2Array([mine["today"], mine["hi"]]))
+		runs.append(PackedVector2Array([mine["today"], mine["lo"]]))
 	for run in runs:
 		for i in run.size() - 1:
 			var a: Vector2 = run[i]
