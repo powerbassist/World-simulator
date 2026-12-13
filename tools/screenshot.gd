@@ -306,7 +306,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill computing
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill drafted --economy-vote beyond
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill drafted --economy-vote now
-##   godot --path "<repo>" --script res://tools/screenshot.gd -- --inflate --open economy --economy-bill drafted
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --inflate --open economy --economy-bill drafted --economy-vote last
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --unrest --open economy
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --press --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --cycle --open economy

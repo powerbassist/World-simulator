@@ -34,8 +34,9 @@ var _spark := false
 var _ink := false
 ## opts.fan: {ahead: months past today, lo, hi, places, mark: the vote's label or "", note: a line under the mark, tip: the
 ## hover over the fan, bill: {text, color, lo, hi} the line about the player's finance bill and, with lo and hi, the fan
-## redrawn there as an accent outline}; empty draws none. Without lo and hi the forecast is still computing: the months, the mark and the head
-## lines are laid out and only the wedge and its two figures wait, so nothing moves when it lands (Design's take on #577).
+## redrawn there as an accent outline}; empty draws none. Without lo and hi the forecast is still computing: the months, the
+## mark and the head lines are laid out and only the wedge and its two figures wait, so nothing moves when it lands
+## (Design's take on #577).
 var _fan := {}
 ## opts.ref: {value, text}: a level, dashed across the plot and named at its left end; empty draws none.
 var _ref := {}
