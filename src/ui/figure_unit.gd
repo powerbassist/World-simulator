@@ -14,6 +14,7 @@ static var _figure: RegEx
 
 
 ## [what stands before the figure, the figure, what stands after]; a text with no digit is all figure ("—").
+## shortcut: one figure a text; a range ("6.99 to 7.92%") cuts after its first number. Split both ends when a range takes this piece.
 static func split(text: String) -> Array:
 	if _figure == null:
 		_figure = RegEx.create_from_string(FIGURE)
