@@ -5,7 +5,7 @@ extends RefCounted
 ## cost, on map_regions.gd (the need lens's overlay), with the figure on the region and the ramp's two
 ## ends in the sheet. A pure read over Energy.connection_multiplier().
 ##
-## One hue, more is lighter, no GOOD or BAD: the game holds no threshold for a dear place.
+## One hue, dearer is darker (flat prices stay pale, near the bare land), no GOOD or BAD: the game holds no threshold for a dear place.
 
 const Energy = preload("res://src/sim/energy.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
@@ -13,8 +13,8 @@ const Num = preload("res://src/ui/num.gd")
 const Strings = preload("res://src/ui/strings.gd")
 
 ## Violet: no state tone's hue (alert red, good green, attention amber).
-const LOW := Color(0.27, 0.13, 0.66)
-const HIGH := Color(0.93, 0.84, 1.0)
+const CHEAP := Color(0.93, 0.84, 1.0)
+const DEAR := Color(0.27, 0.13, 0.66)
 ## The map's own 0.42 washed the ramp out to one grey over the relief.
 const ALPHA := 0.6
 ## The relief under the tint (sampled off a frame), so a swatch reads as its region does, not as it would on a sheet.
@@ -52,7 +52,7 @@ static func figure(multiplier: float) -> String:
 
 
 static func tone(multiplier: float, low: float, high: float) -> Color:
-	return LOW.lerp(HIGH, clampf((multiplier - low) / maxf(high - low, SPAN_FLOOR / 100.0), 0.0, 1.0))
+	return CHEAP.lerp(DEAR, clampf((multiplier - low) / maxf(high - low, SPAN_FLOOR / 100.0), 0.0, 1.0))
 
 
 ## region id -> {tone, label}, map_regions.gd's set_tint() rows.

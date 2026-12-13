@@ -210,7 +210,7 @@ func _process(_delta: float) -> bool:
 
 
 ## Placing tints every own region by its connection price, and nothing else; a dearer place is
-## a lighter one; the sheet's legend gives the two ends.
+## a darker one; the sheet's legend gives the two ends.
 func _check_the_tint() -> void:
 	var overlay = _station.overlay
 	_check(overlay != null and overlay.visible and _shown_tints() == 1, "placing tints the map")
@@ -224,7 +224,7 @@ func _check_the_tint() -> void:
 			cheap = id
 		if dear == "" or _multiplier(id) > _multiplier(dear):
 			dear = id
-	_check(overlay.fill_of(dear).get_luminance() > overlay.fill_of(cheap).get_luminance(), "the dearer place is the lighter one")
+	_check(overlay.fill_of(dear).get_luminance() < overlay.fill_of(cheap).get_luminance(), "the dearer place is the darker one")
 	_check(_shown("legend_low") == overlay.label_of(cheap) and _shown("legend_high") == overlay.label_of(dear),
 		"the legend's ends are the cheapest and dearest chips: %s %s" % [_shown("legend_low"), _shown("legend_high")])
 
