@@ -11,7 +11,10 @@ extends SceneTree
 ##     term (the date is the end of the term, and the sheet does not call it a vote);
 ##   - the figures say "computing ..." until the forecast has landed, and the fan is not drawn;
 ##   - the fan's two ends are inside the chart's axis and its right edge is the plot's; the opening (one point) still draws it;
-##   - the screen's one filled button is on the sheet and asks for Finances.
+##   - the screen's one filled button is on the sheet and asks for Finances;
+##   - R3: with a bill drafted or before the Assembly each fan is drawn again where the bill moves it on the vote's month,
+##     from the ONE forecast Finances holds (it advances while either page shows), with a line that says it; with none, nothing
+##     is added and the plot keeps its height.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
@@ -20,6 +23,7 @@ const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const EconomyVote = preload("res://src/ui/economy_vote.gd")
 const WindowManager = preload("res://src/ui/window_manager.gd")
 const ChartLine = preload("res://src/ui/chart_line.gd")
+const ChartBill = preload("res://src/ui/chart_bill.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const CycleK = preload("res://src/sim/cycle_constants.gd")
 const EconomyDoor = preload("res://src/ui/economy_door.gd")
@@ -30,6 +34,22 @@ const ControlStyle = preload("res://src/ui/control_style.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
 const GrowthBlock = preload("res://src/ui/growth_block.gd")
 const GrowthColumns = preload("res://src/ui/growth_columns.gd")
+
+
+## effect_at() and the two update flags, as with_bill() reads them.
+class StubForecast:
+	var effect := {}
+	var newer := false
+	var now_newer := false
+
+	func effect_at(_months: int) -> Dictionary:
+		return effect
+
+	func updating() -> bool:
+		return newer
+
+	func now_updating() -> bool:
+		return now_newer
 
 var _failures: Array[String] = []
 var _loader
@@ -78,6 +98,11 @@ func _process(_delta: float) -> bool:
 	_check_the_word_with_no_free_spot()
 	_check_the_word_obstacles()
 	forecast.free()
+	_check_with_your_bill()
+	_check_the_bill_words()
+	_check_the_bill_on_a_chart()
+	_check_the_lending()
+	_check_the_room_and_the_sample()
 	_open_the_page()
 	return false
 
@@ -660,6 +685,320 @@ func _redraw() -> void:
 
 func _primary() -> Button:
 	return _page.header_action().get_node("Bill")
+
+
+## R3: the bill on the player's table, read on the vote's month, from the draft and the forecast Finances holds.
+func _check_with_your_bill() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	# The clock's date (main.gd sets it): the vote 16 months off, inside the forecast, so month 16 and month 24 differ.
+	state.year = 2026
+	state.month = 1
+	var finances := FinancesPanel.new()
+	var economy := EconomyPanel.new()
+	root.add_child(finances)
+	root.add_child(economy)
+	finances.setup(state, _loader)
+	economy.share(finances)
+	economy.size = Vector2(1400.0, 1400.0)
+	economy.setup(state, _loader)
+	finances.hide()
+	root.add_child(economy.header_action())
+	if economy._forecast != finances.forecast():
+		_fail("Economy runs a forecast of its own, not Finances'")
+	var forecast = economy._forecast
+	var fans := _drawn(economy)
+	forecast.drain()
+	fans = _drawn(economy)
+	for fan: Dictionary in fans:
+		if fan.has("bill"):
+			_fail("with no bill a fan carries %s" % [fan["bill"]])
+	var grey: Array = fans.map(func(f: Dictionary) -> Array: return [f["lo"], f["hi"]])
+	# A drafted rate: the line says it is computing until the forecast lands, and it lands with Finances hidden.
+	var draft = finances.shared_draft()
+	var kind := String(state.player().tax_rates_pct.keys()[0])
+	draft.set_value(FinanceDraft.TAX, kind, draft.live(FinanceDraft.TAX, kind) + 5.0)
+	economy.mark_dirty()
+	fans = _drawn(economy)
+	var waiting := _ranges(economy)
+	if fans.size() != 3 or String(fans[0].get("bill", {}).get("text", "")) != "with your bill ...":
+		_fail("with a rate drafted and no effect yet the fans read %s" % [fans.map(func(f: Dictionary) -> Variant: return f.get("bill"))])
+	for i in 100000:
+		if not forecast.busy():
+			break
+		forecast._process(0.0)
+	if forecast.busy():
+		_fail("the shared forecast does not advance while only Economy shows")
+		forecast.drain()
+	fans = _drawn(economy)
+	if _ranges(economy) != waiting:
+		_fail("the effect's landing moved the axes from %s to %s" % [waiting, _ranges(economy)])
+	print("ranges ", waiting, " -> ", _ranges(economy), " fans ", fans.map(func(f: Dictionary) -> Array: return [f["lo"], f["hi"], f["bill"].get("lo"), f["bill"].get("hi")]))
+	var ahead := int(EconomyVote.read(state)["ahead"])
+	var fields := ["growth_annual_pct", "unemployment_pct", "debt_to_gdp_pct"]
+	var moved := 0
+	for i in 3:
+		var fan: Dictionary = fans[i]
+		var v := float(forecast.proposed_path()[ahead - 1][fields[i]]) - float(forecast.now_path()[ahead - 1][fields[i]])
+		var mine: Dictionary = fan.get("bill", {})
+		if absf(v) < 0.05:
+			if mine.get("text") != "with your bill: no visible effect" or mine.has("lo"):
+				_fail("%s: an effect of %f reads %s" % [fields[i], v, mine])
+		else:
+			moved += 1
+			if not mine.has("lo") or not is_equal_approx(float(mine["lo"]), float(fan["lo"]) + v) or not is_equal_approx(float(mine["hi"]), float(fan["hi"]) + v):
+				_fail("%s: the bill's fan %s is not the grey one moved by the paths' gap %f on month %d" % [fields[i], mine, v, ahead])
+		if [fan["lo"], fan["hi"]] != grey[i]:
+			_fail("%s: the grey fan moved with the bill: %s, was %s" % [fields[i], [fan["lo"], fan["hi"]], grey[i]])
+	if moved == 0:
+		_fail("the staged rate moves nothing, the check proves nothing")
+	var said: Array = fans.map(func(f: Dictionary) -> String: return f["bill"]["text"])
+	# The same bill before the Assembly and nothing drafted reads the same.
+	if not bool(FinanceBill.table(state, _loader, draft.bill()).get("tabled", false)):
+		_fail("the staged bill did not table")
+	draft.revert()
+	finances.mark_dirty()
+	economy.mark_dirty()
+	_drawn(economy)
+	forecast.drain()
+	var after_table: Array = _drawn(economy)
+	if after_table.map(func(f: Dictionary) -> Array: return [f["lo"], f["hi"]]) != grey:
+		_fail("the grey fans moved once the bill was tabled: %s, were %s" % [after_table, grey])
+	var tabled: Array = after_table.map(func(f: Dictionary) -> String: return f.get("bill", {}).get("text", ""))
+	if tabled != said:
+		_fail("the bill before the Assembly reads %s, its draft read %s" % [tabled, said])
+	# A new tax alone is what the forecast cannot take; with a rate beside it the rate is read and the hover says so.
+	var held: Dictionary = state.player().tabled_bill["finance"]
+	for case in [[{FinanceBill.CREATE: {"wealth": 1.0}}, "with your bill: a new tax is not in this forecast"],
+			[{"units": []}, "with your bill: not in this forecast"]]:
+		state.player().tabled_bill["finance"] = case[0]
+		finances.mark_dirty()
+		economy.mark_dirty()
+		_drawn(economy)
+		forecast.drain()
+		for fan: Dictionary in _drawn(economy):
+			if fan["bill"]["text"] != case[1] or fan["bill"].has("lo"):
+				_fail("a bill of %s reads %s" % [case[0].keys(), fan["bill"]])
+	var mixed := held.duplicate(true)
+	mixed[FinanceBill.CREATE] = {"wealth": 1.0}
+	state.player().tabled_bill["finance"] = mixed
+	finances.mark_dirty()
+	economy.mark_dirty()
+	_drawn(economy)
+	forecast.drain()
+	for fan: Dictionary in _drawn(economy):
+		if not String(fan["tip"]).ends_with("A new tax is not in this forecast.") or String(fan["bill"]["text"]).contains("new tax"):
+			_fail("a new tax beside a rate reads %s, hover '%s'" % [fan["bill"], fan["tip"]])
+	# The bill gone, nothing is left of it.
+	state.player().tabled_bill = {}
+	finances.mark_dirty()
+	economy.mark_dirty()
+	for fan: Dictionary in _drawn(economy):
+		if fan.has("bill"):
+			_fail("once the bill is gone a fan still carries %s" % [fan["bill"]])
+	if economy.header_action().get_node("Bill").text != "Start a finance bill":
+		_fail("once the bill is gone the button reads '%s'" % economy.header_action().get_node("Bill").text)
+	# A vote past the forecast: the bill is read on the forecast's last month, as the grey fan is.
+	draft.set_value(FinanceDraft.TAX, kind, draft.live(FinanceDraft.TAX, kind) + 5.0)
+	_set_vote(state.player(), int(state.year) * 12 + int(state.month) + 30)
+	finances.mark_dirty()
+	economy.mark_dirty()
+	_drawn(economy)
+	forecast.drain()
+	fans = _drawn(economy)
+	var far := 0
+	for i in 3:
+		var fan: Dictionary = fans[i]
+		var v := float(forecast.proposed_path()[23][fields[i]]) - float(forecast.now_path()[23][fields[i]])
+		if String(fan["mark"]) != "":
+			_fail("%s: a mark on a vote past the forecast" % fields[i])
+		if absf(v) >= 0.05:
+			far += 1
+			if not is_equal_approx(float(fan["bill"].get("lo", INF)), float(fan["lo"]) + v):
+				_fail("%s: past the forecast the bill's fan %s is not moved by month 24's gap %f" % [fields[i], fan["bill"], v])
+	if far == 0:
+		_fail("the staged rate moves nothing at month 24, the check proves nothing")
+	# The vote's month: no fan, so nothing about the bill.
+	_set_vote(state.player(), int(state.year) * 12 + int(state.month))
+	finances.mark_dirty()  # a vote's date never moves without a month: this is what a month does
+	economy.mark_dirty()
+	if not _drawn(economy).is_empty():
+		_fail("a fan in the vote's month with a bill drafted")
+	finances.free()
+	economy.header_action().free()
+	economy.free()
+
+
+## The page drawn now: what each of its line charts was given as its fan (none when the chart draws none).
+func _drawn(economy) -> Array:
+	economy._process(0.0)
+	var charts: Node = economy.find_child("Charts", true, false)
+	charts._process(0.0)
+	return charts.find_children("*", "Control", true, false).filter(func(c: Node) -> bool:
+		return c.get_script() == ChartLine and not c._fan.is_empty() and not _gone(c, charts)).map(func(c: Node) -> Dictionary: return c._fan)
+
+
+## Each line chart's axis, as drawn now.
+func _ranges(economy) -> Array:
+	var charts: Node = economy.find_child("Charts", true, false)
+	return charts.find_children("*", "Control", true, false).filter(func(c: Node) -> bool:
+		return c.get_script() == ChartLine and not c._fan.is_empty() and not _gone(c, charts)).map(func(c: Node) -> Vector2: return c._range)
+
+
+func _gone(node: Node, top: Node) -> bool:
+	while node != top:
+		if node.is_queued_for_deletion():
+			return true
+		node = node.get_parent()
+	return false
+
+
+## The words: the triangle is the figure's direction, the word the news (growth up is good, the two others down).
+func _check_the_bill_words() -> void:
+	var span := {"lo": 1.0, "hi": 2.0}
+	var stub := StubForecast.new()
+	var bill := {"forecast": true}
+	var cases := [
+		["proj_growth", "growth_annual_pct", 0.2, "with your bill \u25b2 0.2 pt better", UiTheme.GOOD],
+		["proj_growth", "growth_annual_pct", -0.2, "with your bill \u25bc 0.2 pt worse", UiTheme.BAD],
+		["proj_unemployment", "unemployment_pct", -0.1, "with your bill \u25bc 0.1 pt better", UiTheme.GOOD],
+		["proj_debt", "debt_to_gdp_pct", 1.5, "with your bill \u25b2 1.5 pt worse", UiTheme.BAD],
+		["proj_debt", "debt_to_gdp_pct", 0.05, "with your bill \u25b2 0.1 pt worse", UiTheme.BAD],
+		["proj_debt", "debt_to_gdp_pct", 0.049, "with your bill: no visible effect", UiTheme.TEXT_DIM],
+		["proj_debt", "debt_to_gdp_pct", -0.049, "with your bill: no visible effect", UiTheme.TEXT_DIM],
+	]
+	for case in cases:
+		stub.effect = {case[0]: case[2]}
+		var said := EconomyVote.with_bill(bill, stub, 4, case[1], span)
+		if said["text"] != case[3] or said["color"] != case[4]:
+			_fail("%s moved %s reads %s" % [case[1], case[2], said])
+		if said.has("lo") != (absf(case[2]) >= 0.05):
+			_fail("%s moved %s: an outline is %s" % [case[1], case[2], "missing" if not said.has("lo") else "drawn"])
+	stub.effect = {"proj_growth": 0.2}
+	stub.newer = true
+	if EconomyVote.with_bill(bill, stub, 4, "growth_annual_pct", span)["text"] != "with your bill \u25b2 0.2 pt better ...":
+		_fail("a newer effect on its way is not marked")
+	stub.now_newer = true
+	if String(EconomyVote.with_bill(bill, stub, 4, "growth_annual_pct", span)["text"]).ends_with("..."):
+		_fail("the sheet is marked twice")
+
+
+## The outline: the grey fan's shape moved, inside the plot, off today's figure, and the plot gives up one line only then.
+func _check_the_bill_on_a_chart() -> void:
+	var chart := ChartLine.new()
+	root.add_child(chart)
+	chart.size = Vector2(420.0, 190.0)
+	var fan := {"ahead": 4, "lo": 1.0, "hi": 2.0, "places": 1, "mark": "NEXT VOTE", "note": "if nothing changes", "date": ""}
+	var values := [{"label": "g", "values": PackedFloat64Array([1.0, 1.4])}]
+	var months: Array = [[2029, 1], [2029, 2]]
+	chart.setup(values, months, {"fan": fan, "dot": "+1.40%"})
+	var bare: float = chart.margins_height()
+	if not chart.bill_points().is_empty():
+		_fail("a fan with no bill has an outline")
+	var with := fan.duplicate()
+	with["bill"] = {"text": "with your bill \u25b2 3.0 pt better", "color": UiTheme.GOOD, "lo": 4.0, "hi": 5.0}
+	chart.setup(values, months, {"fan": with, "dot": "+1.40%"})
+	var font: Font = chart.get_theme_default_font()
+	if not is_equal_approx(chart.margins_height() - bare, font.get_height(chart._figure_size())):
+		_fail("the bill's line takes %.0f px" % (chart.margins_height() - bare))
+	var plot: Rect2 = chart.plot_rect()
+	var grey: Dictionary = chart.fan_points()
+	var mine: Dictionary = chart.bill_points()
+	if mine.is_empty() or mine["today"] != grey["today"] or not is_equal_approx(mine["hi"].x, grey["hi"].x) \
+			or not is_equal_approx(grey["hi"].y - mine["hi"].y, grey["lo"].y - mine["lo"].y) or not mine["hi"].y < grey["hi"].y:
+		_fail("the outline %s is not the fan %s moved up" % [mine, grey])
+	elif mine["hi"].y < plot.position.y - 0.01 or mine["lo"].y > plot.end.y + 0.01:
+		_fail("the outline %s leaves the plot %s" % [mine, plot])
+	elif not chart.obstacles_of(plot).has(mine["hi"]):
+		_fail("the outline is no obstacle to a word")
+	# Today's point at the plot's top, under the head lines: its figure goes elsewhere than on them.
+	with["ahead"] = 1
+	with["bill"] = {"text": "with your bill: a new tax is not in this forecast", "color": UiTheme.TEXT_DIM}
+	chart.setup(values, months, {"fan": with, "dot": "+1.40%", "fixed": Vector2(0.0, 1.4)})
+	plot = chart.plot_rect()
+	var dot: Rect2 = chart.dot_box(font, chart._font_size(), plot, 1.4)
+	for head: Rect2 in chart.head_boxes(plot):
+		if head.intersects(dot):
+			_fail("today's figure %s is on a head line %s" % [dot, head])
+	chart.free()
+
+
+## share() takes only before anything ran; a dirty Economy page alone makes the lent forecast stale; read_bill() reads
+## and ask_bill() is the command; a forecast with no series has no effect.
+func _check_the_lending() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	state.year = 2026
+	state.month = 1
+	var finances := FinancesPanel.new()
+	var economy := EconomyPanel.new()
+	if economy.share(finances):
+		_fail("shared before either page is in the tree")
+	root.add_child(finances)
+	root.add_child(economy)
+	var own = economy._forecast
+	if economy.share(finances) or economy._forecast != own or own.get_parent() != economy:
+		_fail("shared before Finances was set up")
+	finances.setup(state, _loader)
+	own.setup(state, _loader, 24)
+	own._advance(0)
+	if own._job == null:
+		_fail("no job was staged on Economy's own forecast")
+	if economy.share(finances) or economy._forecast != own:
+		_fail("shared over a running job of Economy's own, which is dropped")
+	own.setup(state, _loader, 24)
+	if not economy.share(finances) or economy._forecast != finances.forecast():
+		_fail("an idle page did not take Finances' forecast")
+	if economy.share(finances):
+		_fail("shared twice")
+	economy.setup(state, _loader)
+	var forecast = economy._forecast
+	forecast.drain()
+	economy.mark_dirty()
+	if not forecast.busy():
+		_fail("Economy dirtied alone leaves the lent forecast as it was")
+	forecast.drain()
+	# A creation drafted outside the autumn month: a read leaves it and asks for nothing, the command takes it out.
+	var draft = finances.shared_draft()
+	draft.set_create("wealth", 1.0)
+	var asked: String = forecast._want_key
+	var read: Dictionary = finances.read_bill()
+	if draft.births().is_empty() or forecast._want_key != asked or read != {"forecast": false, "new_tax": true}:
+		_fail("read_bill() changed the draft or the forecast, or read %s" % [read])
+	finances.ask_bill()
+	if not draft.births().is_empty():
+		_fail("ask_bill() left a creation in the draft after the autumn month")
+	forecast._want_key = "staged"
+	forecast._effect_key = "staged"
+	for series in [{}, {"growth": PackedFloat64Array(), "unemployment": PackedFloat64Array(), "debt": PackedFloat64Array()}]:
+		forecast._effect = {"series": series}
+		if not forecast.effect_at(4).is_empty():
+			_fail("a series of %s reads as an effect" % [series])
+	finances.free()
+	economy.free()
+
+
+## The axis keeps the bill's room before its effect lands, and the line's sample is dropped where it does not fit.
+func _check_the_room_and_the_sample() -> void:
+	var chart := ChartLine.new()
+	root.add_child(chart)
+	chart.size = Vector2(420.0, 190.0)
+	var values := [{"label": "g", "values": PackedFloat64Array([10.0, 17.0])}]
+	var months: Array = [[2029, 1], [2029, 2]]
+	var fan := {"ahead": 4, "lo": 10.0, "hi": 12.0, "places": 1, "mark": "", "date": "",
+		"bill": {"text": "with your bill ...", "color": UiTheme.TEXT_DIM}}
+	chart.setup(values, months, {"fan": fan})
+	var waiting: Vector2 = chart._range
+	for moved in [-0.9, 0.9]:
+		var landed := fan.duplicate(true)
+		landed["bill"]["lo"] = 10.0 + moved
+		landed["bill"]["hi"] = 12.0 + moved
+		chart.setup(values, months, {"fan": landed})
+		if chart._range != waiting:
+			_fail("an effect of %s moved the axis from %s to %s" % [moved, waiting, chart._range])
+	chart.free()
+	if ChartBill.sample(Rect2(100.0, 0.0, 50.0, 12.0), 20.0).size() != 2:
+		_fail("a line with room has no sample")
+	if not ChartBill.sample(Rect2(30.0, 0.0, 50.0, 12.0), 20.0).is_empty():
+		_fail("the sample is drawn left of the plot")
 
 
 ## The vote at absolute month `at` (year * 12 + month), on the executive clock, which Trends.vote_date reads for France.

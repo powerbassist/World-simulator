@@ -71,8 +71,10 @@ var _effect_key := ""
 var _stamp := 0
 var _job_stamp := 0
 var _effect_stamp := 0
-## The "now" forecasts landed, counted: a page that draws from them (economy_panel.gd) redraws when it moves.
+## Forecasts landed, counted: a page that draws from them (economy_panel.gd) redraws when it moves (mark()).
 var landed := 0
+## Another page that draws from this forecast (the Economy page, which shares Finances'): it advances while either shows.
+var viewer: Control
 var _job = null              # Budget.ProjectionJob while one runs
 var _job_key := ""           # "" for "now", else the pending it projects
 ## The frame the panel redrew in -- want() is its refresh's call: that frame has
@@ -144,7 +146,7 @@ func drain() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _state == null or not get_parent().is_visible_in_tree():
+	if _state == null or not (get_parent().is_visible_in_tree() or (viewer != null and viewer.is_visible_in_tree())):
 		return
 	if _yield_frame == Engine.get_process_frames():
 		_yield_frame = -1
@@ -171,7 +173,6 @@ func _advance(budget_usec: int) -> void:
 		if Budget.projection_done(_job):
 			if _job_key == "":
 				_now = _job.path
-				landed += 1
 			else:
 				_proposed = _job.path
 				_proposed_key = _job_key
@@ -179,6 +180,7 @@ func _advance(budget_usec: int) -> void:
 				_effect = _difference(_now, _proposed)
 				_effect_key = _job_key
 				_effect_stamp = _job_stamp
+			landed += 1
 			_job = null
 			settled.emit()
 			return  # the next job opens with its world copy: not on top of this frame's units
@@ -284,6 +286,35 @@ func vote_texts(ns, months: int) -> Dictionary:
 ## What the drafted budget does against no change, or {} until its own two projections have landed. See _difference().
 func effect() -> Dictionary:
 	return _effect if _want_key != "" and _effect_key == _want_key else {}
+
+
+## What the drafted or tabled bill does against no change on month `months` (1 to the reach, a later one reads the last):
+## vote_range's keys, in points; {} until effect() has landed.
+func effect_at(months: int) -> Dictionary:
+	var e := effect()
+	var out := {}
+	if e.is_empty() or months < 1:
+		return out
+	for pair in [["proj_growth", "growth"], ["proj_unemployment", "unemployment"], ["proj_debt", "debt"]]:
+		var series: PackedFloat64Array = e.get("series", {}).get(pair[1], PackedFloat64Array())
+		if series.is_empty():
+			return {}
+		out[pair[0]] = series[mini(months, series.size()) - 1]
+	return out
+
+
+func is_set_up() -> bool:
+	return _state != null
+
+
+## Nothing run or running yet.
+func is_idle() -> bool:
+	return _job == null and _paired == null and _now.is_empty()
+
+
+## What a page drawing from this forecast redraws on: a landing, an update on its way, or another bill asked for.
+func mark() -> String:
+	return "%d/%s/%s/%d" % [landed, now_updating(), updating(), _want_key.hash()]
 
 
 ## A newer projection than the one on screen is on its way.
