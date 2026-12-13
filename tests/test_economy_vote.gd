@@ -873,7 +873,12 @@ func _check_the_bill_on_a_chart() -> void:
 		_fail("the outline %s leaves the plot %s" % [mine, plot])
 	elif not chart.obstacles_of(plot).has(mine["hi"]):
 		_fail("the outline is no obstacle to a word")
-	var dot: Rect2 = chart.dot_box(font, chart._font_size(), plot, chart._range.y - chart._range.x)
+	# Today's point at the plot's top, under the head lines: its figure goes elsewhere than on them.
+	with["ahead"] = 1
+	with["bill"] = {"text": "with your bill: a new tax is not in this forecast", "color": UiTheme.TEXT_DIM}
+	chart.setup(values, months, {"fan": with, "dot": "+1.40%", "fixed": Vector2(0.0, 1.4)})
+	plot = chart.plot_rect()
+	var dot: Rect2 = chart.dot_box(font, chart._font_size(), plot, 1.4)
 	for head: Rect2 in chart.head_boxes(plot):
 		if head.intersects(dot):
 			_fail("today's figure %s is on a head line %s" % [dot, head])
