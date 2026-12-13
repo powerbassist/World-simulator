@@ -35,13 +35,15 @@ func _draw() -> void:
 	if steps.is_empty():
 		return
 	var font := get_theme_font("font", UiTheme.CAPTION)
-	var px := get_theme_font_size("font_size", UiTheme.CAPTION) - 1
+	# The kit's two chart sizes (chart_line.gd): the figures, and the words around them.
+	var figure_px := roundi(UiTheme.SIZE_SMALL * UiTheme.text_scale())
+	var px := roundi(UiTheme.SIZE_MICRO * UiTheme.text_scale())
 	var tone := get_theme_color("font_color", UiTheme.CAPTION)
 	var top := base
 	for s in steps:
 		top = maxf(top, float(s["total"]))
 	var floor_y := size.y - px - 1.0
-	var ceil_y := px + 1.0
+	var ceil_y := figure_px + 1.0
 	var span := maxf(TAIL * float(steps[-1]["months"]), 1.0)
 	var x := func(months: float) -> float: return size.x * months / span
 	var y := func(value: float) -> float:
@@ -57,11 +59,12 @@ func _draw() -> void:
 		var b := line[i + 1]
 		if b.x > a.x and floor_y - a.y > 0.5:
 			draw_rect(Rect2(a.x, a.y, b.x - a.x, floor_y - a.y), Color(UiTheme.TEXT, 0.13))
-	draw_line(Vector2(0.0, floor_y), Vector2(size.x, floor_y), Color(tone, 0.6), 1.0)
+	# No width on the thin lines: at interface 0.75 a 1.0 wide one can fall between two screen pixels and vanish.
+	draw_line(Vector2(0.0, floor_y), Vector2(size.x, floor_y), Color(tone, 0.6))
 	var vx := vote_x(vote, span, size.x)
 	var marked := Rect2()
 	if vx >= 0.0:
-		draw_line(Vector2(vx, ceil_y), Vector2(vx, floor_y + 2.0), tone, 1.0)
+		draw_line(Vector2(vx, ceil_y), Vector2(vx, floor_y + 2.0), tone)
 		var named := font.get_string_size(vote_label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		# Right of its tick, left where that would run off the plate.
 		marked = Rect2(vx + 3.0 if vx + 3.0 + named <= size.x else vx - 3.0 - named, ceil_y, named, px)
@@ -75,16 +78,16 @@ func _draw() -> void:
 		var year := str(year_of.call(int(steps[i]["months"])))
 		var w := font.get_string_size(year, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		var left := clampf(at - w / 2.0, 0.0, size.x - w)
-		draw_line(Vector2(at, floor_y), Vector2(at, floor_y + 2.0), Color(tone, 0.6), 1.0)
+		draw_line(Vector2(at, floor_y), Vector2(at, floor_y + 2.0), Color(tone, 0.6))
 		if left + w <= free_year:
 			draw_string(font, Vector2(left, size.y - 1.0), year, HORIZONTAL_ALIGNMENT_LEFT, -1, px, tone)
 			free_year = left - 6.0
 		var total := float(steps[i]["total"])
 		var value := Num.f(total, 3)
-		var vw := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		var vw := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, figure_px).x
 		var from := minf(at + 3.0, size.x - vw)
 		# A low step's figure would sit on the vote's name: the row under the chart says it.
 		if total >= 0.001 and from + vw <= free_value \
-				and not marked.intersects(Rect2(from, y.call(total) - 2.0 - px, vw, px)):
-			draw_string(font, Vector2(from, y.call(total) - 2.0), value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, UiTheme.TEXT)
+				and not marked.intersects(Rect2(from, y.call(total) - 2.0 - figure_px, vw, figure_px)):
+			draw_string(font, Vector2(from, y.call(total) - 2.0), value, HORIZONTAL_ALIGNMENT_LEFT, -1, figure_px, UiTheme.TEXT)
 			free_value = from - 6.0

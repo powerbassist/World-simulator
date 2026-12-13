@@ -194,6 +194,9 @@ func _test_two_openings() -> void:
 	_has(said, "+0.037", "the second's")
 	_has(said, "Paris – Bordeaux: 2 h 20, down from 2 h 31. And 1 more trip.", "the trip")
 	_has(said, "Toulouse – Bordeaux: 1 h 03, down from 1 h 53.", "one trip, no tail")
+	var small := Block._small_units("1 h 03, 50 min", 8)
+	_check(small == "1 [font_size=8]h[/font_size] 03, 50 [font_size=8]min[/font_size]",
+		"only the unit's letters go a class down: %s" % small)
 	_has(said, "The works advance from Paris.", "where the works start")
 	var chart := _chart()
 	_check(chart != null and chart.steps.size() == 2 and chart.vote == VOTE - MONTH and chart.base == 0.0,
@@ -248,7 +251,7 @@ func _test_the_rail_works_pay_it_all() -> void:
 	_has(said, "0", "the head reads zero")
 	_has(said, "The High-Speed Rail Spine already pays the first 0.30 pt of growth from rail. This line adds nothing above it.",
 		"with its reason")
-	_check(said.any(func(t): return t.ends_with("Worth +0.018 pt.")), "and each row what it would be worth: %s" % [said])
+	_check(said.any(func(t): return t.ends_with("Worth\u00a0+0.018\u00a0pt.")), "and each row what it would be worth: %s" % [said])
 	_check(_chart() == null, "the sentence stands where the curve would")
 	_check(not said.has("from 2038"), "and no year on nothing")
 

@@ -133,7 +133,8 @@ static func fill(into: VBoxContainer, ctx: Dictionary) -> void:
 			if pairs.size() > 1:
 				said.append(Strings.tn("And %d more trip.", "And %d more trips.", pairs.size() - 1) % (pairs.size() - 1))
 		if not (o["offset"] as Dictionary).is_empty():
-			said.append(Strings.t("Worth %s.") % gain_text(float(o["worth_pct"])))
+			# Held on one line: the word is not to wrap away from its figure.
+			said.append((Strings.t("Worth %s.") % gain_text(float(o["worth_pct"]))).replace(" ", "\u00a0"))
 		if not said.is_empty():
 			_trip(box, " ".join(said))
 
@@ -274,7 +275,7 @@ static func _trip(into: VBoxContainer, text: String) -> void:
 	label.set_meta("trip", true)
 
 
-## The "h" and "min" of every duration in `text`, in the smaller size.
+## The "h" and "min" of every duration in `text`, in the smaller size; the spaces around them stay the sentence's.
 static func _small_units(text: String, px: int) -> String:
-	var units := RegEx.create_from_string("(\\d)( h | min\\b)")  # i18n: ok a pattern
+	var units := RegEx.create_from_string("(\\d )(h|min)\\b")  # i18n: ok a pattern
 	return units.sub(text, "$1[font_size=%d]$2[/font_size]" % px, true)
