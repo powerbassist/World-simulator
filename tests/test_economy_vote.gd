@@ -345,6 +345,11 @@ func _check_the_wait() -> void:
 	var said: float = landed.head_font(face).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
 	if not is_equal_approx(said - plain, 2.0):
 		_fail("the note is %.0f px wider than the plain face's, not 2" % (said - plain))
+	# A theme re-apply hands the chart a new face: the wide one is copied from it again, not kept from the old.
+	var newer: FontVariation = face.duplicate()
+	newer.set_spacing(TextServer.SPACING_GLYPH, 3)
+	if landed.head_font(newer).get_spacing(TextServer.SPACING_GLYPH) != 3:
+		_fail("the note keeps the face it was first given")
 	# Today's dot is left of the middle here: the reference's word, on the forecast's side, waits for the wedge.
 	var spans := []
 	for chart in charts:

@@ -43,7 +43,9 @@ var _past := 0
 var _end_label := true
 ## opts.dot: today's figure in the caller's own text, printed beside today's point, where no line passes; "" prints none.
 var _dot := ""
+## head_font's copy and the face it was taken from: a theme re-apply hands in a new one.
 var _wide_space: FontVariation
+var _wide_from: Font
 
 
 func setup(series: Array, months: Array, opts := {}) -> void:
@@ -352,7 +354,8 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 func head_font(font: Font) -> Font:
 	if not font is FontVariation:
 		return font
-	if _wide_space == null:
+	if _wide_from != font:
+		_wide_from = font
 		_wide_space = font.duplicate()
 		_wide_space.set_spacing(TextServer.SPACING_SPACE, 1)
 	return _wide_space
@@ -405,7 +408,9 @@ func ref_word_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 	var dot_x := plot.end.x  # no series: the word stays left
 	if _count() > 0:
 		first = float((_series[0]["values"] as PackedFloat64Array)[0])
-		dot_x = points(_series[0]["values"], plot, _range, _slots(), _skip())[-1].x
+		var line := points(_series[0]["values"], plot, _range, _slots(), _skip())
+		if not line.is_empty():
+			dot_x = line[-1].x
 	var below_first := first >= float(_ref["value"])
 	var from_right := dot_x < plot.get_center().x
 	if from_right and not _fan.is_empty() and not _fan.has("lo"):
