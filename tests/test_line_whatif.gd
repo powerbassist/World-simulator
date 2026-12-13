@@ -34,6 +34,10 @@ func _init() -> void:
 	_test_the_answer_is_what_the_month_pays()
 	_test_nothing_is_written()
 	_test_a_month_between_the_units_keeps_its_table()
+	_test_interleaved_units_answer_as_one_call()
+	_test_a_cold_table_is_built_in_units()
+	_test_at_the_clamp_it_is_what_the_month_pays()
+	_test_a_pair_new_to_the_graph_has_no_before()
 	_test_a_line_that_saves_no_time_buys_nothing()
 	_test_the_spine_offsets_with_its_reason()
 	_test_a_spine_completing_between_openings_lowers_the_total()
@@ -151,8 +155,9 @@ func _test_nothing_is_written() -> void:
 ## base through the table it held, never by rebuilding the old graph's (pass 1 on #581).
 func _test_a_month_between_the_units_keeps_its_table() -> void:
 	var state = _game()
-	var job: Dictionary = LineWhatIf.start(state, _loader, state.player(),
-		_row("high_speed", ["FRI_bordeaux", "FRJ_toulouse"], [245.0]))
+	var drawn := _row("high_speed", ["FRI_bordeaux", "FRJ_toulouse"], [245.0])
+	var undisturbed: Dictionary = LineWhatIf.answer(_game(), _loader, _game().player(), drawn)
+	var job: Dictionary = LineWhatIf.start(state, _loader, state.player(), drawn)
 	var graph: Dictionary = state.region_graph
 	var row := _row("high_speed", ["FR1_paris", "FRJ_toulouse"], [680.0])
 	row["quote"] = UnitPrice.quote(state, state.player(), _loader, row)
@@ -168,6 +173,77 @@ func _test_a_month_between_the_units_keeps_its_table() -> void:
 		_fail("the what-if run across a month answered %s" % [job["result"]])
 	if not is_same(Net._matrix_rows, live) or not is_same(Net._matrix_graph, state.region_graph):
 		_fail("the what-if's last unit rebuilt the old graph's table over the month's")
+	# QA on 154262bb: the figures are the held base's, the same as a run with no month between.
+	if var_to_bytes(job["result"]) != var_to_bytes(undisturbed):
+		_fail("across a month the what-if answered %s, undisturbed %s" % [job["result"], undisturbed])
+
+
+## QA on 154262bb and pass 2: the units run one at a time with the month's own network reads
+## between them (the live graph's rows and adjacency) answer the very bytes of one call, and
+## leave the cached adjacency on the live graph.
+func _test_interleaved_units_answer_as_one_call() -> void:
+	var row := _row("high_speed", ["FRI_bordeaux", "FRJ_toulouse", "FRL_marseille"], [245.0, 320.0])
+	var whole: Dictionary = LineWhatIf.answer(_game(), _loader, _game().player(), row)
+	var state = _game()
+	var job: Dictionary = LineWhatIf.start(state, _loader, state.player(), row)
+	var adj: Dictionary = Net._adj
+	while not LineWhatIf.done(job):
+		LineWhatIf.run_unit(job)
+		if not is_same(Net._adj, adj):
+			_fail("a what-if unit moved the cached adjacency off the live graph")
+			return
+		Net.distances_from(state.region_graph, "FRB")
+	if var_to_bytes(job["result"]) != var_to_bytes(whole):
+		_fail("unit by unit the what-if answered %s, in one call %s" % [job["result"], whole])
+
+
+## Pass 2: on a cold table start() builds nothing (the rows are units) and installs nothing,
+## and the answer is the warm one's.
+func _test_a_cold_table_is_built_in_units() -> void:
+	var row := _row("high_speed", ["FRI_bordeaux", "FRJ_toulouse"], [245.0])
+	var warm: Dictionary = LineWhatIf.answer(_game(), _loader, _game().player(), row)
+	var state = _game()
+	Net.forget(state.region_graph)
+	var job: Dictionary = LineWhatIf.start(state, _loader, state.player(), row)
+	if not Net._matrix_rows.is_empty() or (job["queue"] as Array).size() < 277:
+		_fail("on a cold table start() built %d rows and queued %d units" % [Net._matrix_rows.size(), (job["queue"] as Array).size()])
+	while not LineWhatIf.done(job):
+		LineWhatIf.run_unit(job)
+	if not Net._matrix_rows.is_empty():
+		_fail("the cold what-if installed a table")
+	if var_to_bytes(job["result"]) != var_to_bytes(warm):
+		_fail("cold the what-if answered %s, warm %s" % [job["result"], warm])
+
+
+## QA on 154262bb: at the N3 clamp the opening adds only what the clamp lets through, and
+## nothing once on it: the month's own figures, to the bit.
+func _test_at_the_clamp_it_is_what_the_month_pays() -> void:
+	for room in [0.001, 0.0]:
+		var state = _game()
+		var ns = state.player()
+		ns.line_worth_pct = LK.LINE_POTENTIAL_MAX_PCT - room
+		Projects.refresh(state, _loader)
+		var row := _row("high_speed", ["FRI_bordeaux", "FRJ_toulouse"], [245.0])
+		var o: Dictionary = LineWhatIf.answer(state, _loader, ns, row)["openings"][0]
+		var worth: float = ns.line_worth_pct
+		var target: float = ns.line_potential_target_pct
+		row["quote"] = UnitPrice.quote(state, ns, _loader, row)
+		UnitBuild.open(state, ns, _loader, row)["sections"][0]["state"] = LK.SECTION_DONE
+		LineLinks.relink(state, _loader)
+		Projects.refresh(state, _loader)
+		if float(o["worth_pct"]) != ns.line_worth_pct - worth or float(o["growth_pct"]) != ns.line_potential_target_pct - target \
+				or float(o["total_pct"]) != ns.line_potential_target_pct or ns.line_worth_pct != LK.LINE_POTENTIAL_MAX_PCT:
+			_fail("%s below the clamp: the what-if %s, the month adds %s to reach %s" % [room, o,
+				ns.line_worth_pct - worth, ns.line_worth_pct])
+
+
+## Pass 2: a pair the old graph could not join lists no "inf": before_h null, new_link true.
+func _test_a_pair_new_to_the_graph_has_no_before() -> void:
+	var fresh := LineWhatIf.pair("A", "B", INF, 3.0)
+	var faster := LineWhatIf.pair("A", "B", 5.0, 3.0)
+	if fresh["before_h"] != null or not bool(fresh["new_link"]) or float(fresh["after_h"]) != 3.0 \
+			or float(faster["before_h"]) != 5.0 or bool(faster["new_link"]):
+		_fail("pair() gave %s and %s" % [fresh, faster])
 
 
 ## Property 2's control: Paris-Lyon by slow rail over 3 000 km shortens no trip, so its

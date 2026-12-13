@@ -15,14 +15,15 @@ extends RefCounted
 ## asks for the same floats, to the bit.
 ##
 ## THE GRAPHS ARE NEVER INSTALLED. Each opening's graph gets its table from Net.plan()
-## against the live one plus Net.build_row() for the rows its links change, read in place
-## (Net.raw_potential's and Net.hours_between's `p`). Installing one would leave the table
+## against the live table, held at start(), plus Net.build_row() for the rows its links
+## change over the opening's own adjacency, read in place (Net.raw_potential's and
+## Net.hours_between's `p`). Installing one would leave the table
 ## on a graph the game never runs and freeze the next month on a full rebuild. The rows
 ## built are a trunk line's ~250 at ~10-15 ms each, per opening that changes the graph:
 ## the caller runs them a frame apart (start, run_unit, done), as the month runs
-## LineLinks.relink_units; answer() runs them at once, for tests and probes only.
-## distances_from() moves the adjacency cache onto the what-if's graph meanwhile:
-## correctness-neutral, rebuilt in a few ms on the next live read.
+## LineLinks.relink_units; answer() runs them at once, for tests and probes only. No unit
+## touches a network cache: interleaved with the month's own units, neither evicts the
+## other's (pass 2 on #581).
 ##
 ## WHAT IT ASSUMES, where the game reads later facts: the vote is this month (an opening
 ## is its sections' `build_months` after it); the nation's output shares are today's, not
@@ -60,7 +61,10 @@ static func answer(state, loader, ns, row: Dictionary) -> Dictionary:
 ## rail works), total_pct what all the nation's lines pay once it is open: the figure the
 ## economy reads, which a rail work completing between two openings lowers, so the
 ## growths' sum is not it; offset is there when the rail works cut the opening. pairs: both
-## regions in the line's nations, sorted, each one whose hours drop at that opening.
+## regions in the line's nations, sorted, each one whose hours drop at that opening (a
+## pair no path joined before: before_h null, new_link true; pair()). The growth also
+## counts trips the pairs do not list: a region of the nation brought closer to a third
+## nation's region raises its potential, and the pairs name only the line nations' own.
 ##
 ## start() itself is the quote and the live table's lookup, a few ms. Each opening is one
 ## unit (its links, the plan, the payers: a few ms, the stops' places memoised across
@@ -77,16 +81,41 @@ static func start(state, loader, ns, row: Dictionary) -> Dictionary:
 			months.append(int(s["build_months"]))
 	months.sort()
 	var base: Dictionary = state.region_graph
-	# The live table, held: the last unit reads the base through it, so a month that installs
-	# another graph while the units run (S3c spreads them over frames) is not undone by a
-	# rebuild of this one. Net.plan() needs it cached, which this read also ensures.
-	var base_plan := Net.table(base)
+	# The live table, held: every opening plans against it and the last unit reads the base
+	# through it, so a month that installs another graph while the units run (S3c spreads
+	# them over frames) is not undone by a rebuild of this one. Cold (a harness, a screen
+	# before the boot's warm ends), its rows are built here as units too, never installed:
+	# ~4.5 s whole, which start() must not spend in one frame (pass 2 on #581).
+	var queue: Array = [["open", 0]]
+	var base_plan := {}
+	if Net.cached(base):
+		base_plan = Net.table(base)
+	else:
+		base_plan = {"rows": {}, "foreign": {}, "adj": Net.adjacency(base)}
+		queue = []
+		for region_id in base.get("endowment", {}).keys():
+			queue.append(["warm", String(region_id)])
+		queue.append(["open", 0])
+	# Every input the answer reads is taken here, with the table: the register's lines (as
+	# copies), the nation's worth, rail works, output shares and regions. A month that runs
+	# between the units (an opening, a tick) then changes nothing the answer reads, and the
+	# answer is the start's state's, the same bytes as one call (QA on #581).
+	var lines := {}
+	for id in state.nations:
+		var copies: Array = []
+		for prog in state.nations[id].unit_programmes:
+			if Lines.is_line(prog):
+				copies.append({"id": String(prog.get("id", "")), "type": String(prog["type"]),
+					"sections": (prog.get("sections", []) as Array).duplicate(true)})
+		lines[id] = copies
 	# The queue is data, never Callables bound to the job: a job holding closures that hold
 	# it is a reference cycle, leaked with its plans when a screen drops it half run (#570
 	# pass 3, TAKE 1, the month's own lesson).
-	return {"queue": [["open", 0]], "at": 0, "result": {}, "state": state, "loader": loader, "ns": ns, "q": q,
+	return {"queue": queue, "at": 0, "result": {}, "state": state, "loader": loader, "ns": ns,
 		"months": months, "base": base, "base_plan": base_plan, "old": base.get("lines", []), "graph": base,
-		"plan": base_plan, "steps": [], "places": {},
+		"plan": base_plan, "steps": [], "places": {}, "lines": lines, "worth": float(ns.line_worth_pct),
+		"works": Projects.rail_works(ns, loader), "shares": LinePayoff.shares(state, [ns.id]),
+		"regions": _regions(state, ns, q),
 		"p": {"id": "", "type": String(row["type"]), "sections": (q["sections"] as Array).duplicate(true)}}
 
 
@@ -100,12 +129,13 @@ static func run_unit(job: Dictionary) -> void:
 	match String(unit[0]):
 		"open":
 			_opening(job, int(unit[1]))
+		"warm":
+			Net.build_row(job["base"], job["base_plan"], String(unit[1]))
 		"row":
 			var step: Dictionary = job["steps"][int(unit[1])]
 			Net.build_row(step["graph"], step["plan"], String(unit[2]))
 		"answer":
-			job["result"].merge(_answer(job["state"], job["loader"], job["ns"], job["base"], job["base_plan"],
-				job["steps"], _regions(job["state"], job["ns"], job["q"])))
+			job["result"].merge(_answer(job))
 
 
 ## Opening `i` (of job.months): its sections done, its links, and if they change the graph,
@@ -120,15 +150,17 @@ static func _opening(job: Dictionary, i: int) -> void:
 			s["state"] = LK.SECTION_DONE
 		if int(s["build_months"]) == m:
 			opened.append(k)
-	var extra := {job["ns"].id: [p.duplicate(true)]}
-	var rows := LineLinks.links(job["state"], job["loader"], extra, job["places"])
+	var extra: Dictionary = (job["lines"] as Dictionary).duplicate()
+	extra[job["ns"].id] = (extra.get(job["ns"].id, []) as Array) + [p.duplicate(true)]
+	var rows := LineLinks.links(job["state"], job["loader"], extra, job["places"], false)
 	var step := {"months": m, "sections": opened, "graph": job["graph"], "plan": job["plan"], "payers": []}
 	var queue: Array = job["queue"]
 	if rows != job["old"]:
 		var g := LineLinks.graph_of(job["loader"], rows)
-		var pl := Net.plan(job["base"], g)
+		var pl := Net.plan(job["base"], g, job["base_plan"])
+		pl["adj"] = Net.adjacency(g)  # its own: the month's cached adjacency stays its graph's
 		step.merge({"graph": g, "plan": pl,
-			"payers": LineLinks.payers(job["state"], job["loader"], rows, job["old"], extra, job["places"])}, true)
+			"payers": LineLinks.payers(job["state"], job["loader"], rows, job["old"], extra, job["places"], false)}, true)
 		for region_id in pl["todo"]:
 			queue.append(["row", (job["steps"] as Array).size(), String(region_id)])
 		job.merge({"old": rows, "graph": g, "plan": pl}, true)
@@ -136,13 +168,15 @@ static func _opening(job: Dictionary, i: int) -> void:
 	queue.append(["open", i + 1] if i + 1 < (job["months"] as Array).size() else ["answer"])
 
 
-static func _answer(state, loader, ns, base: Dictionary, base_plan: Dictionary, steps: Array, regions: Array) -> Dictionary:
-	var works := Projects.rail_works(ns, loader)
-	var worth: float = ns.line_worth_pct
-	var was_graph := base
-	var was_plan := base_plan
+static func _answer(job: Dictionary) -> Dictionary:
+	var id: String = String(job["ns"].id)
+	var works: Array = job["works"]
+	var regions: Array = job["regions"]
+	var worth: float = job["worth"]
+	var was_graph: Dictionary = job["base"]
+	var was_plan: Dictionary = job["base_plan"]
 	var openings: Array = []
-	for step in steps:
+	for step in job["steps"]:
 		var rail := 0.0
 		var paid_by: Array = []
 		for w in works:
@@ -154,10 +188,11 @@ static func _answer(state, loader, ns, base: Dictionary, base_plan: Dictionary, 
 		openings.append(o)
 		if is_same(step["graph"], was_graph):
 			continue  # this opening links nothing new: the graph, and every figure, as before
-		var by_nation := LinePayoff.shares(state, step["payers"])
-		if by_nation.has(ns.id):
-			var add := float(LinePayoff.gain(by_nation[ns.id], LinePayoff.read(was_graph, by_nation, was_plan)[ns.id],
-				LinePayoff.read(step["graph"], by_nation, step["plan"])[ns.id])["add"])
+		# LinePayoff.shares(state, payers), read at start(): the drawing nation is the only payer.
+		if (step["payers"] as Array).has(id) and (job["shares"] as Dictionary).has(id):
+			var by_nation := {id: job["shares"][id]}
+			var add := float(LinePayoff.gain(by_nation[id], LinePayoff.read(was_graph, by_nation, was_plan)[id],
+				LinePayoff.read(step["graph"], by_nation, step["plan"])[id])["add"])
 			if add > 0.0:
 				var now := LinePayoff.next_worth(worth, add)
 				o["worth_pct"] = now - worth
@@ -171,10 +206,17 @@ static func _answer(state, loader, ns, base: Dictionary, base_plan: Dictionary, 
 				var before := Net.hours_between(was_graph, regions[i], regions[j], was_plan)
 				var after := Net.hours_between(step["graph"], regions[i], regions[j], step["plan"])
 				if after < before:
-					o["pairs"].append({"from": regions[i], "to": regions[j], "before_h": before, "after_h": after})
+					o["pairs"].append(pair(regions[i], regions[j], before, after))
 		was_graph = step["graph"]
 		was_plan = step["plan"]
 	return {"ok": true, "openings": openings}
+
+
+## One listed pair. A pair the old graph could not join at all (before INF) has no before:
+## `before_h` null and `new_link` true, never an "inf" for a screen to print.
+static func pair(from: String, to: String, before: float, after: float) -> Dictionary:
+	var joined := is_finite(before)
+	return {"from": from, "to": to, "before_h": before if joined else null, "after_h": after, "new_link": not joined}
 
 
 ## The regions of the line's nations (the drawing nation and its partner), sorted.

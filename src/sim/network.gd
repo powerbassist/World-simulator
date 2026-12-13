@@ -117,8 +117,8 @@ static func _link(out: Dictionary, a: String, b: String, cost: float) -> void:
 ## Dijkstra with a linear scan for the frontier: 277 nodes, 638 edges and 817
 ## express rows warm in about 3 s (V5.4c, measured), so a heap would be a data
 ## structure carrying no measured gain (Region.region_of_city()'s own argument).
-static func distances_from(graph: Dictionary, from_id: String) -> Dictionary:
-	var adj: Dictionary = _adjacency_cached(graph)
+static func distances_from(graph: Dictionary, from_id: String, own_adj: Dictionary = {}) -> Dictionary:
+	var adj: Dictionary = own_adj if not own_adj.is_empty() else _adjacency_cached(graph)
 	if not adj.has(from_id):
 		return {}
 	var dist: Dictionary = {from_id: 0.0}
@@ -262,6 +262,12 @@ static func raw_potential(graph: Dictionary, weights: Dictionary, p: Dictionary 
 	return out
 
 
+## S3b-2: whether the caches hold `graph`'s table and foreign part, so table() is a lookup.
+static func cached(graph: Dictionary) -> bool:
+	return not _matrix_rows.is_empty() and _same_graph(graph, _matrix_graph) \
+		and not _foreign_rows.is_empty() and _same_graph(graph, _foreign_graph)
+
+
 ## S3b-2: `graph`'s cached tables as a plan()-shaped {rows, foreign}, built if missing, for
 ## raw_potential()'s and hours_between()'s `p`: a reader holding it can read `graph` later,
 ## after the caches moved on, without rebuilding them for it (install() swaps, never writes).
@@ -306,13 +312,17 @@ static func hours_between(graph: Dictionary, from_id: String, to_id: String, p: 
 ##
 ## {rows, foreign, todo}: the tables to fill (base's, shallow copies: a kept row is never
 ## written) and the region ids to rebuild, in the table's order.
-static func plan(base: Dictionary, graph: Dictionary) -> Dictionary:
+## S3b-2: `held`, a table() or built plan of `base`, stands for the cached one: the what-if
+## plans against the base it read first, whatever the cache holds by the time it runs.
+static func plan(base: Dictionary, graph: Dictionary, held: Dictionary = {}) -> Dictionary:
 	var all: Array = []
 	for region_id in graph.get("endowment", {}).keys():
 		all.append(String(region_id))
 	var full := {"rows": {}, "foreign": {}, "todo": all}
-	if _matrix_rows.is_empty() or not _same_graph(base, _matrix_graph) \
-			or _foreign_rows.is_empty() or not _same_graph(base, _foreign_graph):
+	var table_rows: Dictionary = held.get("rows", _matrix_rows)
+	var table_foreign: Dictionary = held.get("foreign", _foreign_rows)
+	if held.is_empty() and (_matrix_rows.is_empty() or not _same_graph(base, _matrix_graph) \
+			or _foreign_rows.is_empty() or not _same_graph(base, _foreign_graph)):
 		return full
 	var now := {}
 	for row in graph.get("lines", []):
@@ -322,17 +332,19 @@ static func plan(base: Dictionary, graph: Dictionary) -> Dictionary:
 			return full
 	var touched := {}
 	for row in graph.get("lines", []):
-		_touched(_matrix_rows, String(row[0]), String(row[1]), float(row[2]) * K.V_REF, touched)
+		_touched(table_rows, String(row[0]), String(row[1]), float(row[2]) * K.V_REF, touched)
 	var todo: Array = []
-	for region_id in _matrix_rows:
+	for region_id in table_rows:
 		if touched.has(region_id):
 			todo.append(String(region_id))
-	return {"rows": _matrix_rows.duplicate(), "foreign": _foreign_rows.duplicate(), "todo": todo}
+	return {"rows": table_rows.duplicate(), "foreign": table_foreign.duplicate(), "todo": todo}
 
 
-## One region's row of `graph` and its foreign sum, into the plan: ~10-15 ms, a unit.
+## One region's row of `graph` and its foreign sum, into the plan: ~10-15 ms, a unit. A
+## plan carrying its own `adj` (adjacency(graph): the what-if's) reads it, so the cached
+## adjacency the month's own units read is not moved onto a graph it never runs.
 static func build_row(graph: Dictionary, p: Dictionary, region_id: String) -> void:
-	var row := distances_from(graph, region_id)
+	var row := distances_from(graph, region_id, p.get("adj", {}))
 	p["rows"][region_id] = row
 	p["foreign"][region_id] = _foreign_sum(graph.get("endowment", {}), row, region_id)
 

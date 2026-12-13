@@ -425,7 +425,7 @@ model's: `src/sim/line_payoff.gd`.
   No line, no relink, no float moves; a link no trip takes touches no row, so every rise
   is exactly 0.0. Only a positive rise is paid: a slowed or dropped link withdraws nothing.
 - **Only the payer is paid** (spec rule 5 as amended on PR #578, Design's ruling): the
-  nations whose own register holds a line with a new link (`LineLinks._payers`), today the
+  nations whose own register holds a line with a new link (`LineLinks.payers`), today the
   builder alone; a partner's stored cost share counts from card S6, when it is billed. A
   neighbour's rise is read by the probe and not paid.
 - **The regions.** Each region is credited `LINE_GROWTH_PER_LN` x its own rise; at the
