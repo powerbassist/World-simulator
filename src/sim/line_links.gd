@@ -30,15 +30,17 @@ const LinePayoff = preload("res://src/sim/line_payoff.gd")
 
 
 ## Every running line's links, [region a, region b, hours], the fastest per region pair,
-## sorted so the graph reads the same whatever the register's order.
-static func links(state, loader) -> Array:
+## sorted so the graph reads the same whatever the register's order. `extra`: nation id ->
+## programmes read as if in its register (S3b-2's drawn line, never written into it).
+## `places`: city id -> _place(), a memo a caller keeps across calls (the what-if's openings).
+## `register` false reads `extra` alone (the what-if's copy of the register as it was).
+static func links(state, loader, extra: Dictionary = {}, places: Dictionary = {}, register := true) -> Array:
 	var best := {}
 	var ids: Array = state.nations.keys()
 	ids.sort()
 	for id in ids:
-		for p in state.nations[id].unit_programmes:
-			if Lines.is_line(p):
-				_links_of(state, loader, p, best)
+		for p in _lines_of(state, id, extra, register):
+			_links_of(state, loader, p, best, places)
 	var keys: Array = best.keys()
 	keys.sort()
 	var out: Array = []
@@ -49,7 +51,11 @@ static func links(state, loader) -> Array:
 
 ## The state's graph: the loader's when no line runs, else a copy with the links.
 static func graph_for(state, loader) -> Dictionary:
-	var rows := links(state, loader)
+	return graph_of(loader, links(state, loader))
+
+
+## The graph a set of links() rows makes: the loader's when there is none.
+static func graph_of(loader, rows: Array) -> Dictionary:
 	if rows.is_empty():
 		return loader.region_graph
 	var g: Dictionary = loader.region_graph.duplicate()  # shallow: content shared, never written
@@ -76,12 +82,12 @@ static func relink_units(state, loader, then: Callable = Callable()) -> Array:
 	var rows := links(state, loader)
 	if rows == state.region_graph.get("lines", []):
 		return []
-	var g := graph_for(state, loader)
+	var g := graph_of(loader, rows)
 	# S3b-1: what the nations reach before the change, read first, so a table not yet
 	# cached is built for the old graph and the plan below can extend it. In the game the
 	# month's Access step has already cached it (accessibility on this graph), so this is a
 	# lookup; only a harness relinking a cold state pays the whole build here, in one call.
-	var by_nation := LinePayoff.shares(state, _payers(state, loader, rows))
+	var by_nation := LinePayoff.shares(state, payers(state, loader, rows, state.region_graph.get("lines", [])))
 	var was := LinePayoff.read(state.region_graph, by_nation)
 	var p := Net.plan(state.region_graph, g)
 	var units: Array = []
@@ -98,20 +104,20 @@ static func relink_units(state, loader, then: Callable = Callable()) -> Array:
 	return units
 
 
-## S3b-1, rule 5 as amended (Design, PR #578): the nations that pay for this relink, read
-## from the register: each whose own lines make a link the new graph holds and the old one
-## did not. Today the bill is the builder's alone (Lines' header: a partner's cost share is
-## stored, billed only from card S6), so the builder is the payer.
-static func _payers(state, loader, rows: Array) -> Array:
-	var old: Array = state.region_graph.get("lines", [])
+## S3b-1, rule 5 as amended (Design, PR #578): the nations that pay for a change of the
+## links from `old` rows to `rows`, read from the register (and `extra`, links()'): each
+## whose own lines make a link `rows` holds and `old` did not. Today the bill is the
+## builder's alone (Lines' header: a partner's cost share is stored, billed only from card
+## S6), so the builder is the payer.
+static func payers(state, loader, rows: Array, old: Array, extra: Dictionary = {}, places: Dictionary = {},
+		register := true) -> Array:
 	var out: Array = []
 	var ids: Array = state.nations.keys()
 	ids.sort()
 	for id in ids:
 		var best := {}
-		for p in state.nations[id].unit_programmes:
-			if Lines.is_line(p):
-				_links_of(state, loader, p, best)
+		for p in _lines_of(state, id, extra, register):
+			_links_of(state, loader, p, best, places)
 		for row in best.values():
 			if rows.has(row) and not old.has(row):
 				out.append(id)
@@ -119,7 +125,17 @@ static func _payers(state, loader, rows: Array) -> Array:
 	return out
 
 
-static func _links_of(state, loader, p: Dictionary, best: Dictionary) -> void:
+## Nation `id`'s lines: its register's (unless `register` is false), then `extra`'s.
+static func _lines_of(state, id, extra: Dictionary, register := true) -> Array:
+	var out: Array = []
+	for p in state.nations[id].unit_programmes if register else []:
+		if Lines.is_line(p):
+			out.append(p)
+	out.append_array(extra.get(id, []))
+	return out
+
+
+static func _links_of(state, loader, p: Dictionary, best: Dictionary, places_of: Dictionary = {}) -> void:
 	var sections: Array = p.get("sections", [])
 	# A saved line in a mode this build's modes.json lost links nothing, loudly (#570 pass 2).
 	var speed := float(loader.line_modes.get(String(p["type"]), {}).get("speed_kmh", 0.0))
@@ -136,7 +152,10 @@ static func _links_of(state, loader, p: Dictionary, best: Dictionary) -> void:
 		var places: Array = []
 		if j > i:
 			for k in range(i, j + 1):
-				places.append(_place(loader, _stop(sections, k)))
+				var city := _stop(sections, k)
+				if not places_of.has(city):
+					places_of[city] = _place(loader, city)
+				places.append(places_of[city])
 		for a in range(i, j):
 			var from: Dictionary = places[a - i]
 			var line_h := 0.0

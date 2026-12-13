@@ -23,7 +23,7 @@ extends RefCounted
 ## positive: a link slowed or dropped (a mode that lost its speed, a section no longer
 ## served) withdraws nothing, so both accumulators only grow. (5) A line pays only the
 ## nations paying for it (the amended rule, Design's ruling on PR #578): the relink names
-## the nations whose own register holds a line with a new link (LineLinks._payers), never an
+## the nations whose own register holds a line with a new link (LineLinks.payers), never an
 ## id; a neighbour's rise is not paid, and a partner's stored cost share counts only once
 ## card S6 bills it. Two payers in one relink (not possible while only the player builds)
 ## would each be paid its own rise. (7) The national accumulator is clamped at
@@ -56,11 +56,12 @@ static func shares(state, ids: Array) -> Dictionary:
 
 
 ## nation id -> {region id -> ln(raw potential)} on `graph`; a region whose potential is
-## not positive (reaches nothing) is left out, so it never enters a rise.
-static func read(graph: Dictionary, by_nation: Dictionary) -> Dictionary:
+## not positive (reaches nothing) is left out, so it never enters a rise. `p`: a built
+## Net.plan() read in place of the cached table (the what-if's graphs, never installed).
+static func read(graph: Dictionary, by_nation: Dictionary, p: Dictionary = {}) -> Dictionary:
 	var out := {}
 	for id in by_nation:
-		var raw: Dictionary = Net.raw_potential(graph, by_nation[id])
+		var raw: Dictionary = Net.raw_potential(graph, by_nation[id], p)
 		var lns := {}
 		for region_id in raw:
 			if float(raw[region_id]) > 0.0:
@@ -72,28 +73,40 @@ static func read(graph: Dictionary, by_nation: Dictionary) -> Dictionary:
 ## Pays each nation its rise from `was` to `now` (two read()s over the same shares).
 static func accrue(state, by_nation: Dictionary, was: Dictionary, now: Dictionary) -> void:
 	for id in by_nation:
-		var weights: Dictionary = by_nation[id]
-		var before: Dictionary = was.get(id, {})
-		var after: Dictionary = now.get(id, {})
 		var ns = state.nations[id]
-		var weighted := 0.0
-		var total := 0.0
-		var rises := {}
-		for region_id in weights:
-			total += float(weights[region_id])
-			if not before.has(region_id) or not after.has(region_id):
-				continue
-			var rise: float = float(after[region_id]) - float(before[region_id])
-			if rise > 0.0:
-				rises[region_id] = rise
-				weighted += float(weights[region_id]) * rise
-		if weighted <= 0.0 or total <= 0.0:
+		var g := gain(by_nation[id], was.get(id, {}), now.get(id, {}))
+		var add := float(g["add"])
+		if add <= 0.0:
 			continue
-		var add: float = LK.LINE_GROWTH_PER_LN * weighted / total
-		var worth: float = minf(ns.line_worth_pct + add, LK.LINE_POTENTIAL_MAX_PCT)
+		var worth := next_worth(ns.line_worth_pct, add)
 		# The share of this opening the clamp lets through, 1.0 below it, for both accumulators.
 		var through: float = 1.0 if worth == ns.line_worth_pct + add else maxf(worth - ns.line_worth_pct, 0.0) / add
 		ns.line_worth_pct = worth
-		for region_id in rises:
+		for region_id in g["rises"]:
 			ns.line_gain_by_region[region_id] = float(ns.line_gain_by_region.get(region_id, 0.0)) \
-				+ LK.LINE_GROWTH_PER_LN * float(rises[region_id]) * through
+				+ LK.LINE_GROWTH_PER_LN * float(g["rises"][region_id]) * through
+
+
+## One nation's opening, unclamped, written nowhere (accrue() writes it; the what-if reads
+## it): {add: points a year, rises: {region id -> its positive rise of ln(raw potential)}}.
+## `weights` its output shares, `before`/`after` its read() rows.
+static func gain(weights: Dictionary, before: Dictionary, after: Dictionary) -> Dictionary:
+	var weighted := 0.0
+	var total := 0.0
+	var rises := {}
+	for region_id in weights:
+		total += float(weights[region_id])
+		if not before.has(region_id) or not after.has(region_id):
+			continue
+		var rise: float = float(after[region_id]) - float(before[region_id])
+		if rise > 0.0:
+			rises[region_id] = rise
+			weighted += float(weights[region_id]) * rise
+	if weighted <= 0.0 or total <= 0.0:
+		return {"add": 0.0, "rises": {}}
+	return {"add": LK.LINE_GROWTH_PER_LN * weighted / total, "rises": rises}
+
+
+## The nation's accumulated worth after an opening adding `add`, on its clamp (N3).
+static func next_worth(worth: float, add: float) -> float:
+	return minf(worth + add, LK.LINE_POTENTIAL_MAX_PCT)

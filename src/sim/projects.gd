@@ -175,11 +175,29 @@ static func refresh(state, loader) -> void:
 ## (PROJECT_POTENTIAL_MAX_PCT, far above any two works the concurrency gate allows).
 static func rail_paid_pct(ns, terms: Dictionary) -> float:
 	var paid := 0.0
-	for pid in completed(ns):
+	for w in _rail_works(ns, terms):
+		if bool(w["done"]):
+			paid += float(w["pct"])
+	return paid
+
+
+## S3b-2: the nation's rail works in its register, finished or running, sorted by id:
+## [{id, pct (its authored payoff), done, months_left}]. The what-if reads when a running
+## one completes against when a section opens; rail_paid_pct() sums the finished ones.
+static func rail_works(ns, loader) -> Array:
+	return _rail_works(ns, _terms_by_project(loader))
+
+
+static func _rail_works(ns, terms: Dictionary) -> Array:
+	var out: Array = []
+	var ids: Array = ns.projects.keys()
+	ids.sort()
+	for pid in ids:
 		var t: Dictionary = terms.get(String(pid), {})
 		if String(t.get("replaced_by", "")) == K.REPLACED_BY_NETWORK:
-			paid += float(t.get("potential_growth_pct", 0.0))
-	return paid
+			out.append({"id": String(pid), "pct": float(t.get("potential_growth_pct", 0.0)),
+				"done": is_done(ns, String(pid)), "months_left": months_left(ns, String(pid))})
+	return out
 
 
 ## nation id -> {region id -> points of growth per year}, the RAW sited payoffs of
