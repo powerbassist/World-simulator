@@ -201,6 +201,31 @@ func _process(_delta: float) -> bool:
 			# The stops are what decide it, never the path: both are in one region.
 			_check(_labels("warning").size() == 1 and String(_labels("warning")[0]).begins_with("Every stop of this line is in "),
 				"a track that swings out still stops in one region: %s" % [_labels("warning")])
+			# Anything that feeds the answer asks for another; a warning already there is left alone.
+			var held: Dictionary = _lines.sheet._job
+			_lines.sheet.refresh()
+			_check(is_same(_lines.sheet._job, held), "nothing moved: the answer is kept")
+			_main._state.player().line_worth_pct += 0.01
+			_lines.sheet.refresh()
+			_check(not is_same(_lines.sheet._job, held), "the nation's line worth asks again")
+			held = _lines.sheet._job
+			_main._state.player().projects["high_speed_rail"] = {"months_left": 0, "done": true}
+			_lines.sheet.refresh()
+			_check(not is_same(_lines.sheet._job, held), "a rail work finishing asks again")
+			held = _lines.sheet._job
+			_main._state.player().unit_programmes.append({"id": "t", "kind": LK.KIND_LINE, "type": "rail", "sections": []})
+			_lines.sheet.refresh()
+			_check(not is_same(_lines.sheet._job, held), "another line in the register asks again")
+			_main._state.player().unit_programmes.pop_back()
+			_main._state.player().projects.erase("high_speed_rail")
+			_main._state.player().line_worth_pct -= 0.01
+			_lines.sheet.refresh()
+			_lines.sheet._warning.text = "held"
+			_lines.sheet.finish_changes()
+			_check(_lines.sheet._warning.text == "held", "the what-if does not write over a warning")
+			_lines.draft.remove(_lines.draft.points.size() - 1)
+			_lines.sheet.refresh()
+			_check(_lines.sheet._job.is_empty(), "a line no longer ending in a city drops its job")
 			_lines.close()
 			_lines.open()
 		35:

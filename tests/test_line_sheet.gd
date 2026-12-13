@@ -58,6 +58,8 @@ func _process(_delta: float) -> bool:
 	_test_an_opening_that_changes_nothing()
 	_test_the_rail_works_pay_it_all()
 	_test_the_rail_works_pay_part()
+	_test_a_refused_answer_keeps_the_openings()
+	_test_the_vote_marker()
 	for f in _failures:
 		print("FAIL: ", f)
 	print("test_line_sheet: %s" % ("ok" if _failures.is_empty() else "%d failures" % _failures.size()))
@@ -249,6 +251,33 @@ func _test_the_rail_works_pay_it_all() -> void:
 	_check(said.any(func(t): return t.ends_with("Worth +0.018 pt.")), "and each row what it would be worth: %s" % [said])
 	_check(_chart() == null, "the sentence stands where the curve would")
 	_check(not said.has("from 2038"), "and no year on nothing")
+
+
+func _test_a_refused_answer_keeps_the_openings() -> void:
+	var refused := {"ok": false, "refusal": "no"}
+	if _box != null:
+		_box.free()
+	_box = VBoxContainer.new()
+	root.add_child(_box)
+	var ctx := _ctx(_two(), null)
+	ctx["answer"] = refused
+	Block.fill(_box, ctx)
+	var said: Array = _box.find_children("*", "Label", true, false).map(func(n): return n.text)
+	_has(said, "What the line changes could not be worked out.", "refused: it says so")
+	_has(said, "The works advance from Paris.", "where the works start")
+	_has(said, "Paris – Bordeaux", "the rows stay")
+	_has(said, "2034, after the election", "with their years and the vote")
+	_check(_count(FigureRow) == 2 and _count(RichTextLabel) == 0 and not said.has("GROWTH FROM YOUR LINES, A YEAR"),
+		"and no figure, trip or plate: %s" % [said])
+	_check(Block.warning(ctx) == "", "nothing claimed above the button")
+
+
+## The vote's tick: nowhere in the election month, held on the axis when the vote is past the last step's room.
+func _test_the_vote_marker() -> void:
+	_check(Chart.vote_x(0, 120.0, 300.0) < 0.0, "no mark for a vote this month")
+	_check(Chart.vote_x(-3, 120.0, 300.0) < 0.0, "nor for one past")
+	_check(is_equal_approx(Chart.vote_x(30, 120.0, 300.0), 75.0), "on the axis by its month")
+	_check(Chart.vote_x(600, 120.0, 300.0) <= 299.0, "never off the right end")
 
 
 func _test_the_rail_works_pay_part() -> void:

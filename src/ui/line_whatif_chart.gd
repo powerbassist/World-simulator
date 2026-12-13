@@ -18,6 +18,11 @@ var vote_label := ""
 var year_of := Callable()  ## months from today -> the year shown under a step
 
 
+## Where the vote's tick stands on an axis `span` months long, held on it; -1 for a vote not ahead.
+static func vote_x(months: int, span: float, width: float) -> float:
+	return minf(width * months / span, width - 1.0) if months > 0 else -1.0
+
+
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -37,7 +42,7 @@ func _draw() -> void:
 		top = maxf(top, float(s["total"]))
 	var floor_y := size.y - px - 1.0
 	var ceil_y := px + 1.0
-	var span := maxf(TAIL * float(steps[-1]["months"]), float(vote) + 1.0)
+	var span := maxf(TAIL * float(steps[-1]["months"]), 1.0)
 	var x := func(months: float) -> float: return size.x * months / span
 	var y := func(value: float) -> float:
 		return floor_y if top <= 0.0 else floor_y - (floor_y - ceil_y) * value / top
@@ -53,10 +58,14 @@ func _draw() -> void:
 		if b.x > a.x and floor_y - a.y > 0.5:
 			draw_rect(Rect2(a.x, a.y, b.x - a.x, floor_y - a.y), Color(UiTheme.TEXT, 0.13))
 	draw_line(Vector2(0.0, floor_y), Vector2(size.x, floor_y), Color(tone, 0.6), 1.0)
-	var vx: float = x.call(float(vote))
-	draw_line(Vector2(vx, ceil_y), Vector2(vx, floor_y + 2.0), tone, 1.0)
-	var marked := Rect2(vx + 3.0, ceil_y, font.get_string_size(vote_label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x, px)
-	draw_string(font, Vector2(marked.position.x, ceil_y + px), vote_label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, tone)
+	var vx := vote_x(vote, span, size.x)
+	var marked := Rect2()
+	if vx >= 0.0:
+		draw_line(Vector2(vx, ceil_y), Vector2(vx, floor_y + 2.0), tone, 1.0)
+		var named := font.get_string_size(vote_label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		# Right of its tick, left where that would run off the plate.
+		marked = Rect2(vx + 3.0 if vx + 3.0 + named <= size.x else vx - 3.0 - named, ceil_y, named, px)
+		draw_string(font, Vector2(marked.position.x, ceil_y + px), vote_label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, tone)
 	draw_polyline(line, UiTheme.TEXT, 1.2, true)
 	# From the last step back, so the total the plate heads is always the one that keeps its labels.
 	var free_value := size.x

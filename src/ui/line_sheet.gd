@@ -21,6 +21,8 @@ const UnitPrice = preload("res://src/sim/unit_price.gd")
 const Trends = preload("res://src/ui/trends.gd")
 const Changes = preload("res://src/ui/line_whatif_block.gd")
 const LineWhatIf = preload("res://src/sim/line_whatif.gd")
+const Lines = preload("res://src/sim/lines.gd")
+const Projects = preload("res://src/sim/projects.gd")
 
 signal mode_picked(id: String)
 signal remove_point(index: int)
@@ -47,7 +49,7 @@ var _state
 var _body: VBoxContainer
 var _rows: ScrollContainer
 var _row_count := 0
-## The what-if's job and the [row, month] it answers, kept across a rebuild of the sheet.
+## The what-if's job and the [row, month, feeds] it answers, kept across a rebuild of the sheet.
 var _job: Dictionary = {}
 var _job_key: Array = []
 var _quote: Dictionary = {}
@@ -111,6 +113,10 @@ func refresh() -> void:
 	_body.add_child(scroll)
 	scroll.add_child(middle)
 	_foot(row, q, failed)
+	if _changes == null:
+		# No block, no reader: the job stops with it.
+		_job = {}
+		_job_key = []
 	_fill_changes()
 
 
@@ -129,16 +135,31 @@ func finish_changes() -> void:
 	_fill_changes()
 
 
-## A new job only for another line or another month: a drag's prompt or a refusal rebuilds
-## the sheet and must not start the answer over. Nor may a month turning under a job still
-## running: at speed a long line's answer would never land.
+## A new job only when something the answer is read from has moved: a drag's prompt or a
+## refusal rebuilds the sheet and must not start the answer over. Nor may a month turning
+## alone under a job still running: at speed a long line's answer would never land.
 func _start_job(row: Dictionary, q: Dictionary) -> void:
-	var key := [row, _month()]
+	var key := [row, _month(), _feeds()]
 	_quote = q
-	if key == _job_key or (not _job_key.is_empty() and key[0] == _job_key[0] and not LineWhatIf.done(_job)):
+	if key == _job_key or (not _job_key.is_empty() and key[0] == _job_key[0] and key[2] == _job_key[2]
+			and not LineWhatIf.done(_job)):
 		return
 	_job_key = key
 	_job = LineWhatIf.start(_state, _loader, _state.player(), row)
+
+
+## What else line_whatif.start reads, as far as it tells two answers apart: the nation's line
+## worth, its rail works and the register's lines. No months left: those turn with the month.
+func _feeds() -> Array:
+	var ns = _state.player()
+	var out: Array = [ns.line_worth_pct]
+	for work in Projects.rail_works(ns, _loader):
+		out.append([work["id"], work["done"]])
+	for id in _state.nations:
+		for prog in _state.nations[id].unit_programmes:
+			if Lines.is_line(prog):
+				out.append([prog.get("id", ""), prog.get("sections", []).map(func(s): return s.get("state", ""))])
+	return out
 
 
 func _month() -> int:
@@ -154,8 +175,6 @@ func _fill_changes() -> void:
 		_changes.remove_child(child)
 		child.queue_free()
 	var answer: Dictionary = _job["result"] if LineWhatIf.done(_job) else {}
-	if answer.has("ok") and not answer["ok"]:
-		return
 	# The player's own vote, as the time bar's "Next vote" reads it.
 	var vote := Trends.vote_date(_state.player())
 	# The month the job was started in: its answer is that month's.
@@ -163,7 +182,7 @@ func _fill_changes() -> void:
 		"vote": vote.x * 12 + vote.y - 1, "other_worth": float(_state.player().line_worth_pct)}
 	Changes.fill(_changes, ctx)
 	var said := Changes.warning(ctx)
-	if said != "" and _warning != null:
+	if said != "" and is_instance_valid(_warning) and _warning.text == "":
 		_warning.text = said  # i18n: row-ok line_whatif_block.gd already shown text
 		_warning.visible = true
 

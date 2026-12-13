@@ -88,11 +88,15 @@ static func fill(into: VBoxContainer, ctx: Dictionary) -> void:
 	var quote: Dictionary = ctx["quote"]
 	var answer: Dictionary = ctx["answer"]
 	var sections: Array = quote["sections"]
-	var openings: Array = openings_of(quote) if answer.is_empty() else answer["openings"]
+	# A refused line keeps its openings from the quote, with no figure.
+	var refused: bool = not answer.get("ok", true)
+	var openings: Array = openings_of(quote) if answer.is_empty() or refused else answer["openings"]
 	var places := _places(ctx["loader"])
 	var draft = ctx["draft"]
-	var nothing := not answer.is_empty() and changes_nothing(answer)
+	var nothing: bool = refused or (not answer.is_empty() and changes_nothing(answer))
 	PanelKit.heading(into, Strings.t("What it changes"))
+	if refused:
+		PanelKit.plain_line(into, Strings.t("What the line changes could not be worked out."), PanelKit.Tone.PLAIN)
 	if not nothing and not (answer.is_empty() and one_region(draft, quote) != ""):
 		_plate(into, ctx, openings)
 	PanelKit.plain_line(into, Strings.t("The works advance from %s.") % String(draft.city(sections[0]["from"]).city_name),
@@ -106,7 +110,7 @@ static func fill(into: VBoxContainer, ctx: Dictionary) -> void:
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 0)
 		into.add_child(box)
-		var changes: bool = answer.is_empty() or not (o["pairs"] as Array).is_empty() or float(o["worth_pct"]) > 0.0
+		var changes: bool = answer.is_empty() or refused or not (o["pairs"] as Array).is_empty() or float(o["worth_pct"]) > 0.0
 		var figure := "" if nothing or not changes else " "
 		if figure != "" and not answer.is_empty():
 			figure = gain_text(float(o["growth_pct"]))
@@ -137,7 +141,7 @@ static func fill(into: VBoxContainer, ctx: Dictionary) -> void:
 ## The line above the main action when no trip changes and nothing is paid, "" otherwise.
 static func warning(ctx: Dictionary) -> String:
 	var answer: Dictionary = ctx["answer"]
-	if answer.is_empty() or not changes_nothing(answer):
+	if answer.is_empty() or not answer.get("ok", true) or not changes_nothing(answer):
 		return ""
 	var region := one_region(ctx["draft"], ctx["quote"])
 	if region == "":
