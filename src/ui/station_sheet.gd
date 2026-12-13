@@ -148,10 +148,9 @@ func _foot() -> void:
 
 ## The place's price on the grid, for the sheet and the pointer's tag.
 static func connection_words(multiplier: float) -> String:
-	var pct := StationTint.signed(multiplier)
-	if pct == "0":
+	if StationTint.is_standard(multiplier):
 		return Strings.t("Grid connection: the standard price.")
-	return Strings.t("Grid connection: %s%% on the build cost.") % pct
+	return Strings.t("Grid connection: %s%% on the build cost.") % StationTint.signed(multiplier)
 
 
 ## The local price, in the points the sim charges each bloc the order names.
@@ -161,4 +160,4 @@ static func opposition_words(points: float, order) -> String:
 	var blocs := PackedStringArray()
 	for bloc in order.effects.get("bloc_offset", {}):
 		blocs.append(Labels.bloc(String(bloc)))
-	return Strings.t("Local opposition: %s on the approval price of %s.") % [Num.fs(-points, 2).replace("-", "\u2212"), ", ".join(blocs)]
+	return Strings.t("Local opposition: %s on the approval price of %s.") % [Num.fs(-points, 2).replace("-", StationTint.MINUS), ", ".join(blocs)]

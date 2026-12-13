@@ -20,6 +20,7 @@ var _phase := "station"
 var _since := 0
 var _quiet := 0
 var _chip := ""
+var _tint_draws := 0
 
 
 func _init() -> void:
@@ -87,9 +88,13 @@ func _process(_delta: float) -> bool:
 			_check(_station.sheet.visible and _station.pin == _pin, "and comes back with its pin")
 			_check(_station.overlay.visible and _shown_tints() == 1, "and its tint")
 			_main._map_view.draw.connect(func() -> void: _draws += 1)
+			_station.overlay.draw.connect(func() -> void: _tint_draws += 1)
+			# What a pin move or a kind switch does: the same prices, so nothing to repaint.
+			_station._refresh()
 		23:
 			# A redraw costs about 73 ms: standing by with the sheet up must not ask for one.
 			_check(_draws <= 1, "the map is not redrawn every frame: %d draws in 10 frames" % _draws)
+			_check(_tint_draws == 0, "a refresh with the same prices does not repaint the tint: %d draws" % _tint_draws)
 			_refuse_then_recover()
 			_nothing_to_order()
 			_order().pressed.emit()
@@ -238,7 +243,7 @@ func _nothing_to_order() -> void:
 	_check(_station.sheet.action == null, "premise: nothing can be ordered")
 	_check(_station.overlay.label_of(home) == "" and _station.overlay.fill_of(home).a == 0.0, "no tint without an order")
 	_hover("FRA", "Lyon")
-	_check(_station.layer.tag_text().size() == 1 and String(_station.layer.tag_text()[0]).begins_with("Nothing can be ordered"),
+	_check(_station.layer.tag_text() == ["Nothing can be ordered right now."],
 		"the pointer still answers: %s" % [_station.layer.tag_text()])
 	ns.deficit_pct_gdp = deficit
 	_station._refresh()

@@ -55,7 +55,9 @@ func open(action_id: String) -> void:
 		overlay.fill_alpha = StationTint.ALPHA
 		_main._map_view.add_child(overlay)
 		# Under the reticle, which was there first and must not be covered by a price chip.
-		_main._map_view.move_child(overlay, _main._map_view.get_node("Reticle").get_index())
+		var reticle: Node = _main._map_view.get_node_or_null("Reticle")
+		if reticle != null:
+			_main._map_view.move_child(overlay, reticle.get_index())
 		RegionsShell.bind(_main, overlay)
 		layer = StationLayer.new()
 		layer.setup(_main._map_view, null)
@@ -198,8 +200,11 @@ func _refresh() -> void:
 	sheet.place = {} if pin == null else place(pin)
 	# Nothing to order, nothing to tint: no click on the map would do anything.
 	var ns = _main._state.player()
-	sheet.prices = {} if action == null else StationTint.read(_main._state.regions.get(ns.id, []), _access)
-	overlay.set_tint(StationTint.tint(sheet.prices))
+	var prices := {} if action == null else StationTint.read(_main._state.regions.get(ns.id, []), _access)
+	# set_tint() lays the chips out and repaints; a pin move or a kind switch prices the same map.
+	if prices != sheet.prices:
+		sheet.prices = prices
+		overlay.set_tint(StationTint.tint(prices))
 	sheet.refusal = ""
 	sheet.refresh()
 
@@ -218,7 +223,7 @@ func _wire() -> void:
 ## The pointer always answers: what the place costs, or why a click would do nothing.
 func _on_hovered(at: Vector2) -> void:
 	if sheet.action == null:
-		layer.show_tag(at, [tr("Nothing can be ordered: the deficit precondition is not met.")])
+		layer.show_tag(at, [tr("Nothing can be ordered right now.")])
 		return
 	var there := place(_main._map_view._screen_to_lonlat(at))
 	if there.is_empty():
