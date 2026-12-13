@@ -358,6 +358,20 @@ for a group), never its label's: a group takes the class its longest label needs
 the language shown, and every class times the text size. `tests/test_panel_kit.gd`
 fails a group whose buttons do not share a class.
 
+**Figures are dressed** (H1, the author's rule, 2026-12-13: the norm for every new panel,
+tile or sheet). A figure wears one of three outfits. A **table cell** is the figure alone:
+its row and column place it. A **list figure** is a `src/ui/figure_row.gd` line: the
+reference drawn between the name and the figure (since the start, a threshold the game
+holds, the neighbours, a goal), in short words and a trace that gives way first. A **head
+figure**, one to three a sheet, is a `src/ui/figure_plate.gd` plate with its pill (the top
+strip's own change line) and its curve, filled between the zero line and the curve
+(`figure_fill.gd`). Every figure goes through `PanelKit.figure_unit()`: tabular digits, the
+unit a class down in the caption tone, the true minus. A figure with no reference worth a
+decision wears that look alone. No `GOOD` or `BAD` tone on a figure whose threshold the
+game does not hold. Build with these pieces, never a private copy; `tests/test_figure_pieces.gd`
+fails a hand-built row, but it guards only Economy's bottom sheets so far, so a new panel's
+review checks the rest by eye.
+
 **G3 replaced BUREAU's look (the author's pick, 2026-11-21, "Sheets on glass").**
 The map fills the screen and the chrome is three floating glass panes (the sidebar, the
 top strip, the time bar), `GAP_PANE` from the screen's edges and from each other: a dark
