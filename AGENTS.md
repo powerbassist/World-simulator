@@ -428,7 +428,9 @@ Regions alone docks narrow, its place being the map it tints; while the inbox sh
 workspace ends `GAP_PANE` short of it, so nothing sits under it); the tabs are
 a segmented control in the workspace's first sheet, beside the domain's title, with a cross
 at the right that closes back to the map (`src/ui/domains.gd` is the table of domains and their tabs; back and forward walk the
-player's path); `hud` on top -- the three glass panes: the sidebar, the top strip with
+player's path), and that first sheet carries one optional action slot before the cross, per tab: the open
+panel offers it through `header_action()` (`window_manager.gd` `set_header_action`), and it is cleared on a
+tab change, on back and forward, and on close; `hud` on top -- the three glass panes: the sidebar, the top strip with
 the figures (it folds its lowest-priority figures into "+N" when its slot is short) and
 the title bar's tools in one row, the time bar -- then the legend, the inbox (a column
 of sheets at the right, beside the workspace, never over it) and the front pages; and
