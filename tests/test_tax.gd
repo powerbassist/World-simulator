@@ -345,7 +345,8 @@ func _check_preloads() -> void:
 
 ## V5.4 S-G1: the Europe median of the shown Gini (the index plus the policy offset, the
 ## figure the Economy People row prints) is the held reference that row tones against.
-## A known set: the 40 other nations at 20..59, the player at 39.25. Odd (41): the
+## A known set, each nation's policy offset zeroed first (its live rates and schedule set
+## to its start ones): the 40 other nations at 20..59, the player at 39.25. Odd (41): the
 ## player's own 39.25, so the player is counted (without it the median is 39.5). Even
 ## (one nation at 59 dropped, 40): the mean of 39 and 39.25. Then a steeper schedule
 ## moves the player's shown figure, and the median with it.
@@ -353,11 +354,16 @@ func _check_the_europe_median_gini() -> void:
 	var state = _new_state("FRA")
 	var ids: Array = state.nations.keys()
 	ids.sort()
+	if ids.size() != 41:
+		_fail("%d nations, not 41: the known set's medians below are 41 nations' (rewrite them)" % ids.size())
+		return
 	var k := 0
 	for id in ids:
 		var ns = state.nations[id]
+		ns.tax_rates_pct = (ns.start_tax_rates_pct as Dictionary).duplicate()
+		ns.tax_progressivity = ns.start_tax_progressivity
 		if Tax.gini_policy_offset(ns) != 0.0:
-			_fail("%s has a policy offset at new game: the known set is not the shown one" % id)
+			_fail("%s keeps a policy offset at its start rates: the known set is not the shown one" % id)
 		if String(id) == "FRA":
 			ns.gini_index = 39.25
 		else:
@@ -369,6 +375,9 @@ func _check_the_europe_median_gini() -> void:
 	for id in ids:
 		if float(state.nations[id].gini_index) == 59.0:
 			top = String(id)
+	if top == "":
+		_fail("no nation holds the known set's top figure, 59")
+		return
 	var held = state.nations[top]
 	state.nations.erase(top)
 	if Tax.gini_median(state) != (39.0 + 39.25) / 2.0:
