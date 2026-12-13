@@ -11,6 +11,7 @@ extends SceneTree
 ## spaces, and a range is printed in one unit. The Books scale gives up its half mark when its end figure grows into it.
 ## The assembly poll's price (thousands) and the poll strip's neutral price are test_poll_card.gd's.
 
+const FigureUnit = preload("res://src/ui/figure_unit.gd")
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const President = preload("res://src/sim/president.gd")
@@ -203,8 +204,11 @@ func _check_billions_on_the_economy_page() -> void:
 	if not money.ends_with("\u00a0bn\u00a0€"):
 		_fail("premise: France's deficit reads '%s'" % money)
 	var words := _words_of(_panel)
-	if not words.contains(money + " | "):
-		_fail("the Economy page does not print the deficit as '%s': %s" % [money, words.left(200)])
+	var printed: Array = _panel.find_children("*", "HBoxContainer", true, false).filter(
+		func(c: Node) -> bool: return c.get_script() == FigureUnit and not c.is_queued_for_deletion()).map(
+		func(c: Node) -> String: return String(c.get_meta("shown")))
+	if not printed.has(money):
+		_fail("the Economy page does not print the deficit as '%s': %s" % [money, printed])
 	if words.contains("EUR "):
 		_fail("the Economy page still writes its own unit: %s" % words.left(300))
 

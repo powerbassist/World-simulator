@@ -37,6 +37,7 @@ const Labels = preload("res://src/ui/labels.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const TermText = preload("res://src/ui/term_text.gd")
 const MeterBar = preload("res://src/ui/meter_bar.gd")
+const FigureUnit = preload("res://src/ui/figure_unit.gd")
 const Icon = preload("res://src/ui/icon.gd")
 const Frost = preload("res://src/ui/frost.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
@@ -655,6 +656,14 @@ static func _variation(tone: Tone, fallback: String) -> String:
 			return UiTheme.CAPTION
 		_:
 			return fallback
+
+
+## H1: a figure with its unit (figure_unit.gd), the whole shown text given.
+static func figure_unit(parent: Control, text: String, big := false) -> Control:
+	var unit := FigureUnit.new()
+	unit.setup(text, big)
+	parent.add_child(unit)
+	return unit
 
 
 ## V5.3 (gate 3, top bar A): `value` of `top` as a thin meter with a tick at `mark`, its
