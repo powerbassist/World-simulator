@@ -11,6 +11,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const ResultTone = preload("res://src/ui/result_tone.gd")
 const Num = preload("res://src/ui/num.gd")
+const StationTint = preload("res://src/ui/station_tint.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const Trends = preload("res://src/ui/trends.gd")
 
@@ -24,6 +25,8 @@ var action
 var source
 ## What the pin's place costs (station_mode.place()), {} before the first click.
 var place: Dictionary = {}
+## region id -> connection multiplier, what the map is tinted by (station_tint.gd); empty, no legend.
+var prices: Dictionary = {}
 ## The sim's refusal of the last order, shown under the buttons until the next change.
 var refusal := ""
 
@@ -71,6 +74,8 @@ func refresh() -> void:
 		if not place.is_empty():
 			prompt = tr("Click elsewhere to move it. The price follows the place.")
 		PanelKit.plain_line(_body, prompt, PanelKit.Tone.PLAIN)
+		if not prices.is_empty():
+			StationTint.legend(_body, prices)
 		_cost(middle)
 		_place_block(middle)
 		_opening(middle)
@@ -143,10 +148,10 @@ func _foot() -> void:
 
 ## The place's price on the grid, for the sheet and the pointer's tag.
 static func connection_words(multiplier: float) -> String:
-	var pct := (multiplier - 1.0) * 100.0
-	if absf(pct) < 0.05:
+	var pct := StationTint.signed(multiplier)
+	if pct == "0":
 		return Strings.t("Grid connection: the standard price.")
-	return Strings.t("Grid connection: %s%% on the build cost.") % Num.fs(pct, 1)
+	return Strings.t("Grid connection: %s%% on the build cost.") % pct
 
 
 ## The local price, in the points the sim charges each bloc the order names.
@@ -156,4 +161,4 @@ static func opposition_words(points: float, order) -> String:
 	var blocs := PackedStringArray()
 	for bloc in order.effects.get("bloc_offset", {}):
 		blocs.append(Labels.bloc(String(bloc)))
-	return Strings.t("Local opposition: %s on the approval price of %s.") % [Num.fs(-points, 2), ", ".join(blocs)]
+	return Strings.t("Local opposition: %s on the approval price of %s.") % [Num.fs(-points, 2).replace("-", "\u2212"), ", ".join(blocs)]
