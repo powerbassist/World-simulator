@@ -40,7 +40,7 @@ func setup(months: Array, colours: Dictionary, names: Dictionary) -> void:
 
 
 func plot_end() -> float:
-	return size.y - scaled(UNDER)
+	return maxf(size.y, scaled(HEIGHT)) - scaled(UNDER)
 
 
 ## The chart's height beyond its plot (the room above it, the month labels and the key under it).

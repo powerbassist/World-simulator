@@ -29,6 +29,7 @@ const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
 const GrowthBlock = preload("res://src/ui/growth_block.gd")
+const GrowthColumns = preload("res://src/ui/growth_columns.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -203,6 +204,15 @@ func _check_the_action() -> void:
 	row.free()
 
 
+## A rebuild whose sheets are freed before the cap's deferred call reads nothing freed.
+func _free_the_sheets() -> void:
+	var charts: Node = _page.find_child("Charts", true, false)
+	charts._signature = ""
+	charts._process(0.0)
+	for child in charts.get_children():
+		child.free()
+
+
 ## The header slot: the button shows with the Economy tab only, and back and forward carry it or drop it.
 func _check_the_header_slot() -> void:
 	var manager := WindowManager.new()
@@ -219,16 +229,21 @@ func _check_the_header_slot() -> void:
 		step[1].call()
 		if action.is_inside_tree() != bool(step[2]):
 			_fail("%s: the Economy button is %s the header" % [step[0], "missing from" if step[2] else "left in"])
+	# A panel freed while its button is in the header takes the button with it.
+	manager.open("economy")
+	page.free()
+	if is_instance_valid(action):
+		_fail("the freed Economy panel left its button in the header")
 	manager.free()
 
 
-## A rebuilt page counts the doors it still has: a filled button on its way out (queued for deletion) is not one, or the
+## A rebuilt page counts the doors it still has: a door on its way out (queued for deletion) is not one, or the
 ## keyboard comes back one door too far.
 func _check_door_order() -> void:
 	var host := VBoxContainer.new()
 	root.add_child(host)
 	var gone := Button.new()
-	gone.theme_type_variation = UiTheme.PRIMARY
+	gone.theme_type_variation = ControlStyle.DOOR
 	host.add_child(gone)
 	var door := Button.new()
 	door.theme_type_variation = ControlStyle.DOOR
@@ -237,7 +252,7 @@ func _check_door_order() -> void:
 	door.grab_focus()
 	var place := EconomyDoor.held(host)
 	if place != 0:
-		_fail("the door that holds the keyboard is place %d, with only one door left (a queued filled button counted)" % place)
+		_fail("the door that holds the keyboard is place %d, with only one door left (a queued door counted)" % place)
 	host.free()
 
 
@@ -280,16 +295,25 @@ func _check_the_fan_in_a_chart() -> void:
 	var values := PackedFloat64Array([1.0, 1.2, 1.1, 1.4, 1.3])
 	var months: Array = [[2029, 1], [2029, 2], [2029, 3], [2029, 4], [2029, 5]]
 	chart.setup([{"label": "g", "values": values}], months,
-		{"fan": {"ahead": 4, "lo": -1.5, "hi": 3.5, "places": 1, "mark": "NEXT VOTE", "date": "SEP 2029"}, "min_span": 1.0})
+		{"fan": {"ahead": 4, "lo": -1.5, "hi": 3.5, "places": 1, "mark": "NEXT VOTE", "date": "SEP 2029", "tip": "TIP"}, "min_span": 1.0})
 	var f: Dictionary = chart.fan_points()
 	var plot: Rect2 = chart.plot_rect()
 	if f.is_empty() or not (f["hi"].y >= plot.position.y - 0.01 and f["lo"].y <= plot.end.y + 0.01):
 		_fail("the fan's ends are outside the plot: %s in %s" % [f, plot])
 	if not (is_equal_approx(f["hi"].x, plot.end.x) and f["today"].x < plot.end.x and f["hi"].y < f["lo"].y):
 		_fail("the fan does not run from today's point to the plot's right edge: %s" % [f])
+	# The fan's hover: above the plot from today on, never over the history's side of that strip.
+	var above: float = plot.position.y - 4.0
+	if chart._get_tooltip(Vector2(plot.position.x + 4.0, above)) == "TIP" or chart._get_tooltip(Vector2(f["today"].x, above)) != "TIP":
+		_fail("the forecast's hover is not held to today and after, above the plot")
 	# Today's point is where the history ends among the slots: 4 of 8 intervals.
 	if not is_equal_approx(f["today"].x, plot.position.x + plot.size.x * 0.5):
 		_fail("today's point is not 4 of 8 months along: %s" % [f["today"]])
+	# The growth columns before their first layout: the plot does not end above the control.
+	var columns := GrowthColumns.new()
+	if columns.plot_end() < 0.0:
+		_fail("an unlaid growth chart ends its plot at %.0f" % columns.plot_end())
+	columns.free()
 	# The opening: one point and a fan still draw.
 	chart.setup([{"label": "g", "values": PackedFloat64Array([1.0])}], [[2029, 1]],
 		{"fan": {"ahead": 16, "lo": 0.0, "hi": 2.0, "places": 1, "mark": "NEXT VOTE", "date": ""}})
@@ -417,8 +441,13 @@ func _check_the_page() -> bool:
 		_play_a_year()
 	if _frame < 16:
 		return false
-	_check_the_later_page()
-	_check_the_header_slot()
+	if _frame == 16:
+		_check_the_later_page()
+		_check_the_header_slot()
+		_free_the_sheets()
+		return false
+	if _frame < 19:
+		return false  # the cap's deferred call has run: an error line of its own fails the test
 	_finish()
 	return true
 

@@ -433,8 +433,11 @@ func _get_tooltip(at: Vector2) -> String:
 	if not has_line() or _months.is_empty():
 		return ""
 	var plot := plot_rect()
-	if not _fan.is_empty() and (at.x > float(fan_points()["today"].x) + DOT_R or at.y < plot.position.y):
-		return String(_fan.get("tip", ""))
+	if not _fan.is_empty():
+		# The plot past today's dot, and the strip above it from today on (the history's side has no forecast to speak of).
+		var today := float(fan_points()["today"].x)
+		if at.x > today + DOT_R or (at.y < plot.position.y and at.x >= today):
+			return String(_fan.get("tip", ""))
 	var n := _months.size()
 	var i := clampi(roundi((at.x - plot.position.x) / plot.size.x * float(maxi(_slots(), n) - 1)), 0, maxi(_slots(), n) - 1) - _skip()
 	if i < 0 or i >= n:

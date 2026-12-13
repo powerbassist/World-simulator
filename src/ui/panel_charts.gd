@@ -37,6 +37,8 @@ const PLOT_CAP := 240.0
 var _panel: Control
 var _kind := ECONOMY
 var _signature := ""
+## What _cap() measures, kept here so its deferred call captures nothing that can be freed under it.
+var _capped: Array = []
 ## The growth block's picked span, kept across its rebuilds.
 var _span := "month"
 
@@ -134,20 +136,30 @@ func _build(state) -> void:
 ## then ends over the map. The sizes follow the sheets' own minimums, so a title that wraps is counted.
 func _cap(row: Control, chart: Control, block: GrowthBlock) -> void:
 	custom_maximum_size = Vector2(-1, -1)
-	var apply := func() -> void:
-		var spare: float = PLOT_CAP * UiTheme.text_scale() + chart.margins_height() - chart.custom_minimum_size.y
-		_cap_height(row, row.get_combined_minimum_size().y + spare)
-		if block.filled:
-			# The columns share their row with the table: what the row can still grow by is over the taller of the two.
-			var more: float = maxf(PLOT_CAP * UiTheme.text_scale() + block.columns.margins_height()
-				- (block.columns.get_parent() as Control).get_combined_minimum_size().y, 0.0)
-			_cap_height(block, block.get_combined_minimum_size().y + more)
-			spare += more
-		_cap_height(self, get_combined_minimum_size().y + spare)
+	_capped = [row, chart, block]
 	# Every sheet's, not the row's alone: the growth stub rewraps too.
 	for child in get_children():
-		(child as Control).minimum_size_changed.connect(apply)
-	apply.call_deferred()
+		if not (child as Control).minimum_size_changed.is_connected(_apply_cap):
+			(child as Control).minimum_size_changed.connect(_apply_cap)
+	_apply_cap.call_deferred()
+
+
+func _apply_cap() -> void:
+	# The sheets may be gone by a deferred call: a rebuild, a tooltip's chart drawn and freed the same frame.
+	if not (is_instance_valid(_capped[0]) and is_instance_valid(_capped[1]) and is_instance_valid(_capped[2])):
+		return
+	var row: Control = _capped[0]
+	var chart: Control = _capped[1]
+	var block: GrowthBlock = _capped[2]
+	var spare: float = PLOT_CAP * UiTheme.text_scale() + chart.margins_height() - chart.custom_minimum_size.y
+	_cap_height(row, row.get_combined_minimum_size().y + spare)
+	if block.filled:
+		# The columns share their row with the table: what the row can still grow by is over the taller of the two.
+		var more: float = maxf(PLOT_CAP * UiTheme.text_scale() + block.columns.margins_height()
+			- (block.columns.get_parent() as Control).get_combined_minimum_size().y, 0.0)
+		_cap_height(block, block.get_combined_minimum_size().y + more)
+		spare += more
+	_cap_height(self, get_combined_minimum_size().y + spare)
 
 
 static func _cap_height(node: Control, height: float) -> void:
