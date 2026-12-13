@@ -278,9 +278,7 @@ static func relief(sat: Dictionary, ns = null) -> float:
 ## burden. So the index is still exactly blind to all three, and the rewritten test
 ## asserts that blindness alongside the new sensitivity rather than dropping it.
 static func inequality_deviation(ns) -> float:
-	return (
-		float(ns.gini_index) + Tax.gini_policy_offset(ns) - float(ns.start_gini_index)
-	)
+	return Tax.gini_shown(ns) - float(ns.start_gini_index)
 
 
 ## What the country's grievance takes off every bloc's approval target, on the [-1, +1]

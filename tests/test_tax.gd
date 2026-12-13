@@ -53,6 +53,7 @@ func _init() -> void:
 	_check_the_policy_offset_moves_both_ways()
 	_check_the_offset_is_blind_to_what_section_6_does_not_own()
 	_check_the_clamp_is_slack_on_a_reachable_budget()
+	_check_the_europe_median_gini()
 	_check_stateless()
 	_check_preloads()
 
@@ -340,6 +341,57 @@ func _check_preloads() -> void:
 			continue
 		if not stripped.contains("_constants.gd"):
 			_fail("tax.gd preloads a non-constants file and is no longer a leaf: %s" % stripped)
+
+
+## V5.4 S-G1: the Europe median of the shown Gini (the index plus the policy offset, the
+## figure the Economy People row prints) is the held reference that row tones against.
+## A known set, each nation's policy offset zeroed first (its live rates and schedule set
+## to its start ones): the 40 other nations at 20..59, the player at 39.25. Odd (41): the
+## player's own 39.25, so the player is counted (without it the median is 39.5). Even
+## (one nation at 59 dropped, 40): the mean of 39 and 39.25. Then a steeper schedule
+## moves the player's shown figure, and the median with it.
+func _check_the_europe_median_gini() -> void:
+	var state = _new_state("FRA")
+	var ids: Array = state.nations.keys()
+	ids.sort()
+	if ids.size() != 41:
+		_fail("%d nations, not 41: the known set's medians below are 41 nations' (rewrite them)" % ids.size())
+		return
+	var k := 0
+	for id in ids:
+		var ns = state.nations[id]
+		ns.tax_rates_pct = (ns.start_tax_rates_pct as Dictionary).duplicate()
+		ns.tax_progressivity = ns.start_tax_progressivity
+		if Tax.gini_policy_offset(ns) != 0.0:
+			_fail("%s keeps a policy offset at its start rates: the known set is not the shown one" % id)
+		if String(id) == "FRA":
+			ns.gini_index = 39.25
+		else:
+			ns.gini_index = 20.0 + k
+			k += 1
+	if Tax.gini_median(state) != 39.25:
+		_fail("odd count: the median is %s, not the player's 39.25" % Tax.gini_median(state))
+	var top: String = ""
+	for id in ids:
+		if float(state.nations[id].gini_index) == 59.0:
+			top = String(id)
+	if top == "":
+		_fail("no nation holds the known set's top figure, 59")
+		return
+	var held = state.nations[top]
+	state.nations.erase(top)
+	if Tax.gini_median(state) != (39.0 + 39.25) / 2.0:
+		_fail("even count: the median is %s, not 39.125" % Tax.gini_median(state))
+	state.nations[top] = held
+	var fra = state.player()
+	fra.tax_progressivity = float(fra.start_tax_progressivity) + 0.1
+	var shown: float = Tax.gini_shown(fra)
+	if shown >= 39.25 or shown <= 39.0:
+		_fail("the steeper schedule moved the player's shown Gini to %s, outside (39, 39.25): the check no longer pins the offset" % shown)
+	elif Tax.gini_median(state) != shown:
+		_fail("with the offset the median is %s, not the player's shown %s" % [Tax.gini_median(state), shown])
+	if shown != float(fra.gini_index) + Tax.gini_policy_offset(fra):
+		_fail("gini_shown is not the index plus the offset the panel prints")
 
 
 func _new_state(nation_id: String):
