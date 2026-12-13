@@ -43,6 +43,9 @@ var _past := 0
 var _end_label := true
 ## opts.dot: today's figure in the caller's own text, printed beside today's point, where no line passes; "" prints none.
 var _dot := ""
+## head_font's copy and the face it was taken from: a theme re-apply hands in a new one.
+var _wide_space: FontVariation
+var _wide_from: Font
 
 
 func setup(series: Array, months: Array, opts := {}) -> void:
@@ -282,7 +285,8 @@ func _draw() -> void:
 
 
 ## Where today's figure goes, as its box (empty without one): above or below today's point, on the past's side first, the
-## first spot no line, dot or reference word takes; with none free, the first spot. Public so a test reads the placement.
+## first spot no line or dot takes; with none free, the first spot. The reference's word is placed after it, away from it.
+## Public so a test reads the placement.
 func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 	if _dot == "" or _count() == 0:
 		return Rect2()
@@ -290,7 +294,6 @@ func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 	var size := font.get_string_size(_dot, HORIZONTAL_ALIGNMENT_LEFT, -1, _figure_size())
 	var gap := DOT_R + RING + 1.0
 	var obstacles := obstacles_of(plot)
-	var word := ref_word_box(font, fs, plot, span)
 	var dash := _ref_y(plot, span)
 	var spots: Array = []
 	for rise in [0.0, 8.0, 18.0]:
@@ -300,7 +303,7 @@ func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 	for spot: Vector2 in spots:
 		var box := Rect2(spot, size)
 		if box.position.x >= plot.position.x and box.end.x <= plot.end.x and box.position.y >= 0.0 and box.end.y <= plot.end.y \
-				and not box_hit(box.grow(1.0), obstacles) and not (word.size != Vector2.ZERO and word.intersects(box)) \
+				and not box_hit(box.grow(1.0), obstacles) \
 				and not (dash >= 0.0 and box.position.y < dash + DASH_CLEAR and box.end.y > dash - DASH_CLEAR):
 			return box
 	return Rect2(Vector2(maxf(spots[0].x, plot.position.x), maxf(spots[0].y, 0.0)), size)
@@ -315,8 +318,9 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 		draw_line(Vector2(plot.end.x, plot.position.y), Vector2(plot.end.x, plot.end.y), UiTheme.TEXT_DIM, 1.0)
 	var base := plot.position.y - 3.0
 	for head: Array in _fan_heads():
-		var w := font.get_string_size(head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1]).x
-		draw_string(font, Vector2(plot.end.x - w - 3.0, base), head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1], UiTheme.TEXT_DIM)
+		var face := head_font(font)
+		var w := face.get_string_size(head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1]).x
+		draw_string(face, Vector2(plot.end.x - w - 3.0, base), head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1], UiTheme.TEXT_DIM)
 		base -= font.get_height(head[1])
 	if not _fan.has("lo"):
 		return
@@ -345,6 +349,18 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 		draw_string(font, Vector2(x, down - h * 0.5 + font.get_ascent(big)), said[1], HORIZONTAL_ALIGNMENT_LEFT, -1, big, UiTheme.TEXT)
 
 
+## A head line's face, one pixel more per space: the condensed space is 2 px, and at interface 0.75 (a canvas scale) the
+## f of "if nothing changes" overhung most of it (Design's check of #577).
+func head_font(font: Font) -> Font:
+	if not font is FontVariation:
+		return font
+	if _wide_from != font:
+		_wide_from = font
+		_wide_space = font.duplicate()
+		_wide_space.set_spacing(TextServer.SPACING_SPACE, 1)
+	return _wide_space
+
+
 ## The reference level: dashed across the plot, under the series; its word comes after them (_draw_ref_word).
 ## Not drawn when the axis does not reach it.
 func _draw_ref(plot: Rect2, span: float) -> void:
@@ -366,10 +382,12 @@ func _ref_y(plot: Rect2, span: float) -> float:
 	return plot.position.y + plot.size.y * (1.0 - (v - _range.x) / span)
 
 
-## The reference's word, drawn over everything and placed where nothing passes: scanned from the left along the side of
-## the dash the series does not start on (below it when the series starts at or above the level), then the other side;
-## a spot is free when no point of the series, of a fan edge, or either dot falls in its box. With none free it takes the
-## first spot, left of the dash.
+## The reference's word, drawn over everything and placed where nothing passes: at the end of the dash farthest from
+## today's dot, so today's figure never reads as the level's own (Design's check of #577), scanning toward the dot, on the
+## side of the dash the series does not start on first (below it when the series starts at or above the level). A spot is
+## free when no point of the series, of a fan edge, either dot or today's figure falls in its box. With none free it takes
+## the left end, above the dash. At the right end it lies in the forecast's ground, so it waits for the wedge: placed
+## before the wedge is known it would jump when that lands.
 func _draw_ref_word(font: Font, fs: int, plot: Rect2, span: float) -> void:
 	var box := ref_word_box(font, fs, plot, span)
 	if box.size == Vector2.ZERO:
@@ -385,18 +403,25 @@ func ref_word_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 		return Rect2()
 	var size := font.get_string_size(String(_ref["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	var obstacles := obstacles_of(plot)
+	var said := dot_box(font, fs, plot, span).grow(3.0)
 	var first := 0.0
-	if not _series.is_empty() and (_series[0]["values"] as PackedFloat64Array).size() > 0:
+	var dot_x := plot.end.x  # no series: the word stays left
+	if _count() > 0:
 		first = float((_series[0]["values"] as PackedFloat64Array)[0])
+		var line := points(_series[0]["values"], plot, _range, _slots(), _skip())
+		if not line.is_empty():
+			dot_x = line[-1].x
 	var below_first := first >= float(_ref["value"])
-	for below in [below_first, not below_first]:
-		var top := y + 2.0 if below else y - 2.0 - size.y
-		var x := plot.position.x + PAD * 0.5
-		while x + size.x <= plot.end.x:
-			var box := Rect2(x, top, size.x, size.y)
-			if not box_hit(box.grow(2.0), obstacles):
+	var from_right := dot_x < plot.get_center().x
+	if from_right and not _fan.is_empty() and not _fan.has("lo"):
+		return Rect2()
+	var x := plot.end.x - size.x - PAD * 0.5 if from_right else plot.position.x + PAD * 0.5
+	while x >= plot.position.x and x + size.x <= plot.end.x:
+		for below in [below_first, not below_first]:
+			var box := Rect2(x, y + 2.0 if below else y - 2.0 - size.y, size.x, size.y)
+			if not box_hit(box.grow(2.0), obstacles) and not said.intersects(box):
 				return box
-			x += 4.0
+		x += -4.0 if from_right else 4.0
 	return Rect2(plot.position.x + PAD * 0.5, y - 2.0 - size.y, size.x, size.y)
 
 

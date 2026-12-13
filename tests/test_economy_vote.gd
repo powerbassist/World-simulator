@@ -273,8 +273,8 @@ func _check_door_order() -> void:
 	host.free()
 
 
-## The reference's word sits where no line of the series or of the fan passes and no dot is: on the side of the dash the
-## series does not start on, at the opening clear of today's dot (Design's take on #577).
+## The reference's word sits where no line of the series or of the fan passes and no dot is, on the other half of the
+## plot from today's dot, so today's figure never reads as the level's (Design's takes on #577).
 func _check_the_reference_word() -> void:
 	var font := ThemeDB.fallback_font
 	var cases := {
@@ -302,6 +302,10 @@ func _check_the_reference_word() -> void:
 			_fail("%s: the reference has no word" % name)
 		elif chart.box_hit(box, chart.obstacles_of(plot)):
 			_fail("%s: a line or a dot crosses the reference's word %s" % [name, box])
+		else:
+			var today: float = chart.fan_points()["today"].x - plot.get_center().x
+			if today * (box.get_center().x - plot.get_center().x) >= 0.0:
+				_fail("%s: the reference's word %s is on today's dot's half of the plot %s" % [name, box, plot])
 		chart.free()
 
 
@@ -334,6 +338,25 @@ func _check_the_wait() -> void:
 	var small := roundi(UiTheme.SIZE_SMALL * UiTheme.text_scale())
 	if not is_equal_approx(box.size.y, font.get_string_size("+1.31%", HORIZONTAL_ALIGNMENT_LEFT, -1, small).y):
 		_fail("today's figure is drawn %.0f px tall, not at the small class" % box.size.y)
+	# The f of "if" overhangs the condensed space: the note's face widens each of its two spaces by one pixel.
+	var face: Font = UiTheme.build().default_font
+	var text := "if nothing changes"
+	var plain := face.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
+	var said: float = landed.head_font(face).get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, small).x
+	if not is_equal_approx(said - plain, 2.0):
+		_fail("the note is %.0f px wider than the plain face's, not 2" % (said - plain))
+	# A theme re-apply hands the chart a new face: the wide one is copied from it again, not kept from the old.
+	var newer: FontVariation = face.duplicate()
+	newer.set_spacing(TextServer.SPACING_GLYPH, 3)
+	if landed.head_font(newer).get_spacing(TextServer.SPACING_GLYPH) != 3:
+		_fail("the note keeps the face it was first given")
+	# Today's dot is left of the middle here: the reference's word, on the forecast's side, waits for the wedge.
+	var spans := []
+	for chart in charts:
+		chart._ref = {"value": 1.3, "text": "trend"}
+		spans.append(chart.ref_word_box(font, 11, chart.plot_rect(), chart._range.y - chart._range.x).size != Vector2.ZERO)
+	if spans != [false, true]:
+		_fail("the reference's word waiting and landed: %s, not absent then there" % [spans])
 	for chart in charts:
 		chart.free()
 
