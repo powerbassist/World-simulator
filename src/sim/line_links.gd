@@ -32,13 +32,14 @@ const LinePayoff = preload("res://src/sim/line_payoff.gd")
 ## Every running line's links, [region a, region b, hours], the fastest per region pair,
 ## sorted so the graph reads the same whatever the register's order. `extra`: nation id ->
 ## programmes read as if in its register (S3b-2's drawn line, never written into it).
-static func links(state, loader, extra: Dictionary = {}) -> Array:
+## `places`: city id -> _place(), a memo a caller keeps across calls (the what-if's openings).
+static func links(state, loader, extra: Dictionary = {}, places: Dictionary = {}) -> Array:
 	var best := {}
 	var ids: Array = state.nations.keys()
 	ids.sort()
 	for id in ids:
 		for p in _lines_of(state, id, extra):
-			_links_of(state, loader, p, best)
+			_links_of(state, loader, p, best, places)
 	var keys: Array = best.keys()
 	keys.sort()
 	var out: Array = []
@@ -107,14 +108,14 @@ static func relink_units(state, loader, then: Callable = Callable()) -> Array:
 ## whose own lines make a link `rows` holds and `old` did not. Today the bill is the
 ## builder's alone (Lines' header: a partner's cost share is stored, billed only from card
 ## S6), so the builder is the payer.
-static func payers(state, loader, rows: Array, old: Array, extra: Dictionary = {}) -> Array:
+static func payers(state, loader, rows: Array, old: Array, extra: Dictionary = {}, places: Dictionary = {}) -> Array:
 	var out: Array = []
 	var ids: Array = state.nations.keys()
 	ids.sort()
 	for id in ids:
 		var best := {}
 		for p in _lines_of(state, id, extra):
-			_links_of(state, loader, p, best)
+			_links_of(state, loader, p, best, places)
 		for row in best.values():
 			if rows.has(row) and not old.has(row):
 				out.append(id)
@@ -132,7 +133,7 @@ static func _lines_of(state, id, extra: Dictionary) -> Array:
 	return out
 
 
-static func _links_of(state, loader, p: Dictionary, best: Dictionary) -> void:
+static func _links_of(state, loader, p: Dictionary, best: Dictionary, places_of: Dictionary = {}) -> void:
 	var sections: Array = p.get("sections", [])
 	# A saved line in a mode this build's modes.json lost links nothing, loudly (#570 pass 2).
 	var speed := float(loader.line_modes.get(String(p["type"]), {}).get("speed_kmh", 0.0))
@@ -149,7 +150,10 @@ static func _links_of(state, loader, p: Dictionary, best: Dictionary) -> void:
 		var places: Array = []
 		if j > i:
 			for k in range(i, j + 1):
-				places.append(_place(loader, _stop(sections, k)))
+				var city := _stop(sections, k)
+				if not places_of.has(city):
+					places_of[city] = _place(loader, city)
+				places.append(places_of[city])
 		for a in range(i, j):
 			var from: Dictionary = places[a - i]
 			var line_h := 0.0

@@ -162,8 +162,8 @@ func _test_a_month_between_the_units_keeps_its_table() -> void:
 	if is_same(state.region_graph, graph):
 		_fail("Paris-Toulouse open installed no graph: the test no longer reads a month between the units")
 	var live: Dictionary = Net._matrix_rows
-	for unit in job["units"]:
-		(unit as Callable).call()
+	while not LineWhatIf.done(job):
+		LineWhatIf.run_unit(job)
 	if not bool(job["result"].get("ok", false)):
 		_fail("the what-if run across a month answered %s" % [job["result"]])
 	if not is_same(Net._matrix_rows, live) or not is_same(Net._matrix_graph, state.region_graph):
@@ -239,7 +239,7 @@ func _test_a_refused_row_has_no_answer() -> void:
 	var state = _game()
 	var job: Dictionary = LineWhatIf.start(state, _loader, state.player(), _row("canal", ["FR1_paris", "FRK_lyon"], [400.0]))
 	if bool(job["result"].get("ok", true)) or String(job["result"].get("refusal", "")) == "" \
-			or not (job["units"] as Array).is_empty():
+			or not LineWhatIf.done(job):
 		_fail("a canal line answered %s" % [job])
 
 
