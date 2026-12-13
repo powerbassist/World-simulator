@@ -13,6 +13,7 @@ extends Control
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
+const ChartBill = preload("res://src/ui/chart_bill.gd")
 const Num = preload("res://src/ui/num.gd")
 
 const DOT_R := 4.0
@@ -32,8 +33,10 @@ var _spark := false
 ## opts.ink: the one series in the text colour, not a palette slot (a single-measure chart: the economy's three).
 var _ink := false
 ## opts.fan: {ahead: months past today, lo, hi, places, mark: the vote's label or "", note: a line under the mark, tip: the
-## hover over the fan}; empty draws none. Without lo and hi the forecast is still computing: the months, the mark and the head
-## lines are laid out and only the wedge and its two figures wait, so nothing moves when it lands (Design's take on #577).
+## hover over the fan, bill: {text, color, lo, hi} the line about the player's finance bill and, with lo and hi, the fan
+## redrawn there as an accent outline}; empty draws none. Without lo and hi the forecast is still computing: the months, the
+## mark and the head lines are laid out and only the wedge and its two figures wait, so nothing moves when it lands
+## (Design's take on #577).
 var _fan := {}
 ## opts.ref: {value, text}: a level, dashed across the plot and named at its left end; empty draws none.
 var _ref := {}
@@ -43,6 +46,9 @@ var _past := 0
 var _end_label := true
 ## opts.dot: today's figure in the caller's own text, printed beside today's point, where no line passes; "" prints none.
 var _dot := ""
+## head_font's copy and the face it was taken from: a theme re-apply hands in a new one.
+var _wide_space: FontVariation
+var _wide_from: Font
 
 
 func setup(series: Array, months: Array, opts := {}) -> void:
@@ -75,6 +81,15 @@ func setup(series: Array, months: Array, opts := {}) -> void:
 			lo = minf(lo, float(_fan["lo"]))
 			hi = maxf(hi, float(_fan["hi"]))
 			least = maxf(least, FAN_ROOM * (float(_fan["hi"]) - float(_fan["lo"])))
+		if _fan.has("lo") and not _bill().is_empty():
+			# With a bill on the table, half the fan's width is kept free each side before its effect is known, so its
+			# landing moves nothing. A bill that moves the figure further than that still widens the axis.
+			var room := 0.5 * (float(_fan["hi"]) - float(_fan["lo"]))
+			lo = minf(lo, float(_fan["lo"]) - room)
+			hi = maxf(hi, float(_fan["hi"]) + room)
+		if _bill().has("lo"):
+			lo = minf(lo, float(_bill()["lo"]))
+			hi = maxf(hi, float(_bill()["hi"]))
 		_range = ChartStyle.nice_range(lo, hi, _zero, least)
 	# No line, no plot: an empty grid with an invented scale reads as data. The
 	# builder's caption says the chart fills in.
@@ -173,10 +188,34 @@ func margins_height() -> float:
 	return font.get_height(fs) + PAD + DOT_R + RING + (above + 2.0 if above > 0.0 else 0.0)
 
 
-## The lines over the plot's right end as [text, size], the lowest first: the fan's note, then the vote's name.
+## The lines over the plot's right end as [text, size, colour], the lowest first: the bill's, the fan's note, then the
+## vote's name. The bill's is there only with a bill, so the plot gives up its height only then.
 func _fan_heads() -> Array:
-	return [[String(_fan.get("note", "")), _figure_size()], [String(_fan.get("mark", "")), _font_size()]].filter(
+	return [[String(_bill().get("text", "")), _figure_size(), _bill().get("color", UiTheme.TEXT_DIM)],
+		[String(_fan.get("note", "")), _figure_size(), UiTheme.TEXT_DIM],
+		[String(_fan.get("mark", "")), _font_size(), UiTheme.TEXT_DIM]].filter(
 		func(head: Array) -> bool: return head[0] != "")
+
+
+func _bill() -> Dictionary:
+	return _fan.get("bill", {})
+
+
+## Where each head line is drawn, as boxes in _fan_heads()' order: today's figure stays off them.
+func head_boxes(plot: Rect2) -> Array[Rect2]:
+	var font := get_theme_default_font()
+	var out: Array[Rect2] = []
+	var base := plot.position.y - 3.0
+	for head: Array in _fan_heads():
+		var w := head_font(font).get_string_size(head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1]).x
+		out.append(Rect2(plot.end.x - w - 3.0, base - font.get_ascent(head[1]), w, font.get_height(head[1])))
+		base -= font.get_height(head[1])
+	return out
+
+
+## The bill's fan in plot pixels, {today, hi, lo} like fan_points(); {} without a visible effect.
+func bill_points() -> Dictionary:
+	return ChartBill.points(_bill(), fan_points()["today"], plot_rect(), _range) if _bill().has("lo") else {}
 
 
 func _font_size() -> int:
@@ -282,7 +321,8 @@ func _draw() -> void:
 
 
 ## Where today's figure goes, as its box (empty without one): above or below today's point, on the past's side first, the
-## first spot no line, dot or reference word takes; with none free, the first spot. Public so a test reads the placement.
+## first spot no line or dot takes; with none free, the first spot. The reference's word is placed after it, away from it.
+## Public so a test reads the placement.
 func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 	if _dot == "" or _count() == 0:
 		return Rect2()
@@ -290,8 +330,8 @@ func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 	var size := font.get_string_size(_dot, HORIZONTAL_ALIGNMENT_LEFT, -1, _figure_size())
 	var gap := DOT_R + RING + 1.0
 	var obstacles := obstacles_of(plot)
-	var word := ref_word_box(font, fs, plot, span)
 	var dash := _ref_y(plot, span)
+	var heads := head_boxes(plot)
 	var spots: Array = []
 	for rise in [0.0, 8.0, 18.0]:
 		for x in [end.x - size.x - 2.0, end.x - size.x * 0.5]:
@@ -300,8 +340,9 @@ func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 	for spot: Vector2 in spots:
 		var box := Rect2(spot, size)
 		if box.position.x >= plot.position.x and box.end.x <= plot.end.x and box.position.y >= 0.0 and box.end.y <= plot.end.y \
-				and not box_hit(box.grow(1.0), obstacles) and not (word.size != Vector2.ZERO and word.intersects(box)) \
-				and not (dash >= 0.0 and box.position.y < dash + DASH_CLEAR and box.end.y > dash - DASH_CLEAR):
+				and not box_hit(box.grow(1.0), obstacles) \
+				and not (dash >= 0.0 and box.position.y < dash + DASH_CLEAR and box.end.y > dash - DASH_CLEAR) \
+				and not heads.any(func(head: Rect2) -> bool: return head.intersects(box)):
 			return box
 	return Rect2(Vector2(maxf(spots[0].x, plot.position.x), maxf(spots[0].y, 0.0)), size)
 
@@ -313,11 +354,11 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 		return
 	if String(_fan.get("mark", "")) != "":
 		draw_line(Vector2(plot.end.x, plot.position.y), Vector2(plot.end.x, plot.end.y), UiTheme.TEXT_DIM, 1.0)
-	var base := plot.position.y - 3.0
-	for head: Array in _fan_heads():
-		var w := font.get_string_size(head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1]).x
-		draw_string(font, Vector2(plot.end.x - w - 3.0, base), head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1], UiTheme.TEXT_DIM)
-		base -= font.get_height(head[1])
+	var heads := _fan_heads()
+	var boxes := head_boxes(plot)
+	for i in heads.size():
+		draw_string(head_font(font), Vector2(boxes[i].position.x, boxes[i].position.y + font.get_ascent(heads[i][1])), heads[i][0],
+			HORIZONTAL_ALIGNMENT_LEFT, -1, heads[i][1], heads[i][2])
 	if not _fan.has("lo"):
 		return
 	var f := fan_points()
@@ -325,6 +366,9 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 		draw_colored_polygon(PackedVector2Array([f["today"], f["hi"], f["lo"]]), Color(UiTheme.NEUTRAL_BAR, 0.45))
 	draw_line(f["today"], f["hi"], UiTheme.TEXT_DIM, 1.5, true)
 	draw_line(f["today"], f["lo"], UiTheme.TEXT_DIM, 1.5, true)
+	var mine := bill_points()
+	if not mine.is_empty():
+		ChartBill.draw(self, mine, boxes[0], plot.position.x)
 	var x: float = plot.end.x + PAD
 	var said := fan_labels()
 	var big := _figure_size()
@@ -343,6 +387,18 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 			down = centre + h * 0.5
 		draw_string(font, Vector2(x, up - h * 0.5 + font.get_ascent(big)), said[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big, UiTheme.TEXT)
 		draw_string(font, Vector2(x, down - h * 0.5 + font.get_ascent(big)), said[1], HORIZONTAL_ALIGNMENT_LEFT, -1, big, UiTheme.TEXT)
+
+
+## A head line's face, one pixel more per space: the condensed space is 2 px, and at interface 0.75 (a canvas scale) the
+## f of "if nothing changes" overhung most of it (Design's check of #577).
+func head_font(font: Font) -> Font:
+	if not font is FontVariation:
+		return font
+	if _wide_from != font:
+		_wide_from = font
+		_wide_space = font.duplicate()
+		_wide_space.set_spacing(TextServer.SPACING_SPACE, 1)
+	return _wide_space
 
 
 ## The reference level: dashed across the plot, under the series; its word comes after them (_draw_ref_word).
@@ -366,10 +422,12 @@ func _ref_y(plot: Rect2, span: float) -> float:
 	return plot.position.y + plot.size.y * (1.0 - (v - _range.x) / span)
 
 
-## The reference's word, drawn over everything and placed where nothing passes: scanned from the left along the side of
-## the dash the series does not start on (below it when the series starts at or above the level), then the other side;
-## a spot is free when no point of the series, of a fan edge, or either dot falls in its box. With none free it takes the
-## first spot, left of the dash.
+## The reference's word, drawn over everything and placed where nothing passes: at the end of the dash farthest from
+## today's dot, so today's figure never reads as the level's own (Design's check of #577), scanning toward the dot, on the
+## side of the dash the series does not start on first (below it when the series starts at or above the level). A spot is
+## free when no point of the series, of a fan edge, either dot or today's figure falls in its box. With none free it takes
+## the left end, above the dash. At the right end it lies in the forecast's ground, so it waits for the wedge: placed
+## before the wedge is known it would jump when that lands.
 func _draw_ref_word(font: Font, fs: int, plot: Rect2, span: float) -> void:
 	var box := ref_word_box(font, fs, plot, span)
 	if box.size == Vector2.ZERO:
@@ -385,18 +443,25 @@ func ref_word_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 		return Rect2()
 	var size := font.get_string_size(String(_ref["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 	var obstacles := obstacles_of(plot)
+	var said := dot_box(font, fs, plot, span).grow(3.0)
 	var first := 0.0
-	if not _series.is_empty() and (_series[0]["values"] as PackedFloat64Array).size() > 0:
+	var dot_x := plot.end.x  # no series: the word stays left
+	if _count() > 0:
 		first = float((_series[0]["values"] as PackedFloat64Array)[0])
+		var line := points(_series[0]["values"], plot, _range, _slots(), _skip())
+		if not line.is_empty():
+			dot_x = line[-1].x
 	var below_first := first >= float(_ref["value"])
-	for below in [below_first, not below_first]:
-		var top := y + 2.0 if below else y - 2.0 - size.y
-		var x := plot.position.x + PAD * 0.5
-		while x + size.x <= plot.end.x:
-			var box := Rect2(x, top, size.x, size.y)
-			if not box_hit(box.grow(2.0), obstacles):
+	var from_right := dot_x < plot.get_center().x
+	if from_right and not _fan.is_empty() and not _fan.has("lo"):
+		return Rect2()
+	var x := plot.end.x - size.x - PAD * 0.5 if from_right else plot.position.x + PAD * 0.5
+	while x >= plot.position.x and x + size.x <= plot.end.x:
+		for below in [below_first, not below_first]:
+			var box := Rect2(x, y + 2.0 if below else y - 2.0 - size.y, size.x, size.y)
+			if not box_hit(box.grow(2.0), obstacles) and not said.intersects(box):
 				return box
-			x += 4.0
+		x += -4.0 if from_right else 4.0
 	return Rect2(plot.position.x + PAD * 0.5, y - 2.0 - size.y, size.x, size.y)
 
 
@@ -418,6 +483,10 @@ func obstacles_of(plot: Rect2) -> PackedVector2Array:
 		var f := fan_points()
 		runs.append(PackedVector2Array([f["today"], f["hi"]]))
 		runs.append(PackedVector2Array([f["today"], f["lo"]]))
+	var mine := bill_points()
+	if not mine.is_empty():
+		runs.append(PackedVector2Array([mine["today"], mine["hi"]]))
+		runs.append(PackedVector2Array([mine["today"], mine["lo"]]))
 	for run in runs:
 		for i in run.size() - 1:
 			var a: Vector2 = run[i]
