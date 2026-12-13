@@ -79,7 +79,7 @@ static func people(body: Control, state, loader, on_door: Callable) -> void:
 	body.add_theme_constant_override("separation", 2)
 	# Two decimals on a drift that reaches a few hundredths, one on a level: V1.6b's lesson, kept.
 	var row := _row(body, Strings.t("Inflation"), "%s%%" % Num.f(ns.inflation_pct, 1),
-		_since(Inflation.inflation_deviation(ns), 2), "", on_door)
+		_since(Inflation.inflation_deviation(ns), 2, state), "", on_door)
 	var curve := StripSeries.values("inflation", state)
 	if curve.size() > 1:
 		var spark := ChartKit.spark(row, curve, [])
@@ -107,19 +107,20 @@ static func people(body: Control, state, loader, on_door: Callable) -> void:
 		row.set_trace(meter)
 	var ratio := 100.0 * Demography.dependency_ratio(ns)
 	_row(body, Strings.t("Retired per 100 of working age"), "%.0f" % ratio,
-		_since(ratio - 100.0 * Demography.start_dependency_ratio(ns), 0), "legislature", on_door)
+		_since(ratio - 100.0 * Demography.start_dependency_ratio(ns), 0, state), "legislature", on_door)
 	_row(body, Strings.t("Inequality (Gini)"), Num.f(float(ns.gini_index) + Tax.gini_policy_offset(ns), 2), "", "finances", on_door)
-	var energy := _since(Energy.dependency_deviation_pct(ns, loader), 2)
 	_row(body, Strings.t("Energy imported"), "%s%%" % Num.f(ns.import_dependency_pct, 1),
-		Strings.t("unchanged") if energy == "" else energy, "energy", on_door)
+		_since(Energy.dependency_deviation_pct(ns, loader), 2, state), "energy", on_door)
 	_row(body, Strings.t("Population"), Strings.t("%sM") % Num.f(ns.population / 1_000_000.0, 1), "", "", on_door)
 
 
-## What a level moved by since the game began; a drift that prints as zero has no words ("+0.00" is a figure that moved
-## by nothing, and the row's level already says where it stands).
-static func _since(change: float, places: int) -> String:
-	if is_zero_approx(snappedf(change, pow(10.0, -places))):
+## What a level moved by since the game began, one rule for the three rows that say it: nothing before a month has
+## passed, then "unchanged" where the drift prints as zero ("+0.00" is a figure that moved by nothing).
+static func _since(change: float, places: int, state) -> String:
+	if state.history.is_empty():
 		return ""
+	if is_zero_approx(snappedf(change, pow(10.0, -places))):
+		return Strings.t("unchanged")
 	return (Strings.t("%s since the start") % Num.fs(change, places)).replace("-", "\u2212")
 
 

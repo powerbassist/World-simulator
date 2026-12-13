@@ -91,8 +91,8 @@ func _process(_delta: float) -> bool:
 			_check_said_once()
 			_check_page_doors()
 			var trends := _words(_panel).count("over 6 months.")
-			if trends != 1:
-				_fail("%d six-month sentences under the charts, only the deficit's belongs" % trends)
+			if trends != 0:
+				_fail("%d six-month sentences under the charts: the deficit's change is its plate's pill (H1)" % trends)
 			_months_of(_history().slice(-1))
 		16:
 			_check_said_once()

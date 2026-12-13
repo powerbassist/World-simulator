@@ -37,8 +37,8 @@ func setup(caption: String, aside: String, figure: String, pill: Dictionary, val
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	box.add_child(head)
-	var name := PanelKit.heading(head, caption)
-	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var title := PanelKit.heading(head, caption)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	PanelKit.plain_line(head, aside).autowrap_mode = TextServer.AUTOWRAP_OFF
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation", 8)

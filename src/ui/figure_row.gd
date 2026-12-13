@@ -16,13 +16,13 @@ var _under := false
 
 
 ## `words` and `trace` may be null, `door` too (a sheet with no door column). A part already built on this line stays.
-func setup(name: Label, words: Label, trace: Control, figure: Control, door: Control) -> void:
-	_name = name
+func setup(label: Label, words: Label, trace: Control, figure: Control, door: Control) -> void:
+	_name = label
 	_words = words
 	_trace = trace
 	_figure = figure
 	_door = door
-	for part in [name, words, trace, figure, door]:
+	for part in [label, words, trace, figure, door]:
 		if part != null and part.get_parent() == null:
 			add_child(part)
 
@@ -89,7 +89,7 @@ func _lay_out() -> void:
 		right -= _wide(_words)
 		_place(_words, right, _wide(_words))
 		right -= SEP
-	_place(_name, 0.0, right)
+	_place(_name, 0.0, maxf(right, 0.0))  # a sheet narrower than the figure and its door
 	if under:
 		var high := _words.get_combined_minimum_size().y
 		fit_child_in_rect(_words, Rect2(0.0, _line_height() if _under else size.y - high, _wide(_words), high))

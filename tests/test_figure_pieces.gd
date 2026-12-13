@@ -8,6 +8,7 @@ const GameState = preload("res://src/core/game_state.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const FigureFill = preload("res://src/ui/figure_fill.gd")
 const FigureUnit = preload("res://src/ui/figure_unit.gd")
 const FigureRow = preload("res://src/ui/figure_row.gd")
 const FigurePlate = preload("res://src/ui/figure_plate.gd")
@@ -83,7 +84,7 @@ func _check_split() -> void:
 	for case in [["12.7 bn €", ["", "12.7", " bn €"]], ["-0.02 since the start", ["", "-0.02", " since the start"]],
 			["3 of 100", ["", "3", " of 100"]], ["68.8M", ["", "68.8", "M"]], ["12,7 Md€", ["", "12,7", " Md€"]],
 			["18 427 €", ["", "18 427", " €"]], ["€12", ["€", "12", ""]], ["37", ["", "37", ""]],
-			["—", ["", "—", ""]]]:
+			["—", ["", "—", ""]], ["FRA-3", ["FRA-", "3", ""]], ["[-0.4]", ["[", "-0.4", "]"]]]:
 		var got := FigureUnit.split(case[0])
 		if got != case[1]:
 			_fail("'%s' splits as %s, not %s" % [case[0], got, case[1]])
@@ -97,8 +98,12 @@ func _check_unit() -> void:
 	elif labels[0].theme_type_variation != ControlStyle.STRONG or labels[1].theme_type_variation != UiTheme.CAPTION \
 			or labels[1].get_theme_font_size("font_size") >= labels[0].get_theme_font_size("font_size"):
 		_fail("the unit is not a class down in the caption tone")
-	if row.get_meta("shown") != "−4.0 m €":
+	if row.get_meta("shown") != "-4.0\u00a0m\u00a0€":
 		_fail("the piece does not keep the whole text: '%s'" % row.get_meta("shown"))
+	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
+	var bare := PanelKit.figure_unit(_host, "37")
+	if bare.get_child_count() != 1 or int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) != orphans:
+		_fail("a bare figure builds nodes it never adds")
 	var big := PanelKit.figure_unit(_host, "12.7", true)
 	if big.find_children("*", "Label", true, false)[0].theme_type_variation != UiTheme.FIGURE:
 		_fail("a head figure is not drawn at figure size")
@@ -141,6 +146,10 @@ func _build_sheets() -> void:
 	var ns = _state.player()
 	ns.unrest_pct = 20.0
 	ns.inflation_pct += 0.4
+	# Before a month has passed no row speaks of the start, even the one that has already moved.
+	var opening := _people_words()
+	if opening.contains("since the start") or opening.contains("unchanged"):
+		_fail("the opening already speaks of the start: %s" % opening)
 	for i in 8:
 		_state.append_history({"deficit_pct_gdp": 3.0 + i * 0.3, "gdp_eur_bn": 2900.0, "inflation_pct": 1.0 + i * 0.1,
 			"total_revenue_pct_gdp": 46.0, "total_spending_pct_gdp": 51.0})
@@ -152,7 +161,34 @@ func _build_sheets() -> void:
 		_sheets.append(body)
 
 
+func _people_words() -> String:
+	var body := VBoxContainer.new()
+	_host.add_child(body)
+	EconomyRows.people(body, _state, _loader, func(_id: String) -> void: pass)
+	var words := "\n".join(body.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text))
+	body.free()
+	return words
+
+
+## The plate's ground lies between the curve and zero: on one side one shape, across it two, on it none.
+func _check_fill() -> void:
+	for case in [[Vector2(0, 20), Vector2(10, 22), 1], [Vector2(0, -4), Vector2(10, 6), 2], [Vector2(0, 0), Vector2(10, 0), 0],
+			[Vector2(0, 0), Vector2(10, 8), 1]]:
+		var shapes := FigureFill.under(case[0], case[1], 0.0)
+		if shapes.size() != case[2]:
+			_fail("the fill from %s to %s draws %d shapes, not %d" % [case[0], case[1], shapes.size(), case[2]])
+		for shape in shapes:
+			for point in shape:
+				if point.y > maxf(maxf(case[0].y, case[1].y), 0.0) or point.y < minf(minf(case[0].y, case[1].y), 0.0):
+					_fail("the fill reaches %s, outside the curve and its zero line" % point)
+
+
 func _check_sheets() -> void:
+	# A year in: the two rows that have not moved say so, the one that has says by how much.
+	var words := _people_words()
+	if words.count("unchanged") != 2 or words.count("since the start") != 1:
+		_fail("a year in, the since-the-start rows read: %s" % words)
+	_check_fill()
 	var head: Node = _sheets[0].get_child(0)
 	if head.get_script() != FigurePlate:
 		_fail("public finances does not open on the head plate")
