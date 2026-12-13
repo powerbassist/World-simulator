@@ -244,6 +244,8 @@ func _test_only_the_rows_read_are_built() -> void:
 						n += 1
 				built[every] = n
 				answers[every] = job["result"]
+				if label == "with a partner" and not (job["regions"] as Array).has("DE1"):
+					_fail("the partner line's set misses Stuttgart's region: %s" % [job["regions"]])
 			var name := "%s, %s" % [label, "cold" if cold else "warm"]
 			if not bool(answers[false].get("ok", false)) or (answers[false]["openings"] as Array).is_empty():
 				_fail("%s: no answer, %s" % [name, answers[false]])
@@ -251,9 +253,6 @@ func _test_only_the_rows_read_are_built() -> void:
 				_fail("%s: the filtered what-if answered %s, every row %s" % [name, answers[false], answers[true]])
 			if int(built[false]) >= int(built[true]):
 				_fail("%s: the filtered what-if built %d rows, every row %d" % [name, built[false], built[true]])
-		var regions: Array = LineWhatIf.start(_game(), _loader, _game().player(), cases[label])["regions"]
-		if label == "with a partner" and not regions.has("DE1"):
-			_fail("the partner line's set misses Stuttgart's region: %s" % [regions])
 
 
 ## QA on 154262bb: at the N3 clamp the opening adds only what the clamp lets through, and
