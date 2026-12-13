@@ -36,6 +36,7 @@ func _init() -> void:
 	_test_a_month_between_the_units_keeps_its_table()
 	_test_interleaved_units_answer_as_one_call()
 	_test_a_cold_table_is_built_in_units()
+	_test_only_the_rows_read_are_built()
 	_test_at_the_clamp_it_is_what_the_month_pays()
 	_test_a_pair_new_to_the_graph_has_no_before()
 	_test_a_line_that_saves_no_time_buys_nothing()
@@ -205,7 +206,7 @@ func _test_a_cold_table_is_built_in_units() -> void:
 	var state = _game()
 	Net.forget(state.region_graph)
 	var job: Dictionary = LineWhatIf.start(state, _loader, state.player(), row)
-	if not Net._matrix_rows.is_empty() or (job["queue"] as Array).size() < 277:
+	if not Net._matrix_rows.is_empty() or (job["queue"] as Array).size() != (job["regions"] as Array).size() + 1:
 		_fail("on a cold table start() built %d rows and queued %d units" % [Net._matrix_rows.size(), (job["queue"] as Array).size()])
 	while not LineWhatIf.done(job):
 		LineWhatIf.run_unit(job)
@@ -213,6 +214,46 @@ func _test_a_cold_table_is_built_in_units() -> void:
 		_fail("the cold what-if installed a table")
 	if var_to_bytes(job["result"]) != var_to_bytes(warm):
 		_fail("cold the what-if answered %s, warm %s" % [job["result"], warm])
+
+
+## S3c-1 (QA on #581): the answer reads the rows of the line nations' regions alone, so
+## only those are built; every other row of a plan stays the base table's copy (or absent,
+## cold). The answer must be the bytes an every-row build gives on the same state, warm and
+## cold, over a line with a partner (its regions are in the set too), and it must build
+## fewer rows, or the compare proves nothing. A reader of a region outside the set reads
+## an old row and goes red here.
+func _test_only_the_rows_read_are_built() -> void:
+	var partner := _row("high_speed", ["FR1_paris", "FRF_strasbourg", "DE1_stuttgart"], [400.0, 140.0])
+	partner["sections"][1]["km_nation"] = {"FRA": 5.0, "DEU": 135.0}
+	var cases := {"two openings": _row("high_speed", ["FRI_bordeaux", "FRJ_toulouse", "FRL_marseille"], [245.0, 320.0]),
+		"with a partner": partner}
+	for label in cases:
+		for cold in [false, true]:
+			var built := {}
+			var answers := {}
+			for every in [false, true]:
+				var state = _game()
+				if cold:
+					Net.forget(state.region_graph)
+				var job: Dictionary = LineWhatIf.start(state, _loader, state.player(), cases[label], every)
+				while not LineWhatIf.done(job):
+					LineWhatIf.run_unit(job)
+				var n := 0
+				for unit in job["queue"]:
+					if String(unit[0]) == "row" or String(unit[0]) == "warm":
+						n += 1
+				built[every] = n
+				answers[every] = job["result"]
+			var name := "%s, %s" % [label, "cold" if cold else "warm"]
+			if not bool(answers[false].get("ok", false)) or (answers[false]["openings"] as Array).is_empty():
+				_fail("%s: no answer, %s" % [name, answers[false]])
+			elif var_to_bytes(answers[false]) != var_to_bytes(answers[true]):
+				_fail("%s: the filtered what-if answered %s, every row %s" % [name, answers[false], answers[true]])
+			if int(built[false]) >= int(built[true]):
+				_fail("%s: the filtered what-if built %d rows, every row %d" % [name, built[false], built[true]])
+		var regions: Array = LineWhatIf.start(_game(), _loader, _game().player(), cases[label])["regions"]
+		if label == "with a partner" and not regions.has("DE1"):
+			_fail("the partner line's set misses Stuttgart's region: %s" % [regions])
 
 
 ## QA on 154262bb: at the N3 clamp the opening adds only what the clamp lets through, and
