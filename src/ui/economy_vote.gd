@@ -95,7 +95,7 @@ static func fan(r: Dictionary, forecast, ns, key: String, bill := {}) -> Diction
 static func with_bill(bill: Dictionary, forecast, ahead: int, key: String, span: Dictionary) -> Dictionary:
 	if not bool(bill.get("forecast", false)):
 		var why := Strings.t("with your bill: a new tax is not in this forecast") if bool(bill.get("new_tax", false)) \
-			else Strings.t("with your bill: not forecast")
+			else Strings.t("with your bill: not in this forecast")
 		return {"text": why, "color": UiTheme.TEXT_DIM}
 	var effect: Dictionary = forecast.effect_at(ahead)
 	if not effect.has(KEYS[key]):

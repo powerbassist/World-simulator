@@ -719,6 +719,7 @@ func _check_with_your_bill() -> void:
 	draft.set_value(FinanceDraft.TAX, kind, draft.live(FinanceDraft.TAX, kind) + 5.0)
 	economy.mark_dirty()
 	fans = _drawn(economy)
+	var waiting := _ranges(economy)
 	if fans.size() != 3 or String(fans[0].get("bill", {}).get("text", "")) != "with your bill ...":
 		_fail("with a rate drafted and no effect yet the fans read %s" % [fans.map(func(f: Dictionary) -> Variant: return f.get("bill"))])
 	for i in 100000:
@@ -729,6 +730,9 @@ func _check_with_your_bill() -> void:
 		_fail("the shared forecast does not advance while only Economy shows")
 		forecast.drain()
 	fans = _drawn(economy)
+	if _ranges(economy) != waiting:
+		_fail("the effect's landing moved the axes from %s to %s" % [waiting, _ranges(economy)])
+	print("ranges ", waiting, " -> ", _ranges(economy), " fans ", fans.map(func(f: Dictionary) -> Array: return [f["lo"], f["hi"], f["bill"].get("lo"), f["bill"].get("hi")]))
 	var ahead := int(EconomyVote.read(state)["ahead"])
 	var fields := ["growth_annual_pct", "unemployment_pct", "debt_to_gdp_pct"]
 	var moved := 0
@@ -765,7 +769,7 @@ func _check_with_your_bill() -> void:
 	# A new tax alone is what the forecast cannot take; with a rate beside it the rate is read and the hover says so.
 	var held: Dictionary = state.player().tabled_bill["finance"]
 	for case in [[{FinanceBill.CREATE: {"wealth": 1.0}}, "with your bill: a new tax is not in this forecast"],
-			[{"units": []}, "with your bill: not forecast"]]:
+			[{"units": []}, "with your bill: not in this forecast"]]:
 		state.player().tabled_bill["finance"] = case[0]
 		finances.mark_dirty()
 		economy.mark_dirty()
@@ -831,6 +835,13 @@ func _drawn(economy) -> Array:
 	charts._process(0.0)
 	return charts.find_children("*", "Control", true, false).filter(func(c: Node) -> bool:
 		return c.get_script() == ChartLine and not c._fan.is_empty() and not _gone(c, charts)).map(func(c: Node) -> Dictionary: return c._fan)
+
+
+## Each line chart's axis, as drawn now.
+func _ranges(economy) -> Array:
+	var charts: Node = economy.find_child("Charts", true, false)
+	return charts.find_children("*", "Control", true, false).filter(func(c: Node) -> bool:
+		return c.get_script() == ChartLine and not c._fan.is_empty() and not _gone(c, charts)).map(func(c: Node) -> Vector2: return c._range)
 
 
 func _gone(node: Node, top: Node) -> bool:
