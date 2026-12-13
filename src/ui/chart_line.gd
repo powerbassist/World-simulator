@@ -167,17 +167,26 @@ func fan_labels() -> PackedStringArray:
 func margins_height() -> float:
 	var font := get_theme_default_font()
 	var fs := _font_size()
-	var above := _fan_heads().size() * font.get_height(fs)
+	var above := 0.0
+	for head: Array in _fan_heads():
+		above += font.get_height(head[1])
 	return font.get_height(fs) + PAD + DOT_R + RING + (above + 2.0 if above > 0.0 else 0.0)
 
 
-## The lines over the plot's right end, the lowest first: the fan's note, then the vote's name.
+## The lines over the plot's right end as [text, size], the lowest first: the fan's note, then the vote's name.
 func _fan_heads() -> Array:
-	return [String(_fan.get("note", "")), String(_fan.get("mark", ""))].filter(func(t: String) -> bool: return t != "")
+	return [[String(_fan.get("note", "")), _figure_size()], [String(_fan.get("mark", "")), _font_size()]].filter(
+		func(head: Array) -> bool: return head[0] != "")
 
 
 func _font_size() -> int:
 	return roundi(UiTheme.SIZE_MICRO * UiTheme.text_scale())
+
+
+## Today's figure, the fan's two figures and its condition: one class up from the axis, 10 px at interface 0.75 (Design's
+## take on #577: with the vote tile gone they are the page's figures).
+func _figure_size() -> int:
+	return roundi(UiTheme.SIZE_SMALL * UiTheme.text_scale())
 
 
 ## The plot inside the tick labels (left), the month band (below) and the end
@@ -200,9 +209,9 @@ func plot_rect() -> Rect2:
 		# Room for the widest figures on both sides, not for this forecast's: the plot holds still while it computes and
 		# when it lands. The fan's two printed ends take the end value's place at the right.
 		left = maxf(left, font.get_string_size(Num.f(888.8, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
-		right = font.get_string_size(Num.f(888.8, 1) + _unit.split(" ")[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		right = font.get_string_size(Num.f(888.8, 1) + _unit.split(" ")[0], HORIZONTAL_ALIGNMENT_LEFT, -1, _figure_size()).x
 		for text in fan_labels():
-			right = maxf(right, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+			right = maxf(right, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, _figure_size()).x)
 	var band := font.get_height(fs) + PAD
 	# The vote's name sits over its mark, on a band of its own above the plot.
 	var top := margins_height() - band
@@ -268,7 +277,8 @@ func _draw() -> void:
 	var said := dot_box(font, fs, plot, span)
 	if said.size != Vector2.ZERO:
 		draw_rect(said.grow_individual(3.0, 0.0, 3.0, 0.0), Color(UiTheme.HULL, 0.8))
-		draw_string(font, Vector2(said.position.x, said.position.y + font.get_ascent(fs)), _dot, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+		var big := _figure_size()
+		draw_string(font, Vector2(said.position.x, said.position.y + font.get_ascent(big)), _dot, HORIZONTAL_ALIGNMENT_LEFT, -1, big, UiTheme.TEXT)
 
 
 ## Where today's figure goes, as its box (empty without one): above or below today's point, on the past's side first, the
@@ -277,7 +287,7 @@ func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 	if _dot == "" or _count() == 0:
 		return Rect2()
 	var end := points(_series[0]["values"], plot, _range, _slots(), _skip())[-1]
-	var size := font.get_string_size(_dot, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+	var size := font.get_string_size(_dot, HORIZONTAL_ALIGNMENT_LEFT, -1, _figure_size())
 	var gap := DOT_R + RING + 1.0
 	var obstacles := obstacles_of(plot)
 	var word := ref_word_box(font, fs, plot, span)
@@ -303,12 +313,11 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 		return
 	if String(_fan.get("mark", "")) != "":
 		draw_line(Vector2(plot.end.x, plot.position.y), Vector2(plot.end.x, plot.end.y), UiTheme.TEXT_DIM, 1.0)
-	var h := font.get_height(fs)
 	var base := plot.position.y - 3.0
-	for text: String in _fan_heads():
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(font, Vector2(plot.end.x - w - 3.0, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
-		base -= h
+	for head: Array in _fan_heads():
+		var w := font.get_string_size(head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1]).x
+		draw_string(font, Vector2(plot.end.x - w - 3.0, base), head[0], HORIZONTAL_ALIGNMENT_LEFT, -1, head[1], UiTheme.TEXT_DIM)
+		base -= font.get_height(head[1])
 	if not _fan.has("lo"):
 		return
 	var f := fan_points()
@@ -318,20 +327,22 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 	draw_line(f["today"], f["lo"], UiTheme.TEXT_DIM, 1.5, true)
 	var x: float = plot.end.x + PAD
 	var said := fan_labels()
+	var big := _figure_size()
+	var h := font.get_height(big)
 	var up: float = f["hi"].y
 	var down: float = f["lo"].y
 	if said.size() == 1:
 		# Both ends round to one figure: said once, between the edges.
 		var mid := (up + down) * 0.5
-		draw_string(font, Vector2(x, mid - h * 0.5 + font.get_ascent(fs)), said[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+		draw_string(font, Vector2(x, mid - h * 0.5 + font.get_ascent(big)), said[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big, UiTheme.TEXT)
 	else:
 		# Two labels, spaced by their real height: when the ends are closer than that, they part around their middle.
 		if down - up < h:
 			var centre := (up + down) * 0.5
 			up = centre - h * 0.5
 			down = centre + h * 0.5
-		draw_string(font, Vector2(x, up - h * 0.5 + font.get_ascent(fs)), said[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
-		draw_string(font, Vector2(x, down - h * 0.5 + font.get_ascent(fs)), said[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
+		draw_string(font, Vector2(x, up - h * 0.5 + font.get_ascent(big)), said[0], HORIZONTAL_ALIGNMENT_LEFT, -1, big, UiTheme.TEXT)
+		draw_string(font, Vector2(x, down - h * 0.5 + font.get_ascent(big)), said[1], HORIZONTAL_ALIGNMENT_LEFT, -1, big, UiTheme.TEXT)
 
 
 ## The reference level: dashed across the plot, under the series; its word comes after them (_draw_ref_word).

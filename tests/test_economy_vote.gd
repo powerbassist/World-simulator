@@ -328,6 +328,12 @@ func _check_the_wait() -> void:
 		_fail("the plot moves when the forecast lands: %s to %s" % [before, after])
 	elif not is_equal_approx(waiting.fan_points()["today"].x, landed.fan_points()["today"].x):
 		_fail("today's dot moves when the forecast lands")
+	# Today's figure is one class up from the axis (SIZE_SMALL: 10 px at interface 0.75).
+	var font: Font = landed.get_theme_default_font()
+	var box: Rect2 = landed.dot_box(font, landed._font_size(), landed.plot_rect(), 1.0)
+	var small := roundi(UiTheme.SIZE_SMALL * UiTheme.text_scale())
+	if not is_equal_approx(box.size.y, font.get_string_size("+1.31%", HORIZONTAL_ALIGNMENT_LEFT, -1, small).y):
+		_fail("today's figure is drawn %.0f px tall, not at the small class" % box.size.y)
 	for chart in charts:
 		chart.free()
 
