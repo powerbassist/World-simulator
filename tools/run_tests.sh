@@ -386,6 +386,7 @@ tests=(
   tests/test_line_links.gd
   tests/test_line_readers.gd
   tests/test_line_payoff.gd
+  tests/test_line_whatif.gd
   tests/test_unit_overrun.gd
   tests/test_unit_envelope.gd
   tests/test_unit_warnings.gd

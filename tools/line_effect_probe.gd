@@ -11,6 +11,8 @@ extends SceneTree
 ##   ... -- --payoff    (S3b-1, docs/design/v5.4e-line-payoff.md section 4: what each line
 ##                       pays its nation, the constant N1 implies, the check against the
 ##                       Spine's rate per point of GDP, and every nation paid)
+##   ... -- --whatif    (S3b-2: the what-if of src/sim/line_whatif.gd, start() and each unit
+##                       timed, packed into frames by month_runner.gd's budget: the UI path)
 ##
 ## Each case is a real route search stop to stop (the line draft's sections), voted through
 ## UnitBuild.open and inserted at month 1 THROUGH WorldMonth's step hook, before the Units
@@ -40,6 +42,7 @@ const NK = preload("res://src/sim/network_constants.gd")
 const MonthRunner = preload("res://src/ui/month_runner.gd")
 const LinePayoffK = preload("res://src/sim/lines_constants.gd")
 const LinePayoff = preload("res://src/sim/line_payoff.gd")
+const LineWhatIf = preload("res://src/sim/line_whatif.gd")
 
 ## [name, home, mode, stops]: N1's anchor first, the control second (spec section 4).
 const PAYOFF_CASES := [
@@ -88,6 +91,11 @@ func _init() -> void:
 	if OS.get_cmdline_user_args().has("--payoff"):
 		for c in PAYOFF_CASES:
 			_payoff(String(c[0]), String(c[1]), _row(String(c[2]), c[3], String(c[1])))
+		quit(0)
+		return
+	if OS.get_cmdline_user_args().has("--whatif"):
+		_whatif("Paris-Bordeaux-Toulouse high speed", _row("high_speed", CASES[2][2]))
+		_whatif("20 stops high speed, hand km", _hand_row(20))
 		quit(0)
 		return
 	if units:
@@ -310,6 +318,44 @@ func _units(name: String, row: Dictionary) -> void:
 	print("%s: Units step %d units, max %.1f ms, p95 %.1f ms, total %.0f ms; %d frames for the step, at most %d units a frame; worst frame of the month %.1f ms (the step's %.1f ms), a quiet month's %.1f ms; whole month %.0f ms" % [
 		name, step_us.size(), sorted[-1] / 1000.0, p95 / 1000.0, total / 1000.0, frames["step_frames"], frames["step_most"],
 		frames["worst"] / 1000.0, frames["step_worst"] / 1000.0, quiet_frames["worst"] / 1000.0, frames["sum"] / 1000.0])
+
+
+## --whatif: start() then every unit, each timed, on a game whose table is warm (the month's
+## Access step leaves it so); frames packed as the runner packs them: units while the
+## frame's time plus the unit's own stays inside FRAME_BUDGET_USEC, at least one a frame.
+## Headless on a shared CPU: an upper bound.
+func _whatif(name: String, row: Dictionary) -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	Net.warm(state.region_graph)
+	var t := Time.get_ticks_usec()
+	var job: Dictionary = LineWhatIf.start(state, _loader, state.player(), row)
+	var start_us := Time.get_ticks_usec() - t
+	var us: Array = []
+	while not LineWhatIf.done(job):
+		t = Time.get_ticks_usec()
+		LineWhatIf.run_unit(job)
+		us.append(Time.get_ticks_usec() - t)
+	var worst := start_us
+	var frames := 1
+	var i := 0
+	while i < us.size():
+		var spent := 0
+		var n := 0
+		while i < us.size() and (n == 0 or spent + int(us[i]) <= MonthRunner.FRAME_BUDGET_USEC):
+			spent += int(us[i])
+			n += 1
+			i += 1
+		worst = maxi(worst, spent)
+		frames += 1
+	var sorted := us.duplicate()
+	sorted.sort()
+	var total := start_us
+	for u in us:
+		total += int(u)
+	var o: Array = job["result"].get("openings", [])
+	print("%s: %d openings; start() %.1f ms, %d units, max unit %.1f ms (the last, the answer: %.1f ms), %d frames, worst frame %.1f ms, total %.0f ms; first opening buys %s pp, %d pairs" % [
+		name, o.size(), start_us / 1000.0, us.size(), sorted[-1] / 1000.0, us[-1] / 1000.0, frames, worst / 1000.0,
+		total / 1000.0, o[0]["growth_pct"] if not o.is_empty() else 0.0, (o[0]["pairs"] as Array).size() if not o.is_empty() else 0])
 
 
 func _timed_month(state, row: Dictionary) -> Array:
