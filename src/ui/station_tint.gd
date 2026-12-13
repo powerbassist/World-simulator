@@ -17,6 +17,8 @@ const LOW := Color(0.27, 0.13, 0.66)
 const HIGH := Color(0.93, 0.84, 1.0)
 ## The map's own 0.42 washed the ramp out to one grey over the relief.
 const ALPHA := 0.6
+## The relief under the tint (sampled off a frame), so a swatch reads as its region does, not as it would on a sheet.
+const RELIEF := Color(0.55, 0.54, 0.49)
 ## Percentage points of build cost the whole ramp stands for, at least. Germany's and Poland's regions lie within
 ## two points of each other: stretched end to end, that would read as France's sixteen.
 const SPAN_FLOOR := 10.0
@@ -73,8 +75,7 @@ static func legend(into: Control, prices: Dictionary) -> void:
 	strip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for i in STEPS:
 		var swatch := ColorRect.new()
-		# At the map's own alpha, so a swatch is the colour the region wears.
-		swatch.color = Color(tone(lerpf(low, high, i / float(STEPS - 1)), low, high), ALPHA)
+		swatch.color = RELIEF.lerp(tone(lerpf(low, high, i / float(STEPS - 1)), low, high), ALPHA)
 		swatch.custom_minimum_size = SWATCH
 		strip.add_child(swatch)
 	row.add_child(strip)
