@@ -130,11 +130,12 @@ func finish_changes() -> void:
 
 
 ## A new job only for another line or another month: a drag's prompt or a refusal rebuilds
-## the sheet and must not start the answer over.
+## the sheet and must not start the answer over. Nor may a month turning under a job still
+## running: at speed a long line's answer would never land.
 func _start_job(row: Dictionary, q: Dictionary) -> void:
 	var key := [row, _month()]
 	_quote = q
-	if key == _job_key:
+	if key == _job_key or (not _job_key.is_empty() and key[0] == _job_key[0] and not LineWhatIf.done(_job)):
 		return
 	_job_key = key
 	_job = LineWhatIf.start(_state, _loader, _state.player(), row)
@@ -157,7 +158,8 @@ func _fill_changes() -> void:
 		return
 	# The player's own vote, as the time bar's "Next vote" reads it.
 	var vote := Trends.vote_date(_state.player())
-	var ctx := {"loader": _loader, "draft": draft, "quote": _quote, "answer": answer, "month": _month(),
+	# The month the job was started in: its answer is that month's.
+	var ctx := {"loader": _loader, "draft": draft, "quote": _quote, "answer": answer, "month": _job_key[1],
 		"vote": vote.x * 12 + vote.y - 1, "other_worth": float(_state.player().line_worth_pct)}
 	Changes.fill(_changes, ctx)
 	var said := Changes.warning(ctx)

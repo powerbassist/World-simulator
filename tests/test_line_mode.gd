@@ -183,6 +183,17 @@ func _process(_delta: float) -> bool:
 			_lines.draft.add_point(Vector2(6.26, 45.0))
 			_lines.draft.add_city(_city("FRA", "Chambéry").id)
 		33:
+			# A month turning under a running job keeps it; under a landed one, another starts.
+			var running: Dictionary = _lines.sheet._job
+			_main._state.month += 1
+			_lines.sheet.refresh()
+			_check(is_same(_lines.sheet._job, running), "a month does not restart a job still running")
+			_lines.sheet.finish_changes()
+			_lines.sheet.refresh()
+			_check(not is_same(_lines.sheet._job, running), "a landed answer is asked again for another month")
+			_lines.sheet.finish_changes()
+			_main._state.month -= 1
+			_lines.sheet.refresh()
 			_lines.sheet.finish_changes()
 			var quote: Dictionary = _lines.sheet.quote(_lines.draft.row())
 			_check(_lines.draft.points.all(func(p): return p["region"] == _lines.draft.points[0]["region"])
