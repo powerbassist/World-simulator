@@ -788,7 +788,7 @@ static func snapshot(state) -> Dictionary:
 		# Demography's measured drift plus the player's own policy offset -- because the
 		# drift alone is the half the player cannot move and the readout exists for the
 		# half they can.
-		"gini_effective": float(ns.gini_index) + Tax.gini_policy_offset(ns),
+		"gini_effective": Tax.gini_shown(ns),
 		"deficit_pct_gdp": ns.deficit_pct_gdp,
 		"demand_impulse_pct": ns.demand_impulse_pct,
 		# V1.6a, and this session added NO tick call to project() at all -- the first
