@@ -19,7 +19,8 @@ extends RefCounted
 ## change over the opening's own adjacency, read in place (Net.raw_potential's and
 ## Net.hours_between's `p`). Installing one would leave the table
 ## on a graph the game never runs and freeze the next month on a full rebuild. The rows
-## built are a trunk line's ~250 at ~10-15 ms each, per opening that changes the graph:
+## built are those the answer reads (the line nations' regions, start()), at ~10-15 ms
+## each, per opening that changes the graph:
 ## the caller runs them a frame apart (start, run_unit, done), as the month runs
 ## LineLinks.relink_units; answer() runs them at once, for tests and probes only. No unit
 ## touches a network cache: interleaved with the month's own units, neither evicts the
@@ -41,11 +42,12 @@ const Net = preload("res://src/sim/network.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
 
 
-## The whole answer in one call: FOR TESTS AND PROBES ONLY. A trunk line's answer is a few
-## seconds, and the author refused a 3.7 s stall (#570): a screen runs start() and then
-## run_unit() a frame apart until done(), as the month runs its units.
-static func answer(state, loader, ns, row: Dictionary) -> Dictionary:
-	var job := start(state, loader, ns, row)
+## The whole answer in one call: FOR TESTS AND PROBES ONLY. A 20-stop line's answer is
+## ~0.9 s (line_effect_probe --whatif, S3c-1), and the author refused a 3.7 s stall (#570):
+## a screen runs start() and then run_unit() a frame apart until done(), as the month runs
+## its units. `every_row`: start()'s, FOR TESTS ONLY.
+static func answer(state, loader, ns, row: Dictionary, every_row := false) -> Dictionary:
+	var job := start(state, loader, ns, row, every_row)
 	while not done(job):
 		run_unit(job)
 	return job["result"]
@@ -70,11 +72,25 @@ static func answer(state, loader, ns, row: Dictionary) -> Dictionary:
 ## unit (its links, the plan, the payers: a few ms, the stops' places memoised across
 ## openings), which queues its rows' builds and the next opening; the answer is the last.
 ## Measured (tools/line_effect_probe.gd --whatif) in the PR that changes this.
-static func start(state, loader, ns, row: Dictionary) -> Dictionary:
+##
+## ONLY THE ROWS IT READS ARE BUILT (S3c-1, QA on #581): the answer reads the rows of the
+## line nations' regions (`regions`: the pairs' hours, and the drawing nation's potential,
+## its regions a subset), so each plan's todo and the cold table's units keep those alone.
+## Every other row of a plan stays the base table's copy (or is absent, cold): read by
+## mistake it gives the OLD distance, silently, which is why tests/test_line_whatif.gd
+## compares the answer's bytes with `every_row`'s, the unfiltered build, kept for that.
+## The plans name their built rows (`kept`), and Net's readers fail loudly on any other.
+## `every_row` IS FOR TESTS ONLY: it builds every row, the cost this filter removes (a
+## trunk line's ~20x, measured in S3c-1), and leaves `kept` off.
+static func start(state, loader, ns, row: Dictionary, every_row := false) -> Dictionary:
 	var refusal := Lines.refusal(ns, row)
 	if refusal != "":
 		return {"queue": [], "at": 0, "result": {"ok": false, "refusal": refusal}}
 	var q: Dictionary = UnitPrice.quote(state, ns, loader, row)
+	var regions := _regions(state, ns, q)
+	var read := {}
+	for region_id in regions:
+		read[region_id] = true
 	var months: Array = []
 	for s in q["sections"]:
 		if not months.has(int(s["build_months"])):
@@ -84,17 +100,20 @@ static func start(state, loader, ns, row: Dictionary) -> Dictionary:
 	# The live table, held: every opening plans against it and the last unit reads the base
 	# through it, so a month that installs another graph while the units run (S3c spreads
 	# them over frames) is not undone by a rebuild of this one. Cold (a harness, a screen
-	# before the boot's warm ends), its rows are built here as units too, never installed:
-	# ~4.5 s whole, which start() must not spend in one frame (pass 2 on #581).
+	# before the boot's warm ends), its kept rows are built here as units too, never
+	# installed: a unit a row, so start() never spends them in one frame (pass 2 on #581).
 	var queue: Array = [["open", 0]]
 	var base_plan := {}
 	if Net.cached(base):
 		base_plan = Net.table(base)
 	else:
 		base_plan = {"rows": {}, "foreign": {}, "adj": Net.adjacency(base)}
+		if not every_row:
+			base_plan["kept"] = read
 		queue = []
 		for region_id in base.get("endowment", {}).keys():
-			queue.append(["warm", String(region_id)])
+			if every_row or read.has(String(region_id)):
+				queue.append(["warm", String(region_id)])
 		queue.append(["open", 0])
 	# Every input the answer reads is taken here, with the table: the register's lines (as
 	# copies), the nation's worth, rail works, output shares and regions. A month that runs
@@ -115,7 +134,7 @@ static func start(state, loader, ns, row: Dictionary) -> Dictionary:
 		"months": months, "base": base, "base_plan": base_plan, "old": base.get("lines", []), "graph": base,
 		"plan": base_plan, "steps": [], "places": {}, "lines": lines, "worth": float(ns.line_worth_pct),
 		"works": Projects.rail_works(ns, loader), "shares": LinePayoff.shares(state, [ns.id]),
-		"regions": _regions(state, ns, q),
+		"regions": regions, "read": read, "every_row": every_row,
 		"p": {"id": "", "type": String(row["type"]), "sections": (q["sections"] as Array).duplicate(true)}}
 
 
@@ -159,10 +178,14 @@ static func _opening(job: Dictionary, i: int) -> void:
 		var g := LineLinks.graph_of(job["loader"], rows)
 		var pl := Net.plan(job["base"], g, job["base_plan"])
 		pl["adj"] = Net.adjacency(g)  # its own: the month's cached adjacency stays its graph's
+		if not bool(job["every_row"]):
+			pl["kept"] = job["read"]
 		step.merge({"graph": g, "plan": pl,
 			"payers": LineLinks.payers(job["state"], job["loader"], rows, job["old"], extra, job["places"], false)}, true)
+		var read: Dictionary = job["read"]
 		for region_id in pl["todo"]:
-			queue.append(["row", (job["steps"] as Array).size(), String(region_id)])
+			if bool(job["every_row"]) or read.has(String(region_id)):
+				queue.append(["row", (job["steps"] as Array).size(), String(region_id)])
 		job.merge({"old": rows, "graph": g, "plan": pl}, true)
 	job["steps"].append(step)
 	queue.append(["open", i + 1] if i + 1 < (job["months"] as Array).size() else ["answer"])
