@@ -99,17 +99,19 @@ func _process(_delta: float) -> bool:
 				items += int(node.get_meta("cost_item", 0))
 			var quote: Dictionary = _lines.sheet.quote(_lines.draft.row())
 			_check(items > 0 and items == int(quote["estimate_eur"]), "the items sum to the figure: %d, %s" % [items, quote.get("estimate_eur")])
-			_check(_labels("opening").size() == 1 and String(_labels("opening")[0]).begins_with("Lyon – Grenoble opens in "),
-				"the one section says when it opens: %s" % [_labels("opening")])
+			_check(_labels("opening") == ["Lyon – Grenoble"], "the one section has its row: %s" % [_labels("opening")])
 			# Opens in 2028, after the run-off the time bar shows (not the Assembly's later date).
-			_check(String(_labels("opening")[0]).ends_with(", after the election."),
-				"judged against the player's own vote: %s" % [_labels("opening")])
-			_check(not String(_labels("opening")[0]).contains("Both ends are in"),
-				"a line wholly in one region says so once, not at each section: %s" % [_labels("opening")])
+			_check(String(_labels("when")[0]).ends_with(", after the election"),
+				"judged against the player's own vote: %s" % [_labels("when")])
+			_check(_labels("warning").is_empty(), "no warning before the answer: %s" % [_labels("warning")])
 			_add = add
 			_hover("FRA", "Marseille")
 		10:
-			_check(_button("add_to_bill", _lines.sheet) == _add, "the pointer's line leaves the sheet alone")
+			# The what-if runs a unit a frame: every unit here, the frames are test_line_sheet's to stage.
+			_lines.sheet.finish_changes()
+			_check(_labels("warning").size() == 1 and String(_labels("warning")[0]).begins_with("Every stop of this line is in "),
+				"a line wholly in one region says why it changes no trip: %s" % [_labels("warning")])
+			_check(_button("add_to_bill", _lines.sheet) == _add, "the answer lands without rebuilding the sheet")
 			_check(_lines.layer.tag_text().size() > 1, "and says what the click would add: %s" % [_lines.layer.tag_text()])
 			_main._windows.open("region")
 		11:
@@ -181,12 +183,13 @@ func _process(_delta: float) -> bool:
 			_lines.draft.add_point(Vector2(6.26, 45.0))
 			_lines.draft.add_city(_city("FRA", "Chambéry").id)
 		33:
+			_lines.sheet.finish_changes()
 			var quote: Dictionary = _lines.sheet.quote(_lines.draft.row())
 			_check(_lines.draft.points.all(func(p): return p["region"] == _lines.draft.points[0]["region"])
 				and quote["sections"][0]["km_region"].size() == 2, "premise: one region's points, a path in two")
-			_check(_labels("warning").is_empty(), "no claim to stay inside it: %s" % [_labels("warning")])
-			_check(_labels("opening").size() == 1 and not String(_labels("opening")[0]).contains("Both ends are in"),
-				"nor that no trip changes: %s" % [_labels("opening")])
+			# The stops are what decide it, never the path: both are in one region.
+			_check(_labels("warning").size() == 1 and String(_labels("warning")[0]).begins_with("Every stop of this line is in "),
+				"a track that swings out still stops in one region: %s" % [_labels("warning")])
 			_lines.close()
 			_lines.open()
 		35:
@@ -356,7 +359,7 @@ func _button(meta: String, under: Node) -> Button:
 
 func _labels(meta: String) -> Array:
 	return _lines.sheet.find_children("*", "Label", true, false).filter(
-		func(n): return n.has_meta(meta) and not n.is_queued_for_deletion()).map(func(n): return n.text)
+		func(n): return n.has_meta(meta) and n.visible and not n.is_queued_for_deletion()).map(func(n): return n.text)
 
 
 func _check(ok: bool, what: String) -> void:

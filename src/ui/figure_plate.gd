@@ -11,6 +11,13 @@ const FigureFill = preload("res://src/ui/figure_fill.gd")
 ## The curve's ground at the plate's right foot.
 const CURVE := Vector2(112.0, 26.0)
 
+var _box: VBoxContainer
+
+
+## A part under the figure's line, full width: a chart too big for the plate's foot.
+func add_below(part: Control) -> void:
+	_box.add_child(part)
+
 
 ## `pill` is {} or {text, variation}; `values` under two points draws no curve.
 func setup(caption: String, aside: String, figure: String, pill: Dictionary, values: PackedFloat64Array, opts := {}) -> void:
@@ -34,6 +41,7 @@ func setup(caption: String, aside: String, figure: String, pill: Dictionary, val
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 0)
 	inset.add_child(box)
+	_box = box
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	box.add_child(head)
