@@ -101,15 +101,20 @@ static func with_bill(bill: Dictionary, forecast, ahead: int, key: String, span:
 	if not effect.has(KEYS[key]):
 		return {"text": Strings.t("with your bill ..."), "color": UiTheme.TEXT_DIM}
 	# A newer one on its way, marked once a sheet: the condition's own mark says it when "now" is computing too.
-	var mark := Forecast.UPDATING if forecast.updating() and not forecast.now_updating() else ""
+	var newer: bool = forecast.updating() and not forecast.now_updating()
 	var change := float(effect[KEYS[key]])
 	if absf(change) < EconomySheets.FLAT:
-		return {"text": Strings.t("with your bill: no visible effect") + mark, "color": UiTheme.TEXT_DIM}
+		var none := Strings.t("with your bill: no visible effect ...") if newer else Strings.t("with your bill: no visible effect")
+		return {"text": none, "color": UiTheme.TEXT_DIM}
 	# The strip's grammar (strip_changes.gd): the triangle is the figure's direction, the word is the news.
 	var good := (change > 0.0) == (key == "growth_annual_pct")
-	var figure := "%s %s" % ["▲" if change > 0.0 else "▼", Strings.t("%s pt") % Num.f(absf(change), 1)]  # i18n: ok a glyph and a figure
-	var said := Strings.t("with your bill %s better") % figure if good else Strings.t("with your bill %s worse") % figure
-	return {"text": said + mark, "color": UiTheme.GOOD if good else UiTheme.BAD,
+	var glyph := "▲" if change > 0.0 else "▼"  # i18n: ok a glyph
+	var said := ""
+	if good:
+		said = Strings.t("with your bill %s %s pt better ...") if newer else Strings.t("with your bill %s %s pt better")
+	else:
+		said = Strings.t("with your bill %s %s pt worse ...") if newer else Strings.t("with your bill %s %s pt worse")
+	return {"text": said % [glyph, Num.f(absf(change), 1)], "color": UiTheme.GOOD if good else UiTheme.BAD,
 		"lo": float(span["lo"]) + change, "hi": float(span["hi"]) + change}
 
 

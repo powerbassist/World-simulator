@@ -23,6 +23,7 @@ const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const EconomyVote = preload("res://src/ui/economy_vote.gd")
 const WindowManager = preload("res://src/ui/window_manager.gd")
 const ChartLine = preload("res://src/ui/chart_line.gd")
+const ChartBill = preload("res://src/ui/chart_bill.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const CycleK = preload("res://src/sim/cycle_constants.gd")
 const EconomyDoor = preload("res://src/ui/economy_door.gd")
@@ -100,6 +101,8 @@ func _process(_delta: float) -> bool:
 	_check_with_your_bill()
 	_check_the_bill_words()
 	_check_the_bill_on_a_chart()
+	_check_the_lending()
+	_check_the_room_and_the_sample()
 	_open_the_page()
 	return false
 
@@ -906,6 +909,85 @@ func _check_the_bill_on_a_chart() -> void:
 		if head.intersects(dot):
 			_fail("today's figure %s is on a head line %s" % [dot, head])
 	chart.free()
+
+
+## share() takes only before anything ran; a dirty Economy page alone makes the lent forecast stale; read_bill() reads
+## and ask_bill() is the command; a forecast with no series has no effect.
+func _check_the_lending() -> void:
+	var state = GameState.new_game(_loader, "FRA")
+	state.year = 2026
+	state.month = 1
+	var finances := FinancesPanel.new()
+	var economy := EconomyPanel.new()
+	if economy.share(finances):
+		_fail("shared before either page is in the tree")
+	root.add_child(finances)
+	root.add_child(economy)
+	var own = economy._forecast
+	if economy.share(finances) or economy._forecast != own or own.get_parent() != economy:
+		_fail("shared before Finances was set up")
+	finances.setup(state, _loader)
+	own.setup(state, _loader, 24)
+	own._advance(0)
+	if own._job == null:
+		_fail("no job was staged on Economy's own forecast")
+	if economy.share(finances) or economy._forecast != own:
+		_fail("shared over a running job of Economy's own, which is dropped")
+	own.setup(state, _loader, 24)
+	if not economy.share(finances) or economy._forecast != finances.forecast():
+		_fail("an idle page did not take Finances' forecast")
+	if economy.share(finances):
+		_fail("shared twice")
+	economy.setup(state, _loader)
+	var forecast = economy._forecast
+	forecast.drain()
+	economy.mark_dirty()
+	if not forecast.busy():
+		_fail("Economy dirtied alone leaves the lent forecast as it was")
+	forecast.drain()
+	# A creation drafted outside the autumn month: a read leaves it and asks for nothing, the command takes it out.
+	var draft = finances.shared_draft()
+	draft.set_create("wealth", 1.0)
+	var asked: String = forecast._want_key
+	var read: Dictionary = finances.read_bill()
+	if draft.births().is_empty() or forecast._want_key != asked or read != {"forecast": false, "new_tax": true}:
+		_fail("read_bill() changed the draft or the forecast, or read %s" % [read])
+	finances.ask_bill()
+	if not draft.births().is_empty():
+		_fail("ask_bill() left a creation in the draft after the autumn month")
+	forecast._want_key = "staged"
+	forecast._effect_key = "staged"
+	for series in [{}, {"growth": PackedFloat64Array(), "unemployment": PackedFloat64Array(), "debt": PackedFloat64Array()}]:
+		forecast._effect = {"series": series}
+		if not forecast.effect_at(4).is_empty():
+			_fail("a series of %s reads as an effect" % [series])
+	finances.free()
+	economy.free()
+
+
+## The axis keeps the bill's room before its effect lands, and the line's sample is dropped where it does not fit.
+func _check_the_room_and_the_sample() -> void:
+	var chart := ChartLine.new()
+	root.add_child(chart)
+	chart.size = Vector2(420.0, 190.0)
+	var values := [{"label": "g", "values": PackedFloat64Array([10.0, 17.0])}]
+	var months: Array = [[2029, 1], [2029, 2]]
+	var fan := {"ahead": 4, "lo": 10.0, "hi": 12.0, "places": 1, "mark": "", "date": "",
+		"bill": {"text": "with your bill ...", "color": UiTheme.TEXT_DIM}}
+	chart.setup(values, months, {"fan": fan})
+	var waiting: Vector2 = chart._range
+	for moved in [-0.9, 0.9]:
+		var landed := fan.duplicate(true)
+		landed["bill"]["lo"] = 10.0 + moved
+		landed["bill"]["hi"] = 12.0 + moved
+		chart.setup(values, months, {"fan": landed})
+		if chart._range != waiting:
+			_fail("an effect of %s moved the axis from %s to %s" % [moved, waiting, chart._range])
+	chart.free()
+	if ChartBill.sample(Rect2(100.0, 0.0, 50.0, 12.0), 20.0).size() != 2:
+		_fail("a line with room has no sample")
+	if not ChartBill.sample(Rect2(30.0, 0.0, 50.0, 12.0), 20.0).is_empty():
+		_fail("the sample is drawn left of the plot")
 
 
 ## The vote at absolute month `at` (year * 12 + month), on the executive clock, which Trends.vote_date reads for France.

@@ -296,9 +296,20 @@ func effect_at(months: int) -> Dictionary:
 	if e.is_empty() or months < 1:
 		return out
 	for pair in [["proj_growth", "growth"], ["proj_unemployment", "unemployment"], ["proj_debt", "debt"]]:
-		var series: PackedFloat64Array = e["series"][pair[1]]
+		var series: PackedFloat64Array = e.get("series", {}).get(pair[1], PackedFloat64Array())
+		if series.is_empty():
+			return {}
 		out[pair[0]] = series[mini(months, series.size()) - 1]
 	return out
+
+
+func is_set_up() -> bool:
+	return _state != null
+
+
+## Nothing run or running yet.
+func is_idle() -> bool:
+	return _job == null and _paired == null and _now.is_empty()
 
 
 ## What a page drawing from this forecast redraws on: a landing, an update on its way, or another bill asked for.

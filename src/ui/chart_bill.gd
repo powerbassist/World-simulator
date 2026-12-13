@@ -16,10 +16,19 @@ static func points(bill: Dictionary, today: Vector2, plot: Rect2, range: Vector2
 	return {"today": today, "hi": Vector2(plot.end.x, y.call(float(bill["hi"]))), "lo": Vector2(plot.end.x, y.call(float(bill["lo"])))}
 
 
-## The two edges, and the sample before `line`, the box of the bill's words.
-static func draw(on: CanvasItem, mine: Dictionary, line: Rect2) -> void:
+## The sample's two ends before `line`, the box of the bill's words; empty when it would start left of `left`.
+static func sample(line: Rect2, left: float) -> PackedVector2Array:
+	var from := line.position.x - SWATCH - 4.0
+	if from < left:
+		return PackedVector2Array()
+	return PackedVector2Array([Vector2(from, line.get_center().y), Vector2(from + SWATCH, line.get_center().y)])
+
+
+## The two edges, and the sample before the words.
+static func draw(on: CanvasItem, mine: Dictionary, line: Rect2, left: float) -> void:
 	var accent := UiTheme.accent()
 	on.draw_line(mine["today"], mine["hi"], accent, 1.5, true)
 	on.draw_line(mine["today"], mine["lo"], accent, 1.5, true)
-	var mid := line.get_center().y
-	on.draw_line(Vector2(line.position.x - SWATCH - 4.0, mid), Vector2(line.position.x - 4.0, mid), accent, 1.5)
+	var dash := sample(line, left)
+	if not dash.is_empty():
+		on.draw_line(dash[0], dash[1], accent, 1.5)

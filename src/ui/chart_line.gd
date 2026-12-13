@@ -81,6 +81,12 @@ func setup(series: Array, months: Array, opts := {}) -> void:
 			lo = minf(lo, float(_fan["lo"]))
 			hi = maxf(hi, float(_fan["hi"]))
 			least = maxf(least, FAN_ROOM * (float(_fan["hi"]) - float(_fan["lo"])))
+		if _fan.has("lo") and not _bill().is_empty():
+			# With a bill on the table, half the fan's width is kept free each side before its effect is known, so its
+			# landing moves nothing. A bill that moves the figure further than that still widens the axis.
+			var room := 0.5 * (float(_fan["hi"]) - float(_fan["lo"]))
+			lo = minf(lo, float(_fan["lo"]) - room)
+			hi = maxf(hi, float(_fan["hi"]) + room)
 		if _bill().has("lo"):
 			lo = minf(lo, float(_bill()["lo"]))
 			hi = maxf(hi, float(_bill()["hi"]))
@@ -362,7 +368,7 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 	draw_line(f["today"], f["lo"], UiTheme.TEXT_DIM, 1.5, true)
 	var mine := bill_points()
 	if not mine.is_empty():
-		ChartBill.draw(self, mine, boxes[0])
+		ChartBill.draw(self, mine, boxes[0], plot.position.x)
 	var x: float = plot.end.x + PAD
 	var said := fan_labels()
 	var big := _figure_size()

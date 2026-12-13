@@ -15,7 +15,8 @@ static func register(main) -> void:
 	var panel := FinancesPanel.new()
 	main._windows.register("finances", Strings.t("Books"), panel, KEY_B, main.ICONS + "payments.svg")
 	panel.setup(main._state, main._loader)
-	main._economy_panel.share(panel)  # Economy reads "your bill" off this page's one draft and forecast
+	if not main._economy_panel.share(panel):  # Economy reads "your bill" off this page's one draft and forecast
+		push_error("Economy did not take the Finances forecast")
 	# G3 S4: the bill's rail stays beside every Finances tab (Books, Public works, Register, Building).
 	main._windows.set_aside("finances", panel.rail())
 	# R1: the folded line's chevron puts the inbox away; the window manager then opens the rail beside the page.

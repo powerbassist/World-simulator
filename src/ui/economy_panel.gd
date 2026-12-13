@@ -61,13 +61,18 @@ func _ready() -> void:
 	root.add_child(_rows)
 
 
-## The Finances page lends its draft and forecast, which it sets up and marks itself.
-func share(books) -> void:
+## The Finances page lends its draft and forecast, which it sets up itself. Only before anything ran here: both pages in
+## the tree, Finances set up, this page's own forecast idle. Otherwise nothing changes and the answer is false.
+func share(books) -> bool:
+	var lent: Forecast = books.forecast()
+	if _forecast.get_parent() != self or not _forecast.is_idle() or lent.get_parent() != books or not lent.is_set_up():
+		return false
 	remove_child(_forecast)
 	_forecast.free()
 	_books = books
-	_forecast = books.forecast()
+	_forecast = lent
 	_forecast.viewer = self
+	return true
 
 
 func has_bill() -> bool:
@@ -98,8 +103,7 @@ func setup(state, loader) -> void:
 
 
 func mark_dirty() -> void:
-	if _books == null:
-		_forecast.state_changed()
+	_forecast.state_changed()  # the lent one too: a change that reaches this page alone still makes it stale
 	_dirty = true
 
 
@@ -114,7 +118,9 @@ func _refresh() -> void:
 	if _state.player() == null:
 		return
 	WindowManager.fill_page(self, "economy")  # the page is the workspace's height at least; a taller one scrolls
-	_bill = _books.read_bill() if _books != null else {}
+	if _books != null:
+		_books.ask_bill()
+		_bill = _books.read_bill()
 	# A door the keyboard stood on is freed with its sheet: the same place among the doors takes the focus back.
 	var held := EconomyDoor.held(_rows)
 	for child in _rows.get_children():

@@ -253,21 +253,26 @@ func forecast() -> Forecast:
 	return _forecast
 
 
-## The Economy page's "with your bill" (R3): the rows drafted here with the bill before the Assembly, as this page prices
-## them, or that bill alone with nothing drafted. Asks the one forecast for it. {} with no bill (has_bill()'s test); else
-## {forecast: whether that forecast takes any of its rows, new_tax: whether it puts a new tax in force}.
-func read_bill() -> Dictionary:
+## The Economy page's command before it reads (R3): what this page's paint does, which does not run while it is hidden.
+## The autumn's end leaves the draft, and the one forecast is asked for the rows drafted here, or for the bill before the
+## Assembly with nothing drafted.
+func ask_bill() -> void:
 	if _state == null or _state.player() == null:
-		return {}
+		return
 	_sweep_autumn()
-	var ns = _state.player()
-	var held: Dictionary = ns.tabled_bill.get("finance", {}) if FinanceBillLaw.tabled(ns) != null else {}
-	if _draft.is_empty() and FinanceBillLaw.tabled(ns) != null:
+	if _draft.is_empty() and FinanceBillLaw.tabled(_state.player()) != null:
 		_forecast.want(FinanceMoves.wanted(_price.tabled(_loader)["pending"], _draft), true)
 	else:
 		_ask_forecast()  # with no bill at all too: a bill that is gone is not computed for any more
-	if not has_bill():
+
+
+## The Economy page's "with your bill". Reads only. {} with no bill (has_bill()'s test); else
+## {forecast: whether the forecast takes any of its rows, new_tax: whether it puts a new tax in force}.
+func read_bill() -> Dictionary:
+	if _state == null or _state.player() == null or not has_bill():
 		return {}
+	var ns = _state.player()
+	var held: Dictionary = ns.tabled_bill.get("finance", {}) if FinanceBillLaw.tabled(ns) != null else {}
 	var out := {"forecast": false, "new_tax": false}
 	for bill: Dictionary in [held, _draft.bill()]:
 		for key in bill:
