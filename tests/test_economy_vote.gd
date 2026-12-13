@@ -753,7 +753,10 @@ func _check_with_your_bill() -> void:
 	economy.mark_dirty()
 	_drawn(economy)
 	forecast.drain()
-	var tabled: Array = _drawn(economy).map(func(f: Dictionary) -> String: return f.get("bill", {}).get("text", ""))
+	var after_table: Array = _drawn(economy)
+	if after_table.map(func(f: Dictionary) -> Array: return [f["lo"], f["hi"]]) != grey:
+		_fail("the grey fans moved once the bill was tabled: %s, were %s" % [after_table, grey])
+	var tabled: Array = after_table.map(func(f: Dictionary) -> String: return f.get("bill", {}).get("text", ""))
 	if tabled != said:
 		_fail("the bill before the Assembly reads %s, its draft read %s" % [tabled, said])
 	# A new tax alone is what the forecast cannot take; with a rate beside it the rate is read and the hover says so.
@@ -787,9 +790,29 @@ func _check_with_your_bill() -> void:
 			_fail("once the bill is gone a fan still carries %s" % [fan["bill"]])
 	if economy.header_action().get_node("Bill").text != "Start a finance bill":
 		_fail("once the bill is gone the button reads '%s'" % economy.header_action().get_node("Bill").text)
-	# The vote's month: no fan, so nothing about the bill.
+	# A vote past the forecast: the bill is read on the forecast's last month, as the grey fan is.
 	draft.set_value(FinanceDraft.TAX, kind, draft.live(FinanceDraft.TAX, kind) + 5.0)
+	_set_vote(state.player(), int(state.year) * 12 + int(state.month) + 30)
+	finances.mark_dirty()
+	economy.mark_dirty()
+	_drawn(economy)
+	forecast.drain()
+	fans = _drawn(economy)
+	var far := 0
+	for i in 3:
+		var fan: Dictionary = fans[i]
+		var v := float(forecast.proposed_path()[23][fields[i]]) - float(forecast.now_path()[23][fields[i]])
+		if String(fan["mark"]) != "":
+			_fail("%s: a mark on a vote past the forecast" % fields[i])
+		if absf(v) >= 0.05:
+			far += 1
+			if not is_equal_approx(float(fan["bill"].get("lo", INF)), float(fan["lo"]) + v):
+				_fail("%s: past the forecast the bill's fan %s is not moved by month 24's gap %f" % [fields[i], fan["bill"], v])
+	if far == 0:
+		_fail("the staged rate moves nothing at month 24, the check proves nothing")
+	# The vote's month: no fan, so nothing about the bill.
 	_set_vote(state.player(), int(state.year) * 12 + int(state.month))
+	finances.mark_dirty()  # a vote's date never moves without a month: this is what a month does
 	economy.mark_dirty()
 	if not _drawn(economy).is_empty():
 		_fail("a fan in the vote's month with a bill drafted")
