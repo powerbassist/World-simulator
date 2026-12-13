@@ -51,10 +51,14 @@ func setup(text: String, big := false) -> void:
 	set_meta("shown", "%s%s%s" % [parts[0], _number.text, parts[2]])
 
 
-## Boxes align by their edges, not their baselines: the unit stands up by the difference of the two descents.
+## Boxes align by their edges, not their baselines: the unit stands up by what the figure's line holds under its
+## baseline over the unit's. Read at layout, when both labels have their theme.
 func _notification(what: int) -> void:
-	if (what == NOTIFICATION_THEME_CHANGED or what == NOTIFICATION_ENTER_TREE) and _unit.get_parent() != null \
-			and is_inside_tree():
-		var lift := _number.get_theme_font("font").get_descent(_number.get_theme_font_size("font_size")) \
-			- _unit.get_theme_font("font").get_descent(_unit.get_theme_font_size("font_size"))
-		_inset.add_theme_constant_override("margin_bottom", maxi(roundi(lift), 0))
+	if what == NOTIFICATION_SORT_CHILDREN and _unit.get_parent() != null:
+		var lift := maxi(roundi(_under_baseline(_number) - _under_baseline(_unit)), 0)
+		if not _inset.has_theme_constant_override("margin_bottom") or _inset.get_theme_constant("margin_bottom") != lift:
+			_inset.add_theme_constant_override("margin_bottom", lift)
+
+
+static func _under_baseline(label: Label) -> float:
+	return label.get_combined_minimum_size().y - label.get_theme_font("font").get_ascent(label.get_theme_font_size("font_size"))

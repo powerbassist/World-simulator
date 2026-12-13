@@ -99,7 +99,11 @@ func _lay_out() -> void:
 		queue_sort()
 
 
-## A part on the first line, standing on the line's foot like the others.
+## A text on the first line: its foot level with the figure's and the name's, the whole centred against a taller door.
 func _place(part: Control, x: float, width: float) -> void:
 	var high := part.get_combined_minimum_size().y
-	fit_child_in_rect(part, Rect2(x, _line_height() - high, width, high))
+	var body := maxf(_name.get_combined_minimum_size().y, _figure.get_combined_minimum_size().y)
+	var y := roundf((_line_height() + body) / 2.0) - high
+	if part == _door:
+		y = roundf((_line_height() - high) / 2.0)
+	fit_child_in_rect(part, Rect2(x, y, width, high))

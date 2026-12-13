@@ -62,7 +62,7 @@ static func finances(body: Control, state, loader, on_door: Callable) -> void:
 	# the rating has fallen out of the band the anchor sits in; the anchor is computed, so a content edit cannot call a
 	# normal rating a downgrade.
 	var rating: String = Credit.rating(ns)
-	var spread := Num.fs(Credit.spread_pct(ns), 2)
+	var spread := Num.fs(Credit.spread_pct(ns), 2).replace("-", "\u2212")
 	var rated := Strings.t("Rated %s. Borrowing at %s%%, %s on the anchor.") % [rating, Num.f(Credit.yield_pct(ns), 2), spread]
 	if is_zero_approx(snappedf(Credit.spread_pct(ns), 0.01)):
 		rated = Strings.t("Rated %s. Borrowing at %s%%.") % [rating, Num.f(Credit.yield_pct(ns), 2)]
