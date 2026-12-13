@@ -7,9 +7,10 @@ extends "res://src/ui/approval_chart.gd"
 const GrowthCauses = preload("res://src/ui/growth_causes.gd")
 const Num = preload("res://src/ui/num.gd")
 
-const HEIGHT := 200.0
-## The plot's bottom edge; the month labels and then the line key sit under it.
-const PLOT_END := 158.0
+## The least height: the chart takes what its sheet gives it, the table's height or more.
+const HEIGHT := 150.0
+## Under the plot: the month labels, then the line key.
+const UNDER := 42.0
 const WIDTH := 240.0
 ## The trend's dashes: wider than a hairline, which falls between pixel rows and vanishes at the 0.75 interface size.
 const TREND_WIDTH := 1.5
@@ -39,7 +40,12 @@ func setup(months: Array, colours: Dictionary, names: Dictionary) -> void:
 
 
 func plot_end() -> float:
-	return scaled(PLOT_END)
+	return maxf(size.y, scaled(HEIGHT)) - scaled(UNDER)
+
+
+## The chart's height beyond its plot (the room above it, the month labels and the key under it).
+func margins_height() -> float:
+	return scaled(TOP) + scaled(UNDER)
 
 
 ## Nothing is picked at rest; the outline follows the keyboard's walk through the months.
@@ -73,7 +79,7 @@ func value_range() -> Vector2:
 
 
 func _y(value: float, span: Vector2) -> float:
-	return scaled(TOP) + scaled(PLOT_END - TOP) * (span.y - value) / maxf(span.y - span.x, 1e-6)
+	return scaled(TOP) + (plot_end() - scaled(TOP)) * (span.y - value) / maxf(span.y - span.x, 1e-6)
 
 
 func draw_marks() -> void:

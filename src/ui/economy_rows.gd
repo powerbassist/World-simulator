@@ -26,24 +26,25 @@ const UnrestK = preload("res://src/sim/unrest_constants.gd")
 
 
 ## `body` is the sheet's: the page makes the sheet and names it, a builder fills it.
-## Revenue against spending as two bars with the gap outlined, the month's deficit and its change, then the debt's
+## The month's deficit and its change on one row, revenue against spending as two bars with the gap outlined, then the debt's
 ## cost: service, rating and borrowing rate. Door: Finances.
 static func finances(body: Control, state, loader, on_door: Callable) -> void:
 	var ns = state.player()
 	# G3: the top bar's own text and name -- one reading, so the two cannot disagree.
 	var money := StripReadings.read("deficit", state, loader)
-	# The caption carries the level, the sim's own share of GDP (the page derives no gap of its own).
-	PanelKit.figure(body, String(money["text"]), Strings.t("%s, %s%% of GDP") % [String(money["caption"]).to_lower(), Num.f(absf(ns.deficit_pct_gdp), 1)])
-	_trend(body, state, "deficit_pct_gdp")
+	# The name carries the level, the sim's own share of GDP (the page derives no gap of its own). A row, not a second
+	# headline figure: the page's figure size is the vote's ranges.
+	var trend := _trend(state, "deficit_pct_gdp")
+	_row(body, Strings.t("%s, %s%% of GDP") % [String(money["caption"]), Num.f(absf(ns.deficit_pct_gdp), 1)], String(money["text"]),
+		trend[0], "", on_door, trend[1], "", false)
 	var last: Dictionary = state.history[-1] if not state.history.is_empty() else {}
 	if last.has("total_revenue_pct_gdp") and last.has("total_spending_pct_gdp"):
-		ChartKit.bars(body, Strings.t("% of GDP"), [
+		var bars := ChartKit.bars(body, "", [
 			{"label": Strings.t("Revenue"), "value": float(last["total_revenue_pct_gdp"])},
 			{"label": Strings.t("Spending"), "value": float(last["total_spending_pct_gdp"])}],
 			{"unit": "%", "gap": true, "ink": true})
-	else:
-		PanelKit.line(body, Strings.t("Fills in as the months pass."))
-	PanelKit.line(body, Strings.t("Debt service costs %s%% of GDP.") % Num.f(ns.debt_service_pct_gdp, 1))
+		bars.get_child(0).free()  # the kit's title: the row above says "% of GDP"
+	PanelKit.line(body, Strings.t("Debt service %s%% of GDP.") % Num.f(ns.debt_service_pct_gdp, 1))
 	# Never silent, the dependency ratio's rule: every game has a rating and a borrowing rate from the first frame. Red once
 	# the rating has fallen out of the band the anchor sits in; the anchor is computed, so a content edit cannot call a
 	# normal rating a downgrade.
@@ -51,7 +52,7 @@ static func finances(body: Control, state, loader, on_door: Callable) -> void:
 	var spread := Num.fs(Credit.spread_pct(ns), 2)
 	var rated := Strings.t("Rated %s. Borrowing at %s%%, %s on the anchor.") % [rating, Num.f(Credit.yield_pct(ns), 2), spread]
 	if is_zero_approx(snappedf(Credit.spread_pct(ns), 0.01)):
-		rated = Strings.t("Rated %s. Borrowing at %s%%, on the anchor.") % [rating, Num.f(Credit.yield_pct(ns), 2)]
+		rated = Strings.t("Rated %s. Borrowing at %s%%.") % [rating, Num.f(Credit.yield_pct(ns), 2)]
 	# Red only when the rating is worse than the anchor's band: a rate under the anchor is not bad news.
 	var worse: bool = Credit.spread_pct(ns) > 0.0 and rating != Credit.rating_for(EconomyK.DEBT_REAL_RATE_PCT)
 	PanelKit.line(body, rated, PanelKit.Tone.BAD if worse else PanelKit.Tone.DIM)
@@ -64,8 +65,8 @@ static func people(body: Control, state, loader, on_door: Callable) -> void:
 	var ns = state.player()
 	body.add_theme_constant_override("separation", 2)
 	# Two decimals on a drift that reaches a few hundredths, one on a level: V1.6b's lesson, kept.
-	_row(body, Strings.t("Inflation"), "%s%%" % Num.f(ns.inflation_pct, 1),
-		_since(Inflation.inflation_deviation(ns), 2), "", on_door)
+	_row(body, Strings.t("Inflation"), "%s%%" % Num.f(ns.inflation_pct, 1), "", "", on_door, PanelKit.Tone.DIM,
+		_since(Inflation.inflation_deviation(ns), 2))
 	if ns.unrest_pct > 0.05:
 		var striking: bool = ns.unrest_pct >= UnrestK.UNREST_THRESHOLD_PCT
 		var note := Strings.t("Past the point where the unions organise.") if striking else Strings.t("Organised action at %.0f.") % UnrestK.UNREST_THRESHOLD_PCT
@@ -77,11 +78,12 @@ static func people(body: Control, state, loader, on_door: Callable) -> void:
 		_row(body, Strings.t("Unrest"), Strings.t("%.0f of 100") % ns.unrest_pct, note, "society", on_door,
 			PanelKit.Tone.BAD if striking else PanelKit.Tone.DIM)
 	var ratio := 100.0 * Demography.dependency_ratio(ns)
+	# Its drift goes under the row: beside this long a name it wrapped the name (Design's check of #577, F8).
 	_row(body, Strings.t("Retired per 100 of working age"), "%.0f" % ratio,
 		_since(ratio - 100.0 * Demography.start_dependency_ratio(ns), 0), "legislature", on_door)
 	_row(body, Strings.t("Inequality (Gini)"), Num.f(float(ns.gini_index) + Tax.gini_policy_offset(ns), 2), "", "finances", on_door)
-	_row(body, Strings.t("Energy imported"), "%s%%" % Num.f(ns.import_dependency_pct, 1),
-		_since(Energy.dependency_deviation_pct(ns, loader), 2), "energy", on_door)
+	_row(body, Strings.t("Energy imported"), "%s%%" % Num.f(ns.import_dependency_pct, 1), "", "energy", on_door,
+		PanelKit.Tone.DIM, _since(Energy.dependency_deviation_pct(ns, loader), 2))
 	_row(body, Strings.t("Population"), Strings.t("%sM") % Num.f(ns.population / 1_000_000.0, 1), "", "", on_door)
 
 
@@ -93,8 +95,10 @@ static func _since(change: float, places: int) -> String:
 	return Strings.t("%s since the start") % Num.fs(change, places)
 
 
-## A row: name and value on a line with its door, what it moved by under them.
-static func _row(body: Control, name: String, value: String, note: String, door: String, on_door: Callable, tone := PanelKit.Tone.DIM) -> void:
+## A row: name and value on a line with its door. `aside` is a short note on that line ("+1 since the start"), `note` a
+## sentence under it; `slot` false leaves no room for a door (a sheet whose rows have none).
+static func _row(body: Control, name: String, value: String, note: String, door: String, on_door: Callable, tone := PanelKit.Tone.DIM,
+		aside := "", slot := true) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 0)
 	body.add_child(box)
@@ -106,16 +110,19 @@ static func _row(body: Control, name: String, value: String, note: String, door:
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD
 	line.add_child(label)
+	if aside != "":
+		PanelKit.plain_line(line, aside).autowrap_mode = TextServer.AUTOWRAP_OFF
 	var figure := Label.new()
 	figure.text = value  # i18n: row-ok the caller passes shown text
 	figure.theme_type_variation = ControlStyle.STRONG
 	line.add_child(figure)
-	var slot := HBoxContainer.new()
-	slot.alignment = BoxContainer.ALIGNMENT_END
-	slot.custom_minimum_size.x = EconomyDoor.DOOR_W * UiTheme.text_scale()
-	line.add_child(slot)
-	if door != "":
-		slot.add_child(EconomyDoor.button(door, on_door))
+	if slot:
+		var at := HBoxContainer.new()
+		at.alignment = BoxContainer.ALIGNMENT_END
+		at.custom_minimum_size.x = EconomyDoor.DOOR_W * UiTheme.text_scale()
+		line.add_child(at)
+		if door != "":
+			at.add_child(EconomyDoor.button(door, on_door))
 	if note != "":
 		PanelKit.line(box, note, tone)
 
@@ -132,13 +139,13 @@ static func foot(body: Control, windows: Array, on_door: Callable) -> void:
 		row.add_child(EconomyDoor.button(window, on_door))
 
 
-## One watched figure's movement over the standard window, in the colour of what that direction means for it
-## (Trends.movements carries the convention). Nothing at all with nothing to compare: three copies of "no comparison
-## yet" on a first-month screen read as a broken page.
-static func _trend(body: Control, state, key: String) -> void:
+## One watched figure's movement over the standard window, as [words, the tone of what that direction means for it]
+## (Trends.movements carries the convention). No words with nothing to compare: copies of "no comparison yet" on a
+## first-month screen read as a broken page.
+static func _trend(state, key: String) -> Array:
 	for row in Trends.movements(state):
 		if row["key"] != key or is_nan(row["severity"]):
 			continue
-		PanelKit.line(body, Strings.t("%s over %d months.") % [Trends.change_text(float(row["change"])), Trends.TREND_MONTHS],
-			PanelKit.Tone.BAD if float(row["severity"]) > 0.0 else PanelKit.Tone.GOOD)
-		return
+		return [Strings.t("%s over %d months.") % [Trends.change_text(float(row["change"])), Trends.TREND_MONTHS],
+			PanelKit.Tone.BAD if float(row["severity"]) > 0.0 else PanelKit.Tone.GOOD]
+	return ["", PanelKit.Tone.DIM]

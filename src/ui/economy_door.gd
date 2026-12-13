@@ -32,6 +32,7 @@ static func hold(root: Control, place: int) -> void:
 		(doors[place] as Button).grab_focus()
 
 
+## The doors, in tree order, by their own variation.
 static func _doors(root: Control) -> Array:
 	return root.find_children("*", "Button", true, false).filter(  # i18n: ok a class name
 		func(b: Node) -> bool: return not b.is_queued_for_deletion() and b.theme_type_variation == ControlStyle.DOOR)

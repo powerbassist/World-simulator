@@ -131,10 +131,10 @@ static func lead(model: Dictionary) -> String:
 			var now := float(row["now"])
 			if now <= worst:
 				worst = now
-				drag = "%s (%s)" % [_plain_name(String(row["term"]), now), points(now)]
+				drag = _plain_name(String(row["term"]), now)  # its figure is in the table, two rows under
 			elif now >= best:
 				best = now
-				lift = "%s (%s)" % [_plain_name(String(row["term"]), now), points(now)]
+				lift = _plain_name(String(row["term"]), now)
 	if drag != "" and lift != "":
 		return first + " " + Strings.t("Drag: %s. Lift: %s.") % [drag, lift]
 	if drag != "":

@@ -12,6 +12,8 @@ const PanelCharts = preload("res://src/ui/panel_charts.gd")
 const EconomyDoor = preload("res://src/ui/economy_door.gd")
 const EconomyRows = preload("res://src/ui/economy_rows.gd")
 const EconomySectors = preload("res://src/ui/economy_sectors.gd")
+const EconomyVote = preload("res://src/ui/economy_vote.gd")
+const Forecast = preload("res://src/ui/budget_forecast.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const WindowManager = preload("res://src/ui/window_manager.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
@@ -23,7 +25,14 @@ var _state
 var _loader
 ## The three sheets of rows, rebuilt on a refresh; the charts rebuild themselves with the history (panel_charts.gd).
 var _rows: HBoxContainer
+## The forecast the vote sheet and the fans read (R2): the page's own, run under today's policy while the page shows;
+## Finances has its own, and the two print one range at 24 months (budget_forecast.gd half_width_at).
+var _forecast := Forecast.new()
+## The Finances page, which holds the one draft (share()); null where there is none (a test).
+var _books = null
 var _dirty := true
+## The vote's state and the bill button, shown in the workspace's header while this tab is open (window_manager.gd).
+var _action: HBoxContainer
 
 
 func _ready() -> void:
@@ -40,6 +49,8 @@ func _ready() -> void:
 	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_theme_constant_override("separation", UiTheme.GAP_PANE)
 	scroll.add_child(root)
+	add_child(_forecast)
+	_action = EconomyVote.action(func(id: String) -> void: tab_requested.emit(id))
 	var charts := PanelCharts.new(self, PanelCharts.ECONOMY)
 	charts.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(charts)
@@ -48,13 +59,39 @@ func _ready() -> void:
 	root.add_child(_rows)
 
 
+## The Finances page lends what the vote sheet's button says: whether a finance bill is on the table.
+func share(books) -> void:
+	_books = books
+
+
+func has_bill() -> bool:
+	return _books != null and _books.has_bill()
+
+
+func header_action() -> Control:
+	return _action
+
+
+## Called by the charts (panel_charts.gd) each time they redraw.
+func show_vote(vote: Dictionary) -> void:
+	EconomyVote.fill(_action, vote, not _forecast.now_ready(), has_bill())
+
+
+## Outside the workspace (a tab closed, a test) the header's row is in no tree and nobody else frees it.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_action):
+		_action.free()
+
+
 func setup(state, loader) -> void:
 	_state = state
 	_loader = loader
+	_forecast.setup(state, loader, EconomyVote.HORIZON)
 	_dirty = true
 
 
 func mark_dirty() -> void:
+	_forecast.state_changed()
 	_dirty = true
 
 

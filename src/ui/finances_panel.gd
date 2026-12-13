@@ -288,6 +288,11 @@ func shared_draft() -> FinanceDraft:
 	return _draft
 
 
+## A finance bill is on the table: drafted here, or before the Assembly.
+func has_bill() -> bool:
+	return not _draft.is_empty() or FinanceBillLaw.tabled(_state.player()) != null
+
+
 ## The bill's document: the driver hands it to the screen stack, as it hands rail() to the window manager.
 func sheet() -> FinanceSheet:
 	return _sheet
