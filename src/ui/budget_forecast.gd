@@ -71,6 +71,8 @@ var _effect_key := ""
 var _stamp := 0
 var _job_stamp := 0
 var _effect_stamp := 0
+## The "now" forecasts landed, counted: a page that draws from them (economy_panel.gd) redraws when it moves.
+var landed := 0
 var _job = null              # Budget.ProjectionJob while one runs
 var _job_key := ""           # "" for "now", else the pending it projects
 ## The frame the panel redrew in -- want() is its refresh's call: that frame has
@@ -169,6 +171,7 @@ func _advance(budget_usec: int) -> void:
 		if Budget.projection_done(_job):
 			if _job_key == "":
 				_now = _job.path
+				landed += 1
 			else:
 				_proposed = _job.path
 				_proposed_key = _job_key
@@ -236,11 +239,45 @@ func rows(ns) -> Dictionary:
 	var now_texts := _texts(ns, _now)
 	var mine: Array = proposed_path()
 	var proposed_texts := now_texts if _want_key == "" else _texts(ns, mine)
-	var now_mark := UPDATING if not _now.is_empty() and (_now_due or (_job != null and _job_key == "")) else ""
+	var now_mark := UPDATING if now_updating() else ""
 	var proposed_mark := now_mark if _want_key == "" \
 		else (UPDATING if not mine.is_empty() and (_proposed_due or _job != null) else "")
 	for key in now_texts.keys():
 		out[key] = [now_texts[key] + now_mark, proposed_texts[key] + proposed_mark]
+	return out
+
+
+## A "now" forecast is on screen and a newer one is on its way.
+func now_updating() -> bool:
+	return not _now.is_empty() and (_now_due or (_job != null and _job_key == ""))
+
+
+## "now" has a finished path: the vote sheet reads "computing ..." until then.
+func now_ready() -> bool:
+	return not _now.is_empty()
+
+
+## The range `months` ahead (1 to the forecast's reach; a vote beyond it reads the last month): key -> {lo, hi, places},
+## growth and unemployment in points, debt in points of GDP; {} before any projection has finished. The fan of the Economy
+## page's charts and its vote sheet read this, and Finances' rows are the same rule at the last month.
+func vote_range(ns, months: int) -> Dictionary:
+	var out := {}
+	if _now.is_empty() or months < 1:
+		return out
+	var values := _values_at(ns, _now, mini(months, _months))
+	for key in values:
+		out[key] = {"lo": values[key][0] - values[key][1], "hi": values[key][0] + values[key][1], "places": values[key][2]}
+	return out
+
+
+## The same range, as the rows print it: key -> "1.05 to 1.62%", or COMPUTING.
+func vote_texts(ns, months: int) -> Dictionary:
+	if _now.is_empty():
+		return _texts(ns, _now)
+	var out := {}
+	var values := _values_at(ns, _now, mini(maxi(months, 1), _months))
+	for key in values:
+		out[key] = _forecast_text(values[key][0], values[key][1], values[key][2])
 	return out
 
 
@@ -309,20 +346,33 @@ func _texts(ns, path: Array) -> Dictionary:
 
 ## The last month of `path`, key -> [value, half-width, decimals].
 func _values(ns, path: Array) -> Dictionary:
-	var last: Dictionary = path[-1]
-	var band := _forecast_half_width(ns)
+	return _values_at(ns, path, _months)
+
+
+## Month `months` of `path` (the horizon's own when it is the horizon), key -> [value, half-width, decimals].
+func _values_at(ns, path: Array, months: int) -> Dictionary:
+	var last: Dictionary = path[clampi(months, 1, path.size()) - 1]
+	var band := half_width_at(_forecast_half_width(ns), months, _months)
 	# The debt ratio gets a band too, and the screenshot pass is what asked for it: one
 	# point figure between two ranges read as a row somebody forgot rather than as a
 	# stock behaving differently. The half-width is the same uncertainty carried through
 	# the DENOMINATOR -- `band` points of growth a year for two years moves GDP by about
 	# that much twice over, and the ratio with it -- so it is derived from the same
 	# number rather than being a second guess.
-	var years: float = float(_months) / 12.0
+	var years: float = float(months) / 12.0
 	return {
 		"proj_growth": [float(last["growth_annual_pct"]), band, 1],
 		"proj_unemployment": [float(last["unemployment_pct"]), band * C.OKUN, 2],
 		"proj_debt": [float(last["debt_to_gdp_pct"]), band * years * float(last["debt_to_gdp_pct"]) / 100.0, 1],
 	}
+
+
+## The half-width `months` ahead of a `horizon`-month forecast, the ONE place the rule is written (N1, the author's pick of
+## 2026-12-11, docs/design/v5.4-economy.md section 5): `sigma` x sqrt(months / horizon). At the horizon it is `sigma` whole,
+## so Finances' rows (the last month) are what they were and the Economy page agrees with them at 24 months by construction;
+## nearer, it narrows, and never to a point. Unemployment and debt carry it through their own two formulas (_values_at).
+static func half_width_at(sigma: float, months: int, horizon: int) -> float:
+	return sigma * sqrt(float(maxi(months, 0)) / float(maxi(horizon, 1)))
 
 
 ## V1.6a. A PROJECTION IS EXACT AND A FORECAST IS NOT, and these three rows print the

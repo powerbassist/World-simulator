@@ -292,6 +292,15 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --nationalise --open companies
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --corrupt --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --migrate --open economy
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --forecast-computing
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-vote beyond
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-vote now
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-vote last
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open economy --economy-vote opening
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open economy --economy-vote opening --forecast-computing
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill drafted
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --open economy --economy-bill tabled
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --unrest --open economy
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --press --open overview
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --cycle --open economy
@@ -371,6 +380,7 @@ const Companies = preload("res://src/sim/companies.gd")
 const Industry = preload("res://src/sim/industry.gd")
 const IndustryK = preload("res://src/sim/industry_constants.gd")
 const EK = preload("res://src/sim/economy_constants.gd")
+const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const Diplomacy = preload("res://src/sim/diplomacy.gd")
 const Glossary = preload("res://src/ui/glossary.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
@@ -557,6 +567,11 @@ var _open := ""
 ## before it lands. --month-closing photographs a month mid-close, the clock
 ## held across frames (src/ui/month_runner.gd).
 var _forecast_computing := false
+## R2 (the Economy page's header state): --economy-vote beyond | now | last | opening moves the vote's date (beyond the
+## forecast, this month), makes the term the last, or leaves one month of history; unset, the vote is where the game puts it.
+var _economy_vote := ""
+## R3: --economy-bill drafted | tabled puts a finance bill on the player's table, through the Finances page's draft.
+var _economy_bill := ""
 var _month_closing := false
 ## V5.1-0b. The dev console (src/ui/dev_console.gd): --console opens it after a few
 ## commands, --console-errors opens its Errors tab after a logged error and a
@@ -1567,6 +1582,10 @@ func _init() -> void:
 			_queue = String(args[i]).trim_prefix("--")
 		elif args[i] in ["--poll", "--poll-arrived", "--poll-address"]:
 			_poll = String(args[i]).trim_prefix("--")
+		elif args[i] == "--economy-vote" and i + 1 < args.size():
+			_economy_vote = args[i + 1]
+		elif args[i] == "--economy-bill" and i + 1 < args.size():
+			_economy_bill = args[i + 1]
 		elif args[i] == "--forecast-computing":
 			_forecast_computing = true
 		elif args[i] == "--month-closing":
@@ -1729,6 +1748,9 @@ func _process(_delta: float) -> bool:
 		society.pick_month(count / 2 if _pick_month == "middle" else int(_pick_month))
 		if count == 0:
 			push_error("--pick-month needs --open society")
+	if _frame == _frames_wanted - 2 and not _menu and not _forecast_computing and _main._windows.is_open("economy"):
+		_main._windows.frame("economy")._content._process(0.0)
+		_main._windows.frame("economy")._content._forecast.drain()
 	if _frame == _frames_wanted - 2 and not _menu and not _forecast_computing 			and _main._windows.is_open("finances"):
 		_main._windows.frame("finances")._content._process(0.0)
 		_main._windows.frame("finances")._content._forecast.drain()
@@ -2089,6 +2111,10 @@ func _apply_view() -> void:
 			push_error("screenshot: --open '%s' matched no registered window; valid ids: %s" % [
 				_open, ", ".join(PackedStringArray(_main._windows.panel_ids())),
 			])
+	if _economy_vote != "":
+		_stage_the_vote()
+	if _economy_bill != "":
+		_stage_the_bill()
 	if _people_pick != "":
 		_stage_a_people_pick()
 	# After --open: the domain's first tab replaces whatever --open opened.
@@ -2428,6 +2454,53 @@ func _provoke_the_unions() -> void:
 	})
 
 	_tick_months(48)
+
+
+## R3: VAT and health up, drafted on the Finances page; "tabled" puts it before the Assembly and clears the draft.
+func _stage_the_bill() -> void:
+	if _economy_bill != "drafted" and _economy_bill != "tabled":
+		push_error("screenshot: --economy-bill '%s' is not one of drafted, tabled" % _economy_bill)
+		return
+	var finances = _main._windows.frame("finances")._content
+	var ns = _main._state.player()
+	finances._draft.set_value("tax_rates_pct", "vat", float(ns.tax_rates_pct["vat"]) + 5.0)
+	finances._draft.set_value("spending_pct_gdp", "health", float(ns.spending_pct_gdp["health"]) + 1.5)
+	if _economy_bill == "tabled":
+		if not bool(FinanceBill.table(_main._state, _main._loader, finances._draft.bill()).get("tabled", false)):
+			push_error("screenshot: --economy-bill: the bill did not table")
+		finances._draft.revert()
+	_main._windows.mark_all_dirty()
+
+
+## R2: the vote's date for --economy-vote. The state's own months to the vote are moved, never the clock.
+func _stage_the_vote() -> void:
+	var state = _main._state
+	var ns = state.player()
+	var at := int(state.year) * 12 + int(state.month)
+	match _economy_vote:
+		"beyond":
+			at += 30
+		"now":
+			pass
+		"last":
+			ns.term_limit = 1
+			ns.terms_served = 1
+			at += 8
+		"opening":
+			state.history = state.history.slice(-1)
+			at += 16
+		_:
+			push_error("screenshot: --economy-vote '%s' is not one of beyond, now, last, opening" % _economy_vote)
+			return
+	var month := (at - 1) % 12 + 1
+	var year := (at - month) / 12
+	if bool(ns.has_executive):
+		ns.next_executive_year = year
+		ns.next_executive_month = month
+	else:
+		ns.next_election_year = year
+		ns.next_election_month = month
+	_main._hud.ribbon.mark_dirty()  # its signature has no vote date: without this the time bar keeps the old one
 
 
 ## V1.6a. Ticks forward to the month France is deepest in a SLUMP, so a frame of the

@@ -26,13 +26,19 @@ const ElectionK = preload("res://src/sim/election_constants.gd")
 const GrowthBlock = preload("res://src/ui/growth_block.gd")
 const EconomySheets = preload("res://src/ui/economy_sheets.gd")
 const EconomyDoor = preload("res://src/ui/economy_door.gd")
+const EconomyVote = preload("res://src/ui/economy_vote.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 enum { ECONOMY, SEATS }
 
+## The tallest a chart sheet's plot gets, at text size 100 %: past it a fan reads as a wall (Design's fix list on #577, F1).
+const PLOT_CAP := 240.0
+
 var _panel: Control
 var _kind := ECONOMY
 var _signature := ""
+## What _cap() measures, kept here so its deferred call captures nothing that can be freed under it.
+var _capped: Array = []
 ## The growth block's picked span, kept across its rebuilds.
 var _span := "month"
 
@@ -77,7 +83,11 @@ func _signature_of(state) -> String:
 	match _kind:
 		SEATS:
 			return game + str(ns.seats_by_party)
-	return game + "%d/%d" % [state.history.size(), int(ns.months_in_term)]
+	var forecast = _panel.get("_forecast")  # the Economy page's; the header's state and the fans redraw as it lands
+	var landed := "" if forecast == null else "/%d%s" % [forecast.landed, forecast.now_updating()]
+	if _panel.has_method("has_bill") and _panel.has_bill():
+		landed += "/bill"  # the header's button says it
+	return game + "%d/%d%s" % [state.history.size(), int(ns.months_in_term), landed]
 
 
 func _build(state) -> void:
@@ -88,18 +98,73 @@ func _build(state) -> void:
 			top.size_flags_vertical = Control.SIZE_EXPAND_FILL  # the page's spare height is the lines' (economy_panel.gd)
 			add_child(top)
 			var to_door := func(id: String) -> void: _panel.emit_signal("tab_requested", id)
+			var forecast = _panel.get("_forecast")
+			var vote := {} if forecast == null else EconomyVote.read(state)
+			if forecast != null:
+				_panel.show_vote(vote)
+			var first: VBoxContainer = null
 			for spec in EconomySheets.SHEETS:
-				EconomySheets.sheet(top, state, spec, to_door)
+				var key := String(spec["key"])
+				var extra := {}
+				var ref := EconomySheets.level(state.player(), key)
+				if not ref.is_empty():
+					extra["ref"] = ref
+				var fan := {} if forecast == null else EconomyVote.fan(vote, forecast, state.player(), key)
+				if not fan.is_empty():
+					extra["fan"] = fan
+				var sheet := EconomySheets.sheet(top, state, spec, extra)
+				first = sheet if first == null else first
 			var block := GrowthBlock.new()
 			block.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			add_child(block)
 			block.setup(state.history, int(state.player().months_in_term), _span,
 				func(id: String) -> void: _span = id, to_door)
+			# The spare height is shared equally by the chart row and the growth sheet's chart; with no chart there yet,
+			# the page ends under its last row.
+			if block.filled:
+				block.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			_cap(top, first.get_meta("chart"), block)
 		SEATS:
 			var ns = state.player()
 			var seated := _seat_parts(ns, _panel.get("_loader"))
 			ChartKit.hemicycle(self, Strings.t("By party; the line is a majority"), seated[0],
 				{"marker": 0.5, "unit": Strings.t(" seats"), "places": 0, "colors": seated[1]})
+
+
+## Holds every plot under PLOT_CAP, the growth sheet's columns too. A maximum size only clamps the node it is on
+## (Control.custom_maximum_size, 4.7), so it goes on the chart row, on the growth sheet and on this whole block, which
+## then ends over the map. The sizes follow the sheets' own minimums, so a title that wraps is counted.
+func _cap(row: Control, chart: Control, block: GrowthBlock) -> void:
+	custom_maximum_size = Vector2(-1, -1)
+	_capped = [row, chart, block]
+	# Every sheet's, not the row's alone: the growth stub rewraps too.
+	for child in get_children():
+		if not (child as Control).minimum_size_changed.is_connected(_apply_cap):
+			(child as Control).minimum_size_changed.connect(_apply_cap)
+	_apply_cap.call_deferred()
+
+
+func _apply_cap() -> void:
+	# The sheets may be gone by a deferred call: a rebuild, a tooltip's chart drawn and freed the same frame.
+	if not (is_instance_valid(_capped[0]) and is_instance_valid(_capped[1]) and is_instance_valid(_capped[2])):
+		return
+	var row: Control = _capped[0]
+	var chart: Control = _capped[1]
+	var block: GrowthBlock = _capped[2]
+	var spare: float = PLOT_CAP * UiTheme.text_scale() + chart.margins_height() - chart.custom_minimum_size.y
+	_cap_height(row, row.get_combined_minimum_size().y + spare)
+	if block.filled:
+		# The columns share their row with the table: what the row can still grow by is over the taller of the two.
+		var more: float = maxf(PLOT_CAP * UiTheme.text_scale() + block.columns.margins_height()
+			- (block.columns.get_parent() as Control).get_combined_minimum_size().y, 0.0)
+		_cap_height(block, block.get_combined_minimum_size().y + more)
+		spare += more
+	_cap_height(self, get_combined_minimum_size().y + spare)
+
+
+static func _cap_height(node: Control, height: float) -> void:
+	if not is_equal_approx(node.custom_maximum_size.y, height):
+		node.custom_maximum_size = Vector2(-1, height)
 
 
 ## Parties in the data's order, a party without seats included, so a party keeps

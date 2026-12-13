@@ -96,7 +96,8 @@ func _check_fresh() -> void:
 	if _main._state.history.size() >= 2:
 		return  # a new game with history already: nothing to say about the empty case
 	for line in _all(charts, ChartLine):
-		if line.has_line():
+		# Today's point alone, with its figure, is no line (R2: today's figures stand from the first day).
+		if line.has_line() and not (line._dot != "" and line._count() == 1):
 			_fail("a new game drew a term line from %d month(s)" % _main._state.history.size())
 
 

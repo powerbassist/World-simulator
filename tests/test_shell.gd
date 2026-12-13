@@ -33,6 +33,7 @@ var _slicing_frames := 0
 
 ## Real frames the engine runs over the month's sweep before the closed-window
 ## read: every panel's own _process has had its turns by then.
+const ControlStyle = preload("res://src/ui/control_style.gd")
 const SHUT_FRAMES := 3
 ## The sliced month's frames before the check gives up on it.
 const SLICING_FRAMES_MAX := 3000
@@ -98,6 +99,7 @@ func _run() -> void:
 	_check_the_header_has_a_cross_and_no_breadcrumb()
 	_check_the_requests_mark_is_a_ghost_with_a_count()
 	_check_title_bar_walks_the_history()
+	_check_the_sidebar_returns_to_economy()
 	_check_chrome_is_inert_under_a_scene()
 	_check_no_dev_preload()
 	_check_every_panel_registered_and_reachable()
@@ -281,6 +283,49 @@ func _check_title_bar_walks_the_history() -> void:
 	if not _main._windows.is_open("economy"):
 		_fail("the title bar's forward did not return to the economy (open: %s)" % str(_main._windows.open_ids()))
 	_main._windows.close_all()
+
+
+## F11 (QA's play of #577, real window): Enter on a button of Economy opens another screen, then the sidebar's "Economy" is
+## clicked and must bring Economy back -- from the filled button and from a door.
+func _check_the_sidebar_returns_to_economy() -> void:
+	var windows = _main._windows
+	var viewport: Viewport = _main.get_viewport()
+	var panel = _main._economy_panel
+	for look in [UiTheme.PRIMARY, ControlStyle.DOOR]:
+		windows.open("economy")
+		panel.find_child("Charts", true, false)._process(0.0)
+		panel._refresh()
+		# The filled button stands in the workspace's header (R2), the doors in the page.
+		var from: Node = windows.dock().get_child(0) if look == UiTheme.PRIMARY else panel
+		var buttons: Array = from.find_children("*", "Button", true, false).filter(
+			func(b: Node) -> bool: return not b.is_queued_for_deletion() and b.theme_type_variation == look)
+		if buttons.is_empty():
+			_fail("Economy shows no %s button" % look)
+			continue
+		buttons[0].grab_focus()
+		for down in [true, false]:
+			var key := InputEventKey.new()
+			key.keycode = KEY_ENTER
+			key.physical_keycode = KEY_ENTER
+			key.pressed = down
+			viewport.push_input(key)
+		if windows.is_open("economy"):
+			_fail("Enter on the %s button left Economy open" % look)
+		var entry: Button = _main._hud.sidebar._entries["economy"]
+		var at := entry.get_global_rect().get_center()
+		var motion := InputEventMouseMotion.new()
+		motion.position = at
+		viewport.push_input(motion, true)
+		for down in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.position = at
+			click.pressed = down
+			viewport.push_input(click, true)
+		if not windows.is_open("economy"):
+			_fail("after Enter on the %s button the sidebar's Economy is dead (open: %s, hovered: %s)"
+				% [look, windows.open_ids(), viewport.gui_get_hovered_control()])
+	windows.close_all()
 
 
 ## The mouse routes to a window are refused under a scene, as the keys are

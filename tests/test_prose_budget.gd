@@ -72,7 +72,7 @@ const TOTAL_BUDGET := {"people": 250, "legislature": 450, "finances": 184, "regi
 	"overview": 170, "register": 137, "programmes": 15, "calendar": 128, "society": 106}
 const TOTAL_PENDING := {
 	"campaign": 140,
-	"diplomacy": 22, "economy": 158, "energy": 118,
+	"diplomacy": 22, "economy": 136, "energy": 118,
 	"orgs": 610,
 	"majority": 99,
 }
@@ -177,7 +177,9 @@ const TOTAL_PENDING := {
 ## A sector burden's growth cost on the bill page (the parent's call on the aid-to-firms card: "the page shows the
 ## yearly growth cost the sim will actually apply"): "That costs 0.49 points of growth a year." under the Parliament
 ## tab's first law, a stated rise 3459 -> 3466 (+7), to the parent.
-const TOTAL_SUM_CEILING := 3466
+## The Economy fix pass (#577, Design's list): each figure printed once, no change line or caption under a chart: Economy
+## 158 -> 136; the sum lowered to what it measured, a stated fall 3466 -> 3416.
+const TOTAL_SUM_CEILING := 3420
 const TOTAL_SUM_TARGET := 3600
 
 ## V5.3 a + b step 2, band A6 (docs/design/v5.3-ab.md section 9): an opened sector

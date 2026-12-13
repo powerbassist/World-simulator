@@ -81,6 +81,7 @@ var _glyph: TextureRect
 var _domain_label: Label
 var _tab_row: HBoxContainer
 var _tab_slot: HBoxContainer   # holds the segmented control, rebuilt per domain
+var _action_slot: HBoxContainer  # takes the header's spare width; holds the open tab's one action, before the cross
 var _domain := ""       # the open domain's id (a window in no row is its own)
 var _tab_counts := {}   # tab id -> items waiting on the player (V5.3 screen 5)
 ## G3 S4: a domain's ASIDE -- one sheet at the workspace's right that stays beside every tab of that domain (the
@@ -150,9 +151,9 @@ func _build_header() -> Control:
 	_tab_row = HBoxContainer.new()  # replaced by the segmented row on the first domain
 	_tab_slot.add_child(_tab_row)   # in the slot, so the first rebuild frees it
 
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(spacer)
+	_action_slot = HBoxContainer.new()
+	_action_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(_action_slot)
 
 	var cross := PanelKit.icon_button("close", tr("Back to the map"))  # i18n: ok a glyph name
 	cross.name = "BackToMap"  # i18n: ok a node name, found by tests
@@ -163,6 +164,15 @@ func _build_header() -> Control:
 	cross.pressed.connect(close_all)
 	row.add_child(cross)
 	return bar
+
+
+## The open tab's one action, in the header sheet before the cross; null clears it. A panel with one offers it from
+## header_action(), asked each time its tab shows, so no other tab inherits it. The control stays its panel's: it is
+## taken out here, never freed.
+func set_header_action(control: Control) -> void:
+	for child in _action_slot.get_children(): _action_slot.remove_child(child)
+	if control != null:
+		_action_slot.add_child(control)
 
 
 ## The tab buttons of the open domain's segmented control, for the tests.
@@ -237,6 +247,7 @@ func open(id: String, quiet: bool = false) -> void:
 	var dock_was_up: bool = _dock.visible
 
 	_show_domain_of(id)
+	set_header_action(page._content.header_action() if page._content.has_method("header_action") else null)
 	_place_dock(id)
 	# Filling the body again, whatever band a probe imposed with fit_within().
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -340,6 +351,7 @@ func close(id: String, quiet: bool = false) -> void:
 	# map it leaves is, so back returns to the tab the scene displaced.
 	_record("")
 	_hide_page(id)
+	set_header_action(null)
 	_dock.hide()
 	if not quiet:
 		Sound.cue(self, "close")
