@@ -42,7 +42,7 @@ func _draw() -> void:
 	var top := base
 	for s in steps:
 		top = maxf(top, float(s["total"]))
-	var floor_y := size.y - px - 1.0
+	var floor_y := size.y - px - 2.0
 	var ceil_y := figure_px + 1.0
 	var span := maxf(TAIL * float(steps[-1]["months"]), 1.0)
 	var x := func(months: float) -> float: return size.x * months / span
@@ -78,7 +78,7 @@ func _draw() -> void:
 		var year := str(year_of.call(int(steps[i]["months"])))
 		var w := font.get_string_size(year, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 		var left := clampf(at - w / 2.0, 0.0, size.x - w)
-		draw_line(Vector2(at, floor_y), Vector2(at, floor_y + 2.0), Color(tone, 0.6))
+		draw_line(Vector2(at, floor_y), Vector2(at, floor_y + 3.0), Color(tone, 0.6))
 		if left + w <= free_year:
 			draw_string(font, Vector2(left, size.y - 1.0), year, HORIZONTAL_ALIGNMENT_LEFT, -1, px, tone)
 			free_year = left - 6.0
