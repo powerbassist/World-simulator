@@ -20,6 +20,8 @@ const RING := 2.0
 const PAD := 6.0
 ## A fan takes at most half the plot's height: the axis spans at least this many times the fan's own range.
 const FAN_ROOM := 2.0
+## Today's figure stands this far from the reference's dash, or it reads as the level's own (3 px at interface 0.75).
+const DASH_CLEAR := 4.0
 
 var _series: Array = []
 var _months: Array = []
@@ -30,7 +32,8 @@ var _spark := false
 ## opts.ink: the one series in the text colour, not a palette slot (a single-measure chart: the economy's three).
 var _ink := false
 ## opts.fan: {ahead: months past today, lo, hi, places, mark: the vote's label or "", note: a line under the mark, tip: the
-## hover over the fan}; empty draws none.
+## hover over the fan}; empty draws none. Without lo and hi the forecast is still computing: the months, the mark and the head
+## lines are laid out and only the wedge and its two figures wait, so nothing moves when it lands (Design's take on #577).
 var _fan := {}
 ## opts.ref: {value, text}: a level, dashed across the plot and named at its left end; empty draws none.
 var _ref := {}
@@ -63,11 +66,11 @@ func setup(series: Array, months: Array, opts := {}) -> void:
 			for v in (s["values"] as PackedFloat64Array):
 				lo = minf(lo, v)
 				hi = maxf(hi, v)
-		if lo > hi and _fan.is_empty():
+		if lo > hi and not _fan.has("lo"):
 			lo = 0.0
 			hi = 1.0
 		var least := float(opts.get("min_span", 1.0))
-		if not _fan.is_empty():
+		if _fan.has("lo"):
 			# The fan's two ends are always inside the axis (the spec's N5).
 			lo = minf(lo, float(_fan["lo"]))
 			hi = maxf(hi, float(_fan["hi"]))
@@ -138,6 +141,8 @@ func fan_points() -> Dictionary:
 	var values: PackedFloat64Array = _series[0]["values"]
 	var today := points(PackedFloat64Array([values[-1]]), plot, _range, 1)[0]
 	today.x = plot.position.x + plot.size.x * (float(_skip() + values.size() - 1) / float(maxi(_slots() - 1, 1)))
+	if not _fan.has("lo"):
+		return {"today": today}
 	var span := maxf(_range.y - _range.x, 1e-9)
 	var hi := Vector2(plot.end.x, plot.position.y + plot.size.y * (1.0 - (float(_fan["hi"]) - _range.x) / span))
 	var lo := Vector2(plot.end.x, plot.position.y + plot.size.y * (1.0 - (float(_fan["lo"]) - _range.x) / span))
@@ -151,7 +156,7 @@ func _end_text(v: float) -> String:
 
 ## What the fan prints at its two ends, the upper first; one figure when both round alike.
 func fan_labels() -> PackedStringArray:
-	if _fan.is_empty():
+	if not _fan.has("lo"):
 		return PackedStringArray()
 	var top := _end_text(float(_fan["hi"]))
 	var bottom := _end_text(float(_fan["lo"]))
@@ -192,9 +197,12 @@ func plot_rect() -> Rect2:
 			if _end_label and values.size() >= 2:
 				right = maxf(right, font.get_string_size(ChartStyle.figure(values[-1]) + _unit, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
 	else:
-		# The fan's two printed ends take the end value's place at the right.
-		right = maxf(font.get_string_size(_end_text(float(_fan["lo"])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x,
-			font.get_string_size(_end_text(float(_fan["hi"])), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		# Room for the widest figures on both sides, not for this forecast's: the plot holds still while it computes and
+		# when it lands. The fan's two printed ends take the end value's place at the right.
+		left = maxf(left, font.get_string_size(Num.f(888.8, 1), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		right = font.get_string_size(Num.f(888.8, 1) + _unit.split(" ")[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		for text in fan_labels():
+			right = maxf(right, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
 	var band := font.get_height(fs) + PAD
 	# The vote's name sits over its mark, on a band of its own above the plot.
 	var top := margins_height() - band
@@ -273,6 +281,7 @@ func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 	var gap := DOT_R + RING + 1.0
 	var obstacles := obstacles_of(plot)
 	var word := ref_word_box(font, fs, plot, span)
+	var dash := _ref_y(plot, span)
 	var spots: Array = []
 	for rise in [0.0, 8.0, 18.0]:
 		for x in [end.x - size.x - 2.0, end.x - size.x * 0.5]:
@@ -281,7 +290,8 @@ func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 	for spot: Vector2 in spots:
 		var box := Rect2(spot, size)
 		if box.position.x >= plot.position.x and box.end.x <= plot.end.x and box.position.y >= 0.0 and box.end.y <= plot.end.y \
-				and not box_hit(box.grow(1.0), obstacles) and not (word.size != Vector2.ZERO and word.intersects(box)):
+				and not box_hit(box.grow(1.0), obstacles) and not (word.size != Vector2.ZERO and word.intersects(box)) \
+				and not (dash >= 0.0 and box.position.y < dash + DASH_CLEAR and box.end.y > dash - DASH_CLEAR):
 			return box
 	return Rect2(Vector2(maxf(spots[0].x, plot.position.x), maxf(spots[0].y, 0.0)), size)
 
@@ -291,6 +301,16 @@ func dot_box(font: Font, fs: int, plot: Rect2, span: float) -> Rect2:
 func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 	if _fan.is_empty():
 		return
+	if String(_fan.get("mark", "")) != "":
+		draw_line(Vector2(plot.end.x, plot.position.y), Vector2(plot.end.x, plot.end.y), UiTheme.TEXT_DIM, 1.0)
+	var h := font.get_height(fs)
+	var base := plot.position.y - 3.0
+	for text: String in _fan_heads():
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(font, Vector2(plot.end.x - w - 3.0, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
+		base -= h
+	if not _fan.has("lo"):
+		return
 	var f := fan_points()
 	if absf(f["hi"].y - f["lo"].y) > 0.5:  # a nation with no cycle has a range of one value: edges only, no sliver to fill
 		draw_colored_polygon(PackedVector2Array([f["today"], f["hi"], f["lo"]]), Color(UiTheme.NEUTRAL_BAR, 0.45))
@@ -298,7 +318,6 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 	draw_line(f["today"], f["lo"], UiTheme.TEXT_DIM, 1.5, true)
 	var x: float = plot.end.x + PAD
 	var said := fan_labels()
-	var h := font.get_height(fs)
 	var up: float = f["hi"].y
 	var down: float = f["lo"].y
 	if said.size() == 1:
@@ -313,13 +332,6 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 			down = centre + h * 0.5
 		draw_string(font, Vector2(x, up - h * 0.5 + font.get_ascent(fs)), said[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
 		draw_string(font, Vector2(x, down - h * 0.5 + font.get_ascent(fs)), said[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT)
-	if String(_fan.get("mark", "")) != "":
-		draw_line(Vector2(plot.end.x, plot.position.y), Vector2(plot.end.x, plot.end.y), UiTheme.TEXT_DIM, 1.0)
-	var base := plot.position.y - 3.0
-	for text: String in _fan_heads():
-		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(font, Vector2(plot.end.x - w - 3.0, base), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
-		base -= h
 
 
 ## The reference level: dashed across the plot, under the series; its word comes after them (_draw_ref_word).
@@ -328,7 +340,9 @@ func _draw_ref(plot: Rect2, span: float) -> void:
 	var y := _ref_y(plot, span)
 	if y < 0.0:
 		return
-	draw_dashed_line(Vector2(plot.position.x, y), Vector2(plot.end.x, y), UiTheme.TEXT_DIM, 1.0, 4.0)
+	# Width -1, a primitive line (CanvasItem.draw_dashed_line, 4.7): a 1 px wide one falls between pixel rows and vanishes
+	# on a canvas scaled to 0.75.
+	draw_dashed_line(Vector2(plot.position.x, y), Vector2(plot.end.x, y), UiTheme.TEXT_DIM, -1.0, 4.0)
 
 
 ## The dash's y in pixels, or -1 when there is none or the axis does not reach it.
@@ -389,7 +403,7 @@ func obstacles_of(plot: Rect2) -> PackedVector2Array:
 			out.append(pts[-1] - Vector2(DOT_R + RING, 0.0))
 			out.append(pts[-1] + Vector2(0.0, DOT_R + RING))
 			out.append(pts[-1] - Vector2(0.0, DOT_R + RING))
-	if not _fan.is_empty():
+	if _fan.has("lo"):
 		var f := fan_points()
 		runs.append(PackedVector2Array([f["today"], f["hi"]]))
 		runs.append(PackedVector2Array([f["today"], f["lo"]]))

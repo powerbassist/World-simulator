@@ -69,6 +69,8 @@ func _process(_delta: float) -> bool:
 	_check_states(forecast, ns)
 	_check_the_action()
 	_check_the_fan_in_a_chart()
+	_check_the_wait()
+	_check_the_figure_clear_of_the_dash()
 	_check_door_order()
 	_check_the_reference_word()
 	_check_the_window_of_past()
@@ -105,8 +107,17 @@ func _check_before_the_forecast_lands(forecast, ns) -> void:
 		if not String(text).contains(Forecast.COMPUTING):
 			_fail("a figure before the forecast reads '%s', not computing" % text)
 	var r := EconomyVote.read(_state)
-	if not EconomyVote.fan(r, forecast, ns, "growth_annual_pct").is_empty():
-		_fail("a fan before the forecast landed")
+	# Waiting, the fan already holds its months and head lines; only its two ends come with the forecast.
+	var near := r.duplicate()
+	near.merge({"kind": EconomyVote.Kind.WITHIN, "ahead": 4, "last_term": false}, true)
+	var pending := EconomyVote.fan(near, forecast, ns, "growth_annual_pct")
+	if pending.is_empty() or pending.has("lo") or pending.has("hi") or int(pending["ahead"]) != 4 \
+			or String(pending["mark"]) != "NEXT VOTE" or String(pending["note"]) != "if nothing changes":
+		_fail("before the forecast the fan reads %s" % [pending])
+	var due := r.duplicate()
+	due["kind"] = EconomyVote.Kind.THIS_MONTH
+	if not EconomyVote.fan(due, forecast, ns, "growth_annual_pct").is_empty():
+		_fail("a fan in the vote's month, before the forecast")
 
 
 func _check_the_range(forecast, ns) -> void:
@@ -166,12 +177,18 @@ func _check_states(forecast, ns) -> void:
 	if beyond.is_empty() or String(beyond["mark"]) != "" or int(beyond["ahead"]) != 24:
 		_fail("a vote beyond the forecast draws a mark or does not end on its last month: %s" % [beyond])
 	# Within reach the header says nothing (the marks and the time bar do); this month and beyond reach it speaks.
-	if EconomyVote.said(kinds[4], false) != "" or EconomyVote.said(kinds[4], true) != Forecast.COMPUTING:
+	if EconomyVote.said(kinds[4], false) != "" or EconomyVote.said(kinds[4], true) != "Computing the forecast ...":
 		_fail("a vote 4 months away says '%s' / '%s' in the header" % [EconomyVote.said(kinds[4], false), EconomyVote.said(kinds[4], true)])
 	if EconomyVote.said(kinds[0], true) != "The vote is this month.":
 		_fail("the vote's month says '%s'" % EconomyVote.said(kinds[0], true))
-	if not EconomyVote.said(kinds[60], false).contains("36"):
-		_fail("a vote 60 months away says '%s', not 36 months further" % EconomyVote.said(kinds[60], false))
+	var far := EconomyVote.said(kinds[60], false)
+	if not (far.begins_with("The vote, in ") and far.ends_with("is 36 months past the forecast.")):
+		_fail("a vote 60 months away says '%s'" % far)
+	var far_term: Dictionary = kinds[60].duplicate()
+	far_term["last_term"] = true
+	var term := EconomyVote.said(far_term, false)
+	if not (term.begins_with("The term ends in ") and term.ends_with("36 months past the forecast.")):
+		_fail("a term that ends 60 months away says '%s'" % term)
 	if within["note"] != "if nothing changes" or beyond["note"] != "if nothing changes" or String(within["tip"]) == "":
 		_fail("a fan does not say its condition: %s" % [within])
 	# A last term: the date is the term's end, never "the vote".
@@ -286,6 +303,50 @@ func _check_the_reference_word() -> void:
 		elif chart.box_hit(box, chart.obstacles_of(plot)):
 			_fail("%s: a line or a dot crosses the reference's word %s" % [name, box])
 		chart.free()
+
+
+## The first forecast's landing moves nothing but the y axis: today's x, the plot's width and the head lines hold.
+func _check_the_wait() -> void:
+	var charts: Array = []
+	for ends in [{}, {"lo": -2.1, "hi": 130.2}]:
+		var chart := ChartLine.new()
+		root.add_child(chart)
+		chart.size = Vector2(420.0, 180.0)
+		var fan := {"ahead": 16, "places": 1, "mark": "NEXT VOTE", "note": "if nothing changes", "date": "MAY 2027"}
+		fan.merge(ends)
+		chart.setup([{"label": "g", "values": PackedFloat64Array([1.31])}], [[2026, 1]], {"fan": fan, "past": 11, "dot": "+1.31%", "unit": "%"})
+		charts.append(chart)
+	var waiting = charts[0]
+	var landed = charts[1]
+	if not waiting.has_line() or not waiting.fan_labels().is_empty():
+		_fail("the waiting chart draws %s" % [waiting.fan_labels()])
+	if not is_equal_approx(waiting.margins_height(), landed.margins_height()):
+		_fail("the chart grows from %.1f to %.1f when the forecast lands" % [waiting.margins_height(), landed.margins_height()])
+	var before: Rect2 = waiting.plot_rect()
+	var after: Rect2 = landed.plot_rect()
+	if not (is_equal_approx(before.position.x, after.position.x) and is_equal_approx(before.size.x, after.size.x)):
+		_fail("the plot moves when the forecast lands: %s to %s" % [before, after])
+	elif not is_equal_approx(waiting.fan_points()["today"].x, landed.fan_points()["today"].x):
+		_fail("today's dot moves when the forecast lands")
+	for chart in charts:
+		chart.free()
+
+
+## Today's figure stands 3 px clear of the reference's dash, whether the level is today's own or just over it.
+func _check_the_figure_clear_of_the_dash() -> void:
+	var chart := ChartLine.new()
+	root.add_child(chart)
+	chart.size = Vector2(420.0, 180.0)
+	for level in [0.92, 0.96, 1.0, 1.04, 1.08, 1.12, 1.16]:
+		chart.setup([{"label": "g", "values": PackedFloat64Array([0.4, 0.6, 0.92])}], [[2026, 1], [2026, 2], [2026, 3]],
+			{"ref": {"value": level, "text": "trend"}, "dot": "+0.92%", "past": 11, "min_span": 1.5})
+		var plot: Rect2 = chart.plot_rect()
+		var span: float = chart._range.y - chart._range.x
+		var y: float = chart._ref_y(plot, span)
+		var box: Rect2 = chart.dot_box(chart.get_theme_default_font(), chart._font_size(), plot, span)
+		if y < 0.0 or (box.position.y < y + 3.0 and box.end.y > y - 3.0):
+			_fail("trend at %.2f: today's figure %s sits on the dash at %.0f" % [level, box, y])
+	chart.free()
 
 
 func _check_the_fan_in_a_chart() -> void:
@@ -517,7 +578,7 @@ func _check_the_head() -> void:
 			_fail("the '%s' sheet carries more than its title and its plot" % pair[1])
 	if _page._forecast.now_ready():
 		_fail("the forecast landed before the computing state was read")
-	var computing: Array = (_labels_of(_page) + _labels_of(_page.header_action())).filter(func(l: Label) -> bool: return l.is_visible_in_tree() and l.text.contains(Forecast.COMPUTING))
+	var computing: Array = (_labels_of(_page) + _labels_of(_page.header_action())).filter(func(l: Label) -> bool: return l.is_visible_in_tree() and l.text.contains("Computing the forecast"))
 	if computing.size() != 1:
 		_fail("'computing' is printed %d times" % computing.size())
 	var fills: Array = _labels_of(_page).filter(func(l: Label) -> bool: return l.text == "Fills in as the months pass.")

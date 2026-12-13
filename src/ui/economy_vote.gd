@@ -48,32 +48,37 @@ static func said(r: Dictionary, waiting: bool) -> String:
 		Kind.THIS_MONTH:
 			return Strings.t("Your term ends this month.") if bool(r["last_term"]) else Strings.t("The vote is this month.")
 	if waiting:
-		return Strings.t(Forecast.COMPUTING)
+		return Strings.t("Computing the forecast ...")  # this slot's own: beside a button, "computing" needs its subject
 	if int(r["kind"]) != Kind.BEYOND:
 		return ""
 	var beyond := int(r["months"]) - HORIZON
 	var when := DateText.month_long_year(vote.y, vote.x)
 	if bool(r["last_term"]):
-		return Strings.tn("The term ends %d month further, in %s.", "The term ends %d months further, in %s.", beyond) % [beyond, when]
-	return Strings.tn("The vote is %d month further, in %s.", "The vote is %d months further, in %s.", beyond) % [beyond, when]
+		return Strings.tn("The term ends in %s, %d month past the forecast.", "The term ends in %s, %d months past the forecast.", beyond) % [when, beyond]
+	return Strings.tn("The vote, in %s, is %d month past the forecast.", "The vote, in %s, is %d months past the forecast.", beyond) % [when, beyond]
 
 
-## The fan chart `key` carries (chart_line.gd opts "fan"), or {} while the forecast is not ready or the vote is this month.
+## The fan chart `key` carries (chart_line.gd opts "fan"), or {} when the vote is this month; without its two ends while the
+## first forecast computes.
 static func fan(r: Dictionary, forecast, ns, key: String) -> Dictionary:
-	if int(r["kind"]) == Kind.THIS_MONTH or not forecast.now_ready():
+	if int(r["kind"]) == Kind.THIS_MONTH:
 		return {}
-	var span: Dictionary = forecast.vote_range(ns, int(r["ahead"])).get(KEYS[key], {})
-	if span.is_empty():
-		return {}
+	var span: Dictionary = {}
+	if forecast.now_ready():
+		span = forecast.vote_range(ns, int(r["ahead"])).get(KEYS[key], {})
+		if span.is_empty():
+			return {}
 	var end: Vector2i = r["end"]
 	var mark := ""
 	if int(r["kind"]) == Kind.WITHIN:
 		mark = Strings.t("END OF TERM") if bool(r["last_term"]) else Strings.t("NEXT VOTE")  # the time bar's own words
-	return {"ahead": int(r["ahead"]), "lo": float(span["lo"]), "hi": float(span["hi"]), "places": int(span["places"]),
-		"mark": mark, "date": DateText.month_year(end.y, end.x),
+	var out := {"ahead": int(r["ahead"]), "mark": mark, "date": DateText.month_year(end.y, end.x),
 		"note": Strings.t("if nothing changes") + (Forecast.UPDATING if forecast.now_updating() else ""),
 		# Systems' sentence (Q2), on the fan's hover: the figures' footing without a line of prose on the page.
 		"tip": Strings.t("If nothing changes: today's laws and budget, the world and the events the coming months bring, and no vote of yours, no election and no change in opinion.")}
+	if not span.is_empty():
+		out.merge({"lo": float(span["lo"]), "hi": float(span["hi"]), "places": int(span["places"])})
+	return out
 
 
 ## The header's part of the page: a short state (said()) and the screen's one filled button. Built once, the panel's own, so
