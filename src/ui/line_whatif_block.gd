@@ -222,8 +222,8 @@ static func _plate(into: VBoxContainer, ctx: Dictionary, openings: Array) -> voi
 static func _offset_text(loader, offset: Dictionary, total: float, other_worth: float) -> String:
 	var names: Array = []
 	for id in offset["works"]:
-		names.append(Strings.noun("project-actions", loader.project_actions, "project", "project_id", String(id),
-			"project_name", Projects.name_of(loader, String(id))))
+		var pid := String(id)
+		names.append(Strings.noun("project-actions", loader.project_actions, "project", "project_id", pid, "project_name", Projects.name_of(loader, pid)))
 	var said := ", ".join(names)
 	var share := Num.f(float(offset["pct"]), 2)
 	var n := names.size()
