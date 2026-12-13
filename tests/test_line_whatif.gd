@@ -58,10 +58,12 @@ func _row(mode: String, stops: Array, km: Array) -> Dictionary:
 	return {"kind": LK.KIND_LINE, "type": mode, "op": UK.OP_BUILD, "path": [1, 2], "sections": sections}
 
 
-## A new game whose cached table is its own graph, as the month's Access step leaves it.
+## A new game whose cached table is its own graph, as the month's Access step leaves it:
+## the distance rows AND the foreign part (Net.cached), or the what-if takes its cold path
+## (QA on #585 @52bff8d9: a distance row alone left every "warm" case cold).
 func _game(nation := "FRA"):
 	var state = GameState.new_game(_loader, nation)
-	Net.hours_between(state.region_graph, "FR1", "FRJ")
+	Net.table(state.region_graph)
 	return state
 
 
@@ -258,13 +260,20 @@ func _test_only_the_rows_read_are_built() -> void:
 				var state = _game(String(c[1]))
 				if cold:
 					Net.forget(state.region_graph)
+				elif not Net.cached(state.region_graph):
+					_fail("%s: the warm case's table is not cached" % name)
 				var job: Dictionary = LineWhatIf.start(state, _loader, state.player(), c[2], every)
 				while not LineWhatIf.done(job):
 					LineWhatIf.run_unit(job)
 				var n := 0
+				var warmed := 0
 				for unit in job["queue"]:
 					if String(unit[0]) == "row" or String(unit[0]) == "warm":
 						n += 1
+					if String(unit[0]) == "warm":
+						warmed += 1
+				if not cold and warmed != 0:
+					_fail("%s: the warm case rebuilt %d base rows: it ran cold" % [name, warmed])
 				built[every] = n
 				answers[every] = job["result"]
 				for step in job.get("steps", []):
