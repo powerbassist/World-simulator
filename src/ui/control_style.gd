@@ -64,7 +64,7 @@ const RingScroll = preload("res://src/ui/ring_scroll.gd")
 static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary, small_px: int, medium: Font) -> void:
 	# G3 S4 (gate T4 on #443): a price -- a row's balance, a change's money -- is the text colour at the bold cut.
 	theme.set_type_variation(STRONG, "Label")  # i18n: ok
-	theme.set_font("font", STRONG, t["bold"])
+	theme.set_font("font", STRONG, t["figures"])  # tabular: figures stand in columns (H1)
 	theme.set_font_size("font_size", STRONG, int(t["base_px"]))
 	theme.set_color("font_color", STRONG, t["text"])
 	for verdict in [[VERDICT_GOOD, "good"], [VERDICT_BAD, "bad"]]:

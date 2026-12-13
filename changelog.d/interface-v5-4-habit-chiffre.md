@@ -1,0 +1,1 @@
+Changed: On the Economy page the month's deficit stands on a plate with its change and its curve, and each figure about people and prices is read against what came before, a threshold or nothing at all, with its unit set smaller.

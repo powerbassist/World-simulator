@@ -21,7 +21,8 @@ const StripReadings = preload("res://src/ui/strip_readings.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Num = preload("res://src/ui/num.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const ControlStyle = preload("res://src/ui/control_style.gd")
+const FigurePlate = preload("res://src/ui/figure_plate.gd")
+const FigureUnit = preload("res://src/ui/figure_unit.gd")
 const ChartLine = preload("res://src/ui/chart_line.gd")
 
 var _failures: Array[String] = []
@@ -75,10 +76,11 @@ func _run() -> void:
 	if _panel.find_children("*", "Control", true, false).filter(
 			func(c: Node) -> bool: return c.get_script() == ChartLine and not c.is_queued_for_deletion() and c._dot == growth).is_empty():
 		_fail("no chart prints the strip's growth '%s' on its dot" % growth)
-	# F7: the deficit is a row, not a second headline figure; the page draws no figure at figure size.
-	for label in _labels(_panel):
-		if label.theme_type_variation in [UiTheme.FIGURE, UiTheme.FIGURE_ALERT, UiTheme.FIGURE_GOOD]:
-			_fail("'%s' is drawn at figure size" % label.text)
+	# H1 (the author's pick, over R1's F7): the deficit is the page's one head figure, on its plate, at figure size.
+	var head_sizes := [UiTheme.FIGURE, UiTheme.FIGURE_ALERT, UiTheme.FIGURE_GOOD]
+	var big := _labels(_panel).filter(func(l: Label) -> bool: return head_sizes.has(String(l.theme_type_variation)))
+	if big.size() != 1:
+		_fail("the page draws %d figures at figure size, not its one head" % big.size())
 	# F8: a short drift note stands on its row's own line.
 	var inflation := _labels(_panel).filter(func(l: Label) -> bool: return l.text == "Inflation")
 	if inflation.is_empty() or inflation[0].get_parent().get_parent().get_child_count() != 1:
@@ -87,29 +89,39 @@ func _run() -> void:
 	# One reading for both (the B10 pin, restored at #418 pass 2): the figure and its word.
 	var money: Dictionary = StripReadings.read("deficit", _state, _loader)
 	var bar: String = String(money["text"])
-	var balance_box = _figure_box(bar)
-	if balance_box == null:
+	var balance: Control = _figure_of(bar)
+	if balance == null:
 		_fail("the panel's budget balance does not print the top bar's '%s'" % bar)
 	else:
-		# The row's name, on the figure's line.
-		var named: String = balance_box.get_child(0).text
-		if not named.to_lower().begins_with(String(money["caption"]).to_lower()) or not named.ends_with("% of GDP"):
-			_fail("the panel's balance is named '%s', not the top bar's '%s'" % [named, money["caption"]])
+		# The plate's name over the figure, and the share of GDP beside it.
+		var said := _labels(_plate_of(balance)).map(func(l: Label) -> String: return l.text)
+		if not said.has(String(money["caption"]).to_upper()) or not said.any(func(t: String) -> bool: return t.ends_with("% of GDP")):
+			_fail("the panel's balance is named %s, not the top bar's '%s' and its share of GDP" % [said, money["caption"]])
 
 	# No headline figure left bare: every LEAD or FIGURE label holding a digit sits
 	# in a box with a caption.
 	for label in _labels(_panel):
 		# A sentence (the growth sheet's lead) is its own caption.
 		if label.theme_type_variation in [UiTheme.FIGURE, UiTheme.LEAD] and _has_digit(label.text) and not label.text.ends_with("."):
-			if _caption(label.get_parent()).is_empty():
+			var box: Node = label.get_parent()
+			if box.get_script() == FigureUnit:
+				box = _plate_of(box).find_children("*", "HBoxContainer", true, false)[0]  # the plate's name line
+			if _caption(box).is_empty():
 				_fail("the headline figure '%s' has no caption" % label.text)
 
 
-func _figure_box(value: String):
-	for label in _labels(_panel):
-		if label.text == value and label.theme_type_variation == ControlStyle.STRONG:
-			return label.get_parent()
+## The figure-and-unit piece that prints `value` whole (figure_unit.gd), or null.
+func _figure_of(value: String) -> Control:
+	for piece in _panel.find_children("*", "HBoxContainer", true, false):
+		if piece.get_script() == FigureUnit and not piece.is_queued_for_deletion() and piece.get_meta("shown") == value:
+			return piece
 	return null
+
+
+func _plate_of(node: Node) -> Node:
+	while node != null and node.get_script() != FigurePlate:
+		node = node.get_parent()
+	return node
 
 
 ## A figure's caption: under it (PanelKit.figure) or over it in small capitals (a tile).
