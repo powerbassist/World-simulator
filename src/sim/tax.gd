@@ -111,3 +111,25 @@ static func gini_policy_offset(ns) -> float:
 		)
 		offset -= float(K.GINI_RATE_BETA[key]) * d_rate
 	return clampf(offset, -K.GINI_POLICY_MAX_PT, K.GINI_POLICY_MAX_PT)
+
+
+## V5.4 S-G1: the Gini a screen shows -- the index plus the policy offset: the one sum
+## Budget's snapshot reports, Unrest's deviation reads and the Economy People row prints
+## (src/ui/economy_rows.gd, still inline until the row is wired to gini_median).
+static func gini_shown(ns) -> float:
+	return float(ns.gini_index) + gini_policy_offset(ns)
+
+
+## V5.4 S-G1: the median of every simulated nation's shown Gini, the player's own
+## included: the held reference the People row tones its Gini against (a figure is GOOD
+## or BAD only against a threshold the player can see). A live read each month, no state
+## and no save field; an even count takes the mean of its two middle figures.
+static func gini_median(state) -> float:
+	var values: Array[float] = []
+	for id in state.nations:
+		values.append(gini_shown(state.nations[id]))
+	if values.is_empty():
+		return 0.0
+	values.sort()
+	var mid: int = floori(values.size() / 2.0)
+	return values[mid] if values.size() % 2 == 1 else (values[mid - 1] + values[mid]) / 2.0
