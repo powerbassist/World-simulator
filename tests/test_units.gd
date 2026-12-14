@@ -58,6 +58,7 @@ func _init() -> void:
 	_test_fill_by_need_starts_with_the_worst()
 	_test_the_preview_reads_units_not_yet_built()
 	_test_a_higher_is_better_figure()
+	_test_the_need_read_before_and_after()
 	_test_the_register_is_saved()
 	_finish()
 
@@ -543,6 +544,38 @@ func _test_a_higher_is_better_figure() -> void:
 		"rows": [{"region": "FR1", "units": 1}]}])
 	if Units.shown_figure(ns, _loader, HOSPITAL, "FR1") <= before:
 		_fail("a built hospital did not raise FR1's beds")
+
+
+## V5.4 C1 (docs/design/v5.4-need-lenses.md): the build sheet's pointer tag reads a region's
+## figure and its gap to the nation today and once N units open, by the very gap band() ranks
+## (gaps()), so the tag and the warning never disagree about who is behind.
+func _test_the_need_read_before_and_after() -> void:
+	var state = _state()
+	var ns = state.player()
+	for type_id in [TYPE, HOSPITAL]:
+		var today: Dictionary = Units.gaps(ns, _loader, type_id)
+		var none: Dictionary = Units.need(ns, _loader, type_id, "FR1", 0)
+		if absf(float(none.get("gap", -9.0)) - float(today["FR1"])) > 1e-12 \
+				or absf(float(none.get("figure", -9.0)) - Units.shown_figure(ns, _loader, type_id, "FR1")) > 1e-12:
+			_fail("%s: the need read today is not gaps() and the shown figure: %s" % [type_id, none])
+		if none.get("figure_after") != none.get("figure") or none.get("gap_after") != none.get("gap"):
+			_fail("%s: N = 0 does not read as today: %s" % [type_id, none])
+		var three: Dictionary = Units.need(ns, _loader, type_id, "FR1", 3)
+		var after: Dictionary = Units.preview(ns, _loader, type_id, {"FR1": 3})
+		var sign := 1.0 if type_id == TYPE else -1.0
+		var want := sign * (float(after["FR1"]) / Units.national_figure(ns, _loader, type_id) - 1.0)
+		if absf(float(three["figure_after"]) - float(after["FR1"])) > 1e-12 or absf(float(three["gap_after"]) - want) > 1e-12:
+			_fail("%s: three units read %s, not the preview's %s (gap %s)" % [type_id, three, after["FR1"], want])
+		if float(three["gap_after"]) >= float(three["gap"]):
+			_fail("%s: three units did not close FR1's gap: %s" % [type_id, three])
+	var beds: Dictionary = Units.need(ns, _loader, HOSPITAL, "FR1", 3)
+	if float(beds["figure_after"]) <= float(beds["figure"]):
+		_fail("three hospitals did not raise FR1's beds: %s" % [beds])
+	var pupils: Dictionary = Units.need(ns, _loader, TYPE, "FR1", 3)
+	if float(pupils["figure_after"]) >= float(pupils["figure"]):
+		_fail("three schools did not lower FR1's pupils per teacher: %s" % [pupils])
+	if Units.need(ns, _loader, "no_such_type", "FR1", 1) != {} or Units.need(ns, _loader, TYPE, "no_such_region", 1) != {}:
+		_fail("an unknown type or region reads a need")
 
 
 func _test_the_register_is_saved() -> void:
