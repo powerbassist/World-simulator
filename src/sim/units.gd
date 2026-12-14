@@ -155,11 +155,27 @@ static func gaps(ns, loader, type_id: String) -> Dictionary:
 	var national := national_figure(ns, loader, type_id)
 	if national == 0.0:
 		return out
-	var sign := 1.0 if String(loader.unit_types[type_id]["figure"]["better"]) == "lower" else -1.0
 	var shown := preview(ns, loader, type_id, {})
 	for id in _buildable(ns, loader, type_id):
-		out[id] = sign * (float(shown[id]) / national - 1.0)
+		out[id] = _gap(loader, type_id, float(shown[id]), national)
 	return out
+
+
+## V5.4 C1 (docs/design/v5.4-need-lenses.md): the build sheet's pointer tag. A region's shown
+## figure and its gap to the nation (gaps()'s, the one band() ranks), today and once `n` units
+## of the type open there, the other regions' netting counted as preview() counts it:
+## {figure, gap, figure_after, gap_after}. The nation's figure does not move with a build (the
+## netting holds it), so both gaps read against the same one. {} where gaps() has no row.
+static func need(ns, loader, type_id: String, region_id: String, n: int) -> Dictionary:
+	if not loader.unit_types.has(type_id) or not _buildable(ns, loader, type_id).has(region_id):
+		return {}
+	var national := national_figure(ns, loader, type_id)
+	if national == 0.0:
+		return {}
+	var now := float(preview(ns, loader, type_id, {})[region_id])
+	var after := float(preview(ns, loader, type_id, {region_id: n} if n > 0 else {})[region_id])
+	return {"figure": now, "gap": _gap(loader, type_id, now, national),
+		"figure_after": after, "gap_after": _gap(loader, type_id, after, national)}
 
 
 ## The regional warning's band (section 9, the parent's ruling on slice C): the nation's
@@ -184,6 +200,13 @@ static func band(ns, loader, type_id: String) -> Dictionary:
 ## The one read the screen and the warning share.
 static func in_band(ns, loader, type_id: String, region_id: String) -> bool:
 	return band(ns, loader, type_id).has(region_id)
+
+
+## How far a figure stands behind the nation's, as a share of it, + when worse whichever way
+## the type's figure is `better`: the one gap gaps(), band() and need() read.
+static func _gap(loader, type_id: String, figure: float, national: float) -> float:
+	var sign := 1.0 if String(loader.unit_types[type_id]["figure"]["better"]) == "lower" else -1.0
+	return sign * (figure / national - 1.0)
 
 
 ## A region's shown figure on a basis: the one formula preview and by need both read.

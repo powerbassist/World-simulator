@@ -115,7 +115,7 @@ static func gini_policy_offset(ns) -> float:
 
 ## V5.4 S-G1: the Gini a screen shows -- the index plus the policy offset: the one sum
 ## Budget's snapshot reports, Unrest's deviation reads and the Economy People row prints
-## (src/ui/economy_rows.gd, still inline until the row is wired to gini_median).
+## (src/ui/economy_rows.gd, read against gini_median).
 static func gini_shown(ns) -> float:
 	return float(ns.gini_index) + gini_policy_offset(ns)
 
