@@ -34,7 +34,7 @@ var _weights: Dictionary = {}
 var _month := -1
 var _covered := false
 ## The pointer on the map, null once it has left: what it reads is answered again on a refresh.
-var _at = null
+var _at: Variant = null
 
 
 func setup(main) -> void:

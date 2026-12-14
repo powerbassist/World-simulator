@@ -286,6 +286,12 @@ func _check_a_draft_is_asked_about() -> void:
 	_card_button("Cancel").pressed.emit()
 	_check(not card.visible and not _station.is_open() and _lines().is_open() and _main._windows.open_ids().is_empty(),
 		"Keep drawing gives the line its map back")
+	# Escape and Cancel both put the card away, so both give the map back.
+	_main._windows.open("energy")
+	_main._energy_panel.order_armed.emit(_action_id())
+	_key(KEY_ESCAPE)
+	_check(not card.visible and not _station.is_open() and _lines().is_open() and _main._windows.open_ids().is_empty(),
+		"Escape on the card gives the line its map back")
 	# A later Escape asks again; dropping then must not open the order that was turned down.
 	_lines().escape()
 	_card_button("Confirm").pressed.emit()

@@ -122,8 +122,10 @@ func _ask(then: Callable) -> void:
 	if _confirm == null:
 		_confirm = ConfirmCard.on_stack(self)
 		_confirm.confirmed.connect(_drop)
-		# Asked from a tab, "Keep drawing" gives the line its map back.
-		(_confirm.find_child("Cancel", true, false) as Button).pressed.connect(func() -> void: _main._windows.close_all())
+		# Asked from a tab, putting the card away (Keep drawing, Escape) gives the line its map back.
+		_confirm.visibility_changed.connect(func() -> void:
+			if not _confirm.visible and _then.is_valid():
+				_main._windows.close_all())
 	_then = then
 	_confirm.ask(tr("Drop this line?"), tr("Drop the line"))
 	(_confirm.find_child("Cancel", true, false) as Button).text = tr("Keep drawing")
