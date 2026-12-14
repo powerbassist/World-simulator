@@ -46,6 +46,10 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line live --zoom 16 --center 5.4 45.4   (Lyon to Chambery, the pointer pricing a free point)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line whole --zoom 16 --center 5.4 45.4   (Lyon, Chambery, Grenoble: ready for the finance bill)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line long --zoom 12 --center 5.4 45.4   (14 points: the rows scroll, the buttons stay)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line two --zoom 3 --center 4.5 46.5   (V5.4 I-S3c: Paris, Bordeaux, Toulouse at high speed, what it changes: two openings)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line computing --zoom 3 --center 4.5 46.5   (the same before the what-if has answered)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line spine --zoom 3 --center 4.5 46.5   (the same with the High-Speed Rail Spine finished)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line many --zoom 3 --center 4.5 46.5   (Paris to Lyon by the south west: six stops, the block scrolls with the cost)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open programmes   (G3 S4 Building in C: no programme building yet)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --inbox-away --open register   (G3 S4 Register in C: the bill's rail open beside it, the programme's dashed place)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --play DEU --open register   (pass 2 T6 on #447: the press in view with the inbox, a second register)
@@ -1052,7 +1056,18 @@ func _stage_draw_line() -> void:
 			node.open()
 			var draft = node.draft
 			var city := func(id: String) -> void: draft.add_city(id)
-			if _draw_line != "start":
+			var national := _draw_line in ["two", "computing", "spine", "many"]
+			if national:
+				draft.set_mode("high_speed")
+				var stops := ["FR1_paris", "FRI_bordeaux", "FRJ_toulouse"]
+				if _draw_line == "many":
+					stops = ["FR1_paris", "FRB_tours", "FRI_bordeaux", "FRJ_toulouse", "FRJ_montpellier",
+						"FRL_marseille", "FRK_lyon"]
+				for id in stops:
+					city.call(id)
+				if _draw_line == "spine":
+					_main._state.player().projects["high_speed_rail"] = {"months_left": 0, "done": true}
+			elif _draw_line != "start":
 				city.call("FRK_lyon")
 				city.call("FRK_chambery")
 			if _draw_line == "whole":
@@ -1069,6 +1084,12 @@ func _stage_draw_line() -> void:
 				while not draft.step(1000000):
 					pass
 				node._tag()
+			node.sheet.refresh()
+			# The what-if runs a unit a frame: all of it here, or none for the computing state.
+			if _draw_line == "computing":
+				node.sheet.set_process(false)
+			else:
+				node.sheet.finish_changes()
 			return
 	push_error("screenshot: --draw-line found no line mode")
 

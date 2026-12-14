@@ -5,7 +5,9 @@ extends PanelContainer
 ## returns, and asks line_mode.gd for everything else; no figure of its own.
 ##
 ## A block the sim cannot fill yet is absent, never empty (words section 4): stations,
-## bridges, what the line changes and the partner's part wait on their sim cards.
+## bridges and the partner's part wait on their sim cards. "What it changes" is the what-if
+## (line_whatif.gd), run one unit a frame: the sheet holds the job and line_whatif_block.gd
+## draws it.
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
@@ -17,6 +19,10 @@ const Region = preload("res://src/core/region.gd")
 const LineLayer = preload("res://src/ui/line_layer.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
 const Trends = preload("res://src/ui/trends.gd")
+const Changes = preload("res://src/ui/line_whatif_block.gd")
+const LineWhatIf = preload("res://src/sim/line_whatif.gd")
+const Lines = preload("res://src/sim/lines.gd")
+const Projects = preload("res://src/sim/projects.gd")
 
 signal mode_picked(id: String)
 signal remove_point(index: int)
@@ -43,6 +49,15 @@ var _state
 var _body: VBoxContainer
 var _rows: ScrollContainer
 var _row_count := 0
+## The what-if's job and the [row, month, feeds] it answers, kept across a rebuild of the sheet.
+var _job: Dictionary = {}
+var _job_key: Array = []
+## The last answer that landed, [result, its key]: shown while only the month differs from the one being asked, so a
+## month turning does not blank the figures of an unchanged line.
+var _landed: Array = []
+var _quote: Dictionary = {}
+var _changes: VBoxContainer
+var _warning: Label
 
 
 func setup(loader, state, line_draft) -> void:
@@ -75,6 +90,7 @@ func refresh() -> void:
 	for child in _body.get_children():
 		_body.remove_child(child)
 		child.queue_free()
+	_changes = null
 	_header()
 	_prompt()
 	_points(at)
@@ -93,10 +109,90 @@ func refresh() -> void:
 	elif not q.is_empty():
 		_cost(q, middle)
 		if draft.ends_in_city():
-			_opening(q, middle)
+			_start_job(row, q)
+			_changes = VBoxContainer.new()
+			_changes.add_theme_constant_override("separation", PanelKit.SECTION_SEPARATION)
+			middle.add_child(_changes)
 	_body.add_child(scroll)
 	scroll.add_child(middle)
 	_foot(row, q, failed)
+	if _changes == null:
+		# No block, no reader: the job stops with it.
+		_job = {}
+		_job_key = []
+		_landed = []
+	_fill_changes()
+
+
+func _process(_delta: float) -> void:
+	if _job.is_empty() or LineWhatIf.done(_job) or not is_visible_in_tree():
+		return
+	LineWhatIf.run_unit(_job)
+	if LineWhatIf.done(_job):
+		_fill_changes()
+
+
+## Every unit at once, for a test and tools/screenshot.gd: the game spreads them a frame apart.
+func finish_changes() -> void:
+	while not _job.is_empty() and not LineWhatIf.done(_job):
+		LineWhatIf.run_unit(_job)
+	_fill_changes()
+
+
+## A new job only when something the answer is read from has moved: a drag's prompt or a
+## refusal rebuilds the sheet and must not start the answer over. Nor may a month turning
+## alone under a job still running: at speed a long line's answer would never land.
+func _start_job(row: Dictionary, q: Dictionary) -> void:
+	var key := [row, _month(), _feeds()]
+	_quote = q
+	if key == _job_key or (not _job_key.is_empty() and key[0] == _job_key[0] and key[2] == _job_key[2]
+			and not LineWhatIf.done(_job)):
+		return
+	_job_key = key
+	_job = LineWhatIf.start(_state, _loader, _state.player(), row)
+
+
+## What else line_whatif.start reads, as far as it tells two answers apart: the nation's line
+## worth, its rail works and the register's lines. No months left: those turn with the month.
+func _feeds() -> Array:
+	var ns = _state.player()
+	var out: Array = [ns.line_worth_pct]
+	for work in Projects.rail_works(ns, _loader):
+		out.append([work["id"], work["done"]])
+	for id in _state.nations:
+		for prog in _state.nations[id].unit_programmes:
+			if Lines.is_line(prog):
+				out.append([prog.get("id", ""), prog.get("sections", []).map(func(s): return s.get("state", ""))])
+	return out
+
+
+func _month() -> int:
+	return int(_state.year) * 12 + int(_state.month) - 1
+
+
+## The block and the line above the main action, alone: a whole rebuild here would drop the
+## keyboard's place and the scroll.
+func _fill_changes() -> void:
+	if _changes == null or _job.is_empty():
+		return
+	for child in _changes.get_children():
+		_changes.remove_child(child)
+		child.queue_free()
+	if LineWhatIf.done(_job):
+		_landed = [_job["result"], _job_key]
+	var same: bool = not _landed.is_empty() and _landed[1][0] == _job_key[0] and _landed[1][2] == _job_key[2]
+	var answer: Dictionary = _landed[0] if same else {}
+	# The player's own vote, as the time bar's "Next vote" reads it.
+	var vote := Trends.vote_date(_state.player())
+	# The month the answer's job was started in: its figures are that month's.
+	var ctx := {"loader": _loader, "draft": draft, "quote": _quote, "answer": answer,
+		"month": _landed[1][1] if same else _job_key[1],
+		"vote": vote.x * 12 + vote.y - 1, "other_worth": float(_state.player().line_worth_pct)}
+	Changes.fill(_changes, ctx)
+	var said := Changes.warning(ctx)
+	if said != "" and is_instance_valid(_warning) and _warning.text == "":
+		_warning.text = said  # i18n: row-ok line_whatif_block.gd already shown text
+		_warning.visible = true
 
 
 func _header() -> void:
@@ -216,7 +312,7 @@ func _route(row: Dictionary, failed: int) -> void:
 	for c in km:
 		total += float(km[c])
 	PanelKit.heading(_body, tr("Route"))
-	PanelKit.plain_line(_body, tr("%s km") % Num.f(total, 0), PanelKit.Tone.PLAIN)
+	PanelKit.figure_unit(_body, tr("%s km") % Num.f(total, 0))
 	var bar := Control.new()
 	bar.custom_minimum_size.y = 8
 	bar.draw.connect(func() -> void:
@@ -250,9 +346,7 @@ func _pending() -> void:
 ## The figure fixed above, its items in the scroll (words 4: the figure stays in view).
 func _cost(q: Dictionary, items: VBoxContainer) -> void:
 	PanelKit.heading(_body, tr("Cost"))
-	var figure := PanelKit.plain_line(_body, EffectsStrip.euros_text(float(q["estimate_eur"]) / 1e9), PanelKit.Tone.PLAIN)
-	figure.theme_type_variation = UiTheme.FIGURE
-	figure.set_meta("cost_total", true)
+	PanelKit.figure_unit(_body, EffectsStrip.euros_text(float(q["estimate_eur"]) / 1e9), true).set_meta("cost_total", true)
 	var open_km := 0.0
 	var open_eur := 0
 	# One row a region for its tunnels: a mountain line has dozens, and the Opening block
@@ -301,37 +395,13 @@ func _tunnel_words(t: Dictionary, region: String) -> String:
 
 
 func _item(into: VBoxContainer, what: String, eur: int) -> void:
-	var line := PanelKit.row(into, what, EffectsStrip.euros_text(eur / 1e9), PanelKit.Tone.PLAIN, 0.0)
-	var key := line.get_child(0) as Label
-	key.autowrap_mode = TextServer.AUTOWRAP_WORD
-	(line.get_child(1) as Label).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	into.add_child(line)
+	var key := PanelKit.plain_line(line, what, PanelKit.Tone.PLAIN)
+	key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	PanelKit.figure_unit(line, EffectsStrip.euros_text(eur / 1e9)).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	line.set_meta("cost_item", eur)
-
-
-func _opening(q: Dictionary, into: VBoxContainer) -> void:
-	var sections: Array = q["sections"]
-	PanelKit.heading(into, tr("Opening"))
-	PanelKit.plain_line(into, tr("The works advance from %s.") % String(draft.city(sections[0]["from"]).city_name), PanelKit.Tone.DIM)
-	# The player's own vote, as the time bar's "Next vote" reads it.
-	var vote := Trends.vote_date(_state.player())
-	var election := vote.x * 12 + vote.y - 1
-	for section in sections:
-		var from = draft.city(section["from"])
-		var to = draft.city(section["to"])
-		var month := int(_state.year) * 12 + int(_state.month) - 1 + int(section["build_months"])
-		var year := str(month / 12)
-		var inside: String = draft.region_of_city(section["from"])
-		var text := ""
-		# The path may swing into a neighbour between two cities of one region. A line wholly
-		# in one region says it once, above the main action.
-		if _one_region(q) == "" and inside != "" and section["km_region"].keys() == [inside] \
-				and inside == draft.region_of_city(section["to"]):
-			text = tr("%s – %s opens in %s. Both ends are in %s, so no trip between regions changes.") % [from.city_name, to.city_name, year, _region_name(inside)]
-		elif month < election:
-			text = tr("%s – %s opens in %s, before the election.") % [from.city_name, to.city_name, year]
-		else:
-			text = tr("%s – %s opens in %s, after the election.") % [from.city_name, to.city_name, year]
-		PanelKit.plain_line(into, text, PanelKit.Tone.PLAIN).set_meta("opening", true)
 
 
 ## One line above the main action, the first that applies (words 3.8), then the buttons.
@@ -345,11 +415,10 @@ func _foot(row: Dictionary, q: Dictionary, failed: int) -> void:
 		warning = ""  # the empty sheet is the prompt and the rule alone (words 4)
 	elif not draft.ends_in_city():
 		warning = tr("The line must end in a city. Click a ringed city.")
-	elif _one_region(q) != "":
-		warning = tr("This line stays inside %s: no trip between regions gets faster. The works still bring jobs.") \
-			% _region_name(_one_region(q))
-	if warning != "":
-		PanelKit.plain_line(_body, warning, PanelKit.Tone.PLAIN).set_meta("warning", true)
+	# Held even when empty: the what-if's own warning lands in it later.
+	_warning = PanelKit.plain_line(_body, warning, PanelKit.Tone.PLAIN)
+	_warning.visible = warning != ""
+	_warning.set_meta("warning", true)
 	var buttons := PanelKit.buttons(_body)
 	var add := PanelKit.button(tr("Add to the finance bill"), PanelKit.Size.L, PanelKit.BTN_H_MAIN)
 	add.theme_type_variation = UiTheme.PRIMARY
@@ -363,11 +432,3 @@ func _foot(row: Dictionary, q: Dictionary, failed: int) -> void:
 	if refusal != "":
 		PanelKit.plain_line(_body, refusal, PanelKit.Tone.BAD).set_meta("refusal", true)
 
-
-## The one region the quoted line runs through, "" for none or several: read from its path,
-## never from its points.
-func _one_region(q: Dictionary) -> String:
-	var through := {}
-	for section in q.get("sections", []):
-		through.merge(section["km_region"])
-	return String(through.keys()[0]) if through.size() == 1 else ""

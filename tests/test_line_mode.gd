@@ -7,6 +7,7 @@ extends SceneTree
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const Region = preload("res://src/core/region.gd")
+const LineWhatIf = preload("res://src/sim/line_whatif.gd")
 const LK = preload("res://src/sim/lines_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 const LineDraft = preload("res://src/ui/line_draft.gd")
@@ -99,17 +100,19 @@ func _process(_delta: float) -> bool:
 				items += int(node.get_meta("cost_item", 0))
 			var quote: Dictionary = _lines.sheet.quote(_lines.draft.row())
 			_check(items > 0 and items == int(quote["estimate_eur"]), "the items sum to the figure: %d, %s" % [items, quote.get("estimate_eur")])
-			_check(_labels("opening").size() == 1 and String(_labels("opening")[0]).begins_with("Lyon – Grenoble opens in "),
-				"the one section says when it opens: %s" % [_labels("opening")])
+			_check(_labels("opening") == ["Lyon – Grenoble"], "the one section has its row: %s" % [_labels("opening")])
 			# Opens in 2028, after the run-off the time bar shows (not the Assembly's later date).
-			_check(String(_labels("opening")[0]).ends_with(", after the election."),
-				"judged against the player's own vote: %s" % [_labels("opening")])
-			_check(not String(_labels("opening")[0]).contains("Both ends are in"),
-				"a line wholly in one region says so once, not at each section: %s" % [_labels("opening")])
+			_check(String(_labels("when")[0]).ends_with(", after the election"),
+				"judged against the player's own vote: %s" % [_labels("when")])
+			_check(_labels("warning").is_empty(), "no warning before the answer: %s" % [_labels("warning")])
 			_add = add
 			_hover("FRA", "Marseille")
 		10:
-			_check(_button("add_to_bill", _lines.sheet) == _add, "the pointer's line leaves the sheet alone")
+			# The what-if runs a unit a frame: every unit here, the frames are test_line_sheet's to stage.
+			_lines.sheet.finish_changes()
+			_check(_labels("warning").size() == 1 and String(_labels("warning")[0]).begins_with("Every stop of this line is in "),
+				"a line wholly in one region says why it changes no trip: %s" % [_labels("warning")])
+			_check(_button("add_to_bill", _lines.sheet) == _add, "the answer lands without rebuilding the sheet")
 			_check(_lines.layer.tag_text().size() > 1, "and says what the click would add: %s" % [_lines.layer.tag_text()])
 			_main._windows.open("region")
 		11:
@@ -181,12 +184,54 @@ func _process(_delta: float) -> bool:
 			_lines.draft.add_point(Vector2(6.26, 45.0))
 			_lines.draft.add_city(_city("FRA", "Chambéry").id)
 		33:
+			# A month turning under a running job keeps it; under a landed one, another starts.
+			var running: Dictionary = _lines.sheet._job
+			_main._state.month += 1
+			_lines.sheet.refresh()
+			_check(is_same(_lines.sheet._job, running), "a month does not restart a job still running")
+			_lines.sheet.finish_changes()
+			var shown := _block()
+			_lines.sheet.refresh()
+			_check(not is_same(_lines.sheet._job, running), "a landed answer is asked again for another month")
+			_check(_block() == shown, "and stays shown meanwhile: %s, then %s" % [shown, _block()])
+			_lines.sheet.finish_changes()
+			_main._state.month -= 1
+			_lines.sheet.refresh()
+			_lines.sheet.finish_changes()
 			var quote: Dictionary = _lines.sheet.quote(_lines.draft.row())
 			_check(_lines.draft.points.all(func(p): return p["region"] == _lines.draft.points[0]["region"])
 				and quote["sections"][0]["km_region"].size() == 2, "premise: one region's points, a path in two")
-			_check(_labels("warning").is_empty(), "no claim to stay inside it: %s" % [_labels("warning")])
-			_check(_labels("opening").size() == 1 and not String(_labels("opening")[0]).contains("Both ends are in"),
-				"nor that no trip changes: %s" % [_labels("opening")])
+			# The stops are what decide it, never the path: both are in one region.
+			_check(_labels("warning").size() == 1 and String(_labels("warning")[0]).begins_with("Every stop of this line is in "),
+				"a track that swings out still stops in one region: %s" % [_labels("warning")])
+			# Anything that feeds the answer asks for another; a warning already there is left alone.
+			var held: Dictionary = _lines.sheet._job
+			_lines.sheet.refresh()
+			_check(is_same(_lines.sheet._job, held), "nothing moved: the answer is kept")
+			_main._state.player().line_worth_pct += 0.01
+			_lines.sheet.refresh()
+			_check(not is_same(_lines.sheet._job, held), "the nation's line worth asks again")
+			held = _lines.sheet._job
+			_main._state.player().projects["high_speed_rail"] = {"months_left": 0, "done": true}
+			_lines.sheet.refresh()
+			_check(not is_same(_lines.sheet._job, held), "a rail work finishing asks again")
+			held = _lines.sheet._job
+			_main._state.player().unit_programmes.append({"id": "t", "kind": LK.KIND_LINE, "type": "rail", "sections": []})
+			_lines.sheet.refresh()
+			_check(not is_same(_lines.sheet._job, held), "another line in the register asks again")
+			_main._state.player().unit_programmes.pop_back()
+			_main._state.player().projects.erase("high_speed_rail")
+			_main._state.player().line_worth_pct -= 0.01
+			_lines.sheet.refresh()
+			_lines.sheet._warning.text = "held"
+			_lines.sheet.finish_changes()
+			_check(_lines.sheet._warning.text == "held", "the what-if does not write over a warning")
+			_lines.draft.remove(_lines.draft.points.size() - 1)
+			_lines.sheet.refresh()
+			_check(_lines.sheet._job.is_empty(), "a line no longer ending in a city drops its job")
+			_lines.close()
+			_lines.open()
+			_figures_stay_and_go()
 			_lines.close()
 			_lines.open()
 		35:
@@ -342,6 +387,58 @@ func _screen_of(nation: String, city_name: String) -> Vector2:
 	return _main._map_view.lonlat_to_screen(lonlat.x, lonlat.y)
 
 
+## Two regions, so the block has figures. They land through the frames' own units, stay over a month turn and go when
+## what they answer moves.
+func _figures_stay_and_go() -> void:
+	_lines.draft.add_city(_city("FRA", "Lyon").id)
+	_lines.draft.add_city(_city("FRA", "Marseille").id)
+	while not _lines.draft.step(1000000):
+		pass
+	_lines.sheet.refresh()
+	# Bounded: a sheet with no job or out of view would otherwise spin for ever.
+	for unit in 2000:
+		if _lines.sheet._job.is_empty() or LineWhatIf.done(_lines.sheet._job):
+			break
+		_lines.sheet._process(0.0)
+	var shown := _block()
+	_check(shown.has("GROWTH FROM YOUR LINES, A YEAR") and not shown.has("Working out…"),
+		"the figures land a unit a frame: %s" % [shown])
+	_main._state.month += 1
+	_lines.sheet.refresh()
+	_check(not LineWhatIf.done(_lines.sheet._job) and _block() == shown,
+		"a month turn on an unchanged line keeps the figures: %s" % [_block()])
+	_main._state.month -= 1
+	_main._state.player().line_worth_pct += 0.01
+	_lines.sheet.refresh()
+	_check(_block().has("Working out…"), "what the answer reads moving takes the figures down: %s" % [_block()])
+	_main._state.player().line_worth_pct -= 0.01
+	_lines.sheet.refresh()
+	_lines.sheet.finish_changes()
+	_lines.sheet._job["result"] = {"ok": false, "refusal": "x"}
+	_lines.sheet._fill_changes()
+	_check(_block().has("What the line changes could not be worked out."), "a refused answer is said: %s" % [_block()])
+	var held: Dictionary = _lines.sheet._job
+	_lines.draft.add_city(_city("FRA", "Paris").id)
+	while not _lines.draft.step(1000000):
+		pass
+	_lines.sheet.refresh()
+	_check(not is_same(_lines.sheet._job, held) and _block().has("Working out…"),
+		"another stop asks again, with nothing of the old line shown: %s" % [_block()])
+	var line := {"id": "t", "kind": LK.KIND_LINE, "type": "rail", "sections": [{"state": "building"}]}
+	_main._state.player().unit_programmes.append(line)
+	var feeds: Array = _lines.sheet._feeds()
+	line["sections"][0]["state"] = "done"
+	_check(_lines.sheet._feeds() != feeds, "a section of another line opening asks again")
+	_main._state.player().unit_programmes.pop_back()
+
+
+## The what-if block's texts, in order.
+func _block() -> Array:
+	return _lines.sheet._changes.find_children("*", "Control", true, false).filter(
+		func(n): return not n.is_queued_for_deletion() and (n is Label or n is RichTextLabel or n.has_meta("shown"))).map(
+		func(n): return n.get_meta("shown") if n.has_meta("shown") else n.get_parsed_text() if n is RichTextLabel else n.text)
+
+
 func _sheet_says(text: String) -> bool:
 	return _lines.sheet.find_children("*", "Label", true, false).any(
 		func(n): return n.text == text and not n.is_queued_for_deletion())
@@ -356,7 +453,7 @@ func _button(meta: String, under: Node) -> Button:
 
 func _labels(meta: String) -> Array:
 	return _lines.sheet.find_children("*", "Label", true, false).filter(
-		func(n): return n.has_meta(meta) and not n.is_queued_for_deletion()).map(func(n): return n.text)
+		func(n): return n.has_meta(meta) and n.visible and not n.is_queued_for_deletion()).map(func(n): return n.text)
 
 
 func _check(ok: bool, what: String) -> void:
