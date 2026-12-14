@@ -182,8 +182,15 @@ func _process(_delta: float) -> bool:
 			_main._hud.sidebar.navigate.emit("economy")
 		17:
 			_check(_mode.is_open() and not _mode.sheet.visible and _main._stack.top() < ScreenStack.PLACEMENT, "it waits behind a tab")
-			_main._hud.sidebar.navigate.emit(_main._hud.sidebar.INBOX)
+			_check(_node("in_bill") != null, "premise: the bill holds units here")
+			_main._state.player().tabled_bill = {}
+			_main._windows.close_all()
+		18:
+			_check(_mode.sheet.visible and _node("in_bill") == null, "uncovered, the sheet reads the bill again")
+			_main._windows.open("economy")
 		19:
+			_main._hud.sidebar.navigate.emit(_main._hud.sidebar.INBOX)
+		21:
 			_check_closed("the Inbox entry")
 			_finish()
 			return true
