@@ -395,7 +395,10 @@ func _figures_stay_and_go() -> void:
 	while not _lines.draft.step(1000000):
 		pass
 	_lines.sheet.refresh()
-	while not LineWhatIf.done(_lines.sheet._job):
+	# Bounded: a sheet with no job or out of view would otherwise spin for ever.
+	for unit in 2000:
+		if _lines.sheet._job.is_empty() or LineWhatIf.done(_lines.sheet._job):
+			break
 		_lines.sheet._process(0.0)
 	var shown := _block()
 	_check(shown.has("GROWTH FROM YOUR LINES, A YEAR") and not shown.has("Working out…"),
