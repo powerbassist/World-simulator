@@ -4,10 +4,10 @@ extends RefCounted
 ## (need_lens.gd). Every region that holds the type, worst first, beside the tinted map: its figure,
 ## how far behind the nation it stands, and what the player can do about it. The list sorts; it never
 ## picks (the spec's section 3): the most behind region and a bigger one a little behind are both fair.
-##   a marked region (the warning's band)  its glyph, and Build here (the register on that type);
+##   a marked region (the warning's band)  its glyph, and Build here (the build sheet on that type);
 ##   a build under way                      the year it opens, in the place of Build here;
 ##   the open region                        Build here too, so a region the band left out can be built in.
-## The cost is the register's to show, not the lens's.
+## The cost is the build sheet's to show, not the lens's.
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")

@@ -63,7 +63,7 @@ static func build(panel, box: Control, ns, region, regions: Array, access: Dicti
 		PanelKit.heading(box, Strings.t("Happening here"))
 		for text in happening:
 			PanelKit.plain_line(box, text, PanelKit.Tone.PLAIN)
-	# V5.3 c' slice 1: the register's door (section 9, row 0's "Build here").
+	# The door into the build sheet (unit_build_mode.gd), "Build here".
 	var buildable: bool = panel.open_register.is_valid() and RegisterPanel.can_build_in(panel._loader, ns.id, String(region.id))
 	var doors: Control = PanelKit.buttons(box) if buildable or panel.open_line.is_valid() else null
 	if buildable:

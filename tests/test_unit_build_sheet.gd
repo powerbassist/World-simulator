@@ -1,0 +1,328 @@
+extends SceneTree
+
+## V5.4 build model step 4: "Build here" for hospitals and schools opens the build sheet with
+## the map free, and tables in the finance bill what the register would. Driven a frame at a time.
+
+const ScreenStack = preload("res://src/ui/screen_stack.gd")
+const MapRegions = preload("res://src/ui/map_regions.gd")
+const FinanceRows = preload("res://src/sim/finance_rows.gd")
+const Units = preload("res://src/sim/units.gd")
+const RegisterPanel = preload("res://src/ui/register_panel.gd")
+
+var _failures: Array[String] = []
+var _main
+var _frame := 0
+var _mode: Node
+var _home := ""
+var _other := ""
+var _quote: Dictionary = {}
+
+
+func _init() -> void:
+	_main = load("res://src/ui/main.tscn").instantiate()
+	root.add_child(_main)
+
+
+func _process(_delta: float) -> bool:
+	_frame += 1
+	match _frame:
+		3:
+			_mode = _main.get_node("UnitBuildMode")
+			_home = _region("Lyon")
+			_other = _region("Paris")
+			_main._windows.open("region")
+			_main._windows.content("region").open_region_at(_home)
+		5:
+			_door().pressed.emit()
+		7:
+			_check(_mode.is_open(), "Build here opens the build sheet")
+			_check(_main._windows.open_ids().is_empty() and not _main._hud.inbox.visible, "the map is free, the register closed, the sheet in the inbox's place")
+			_check(_main._stack.top() == ScreenStack.PLACEMENT and _main._map_view.is_placing(), "on the placement rank")
+			_check(_mode.region_id == _home and _mode.count == 1 and _mode.type_id != "", "on that region, one unit: %s %d" % [_mode.region_id, _mode.count])
+			_check(_mode.overlay.selected == _home, "the region is ringed")
+			for meta in ["place", "opening", "estimate", "range", "odds", "now", "after"]:
+				_check(_node(meta) != null, "the sheet shows %s" % meta)
+			_frame_on("Lyon")
+		9:
+			_hover("ITA", "Turin")
+			_check(_mode.layer.tag_text() == ["Not in France."], "foreign ground answers: %s" % [_mode.layer.tag_text()])
+			_click("ITA", "Turin")
+			_check(_mode.is_open() and _mode.region_id == _home and _order_button() != null and not _order_button().disabled,
+				"a refused click moves nothing and uses nothing up")
+			_hover("FRA", "Lyon")
+			_check(_mode.layer.tag_text().size() == 2 and _mode.layer.tag_text()[1] == "The programme is here.", "at home: %s" % [_mode.layer.tag_text()])
+			_hover("FRA", "Paris")
+			_check(_mode.layer.tag_text().size() == 2 and _mode.layer.tag_text()[1] == "Click to move it here.", "elsewhere: %s" % [_mode.layer.tag_text()])
+			_click("FRA", "Paris")
+			_check(_mode.region_id == _other and _mode.overlay.selected == _other, "a click moves the programme")
+			_click("FRA", "Lyon")
+			_plus().grab_focus()
+			_step(1)
+		11:
+			_check(_mode.count == 2, "+ adds a unit")
+			_check(_main.get_viewport().gui_get_focus_owner() == _plus(), "and the rebuilt + keeps the keyboard")
+			# The sheet's figures are the register's own quote for the same order.
+			var register = _main._windows.content("register")
+			register.open_for_type(_mode.type_id, _home)
+			register.place(_home, 2)
+			_quote = register._quote(_main._state.player())
+			_check(not _quote.is_empty() and _mode.sheet.quote["estimate_eur_m"] == _quote["estimate_eur_m"] and _mode.sheet.quote["odds"] == _quote["odds"],
+				"the sheet quotes what the register would: %s / %s" % [_mode.sheet.quote, _quote])
+			var now: float = _mode.sheet.now
+			_check(_mode.sheet.after != now, "the figure once it opens differs from today's")
+			_check(is_equal_approx(_mode.sheet.after, float(Units.preview(_main._state.player(), _main._loader, _mode.type_id, {_home: 2})[_home])),
+				"and is the sim's preview")
+		12:
+			# QA on #593: a mouse click leaves no keyboard on the rebuilt "+", so Space is the clock's alone.
+			_main.get_viewport().gui_release_focus()
+			_mouse_click(_plus())
+			_check(_mode.count == 3, "premise: a real click on + adds a unit: %d" % _mode.count)
+			_main._holds.release("programme")
+			var paused: bool = _main._clock.paused
+			_key_through_the_viewport(KEY_SPACE)
+			_check(_mode.count == 3 and _main._clock.paused != paused, "after a click Space is the clock alone: %d units, paused %s" % [_mode.count, _main._clock.paused])
+			_key_through_the_viewport(KEY_SPACE)
+			_step(-1)
+			_order_button().pressed.emit()
+		14:
+			_check(_held() == [{"region": _home, "units": 2}], "the bill holds the programme: %s" % [_held()])
+			_check_closed("a tabled programme")
+			_mode.open_units(_type_held(), _home)
+			_step(1)
+		16:
+			_check(_order_button().disabled and _says("refusal").contains("already"), "the same programme again is greyed, with why: '%s'" % _says("refusal"))
+			# A refused order closes nothing and leaves the bill as it was.
+			# (A law holds the slot, so the bill itself refuses; the greyed button cannot be pressed.)
+			var ns = _main._state.player()
+			var bill: Dictionary = ns.tabled_bill
+			var law := {"law_id": String(_main._loader.laws[0].id), "referendum": false, "vote_year": 2026, "vote_month": 1, "vote_day": 31}
+			ns.tabled_bill = law.duplicate()
+			_mode.order()
+			_check(_mode.is_open() and _says("refusal") != "" and ns.tabled_bill == law,
+				"a refused order keeps the sheet and the bill: '%s' %s" % [_says("refusal"), ns.tabled_bill])
+			ns.tabled_bill = bill
+			_key(KEY_ESCAPE)
+			_check_closed("Escape")
+			_mode.open_units(_type_held(), _home, 3)
+			_check(_mode.sheet.warning_month == 3, "premise: opened from a warning")
+			_click("FRA", "Paris")
+			_check(_mode.sheet.warning_month == -1 and _node("leave") == null, "moving to another region drops the warning's line")
+			_click("FRA", "Lyon")
+			_mode.sheet.kind_picked.emit(_mode.type_id)
+			_check(_mode.sheet.warning_month == 3 and _node("leave") != null, "back on the warned region, and its own pill, the warning still shows")
+			_mode.close()
+			_mode.open_units("", _home)
+			# The regions furthest behind and furthest ahead read so, in the lens's direction.
+			var gaps: Dictionary = Units.gaps(_main._state.player(), _main._loader, _mode.type_id)
+			var ids: Array = gaps.keys()
+			ids.sort_custom(func(a, b): return gaps[a] > gaps[b])
+			for pair in [[ids.front(), "behind the nation"], [ids.back(), "ahead of the nation"]]:
+				_mode.region_id = String(pair[0])
+				_mode._refresh()
+				var words := " ".join(_node("now").find_children("*", "Label", true, false).map(func(l): return l.text))
+				_check(words.contains(pair[1]), "Here today on %s says '%s', not '%s'" % [pair[0], words, pair[1]])
+			_mode.region_id = _home
+			_mode._refresh()
+			# An empty quote draws the place and no price, without an error.
+			_mode.sheet.quote = {}
+			_mode.sheet.refresh()
+			_check(_node("estimate") == null and _node("now") != null, "no quote, no cost block")
+			# The ceiling and the floor: the button goes off and the keyboard stays on the sheet.
+			_mode.count = RegisterPanel.COUNT_MAX - 1
+			_mode._refresh()
+			_plus().grab_focus()
+			_step(1)
+			_check(_plus().disabled, "+ is off at the programme's ceiling")
+			_check(_focused_step() == -1, "the keyboard moves to - when + goes off: %d" % _focused_step())
+			_mode.count = 2
+			_mode._refresh()
+			_minus().grab_focus()
+			_step(-1)
+			_check(_focused_step() == 1, "the keyboard moves to + when - goes off: %d" % _focused_step())
+			# A region holding no type leaves nothing of the last one behind.
+			var home: String = _mode.region_id
+			_mode.sheet.refusal = "stale"
+			_mode.region_id = "nowhere"
+			_mode._refresh()
+			_check(_mode.sheet.refusal == "" and _mode.sheet.quote.is_empty() and _node("refusal") == null, "an empty sheet says nothing of the last one")
+			_mode.region_id = home
+			_mode.close()
+			_mode.open_units("", _home)
+			_mode.sheet.cancel_pressed.emit()
+			_check_closed("Cancel")
+			# One placement at a time: a station closes it, and it closes a station.
+			_mode.open_units("", _home)
+			_main._station.open(String(_main._loader.energy_actions[0].id))
+			_check(not _mode.is_open() and _main._station.is_open(), "an order for a station closes the build sheet")
+			_mode.open_units("", _home)
+			_check(_mode.is_open() and not _main._station.is_open(), "and Build here closes the station sheet")
+			_main.get_node("LineMode").open()
+			_check(not _mode.is_open(), "a new line closes it too")
+			_main.get_node("LineMode").close()
+			_mode.open_units("", _home)
+			_main._hud.sidebar.navigate.emit("economy")
+		17:
+			_check(_mode.is_open() and not _mode.sheet.visible and _main._stack.top() < ScreenStack.PLACEMENT, "it waits behind a tab")
+			_main._hud.sidebar.navigate.emit(_main._hud.sidebar.INBOX)
+		19:
+			_check_closed("the Inbox entry")
+			_finish()
+			return true
+	return false
+
+
+func _check_closed(after: String) -> void:
+	var overlays: Array = _main._map_view.get_children().filter(func(c): return c.get_script() == MapRegions)
+	_check(not _mode.is_open() and overlays.size() == 1 and not _main._map_view.is_placing() and _main._stack.top() < ScreenStack.PLACEMENT,
+		"%s clears the sheet, the ring and the rank" % after)
+
+
+func _held() -> Array:
+	var rows: Array = (_main._state.player().tabled_bill.get("finance", {}) as Dictionary).get(FinanceRows.UNITS, [])
+	return [] if rows.is_empty() else rows[0]["rows"]
+
+
+func _type_held() -> String:
+	return String(_main._state.player().tabled_bill["finance"][FinanceRows.UNITS][0]["type"])
+
+
+func _region(city_name: String) -> String:
+	for region in _main._loader.regions["FRA"]:
+		for city in region.cities:
+			if String(city.city_name) == city_name:
+				return String(region.id)
+	_fail("no city %s" % city_name)
+	return ""
+
+
+func _door() -> Button:
+	for node in _main._windows.content("region").find_children("*", "Button", true, false):
+		if node.has_meta("register_door") and not node.is_queued_for_deletion():
+			return node
+	_fail("the region sheet has no Build here")
+	return Button.new()
+
+
+func _node(meta: String) -> Node:
+	for node in _mode.sheet.find_children("*", "", true, false):
+		if node.has_meta(meta) and not node.is_queued_for_deletion():
+			return node
+	return null
+
+
+func _says(meta: String) -> String:
+	var node := _node(meta)
+	return node.text if node is Label else ""
+
+
+func _order_button() -> Button:
+	return _node("order") as Button
+
+
+func _step(by: int) -> void:
+	for node in _mode.sheet.find_children("*", "Button", true, false):
+		if not node.is_queued_for_deletion() and int(node.get_meta("step", 0)) == by:
+			node.pressed.emit()
+			return
+	_fail("no step button %d" % by)
+
+
+func _plus() -> Button:
+	return _stepper(1)
+
+
+func _minus() -> Button:
+	return _stepper(-1)
+
+
+func _stepper(by: int) -> Button:
+	for node in _mode.sheet.find_children("*", "Button", true, false):
+		if not node.is_queued_for_deletion() and int(node.get_meta("step", 0)) == by:
+			return node
+	_fail("no step button %d" % by)
+	return Button.new()
+
+
+func _focused_step() -> int:
+	var focused: Control = _main.get_viewport().gui_get_focus_owner()
+	return 0 if focused == null else int(focused.get_meta("step", 0))
+
+
+func _lonlat(nation: String, city_name: String) -> Vector2:
+	for region in _main._loader.regions[nation]:
+		for city in region.cities:
+			if String(city.city_name) == city_name:
+				return city.lonlat
+	_fail("no city %s" % city_name)
+	return Vector2.ZERO
+
+
+func _screen(nation: String, city_name: String) -> Vector2:
+	var at := _lonlat(nation, city_name)
+	return _main._map_view.lonlat_to_screen(at.x, at.y)
+
+
+func _frame_on(city_name: String) -> void:
+	var map = _main._map_view
+	map.zoom_by(5.0 / map._zoom, _screen("FRA", city_name))
+	map.pan_by(Vector2(map.size.x * 0.4, map.size.y * 0.5) - _screen("FRA", city_name))
+
+
+func _hover(nation: String, city_name: String) -> void:
+	var move := InputEventMouseMotion.new()
+	move.position = _screen(nation, city_name)
+	_mode.layer._gui_input(move)
+
+
+func _click(nation: String, city_name: String) -> void:
+	_hover(nation, city_name)
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = _screen(nation, city_name)
+		_mode.layer._gui_input(click)
+
+
+func _mouse_click(button: Button) -> void:
+	var point: Vector2 = button.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = point
+		click.global_position = point
+		_main.get_viewport().push_input(click, true)
+
+
+func _key_through_the_viewport(keycode: Key) -> void:
+	for pressed in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = keycode
+		key.physical_keycode = keycode
+		key.pressed = pressed
+		_main.get_viewport().push_input(key, true)
+
+
+func _key(keycode: Key) -> void:
+	var key := InputEventKey.new()
+	key.keycode = keycode
+	key.physical_keycode = keycode
+	key.pressed = true
+	_main._unhandled_input(key)
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_fail(what)
+
+
+func _fail(message: String) -> void:
+	_failures.append(message)
+
+
+func _finish() -> void:
+	for f in _failures:
+		printerr("FAIL: ", f)
+	print("test_unit_build_sheet: %s" % ("ok" if _failures.is_empty() else "%d failures" % _failures.size()))
+	quit(0 if _failures.is_empty() else 1)

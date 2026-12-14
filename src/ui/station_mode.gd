@@ -45,11 +45,17 @@ func is_open() -> bool:
 
 
 func open(action_id: String) -> void:
+	_close_build()
+	_picked = action_id
+	_show()
+
+
+## The placement's screen, shared with unit_build_mode.gd: the map free, the sheet on the right.
+func _show() -> void:
 	var lines = _main.get_node_or_null("LineMode")
 	if lines != null:
 		lines.close()
 	_main._windows.close_all()
-	_picked = action_id
 	if not is_open():
 		overlay = MapRegions.new()
 		overlay.fill_alpha = StationTint.ALPHA
@@ -62,7 +68,7 @@ func open(action_id: String) -> void:
 		layer = StationLayer.new()
 		layer.setup(_main._map_view, null)
 		_main._map_view.add_child(layer)
-		sheet = StationSheet.new()
+		sheet = _make_sheet()
 		sheet.setup(_main._loader, _main._state)
 		var area: Control = _main._hud.inbox.get_parent()
 		area.add_child(sheet)
@@ -76,7 +82,21 @@ func open(action_id: String) -> void:
 	_refresh()
 
 
+func _make_sheet() -> PanelContainer:
+	return StationSheet.new()
+
+
+## The unit build sheet (unit_build_mode.gd) holds the same rank and place: closing the station
+## closes it too, so every "close the station" site (main.gd, programme_file.gd, line_mode.gd)
+## closes both.
+func _close_build() -> void:
+	var build: Node = _main.get_node_or_null("UnitBuildMode")
+	if build != null and build != self:
+		build.close()
+
+
 func close() -> void:
+	_close_build()
 	if not is_open():
 		return
 	for node in [overlay, layer, sheet]:

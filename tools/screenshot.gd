@@ -119,6 +119,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --lens-building --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --lens-warning --open region
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --build-here pin --open region --zoom 5 --center 2.5 46.5   (the build sheet, the pointer on Paris; "abroad": on Turin)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --b7-cards
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --b7-lapse
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --compose
@@ -804,6 +805,8 @@ var _region_sheet := ""
 ## --lens-building (with --region-sheet unit:<type>): a programme of that type building in the lens's
 ## worst region, so the frame shows the hatch and the opening year (V5.4 A1).
 var _lens_building := false
+## --build-here <pin|abroad> (with --region-sheet and --open region): the build sheet, see _stage_build_here().
+var _build_here := ""
 ## --lens-warning (with --region-sheet unit:<type>): the regional warning's card waiting for the open region, so the list
 ## shows "Leave it" under the open row beside "Build here" (V5.4 A1).
 var _lens_warning := false
@@ -1104,6 +1107,19 @@ func _stage_station() -> void:
 		map.pan_by(Vector2(_main._station.sheet.global_position.x - 30.0 - at.call(7.7, 48.55).x, 0.0))
 		move = at.call(7.7, 48.55)
 	_main._station._on_hovered(move)
+
+
+## Build here from the staged region sheet (--region-sheet unit:<type>): the build sheet on that type and region,
+## two units, the pointer over another region ("pin") or abroad ("abroad").
+func _stage_build_here() -> void:
+	var NeedLens = preload("res://src/ui/need_lens.gd")
+	var type_id: String = NeedLens.type_of(_region_sheet) if NeedLens.is_lens(_region_sheet) else ""
+	var region := String(_main._windows.content("region")._game.open_region)
+	var build: Node = _main.get_node("UnitBuildMode")
+	build.open_units(type_id, region, preload("res://src/ui/register_warning.gd").warning_month(type_id, region, _main))
+	build.sheet.count_stepped.emit(1)
+	var move := Vector2(7.68, 45.07) if _build_here == "abroad" else Vector2(2.35, 48.86)
+	build._on_hovered(_main._map_view.lonlat_to_screen(move.x, move.y))
 
 
 ## A two-section high-speed line, tabled and voted, its overrun posted: the register's line row (V5.4d).
@@ -1589,6 +1605,8 @@ func _init() -> void:
 		elif args[i] == "--region-sheet":
 			var next := String(args[i + 1]) if i + 1 < args.size() else ""
 			_region_sheet = next if not next.begins_with("--") and next != "" else "jobless"
+		elif args[i] == "--build-here" and i + 1 < args.size():
+			_build_here = args[i + 1]
 		elif args[i] == "--lens-building":
 			_lens_building = true
 		elif args[i] == "--lens-warning":
@@ -2211,6 +2229,8 @@ func _apply_view() -> void:
 		_main._energy_panel.order_armed.emit(String(_main._loader.energy_actions[0].id))
 	if _station != "":
 		_stage_station()
+	if _build_here != "":
+		_stage_build_here()
 	if _consequence:
 		_answer_and_close_the_month()
 	if _layer != "":
