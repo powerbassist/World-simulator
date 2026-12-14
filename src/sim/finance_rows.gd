@@ -32,16 +32,20 @@ const COST := "verbs_pct_gdp"
 
 
 ## `bill`'s rows merged into `merged` (the tabled bill's copy): a sector's newer action
-## replaces the older; a fund start or stop is appended once.
-static func merge(merged: Dictionary, bill: Dictionary) -> void:
+## replaces the older; a fund start or stop is appended once. `add` is a fresh order (the
+## register's "Build here"), not a re-tabled text: its units rows add to the held ones.
+static func merge(merged: Dictionary, bill: Dictionary, add := false) -> void:
 	# Units rows (T3, T6 on #413): an incoming quote is never trusted -- it is stripped and
 	# drafted() prices the row -- and a row already held (same type, op and rows) is not
-	# added twice, so re-tabling the same text never doubles a programme.
+	# added twice, so re-tabling the same text never doubles a programme. Content cannot
+	# tell a re-tabled text from a second identical order, hence the caller's flag.
 	if bill.has(UNITS):
 		var list: Array = (merged.get(UNITS, []) as Array).duplicate(true)
 		for row in bill[UNITS]:
 			var bare: Dictionary = (row as Dictionary).duplicate(true)
 			bare.erase("quote")
+			if add and _add_units(list, bare):
+				continue
 			var held := false
 			for kept in list:
 				if same_units_row(kept, bare):
@@ -90,6 +94,55 @@ static func same_units_row(a: Dictionary, b: Dictionary) -> bool:
 		if by_region.get(String(r.get("region", ""))) != [float(r.get("units", 0)), float(r.get("capacity", 0))]:
 			return false
 	return true
+
+
+## A fresh order's units into every held row of the same place (type, op, region set;
+## never a line): all of them fold into the first, units summed region by region and its
+## quote dropped so drafted() prices the new count. Folding them all, not only the first,
+## leaves no two identical rows (held [1] and [2], +1 would read [2] twice, which
+## UnitBuild.refusal forbids). False when no held row is of that place.
+static func _add_units(list: Array, bare: Dictionary) -> bool:
+	if Lines.is_line(bare):
+		return false
+	var into := -1
+	var i := 0
+	while i < list.size():
+		var kept: Dictionary = list[i]
+		if Lines.is_line(kept) or not _same_place(kept, bare):
+			i += 1
+			continue
+		if into < 0:
+			into = i
+			kept.erase("quote")
+			_sum_units(kept, bare)
+			i += 1
+		else:
+			_sum_units(list[into], kept)
+			list.remove_at(i)
+	return into >= 0
+
+
+static func _same_place(a: Dictionary, b: Dictionary) -> bool:
+	if String(a.get("type", "")) != String(b.get("type", "")) or String(a.get("op", "")) != String(b.get("op", "")):
+		return false
+	var ra := {}
+	for r in a.get("rows", []):
+		ra[String(r.get("region", ""))] = true
+	var rb := {}
+	for r in b.get("rows", []):
+		rb[String(r.get("region", ""))] = true
+	return ra == rb
+
+
+## `from`'s units added into `into`'s rows, region by region. Only `units`: a closure row
+## counts capacity and adds nothing here, so a repeated closure folds as merge()'s dedup.
+static func _sum_units(into: Dictionary, from: Dictionary) -> void:
+	var extra := {}
+	for r in from.get("rows", []):
+		extra[String(r.get("region", ""))] = int(r.get("units", 0))
+	for r in into.get("rows", []):
+		if r.has("units"):
+			r["units"] = int(r["units"]) + int(extra.get(String(r.get("region", "")), 0))
 
 
 ## Whether any row is illegal on the live state now: true refuses the tabling (`verb`).

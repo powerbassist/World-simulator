@@ -72,13 +72,14 @@ static func from_pending(ns, pending: Dictionary) -> Dictionary:
 ## already there (per key, the newer delta replaces). `force` engages Article 49.3 where
 ## the formation rule allows it, free of the ordinary cooldown; the bill still waits for
 ## the close. Refusals write nothing and carry the flag that names them (refusal()).
-static func table(state, loader, bill: Dictionary, force := false) -> Dictionary:
+## `add`: a fresh units order adds to a held row of the same place (FinanceRows.merge).
+static func table(state, loader, bill: Dictionary, force := false, add := false) -> Dictionary:
 	var ns = state.player()
-	var why := refusal(state, loader, bill, force)
+	var why := refusal(state, loader, bill, force, false, add)
 	if not why.is_empty():
 		return why
 	var held: Dictionary = ns.tabled_bill
-	var merged := drafted(state, loader, bill)
+	var merged := drafted(state, loader, bill, add)
 	var id := String(held.get("law_id", "")) if not held.is_empty() else FinanceBillLaw.id_for(state)
 	ns.tabled_bill = {
 		"law_id": id, "finance": merged, "forced": force or bool(held.get("forced", false)),
@@ -95,9 +96,9 @@ static func table(state, loader, bill: Dictionary, force := false) -> Dictionary
 ## The finance text table() would write for `bill` now: merged with the finance bill
 ## already tabled, the rows' cost a year on it. Pure; read only when refusal() is empty
 ## (a row no longer legal has no cost). FinanceRead.draft reads the division from it.
-static func drafted(state, loader, bill: Dictionary) -> Dictionary:
+static func drafted(state, loader, bill: Dictionary, add := false) -> Dictionary:
 	var ns = state.player()
-	var merged := _merged(ns.tabled_bill, bill)
+	var merged := _merged(ns.tabled_bill, bill, add)
 	if merged.has(FinanceRows.PROGRAMMES) or merged.has(FinanceRows.FUNDS):
 		merged[FinanceRows.COST] = FinanceRows.cost_pct_gdp(state, loader, ns, merged)
 	# V5.3 c': each units row is quoted once, when it is first tabled, and the quote stays
@@ -120,7 +121,7 @@ static func drafted(state, loader, bill: Dictionary) -> Dictionary:
 ## order, on the bill merged with the finance bill already tabled. Writes nothing, so a
 ## reader (the goal read's "can table now") asks the very rule the press meets.
 ## `slot_free` asks the same checks as if no law held the slot: what a queued bill meets there (finance_queue.gd).
-static func refusal(state, loader, bill: Dictionary, force := false, slot_free := false) -> Dictionary:
+static func refusal(state, loader, bill: Dictionary, force := false, slot_free := false, add := false) -> Dictionary:
 	var ns = state.player()
 	if bill.is_empty():
 		return {"tabled": false, "refused": true, "empty": true}
@@ -134,7 +135,7 @@ static func refusal(state, loader, bill: Dictionary, force := false, slot_free :
 			return {"tabled": false, "refused": true, "finance_queued": true}
 	if force and ns.formation_method != GK.FORCE_FORMATION:
 		return {"tabled": false, "refused": true, "forced": true}
-	var merged := _merged(held, bill)
+	var merged := _merged(held, bill, add)
 	# Checked on the merged bill, so an amendment cannot re-rate a kind an earlier
 	# tabling abolished.
 	var season := _autumn_refusal(state, loader, ns, merged)
@@ -156,7 +157,7 @@ static func refusal(state, loader, bill: Dictionary, force := false, slot_free :
 
 
 ## `bill` merged into the finance bill already tabled: per key, the newer delta replaces.
-static func _merged(held: Dictionary, bill: Dictionary) -> Dictionary:
+static func _merged(held: Dictionary, bill: Dictionary, add := false) -> Dictionary:
 	var merged: Dictionary = (held.get("finance", {}) as Dictionary).duplicate(true)
 	for channel in CHANNELS:
 		if bill.has(channel):
@@ -178,7 +179,7 @@ static func _merged(held: Dictionary, bill: Dictionary) -> Dictionary:
 				gone.append(kind)
 		merged[ABOLISH] = gone
 	# Section 12's spending-verb rows: a sector's newer action replaces, a fund row is added once.
-	FinanceRows.merge(merged, bill)
+	FinanceRows.merge(merged, bill, add)
 	return merged
 
 

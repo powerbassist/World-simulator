@@ -17,6 +17,10 @@ const FinanceBillLaw = preload("res://src/sim/finance_bill_law.gd")
 const Investment = preload("res://src/sim/investment.gd")
 const RegionFunds = preload("res://src/sim/region_funds.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
+const FinanceRows = preload("res://src/sim/finance_rows.gd")
+const UnitsLoader = preload("res://src/core/loaders/units_loader.gd")
+const UnitPrice = preload("res://src/sim/unit_price.gd")
+const UK = preload("res://src/sim/units_constants.gd")
 
 ## test_finance_bill's TINKERING: fails in France once the social democrats leave.
 const TINKERING := {
@@ -46,6 +50,7 @@ func _init() -> void:
 	_check_a_withdrawn_bill_applies_no_row()
 	_check_a_row_illegal_at_the_division_is_skipped_and_named()
 	_check_a_row_moves_the_bill_toward_infrastructure()
+	_check_a_fresh_units_order_adds_to_the_held_row()
 	_finish()
 
 
@@ -281,3 +286,47 @@ func _check_a_row_moves_the_bill_toward_infrastructure() -> void:
 	var as_line := FinanceBillLaw.position(ns, {"spending_pct_gdp": {"infrastructure": cost}})
 	if FinanceBillLaw.position(ns, finance) != as_line or as_line == ns.coalition_position:
 		_fail("position: the programme does not read as an infrastructure rise of its cost")
+
+
+## V5.4 (Interface's ask, "Build here"): a fresh order (add = true) of the units a held row
+## already orders in the same region sums into that row, priced again for the new count;
+## the default (add = false) keeps merge()'s dedup, so re-tabling one text never doubles.
+## Reads the units fixture (round numbers, never a source) through its own loader.
+func _check_a_fresh_units_order_adds_to_the_held_row() -> void:
+	var loader = DataLoader.new()
+	loader.load_all()
+	UnitsLoader.load_units(loader, "res://tests/fixtures/units")
+	var one := {FinanceRows.UNITS: [{"type": "fixture_school", "op": UK.OP_BUILD, "rows": [{"region": "FR1", "units": 1}]}]}
+	var state = GameState.new_game(loader, "FRA")
+	var ns = state.player()
+	FinanceBill.table(state, loader, one.duplicate(true), false, true)
+	var second := FinanceBill.table(state, loader, one.duplicate(true), false, true)
+	var rows: Array = ns.tabled_bill.get("finance", {}).get(FinanceRows.UNITS, [])
+	if not bool(second.get("tabled", false)) or rows.size() != 1 or int(rows[0]["rows"][0]["units"]) != 2:
+		_fail("units-add: a second order of 1 did not make one row of 2: %s %s" % [second, rows])
+		return
+	var two := {"type": "fixture_school", "op": UK.OP_BUILD, "rows": [{"region": "FR1", "units": 2}]}
+	var quote: Dictionary = UnitPrice.quote(state, ns, loader, two)
+	if float(rows[0]["quote"]["estimate_eur_m"]) != float(quote["estimate_eur_m"]):
+		_fail("units-add: the summed row is quoted %s, not the price of 2, %s" % [rows[0]["quote"]["estimate_eur_m"], quote["estimate_eur_m"]])
+	var cost: Dictionary = ns.tabled_bill["finance"][FinanceRows.UNITS_COST]
+	if float(cost.get("education", 0.0)) != float(quote["line_pct_gdp_year"]):
+		_fail("units-add: the bill's education cost is %s, not the price of 2's %s" % [cost, quote["line_pct_gdp_year"]])
+	# Held [1] and [2] in one region (two texts, the default path), then a fresh +1: summing
+	# into the first alone would leave two identical rows of 2, which refusal() forbids.
+	state = GameState.new_game(loader, "FRA")
+	ns = state.player()
+	FinanceBill.table(state, loader, one.duplicate(true))
+	FinanceBill.table(state, loader, {FinanceRows.UNITS: [two.duplicate(true)]})
+	var third := FinanceBill.table(state, loader, one.duplicate(true), false, true)
+	rows = ns.tabled_bill["finance"][FinanceRows.UNITS]
+	if not bool(third.get("tabled", false)) or rows.size() != 1 or int(rows[0]["rows"][0]["units"]) != 4:
+		_fail("units-add: held 1 and 2, plus 1, is not one row of 4: %s %s" % [third, rows])
+	# The default path: the same text twice is held once.
+	state = GameState.new_game(loader, "FRA")
+	ns = state.player()
+	FinanceBill.table(state, loader, one.duplicate(true))
+	FinanceBill.table(state, loader, one.duplicate(true))
+	rows = ns.tabled_bill["finance"][FinanceRows.UNITS]
+	if rows.size() != 1 or int(rows[0]["rows"][0]["units"]) != 1:
+		_fail("units-add: re-tabling without add changed the held row: %s" % [rows])
