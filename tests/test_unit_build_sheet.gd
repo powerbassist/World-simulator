@@ -72,14 +72,35 @@ func _process(_delta: float) -> bool:
 			_check(_mode.sheet.after != now, "the figure once it opens differs from today's")
 			_check(is_equal_approx(_mode.sheet.after, float(Units.preview(_main._state.player(), _main._loader, _mode.type_id, {_home: 2})[_home])),
 				"and is the sim's preview")
+		12:
+			# QA on #593: a mouse click leaves no keyboard on the rebuilt "+", so Space is the clock's alone.
+			_main.get_viewport().gui_release_focus()
+			_mouse_click(_plus())
+			_check(_mode.count == 3, "premise: a real click on + adds a unit: %d" % _mode.count)
+			_main._holds.release("programme")
+			var paused: bool = _main._clock.paused
+			_key_through_the_viewport(KEY_SPACE)
+			_check(_mode.count == 3 and _main._clock.paused != paused, "after a click Space is the clock alone: %d units, paused %s" % [_mode.count, _main._clock.paused])
+			_key_through_the_viewport(KEY_SPACE)
+			_step(-1)
 			_order_button().pressed.emit()
-		13:
+		14:
 			_check(_held() == [{"region": _home, "units": 2}], "the bill holds the programme: %s" % [_held()])
 			_check_closed("a tabled programme")
 			_mode.open_units(_type_held(), _home)
 			_step(1)
-		15:
+		16:
 			_check(_order_button().disabled and _says("refusal").contains("already"), "the same programme again is greyed, with why: '%s'" % _says("refusal"))
+			# A refused order closes nothing and leaves the bill as it was.
+			# (A law holds the slot, so the bill itself refuses; the greyed button cannot be pressed.)
+			var ns = _main._state.player()
+			var bill: Dictionary = ns.tabled_bill
+			var law := {"law_id": String(_main._loader.laws[0].id), "referendum": false, "vote_year": 2026, "vote_month": 1, "vote_day": 31}
+			ns.tabled_bill = law.duplicate()
+			_mode.order()
+			_check(_mode.is_open() and _says("refusal") != "" and ns.tabled_bill == law,
+				"a refused order keeps the sheet and the bill: '%s' %s" % [_says("refusal"), ns.tabled_bill])
+			ns.tabled_bill = bill
 			_key(KEY_ESCAPE)
 			_check_closed("Escape")
 			_mode.open_units(_type_held(), _home, 3)
@@ -261,6 +282,26 @@ func _click(nation: String, city_name: String) -> void:
 		click.pressed = pressed
 		click.position = _screen(nation, city_name)
 		_mode.layer._gui_input(click)
+
+
+func _mouse_click(button: Button) -> void:
+	var point: Vector2 = button.get_global_rect().get_center()
+	for pressed in [true, false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = pressed
+		click.position = point
+		click.global_position = point
+		_main.get_viewport().push_input(click, true)
+
+
+func _key_through_the_viewport(keycode: Key) -> void:
+	for pressed in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = keycode
+		key.physical_keycode = keycode
+		key.pressed = pressed
+		_main.get_viewport().push_input(key, true)
 
 
 func _key(keycode: Key) -> void:

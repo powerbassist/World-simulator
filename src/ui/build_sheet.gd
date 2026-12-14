@@ -43,7 +43,9 @@ func _ready() -> void:
 func _head(title: String) -> void:
 	_held = []
 	var focused: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
-	if focused != null and is_ancestor_of(focused):
+	# Only a keyboard's focus (a shown ring): a click's is hidden, and restored it would turn
+	# the next Space into a second press instead of the clock's pause (QA #54's rule).
+	if focused != null and focused.has_focus(true) and is_ancestor_of(focused):
 		for key in ["step", "kind", "order", "leave", "cancel"]:
 			if focused.has_meta(key):
 				_held = [key, focused.get_meta(key)]

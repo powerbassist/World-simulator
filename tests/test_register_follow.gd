@@ -266,6 +266,12 @@ func _press_build_here_on_the_lens() -> void:
 			if not build.is_open() or build.count != band_units or build.region_id != String(_note["region"]) \
 					or build.type_id != String(_note["type"]):
 				_fail("the warned lens's Build here opened %s x%d, not %s x%d" % [build.region_id, build.count, _note["region"], band_units])
+			# Cancel is no answer: the card waits, as it did when the register was left.
+			_press(_with_meta("cancel", build.sheet))
+			_main._hud.inbox.settle()
+			if build.is_open() or _go() == null:
+				_fail("Cancel on a warned build sheet took the warning's card")
+			regions.open_register_type.call(String(_note["type"]), String(_note["region"]))
 			# Pass 2 on #593: the card is answered from the sheet itself, by Leave it and by the main action.
 			_press(_with_meta("leave", build.sheet))
 			_main._hud.inbox.settle()
