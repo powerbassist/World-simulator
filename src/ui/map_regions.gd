@@ -29,6 +29,8 @@ const CHIP_ALPHA := 0.88
 
 ## region id -> {mesh: ArrayMesh, at: Vector2 (lon/lat of the label)}
 var _shapes := {}
+## The tint's opacity; a ramp of one hue asks for more of it than two state tones do (station_tint.gd).
+var fill_alpha := FILL_ALPHA
 ## region id -> {tone: Color (a == 0 for none), label: String}
 var _tint := {}
 var _map
@@ -347,7 +349,7 @@ func drawn_count() -> int:
 
 func fill_of(region_id: String) -> Color:
 	var tone: Color = (_tint.get(region_id, {}) as Dictionary).get("tone", Color(0, 0, 0, 0))
-	return Color(tone.r, tone.g, tone.b, FILL_ALPHA if tone.a > 0.0 else 0.0)
+	return Color(tone.r, tone.g, tone.b, fill_alpha if tone.a > 0.0 else 0.0)
 
 
 func label_of(region_id: String) -> String:

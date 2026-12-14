@@ -7,6 +7,7 @@ const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const Energy = preload("res://src/sim/energy.gd")
 const Num = preload("res://src/ui/num.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
+const MapRegions = preload("res://src/ui/map_regions.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -18,6 +19,8 @@ var _pin := Vector2.ZERO
 var _phase := "station"
 var _since := 0
 var _quiet := 0
+var _chip := ""
+var _tint_draws := 0
 
 
 func _init() -> void:
@@ -40,6 +43,7 @@ func _process(_delta: float) -> bool:
 			_check(_main._map_view.is_placing(), "the map says it is placing")
 			_check(_main._windows.open_ids().is_empty() and not _main._hud.inbox.visible, "the map is clear, the sheet in the inbox's place")
 			_check(_order().disabled, "no order before a place is picked")
+			_check_the_tint()
 			_frame_on("Lyon")
 		8:
 			_hover("ITA", "Turin")
@@ -50,12 +54,16 @@ func _process(_delta: float) -> bool:
 			_hover("FRA", "Lyon")
 			var tag: Array = _station.layer.tag_text()
 			_check(tag.size() == 3 and String(tag[1]).begins_with("Grid connection"), "the pointer prices the place before the click: %s" % [tag])
+			# One figure for the region: its chip, the tag at the pointer and the sheet's line.
+			_chip = _station.overlay.label_of(_station.place(_lonlat("FRA", "Lyon"))["id"])
+			_check(_chip.ends_with("%") and String(tag[1]).contains(_chip), "the tag says the chip's figure: '%s' in '%s'" % [_chip, tag[1]])
 			_click("FRA", "Lyon")
 			_check(_station.pin != null, "a click at home sets the pin")
 			_check(_main._state.player().plants.size() == _plants, "the click orders nothing")
 		9:
 			_check(not _order().disabled, "the button orders now")
 			_tag_stays_clear(_station.layer, _station.sheet, "the station's tag")
+			_check(_says("connection").contains(_chip), "the sheet says the chip's figure: '%s' in '%s'" % [_chip, _says("connection")])
 			for meta in ["place", "connection", "opposition", "opening"]:
 				_check(_says(meta) != "", "the sheet says %s" % meta)
 			# The figure is the sim's quote for the pinned place, never the UI's own product.
@@ -72,24 +80,39 @@ func _process(_delta: float) -> bool:
 		11:
 			_check(not _main._windows.open_ids().is_empty(), "a sidebar click opens its tab while a station is being placed")
 			_check(not _station.sheet.visible and _main._stack.top() < ScreenStack.PLACEMENT, "the sheet waits behind the tab")
+			_check(not _station.overlay.visible, "and so does its tint")
+			_main._windows.open("region")
+			_check(_shown_tints() == 1, "the Regions tab over a waiting station shows its own tint alone: %d" % _shown_tints())
 			_main._windows.close_all()
 		13:
 			_check(_station.sheet.visible and _station.pin == _pin, "and comes back with its pin")
+			_check(_station.overlay.visible and _shown_tints() == 1, "and its tint")
 			_main._map_view.draw.connect(func() -> void: _draws += 1)
+			_station.overlay.draw.connect(func() -> void: _tint_draws += 1)
+			# What a pin move or a kind switch does: the same prices, so nothing to repaint.
+			_station._refresh()
 		23:
 			# A redraw costs about 73 ms: standing by with the sheet up must not ask for one.
 			_check(_draws <= 1, "the map is not redrawn every frame: %d draws in 10 frames" % _draws)
+			_check(_tint_draws == 0, "a refresh with the same prices does not repaint the tint: %d draws" % _tint_draws)
 			_refuse_then_recover()
+			_nothing_to_order()
 			_order().pressed.emit()
 		25:
 			var plants: Dictionary = _main._state.player().plants
 			_check(plants.size() == _plants + 1, "the button orders the station at once")
 			_check(plants.values().any(func(p): return Vector2(p["lon"], p["lat"]).is_equal_approx(_pin)), "at the pin")
 			_check(not _station.is_open() and _main._stack.top() == ScreenStack.MAP and not _main._map_view.is_placing(), "and the sheet goes")
+			_check_no_tint("a placed order")
 			_main._energy_panel.order_armed.emit(_action_id())
 		27:
 			_key(KEY_ESCAPE)
 			_check(not _station.is_open(), "Escape closes the sheet")
+			_check_no_tint("Escape")
+			_main._energy_panel.order_armed.emit(_action_id())
+			_station.sheet.cancel_pressed.emit()
+			_check(not _station.is_open(), "Cancel closes the sheet")
+			_check_no_tint("Cancel")
 			_main._energy_panel.order_armed.emit(_action_id())
 		29:
 			_main._hud.sidebar.navigate.emit(_main._hud.sidebar.INBOX)
@@ -184,6 +207,64 @@ func _process(_delta: float) -> bool:
 			_finish()
 			return true
 	return false
+
+
+## Placing tints every own region by its connection price, and nothing else; a dearer place is
+## a darker one; the sheet's legend gives the two ends.
+func _check_the_tint() -> void:
+	var overlay = _station.overlay
+	_check(overlay != null and overlay.visible and _shown_tints() == 1, "placing tints the map")
+	var home: Array = _main._state.regions[_main._state.player_nation_id]
+	var cheap := ""
+	var dear := ""
+	for region in home:
+		var id := String(region.id)
+		_check(overlay.fill_of(id).a > 0.0 and overlay.label_of(id).ends_with("%"), "%s is tinted with its price: '%s'" % [id, overlay.label_of(id)])
+		if cheap == "" or _multiplier(id) < _multiplier(cheap):
+			cheap = id
+		if dear == "" or _multiplier(id) > _multiplier(dear):
+			dear = id
+	_check(overlay.fill_of(dear).get_luminance() < overlay.fill_of(cheap).get_luminance(), "the dearer place is the darker one")
+	_check(_shown("legend_low") == overlay.label_of(cheap) and _shown("legend_high") == overlay.label_of(dear),
+		"the legend's ends are the cheapest and dearest chips: %s %s" % [_shown("legend_low"), _shown("legend_high")])
+
+
+func _multiplier(region_id: String) -> float:
+	return Energy.connection_multiplier(_station._access, region_id)
+
+
+## Nothing to order: no tint over a map where no click does anything, and the pointer says why.
+func _nothing_to_order() -> void:
+	var ns = _main._state.player()
+	var deficit: float = ns.deficit_pct_gdp
+	ns.deficit_pct_gdp = 99.0
+	_station._refresh()
+	var home: String = _station.place(_pin).get("id", "")
+	_check(_station.sheet.action == null, "premise: nothing can be ordered")
+	_check(_station.overlay.label_of(home) == "" and _station.overlay.fill_of(home).a == 0.0, "no tint without an order")
+	_hover("FRA", "Lyon")
+	_check(_station.layer.tag_text() == ["Nothing can be ordered right now."],
+		"the pointer still answers: %s" % [_station.layer.tag_text()])
+	ns.deficit_pct_gdp = deficit
+	_station._refresh()
+
+
+## The station's tint overlay is gone from the map; the Regions tab's own stays, hidden.
+func _check_no_tint(after: String) -> void:
+	var overlays: Array = _main._map_view.get_children().filter(func(c): return c.get_script() == MapRegions)
+	_check(overlays.size() == 1 and _shown_tints() == 0 and _station.overlay == null, "%s clears the tint: %d overlays, %d shown" % [after, overlays.size(), _shown_tints()])
+
+
+func _shown_tints() -> int:
+	return _main._map_view.get_children().filter(func(c): return c.get_script() == MapRegions and c.visible).size()
+
+
+## The text a figure piece of the sheet was given (figure_unit.gd keeps it as "shown").
+func _shown(meta: String) -> String:
+	for node in _station.sheet.find_children("*", "", true, false):
+		if node.has_meta(meta) and not node.is_queued_for_deletion():
+			return String(node.get_meta("shown", ""))
+	return ""
 
 
 ## An order the sim refuses (the deficit has passed the reactor's limit) uses nothing up.

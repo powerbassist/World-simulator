@@ -3,9 +3,13 @@ extends Node
 ## V5.4d build sheet step 1: placing a power station. An order button opens it; a click on
 ## the map moves the pin and prices the place; the sheet's button orders, at once. It holds
 ## the screen stack's placement rank as line_mode.gd does, and a tab covers it the same way.
+## While it holds it, the own regions are tinted by their connection price (station_tint.gd).
 
 const StationLayer = preload("res://src/ui/station_layer.gd")
 const StationSheet = preload("res://src/ui/station_sheet.gd")
+const StationTint = preload("res://src/ui/station_tint.gd")
+const MapRegions = preload("res://src/ui/map_regions.gd")
+const RegionsShell = preload("res://src/ui/regions_shell.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const Inbox = preload("res://src/ui/inbox.gd")
 const Strings = preload("res://src/ui/strings.gd")
@@ -18,6 +22,8 @@ const Region = preload("res://src/core/region.gd")
 
 var layer: Control
 var sheet: PanelContainer
+## Its own overlay, not the Regions tab's: that one's tint and visibility are the tab's to keep.
+var overlay: MapRegions
 ## Vector2 lonlat of the picked place, null before the first click.
 var pin = null
 
@@ -45,6 +51,14 @@ func open(action_id: String) -> void:
 	_main._windows.close_all()
 	_picked = action_id
 	if not is_open():
+		overlay = MapRegions.new()
+		overlay.fill_alpha = StationTint.ALPHA
+		_main._map_view.add_child(overlay)
+		# Under the reticle, which was there first and must not be covered by a price chip.
+		var reticle: Node = _main._map_view.get_node_or_null("Reticle")
+		if reticle != null:
+			_main._map_view.move_child(overlay, reticle.get_index())
+		RegionsShell.bind(_main, overlay)
 		layer = StationLayer.new()
 		layer.setup(_main._map_view, null)
 		_main._map_view.add_child(layer)
@@ -65,9 +79,10 @@ func open(action_id: String) -> void:
 func close() -> void:
 	if not is_open():
 		return
-	for node in [layer, sheet]:
+	for node in [overlay, layer, sheet]:
 		node.get_parent().remove_child(node)
 		node.queue_free()
+	overlay = null
 	layer = null
 	sheet = null
 	pin = null
@@ -136,6 +151,7 @@ func _cover(covered: bool) -> void:
 	_covered = covered
 	layer.visible = not covered
 	sheet.visible = not covered
+	overlay.visible = not covered
 	if covered:
 		_main._stack.release(ScreenStack.PLACEMENT)
 		_main._map_view.end_placement()
@@ -182,6 +198,13 @@ func _refresh() -> void:
 	sheet.action = action
 	sheet.source = null if action == null else loader.energy_sources[String(action.effects["energy"]["source_id"])]
 	sheet.place = {} if pin == null else place(pin)
+	# Nothing to order, nothing to tint: no click on the map would do anything.
+	var ns = _main._state.player()
+	var prices := {} if action == null else StationTint.read(_main._state.regions.get(ns.id, []), _access)
+	# set_tint() lays the chips out and repaints; a pin move or a kind switch prices the same map.
+	if prices != sheet.prices:
+		sheet.prices = prices
+		overlay.set_tint(StationTint.tint(prices))
 	sheet.refusal = ""
 	sheet.refresh()
 
@@ -200,6 +223,7 @@ func _wire() -> void:
 ## The pointer always answers: what the place costs, or why a click would do nothing.
 func _on_hovered(at: Vector2) -> void:
 	if sheet.action == null:
+		layer.show_tag(at, [tr("Nothing can be ordered right now.")])
 		return
 	var there := place(_main._map_view._screen_to_lonlat(at))
 	if there.is_empty():
