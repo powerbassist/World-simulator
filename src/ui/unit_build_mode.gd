@@ -1,0 +1,158 @@
+extends "res://src/ui/station_mode.gd"
+
+## V5.4 build model step 4: "Build here" for a hospital or a school. The station's placement
+## screen (station_mode.gd: rank, cover, one exit), the region ringed where the pin would be,
+## and at the end the finance bill exactly as the register tables it. Read the register panel
+## for its refusal; never open it.
+
+const UnitBuildSheet = preload("res://src/ui/unit_build_sheet.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
+const RegisterPanel = preload("res://src/ui/register_panel.gd")
+const DoorRefusal = preload("res://src/ui/door_refusal.gd")
+const Units = preload("res://src/sim/units.gd")
+const UnitPrice = preload("res://src/sim/unit_price.gd")
+const UK = preload("res://src/sim/units_constants.gd")
+const FinanceBill = preload("res://src/sim/finance_bill.gd")
+const FinanceRows = preload("res://src/sim/finance_rows.gd")
+
+var type_id := ""
+var region_id := ""
+var count := 1
+
+
+func _make_sheet() -> PanelContainer:
+	return UnitBuildSheet.new()
+
+
+## `type` "" picks the first the region holds; `warning_month` >= 0 is a region warning's card
+## waiting, which starts at the type's band_units as the register's warning door does.
+func open_units(type: String, region: String, warning_month := -1) -> void:
+	_main._station.close()  # either build sheet: one placement at a time
+	region_id = region
+	type_id = type
+	_pick_type()
+	count = 1
+	if warning_month >= 0 and type_id != "":
+		count = int(_main._loader.unit_types[type_id]["band_units"])
+	_show()
+	sheet.warning_month = warning_month
+	sheet.refresh()
+
+
+func _types_here(region: String) -> Array:
+	var loader = _main._loader
+	var nation: String = _main._state.player_nation_id
+	return RegisterPanel.offered_types(loader, nation).filter(
+		func(id: String) -> bool: return Units.start_capacity(loader, nation, id, region) > 0.0)
+
+
+func _pick_type() -> void:
+	var here := _types_here(region_id)
+	if not here.has(type_id):
+		type_id = "" if here.is_empty() else String(here[0])
+
+
+func _programme() -> Dictionary:
+	return {"type": type_id, "op": UK.OP_BUILD, "rows": [{"region": region_id, "units": count}]}
+
+
+func _register():
+	return _main._windows.content("register")
+
+
+## The region under a lonlat among the player's own, {} off their ground.
+func place(lonlat: Vector2) -> Dictionary:
+	var id := Region.region_at_lonlat(_main._loader.region_rings, lonlat.x, lonlat.y)
+	for region in _main._state.regions.get(_main._state.player_nation_id, []):
+		if String(region.id) == id:
+			return {"id": id, "region": String(region.region_name)}
+	return {}
+
+
+func order() -> void:
+	if type_id == "":
+		return
+	var answer: Dictionary = FinanceBill.table(_main._state, _main._loader, {FinanceRows.UNITS: [_programme()]})
+	if not bool(answer.get("tabled", false)):
+		sheet.refusal = DoorRefusal.text(_main._state, _main._loader, answer)
+		sheet.refresh()
+		return
+	close()
+	_main._windows.mark_all_dirty()
+
+
+func _refresh() -> void:
+	_month = _today()
+	var state = _main._state
+	var loader = _main._loader
+	var ns = state.player()
+	_pick_type()
+	# Ringed and filled: the ring alone reads as the home outline, which is the same accent.
+	overlay.select(region_id)
+	overlay.set_tint({region_id: {"tone": UiTheme.accent(), "label": ""}})
+	sheet.types = _types_here(region_id).map(
+		func(id: String) -> Dictionary: return {"id": id, "name": Strings.row_name("units", Units.row(loader, id))})
+	sheet.type_id = type_id
+	sheet.region_id = region_id
+	sheet.count = count
+	for region in state.regions.get(ns.id, []):
+		if String(region.id) == region_id:
+			sheet.region_name = String(region.region_name)
+	if type_id == "":
+		sheet.refresh()
+		return
+	var programme := _programme()
+	sheet.unit_text = Strings.row("units", type_id, "figure.unit", String((Units.row(loader, type_id).get("figure", {}) as Dictionary).get("unit", "")))
+	sheet.now = float(Units.preview(ns, loader, type_id, {}).get(region_id, 0.0))
+	sheet.after = float(Units.preview(ns, loader, type_id, {region_id: count}).get(region_id, 0.0))
+	sheet.nation = Units.national_figure(ns, loader, type_id)
+	sheet.why = _register().why_not(type_id, programme["rows"])
+	sheet.refusal = sheet.why
+	sheet.quote = _quote(programme)
+	sheet.refresh()
+
+
+## The quote the bill would carry: its own draft, which counts the rows it already holds; a
+## programme the sim refuses is priced alone, for the sheet to show beside the reason.
+func _quote(programme: Dictionary) -> Dictionary:
+	var drafted: Dictionary = FinanceBill.drafted(_main._state, _main._loader, {FinanceRows.UNITS: [programme]})
+	for row in drafted.get(FinanceRows.UNITS, []):
+		if FinanceRows.same_units_row(row, programme) and row.has("quote"):
+			return row["quote"]
+	return UnitPrice.quote(_main._state, _main._state.player(), _main._loader, programme)
+
+
+func _wire() -> void:
+	sheet.kind_picked.connect(func(id: String) -> void:
+		type_id = id
+		_refresh())
+	sheet.count_stepped.connect(func(by: int) -> void:
+		count = clampi(count + by, 1, RegisterPanel.COUNT_MAX)
+		_refresh())
+	sheet.order_pressed.connect(order)
+	sheet.cancel_pressed.connect(close)
+	layer.hovered.connect(_on_hovered)
+	layer.left.connect(func() -> void: layer.show_tag(Vector2.ZERO, []))
+	layer.clicked.connect(_on_clicked)
+
+
+## The pointer always answers: what a click would do there, or why it would do nothing.
+func _on_hovered(at: Vector2) -> void:
+	var there := place(_main._map_view._screen_to_lonlat(at))
+	if there.is_empty():
+		layer.show_tag(at, [tr("Not in %s.") % _main._loader.nation_name(_main._state.player_nation_id)])
+		return
+	var line := tr("The programme is here.")
+	if String(there["id"]) != region_id:
+		line = tr("Click to move it here.") if _types_here(there["id"]).has(type_id) else tr("This region has none of these to build on or close.")
+	layer.show_tag(at, [there["region"], line])
+
+
+## A click moves the programme. A refused one leaves the order as it was.
+func _on_clicked(at: Vector2) -> void:
+	_on_hovered(at)
+	var there := place(_main._map_view._screen_to_lonlat(at))
+	if there.is_empty() or not _types_here(there["id"]).has(type_id):
+		return
+	region_id = String(there["id"])
+	_refresh()

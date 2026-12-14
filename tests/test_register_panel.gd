@@ -462,14 +462,20 @@ func _other_region() -> String:
 	return ""
 
 
+## The door opens the build sheet on that region, the register closed (V5.4 build model step 4);
+## the register's own door to a region (open_for) is then pinned by hand.
 func _check_door_opened(region_id: String) -> void:
-	if not _main._windows.is_open("register"):
-		_fail("the door did not open the register")
+	var build = _main.get_node("UnitBuildMode")
+	if not build.is_open() or build.region_id != region_id or _main._windows.is_open("register"):
+		_fail("the door did not open the build sheet on %s: %s" % [region_id, build.region_id])
+	build.close()
+	_panel.open_for(region_id)
+	_main._windows.open("register")
 	if String(_panel.selected_region()) != region_id:
 		_fail("the register opened on %s, not %s" % [_panel.selected_region(), region_id])
 	var rows: Array = _panel.rows()
 	if rows.size() != 1 or String(rows[0]["region"]) != region_id:
-		_fail("Build here placed %s, not the count in %s" % [rows, region_id])
+		_fail("open_for placed %s, not the count in %s" % [rows, region_id])
 
 
 func _press(button) -> void:

@@ -33,6 +33,7 @@ tests=(
   tests/test_line_sheet.gd
   tests/test_escape_tooltip.gd
   tests/test_station_sheet.gd
+  tests/test_unit_build_sheet.gd
   tests/test_works_page.gd
   tests/test_region_sheet.gd
   tests/test_region_map.gd

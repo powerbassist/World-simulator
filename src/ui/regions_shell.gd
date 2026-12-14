@@ -21,6 +21,8 @@ const INBOX_WIDTH := Inbox.WIDTH
 const RegisterPanel = preload("res://src/ui/register_panel.gd")
 const RegisterFollow = preload("res://src/ui/register_follow.gd")
 const Strings = preload("res://src/ui/strings.gd")
+## V5.4 build model step 4: "Build here" for hospitals and schools.
+const UnitBuildMode = preload("res://src/ui/unit_build_mode.gd")
 ## V5.4d: drawing a line, opened from a region's sheet.
 const LineMode = preload("res://src/ui/line_mode.gd")
 
@@ -41,6 +43,9 @@ static func panel(main) -> Control:
 	lines.setup(main)
 	main.add_child(lines)
 	tab.open_line = lines.open
+	var build = UnitBuildMode.new()
+	build.name = "UnitBuildMode"  # i18n: ok a node name, station_mode.gd finds it
+	build.setup(main)
 	main._map_view.region_picker = func(lonlat: Vector2) -> String:
 		if not tab.is_visible_in_tree():
 			return ""
@@ -50,8 +55,7 @@ static func panel(main) -> Control:
 				return id
 		return ""
 	main._map_view.region_clicked.connect(tab.open_region)
-	# The register's tab, registered here because main.gd is at its size ratchet; a region's
-	# sheet opens it on that region (region_sheet.gd's Build here).
+	# The register's tab, registered here because main.gd is at its size ratchet.
 	var register = RegisterPanel.new()
 	main._windows.register("register", Strings.t("Register"), register, KEY_NONE, "res://assets/icons/material/construction.svg")
 	register.setup(main._state, main._loader)
@@ -60,19 +64,11 @@ static func panel(main) -> Control:
 	main._windows.register("programmes", Strings.t("Building"), follow, KEY_NONE, "res://assets/icons/material/construction.svg")
 	follow.setup(main._state, main._loader)
 	follow.register_requested.connect(func() -> void: main._windows.open("register"))
-	tab.open_register = func(region_id: String) -> void:
-		register.open_for(region_id)
-		main._windows.open("register")
-	# The need lens's Build here: the register on the lens's own type, not the first the region holds.
-	# While the warning's card waits, through the warning's own door (its bar and answers, the card's month);
-	# without one, the plain door.
+	# A region's sheet and the need lens's row both say Build here: the build sheet (unit_build_mode.gd),
+	# on the lens's own type from the lens, at the warning's band_units while its card waits.
+	tab.open_register = func(region_id: String) -> void: build.open_units("", region_id)
 	tab.open_register_type = func(type_id: String, region_id: String) -> void:
-		var month := RegisterWarning.warning_month(type_id, region_id, main)
-		if month >= 0:
-			register.open_from_warning(type_id, region_id, month)
-		else:
-			register.open_for_type(type_id, region_id)
-		main._windows.open("register")
+		build.open_units(type_id, region_id, RegisterWarning.warning_month(type_id, region_id, main))
 	tab.need_warned = func(type_id: String, region_id: String) -> bool: return RegisterWarning.warning_month(type_id, region_id, main) >= 0
 	tab.leave_need = func(type_id: String, region_id: String) -> void: register.warning_left.emit(type_id, region_id)
 	return tab

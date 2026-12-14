@@ -1,0 +1,125 @@
+extends "res://src/ui/build_sheet.gd"
+
+## V5.4 build model step 4: "Build here" for a hospital or a school, the station sheet's
+## grammar. It shows what unit_build_mode.gd hands it: the sim's own quote and figures.
+
+const Strings = preload("res://src/ui/strings.gd")
+const Num = preload("res://src/ui/num.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
+const ChartKit = preload("res://src/ui/chart_kit.gd")
+const FigurePlate = preload("res://src/ui/figure_plate.gd")
+const FigureRow = preload("res://src/ui/figure_row.gd")
+const FigureUnit = preload("res://src/ui/figure_unit.gd")
+const RegisterLines = preload("res://src/ui/register_lines.gd")
+const UK = preload("res://src/sim/units_constants.gd")
+
+signal count_stepped(by: int)
+
+## Set by unit_build_mode.gd. `types` are [{id, name}] with stock in the region.
+var types: Array = []
+var type_id := ""
+var region_id := ""
+var region_name := ""
+var count := 1
+## Units.preview() now and with the order placed, the nation's figure and what the figure counts.
+var now := 0.0
+var after := 0.0
+var nation := 0.0
+var unit_text := ""
+var quote: Dictionary = {}
+## The month the region warning came, -1 without one.
+var warning_month := -1
+## Why the sim would refuse the order now, "" when it would table it.
+var why := ""
+
+
+func _ready() -> void:
+	super()
+	name = "UnitBuildSheet"  # i18n: ok a node name, found by tests
+
+
+func refresh() -> void:
+	_head(tr("New building"))
+	var scroll := _middle()
+	var middle: VBoxContainer = scroll.get_child(0)
+	if type_id != "":
+		_kinds(types, type_id)
+		PanelKit.plain_line(_body, tr("Click another region of %s to move it.") % _loader.nation_name(_state.player_nation_id),
+			PanelKit.Tone.PLAIN)
+		if warning_month >= 0:
+			PanelKit.plain_line(_body, tr("Opened from the warning of %s: among the regions furthest behind.") % DateText.month_long(warning_month),
+				PanelKit.Tone.DIM)
+		_place_block(middle)
+		_cost(middle)
+		_opening(middle, int(quote["build_months"]))
+		_risks(middle)
+	_body.add_child(scroll)
+	_foot(tr("Add to the finance bill") if type_id != "" else "", "", why != "")
+
+
+func _place_block(into: VBoxContainer) -> void:
+	PanelKit.heading(into, region_name).set_meta("place", true)
+	var stepper := HBoxContainer.new()
+	stepper.add_theme_constant_override("separation", 8)
+	into.add_child(stepper)
+	_step_button(stepper, "−", tr("One unit fewer"), -1, count <= 1)
+	var units := PanelKit.figure_unit(stepper, tr_n("%d unit", "%d units", count) % count)
+	units.set_meta("count", true)
+	units.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_step_button(stepper, "+", tr("One unit more"), 1, false)
+	PanelKit.plain_line(into, unit_text, PanelKit.Tone.DIM)
+	_row(into, tr("Here today"), Num.f(now, 2), tr("The nation: %s") % Num.f(nation, 2)).set_meta("now", true)
+	_row(into, tr("Once it opens"), Num.f(after, 2)).set_meta("after", true)
+
+
+func _step_button(into: Control, glyph: String, tip: String, by: int, off: bool) -> void:
+	var b := PanelKit.button(glyph, PanelKit.Size.S)  # i18n: ok a sign, its words are the tooltip
+	b.tooltip_text = tip  # i18n: row-ok already shown text
+	b.accessibility_name = tip  # i18n: row-ok the same words, read out
+	b.disabled = off
+	b.set_meta("step", by)
+	b.pressed.connect(func() -> void: count_stepped.emit(by))
+	into.add_child(b)
+
+
+## A list figure (H1, look B): name, the reference it is read against, figure.
+func _row(into: Control, label: String, value: String, words := "") -> Control:
+	var line := FigureRow.new()
+	into.add_child(line)
+	var name_label := Label.new()
+	name_label.text = label  # i18n: row-ok the caller passes shown text
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	var reference: Label = null
+	if words != "":
+		reference = PanelKit.plain_line(line, words)
+		reference.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var figure := FigureUnit.new()
+	figure.setup(value)
+	line.setup(name_label, reference, null, figure, null)
+	return line
+
+
+func _cost(into: VBoxContainer) -> void:
+	PanelKit.heading(into, tr("Cost"))
+	var estimate := float(quote["estimate_eur_m"]) / 1000.0
+	var plate := FigurePlate.new()
+	plate.setup(tr("Estimate"), "", EffectsStrip.size_text(estimate, 2), {}, PackedFloat64Array())
+	plate.set_meta("estimate", true)
+	into.add_child(plate)
+	var lo := float(quote["lo_eur_m"]) / 1000.0
+	var hi := float(quote["hi_eur_m"]) / 1000.0
+	ChartKit.range_bar(into, tr("Price range"), lo, estimate, hi, {"text": EffectsStrip.size_in.bind(lo, hi, 2)}).set_meta("range", true)
+	var months := int(quote["build_months"])
+	_row(into, tr("Build time"), tr_n("%d month", "%d months", months) % months)
+	_row(into, tr("To run, each year after"), EffectsStrip.size_text(float(quote["running_eur_m_year"]) / 1000.0, 2))
+	RegisterLines.union(into, _state, _state.player(), _loader,
+		{"type": type_id, "rows": [{"region": region_id, "units": count}]}, quote)
+
+
+## The one warning line, and the surcharge when many units fall on one region.
+func _risks(into: VBoxContainer) -> void:
+	PanelKit.chip(into, tr("%s%% chance of one overrun ask during the build") % Num.f(100.0 * float(quote["odds"]), 0),
+		UiTheme.CHIP, "warning").set_meta("odds", true)
+	var surcharge := float((quote.get("surcharge", {}) as Dictionary).get(region_id, 0.0))
+	if roundi(100.0 * surcharge) >= 1:
+		PanelKit.chip(into, tr("+%s%% on the price in %s: many units there within a year") % [Num.f(100.0 * surcharge, 0), region_name])

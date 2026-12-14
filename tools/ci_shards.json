@@ -196,6 +196,7 @@
    "tests/test_line_sheet.gd",
    "tests/test_escape_tooltip.gd",
    "tests/test_station_sheet.gd",
+   "tests/test_unit_build_sheet.gd",
    "tests/test_works_page.gd",
    "tests/test_polling_panel.gd",
    "tests/test_approval_record.gd",
