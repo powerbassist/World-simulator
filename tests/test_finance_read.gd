@@ -20,6 +20,8 @@ const GK = preload("res://src/sim/goal_read_constants.gd")
 const Budget = preload("res://src/sim/budget.gd")
 const TaxLibrary = preload("res://src/core/tax_library.gd")
 const OpinionK = preload("res://src/sim/opinion_constants.gd")
+const UnitsLoader = preload("res://src/core/loaders/units_loader.gd")
+const UK = preload("res://src/sim/units_constants.gd")
 const Opinion = preload("res://src/sim/opinion.gd")
 
 const EPS := 1e-9
@@ -37,6 +39,7 @@ func _init() -> void:
 		return
 	_check_a_draft_reads_what_tabling_would_meet()
 	_check_a_draft_tabling_would_refuse_says_why()
+	_check_a_draft_reads_a_fresh_units_order()
 	_check_a_lines_gainers_are_the_goal_reads()
 	_check_a_steps_yield_is_the_budgets()
 	_check_the_unset_lines_parts_sum_to_them()
@@ -80,6 +83,23 @@ func _check_a_draft_reads_what_tabling_would_meet() -> void:
 	if var_to_str(amended["vote"].get("yes_seats")) != var_to_str(after["forecast"].get("yes_seats")):
 		_fail("draft: an amendment's seats are not the merged bill's")
 
+
+## #599 pass 2: a fresh units order (`add`) previews the very bill table(.., add) writes:
+## the draft's division is the tabling's forecast, and differs from the dedup's read.
+func _check_a_draft_reads_a_fresh_units_order() -> void:
+	var loader = DataLoader.new()
+	loader.load_all()
+	UnitsLoader.load_units(loader, "res://tests/fixtures/units")
+	var state = GameState.new_game(loader, "FRA")
+	var bill := {FinanceRows.UNITS: [{"type": "fixture_school", "op": UK.OP_BUILD, "rows": [{"region": "FR1", "units": 5}]}]}
+	FinanceBill.table(state, loader, bill.duplicate(true), false, true)
+	var added := FinanceRead.draft(state, loader, bill.duplicate(true), true)
+	var deduped := FinanceRead.draft(state, loader, bill.duplicate(true))
+	var tabled := FinanceBill.table(state, loader, bill.duplicate(true), false, true)
+	if added["vote"].get("party_support") != tabled["forecast"].get("party_support"):
+		_fail("a fresh units order's preview is not the tabling's forecast: %s vs %s" % [added["vote"].get("party_support"), tabled["forecast"].get("party_support")])
+	if added["vote"].get("party_support") == deduped["vote"].get("party_support"):
+		_fail("the preview reads the same with and without add: the test cannot see the flag")
 
 func _check_a_draft_tabling_would_refuse_says_why() -> void:
 	var state = _state()

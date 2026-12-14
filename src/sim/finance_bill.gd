@@ -102,7 +102,9 @@ static func drafted(state, loader, bill: Dictionary, add := false) -> Dictionary
 	if merged.has(FinanceRows.PROGRAMMES) or merged.has(FinanceRows.FUNDS):
 		merged[FinanceRows.COST] = FinanceRows.cost_pct_gdp(state, loader, ns, merged)
 	# V5.3 c': each units row is quoted once, when it is first tabled, and the quote stays
-	# (a reshuffle before the vote changes neither the range nor the odds). Only a legal
+	# (a reshuffle before the vote changes neither the range nor the odds). One exception: a
+	# fresh order that adds to a held row (FinanceRows.merge, `add`) drops its quote, and the
+	# whole row is priced again now, since the price is on the region's whole order (T1 on #413). Only a legal
 	# text is quoted: the caller reads drafted() after refusal() came back empty.
 	if merged.has(FinanceRows.UNITS) and UnitBuild.refusal(state, ns, loader, merged[FinanceRows.UNITS]) == "":
 		var lines := {}

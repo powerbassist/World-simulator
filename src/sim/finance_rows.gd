@@ -99,10 +99,12 @@ static func same_units_row(a: Dictionary, b: Dictionary) -> bool:
 
 ## A fresh order's units into every held row of the same place (type, op, region set;
 ## never a line): all of them fold into the first, units summed region by region and its
-## quote dropped so drafted() prices the new count. Folding them all, not only the first,
-## leaves no two identical rows (held [1] and [2], +1 would read [2] twice, which
-## UnitBuild.refusal forbids). False when no held row is of that place, and for a
-## closure (it counts capacity, not units): a closure keeps merge()'s dedup.
+## quote dropped so drafted() prices the whole new count now, the earlier units included
+## (the price is on the region's whole order, never on how it is split: T1 on #413).
+## Folding them all, not only the first, leaves no two identical rows (held [1] and [2],
+## +1 would read [2] twice, which UnitBuild.refusal forbids). Only an identical region set
+## folds: {FR1} beside a held {FR1, FR2} is a second row. False when no held row is of that
+## place, and for a closure (it counts capacity, not units): a closure keeps the dedup.
 static func _add_units(list: Array, bare: Dictionary) -> bool:
 	if Lines.is_line(bare) or String(bare.get("op", "")) != UK.OP_BUILD:
 		return false
@@ -140,7 +142,8 @@ static func _same_place(a: Dictionary, b: Dictionary) -> bool:
 static func _sum_units(into: Dictionary, from: Dictionary) -> void:
 	var extra := {}
 	for r in from.get("rows", []):
-		extra[String(r.get("region", ""))] = int(r.get("units", 0))
+		var k := String(r.get("region", ""))
+		extra[k] = int(extra.get(k, 0)) + int(r.get("units", 0))
 	for r in into.get("rows", []):
 		if r.has("units"):
 			r["units"] = int(r["units"]) + int(extra.get(String(r.get("region", "")), 0))

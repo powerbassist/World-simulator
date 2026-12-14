@@ -21,6 +21,7 @@ const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const UnitsLoader = preload("res://src/core/loaders/units_loader.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
 const UK = preload("res://src/sim/units_constants.gd")
+const Cabinet = preload("res://src/sim/cabinet.gd")
 
 ## test_finance_bill's TINKERING: fails in France once the social democrats leave.
 const TINKERING := {
@@ -51,6 +52,7 @@ func _init() -> void:
 	_check_a_row_illegal_at_the_division_is_skipped_and_named()
 	_check_a_row_moves_the_bill_toward_infrastructure()
 	_check_a_fresh_units_order_adds_to_the_held_row()
+	_check_a_summed_row_is_priced_again_and_saved()
 	_finish()
 
 
@@ -338,3 +340,41 @@ func _check_a_fresh_units_order_adds_to_the_held_row() -> void:
 	FinanceRows.merge(held, {FinanceRows.UNITS: [shut.call(100)]}, true)
 	if (held[FinanceRows.UNITS] as Array).size() != 2 or int(held[FinanceRows.UNITS][1]["rows"][0]["capacity"]) != 200:
 		_fail("units-add: a closure order with add changed the held closures: %s" % [held[FinanceRows.UNITS]])
+
+
+## Pass 2 on #599: the summed row is priced again now, its earlier units included (the
+## price is on the region's whole order), it survives a save, a repeated region in the
+## incoming row sums, and {FR1} beside a held {FR1, FRB} is a second row, not a fold.
+func _check_a_summed_row_is_priced_again_and_saved() -> void:
+	var loader = DataLoader.new()
+	loader.load_all()
+	UnitsLoader.load_units(loader, "res://tests/fixtures/units")
+	var school := func(rows: Array) -> Dictionary:
+		return {FinanceRows.UNITS: [{"type": "fixture_school", "op": UK.OP_BUILD, "rows": rows}]}
+	var state = GameState.new_game(loader, "FRA")
+	var ns = state.player()
+	FinanceBill.table(state, loader, school.call([{"region": "FR1", "units": 1}]), false, true)
+	var width := float(ns.tabled_bill["finance"][FinanceRows.UNITS][0]["quote"]["width"])
+	Cabinet.vacate(state, "education")
+	FinanceBill.table(state, loader, school.call([{"region": "FR1", "units": 1}]), false, true)
+	var row: Dictionary = ns.tabled_bill["finance"][FinanceRows.UNITS][0]
+	if float(row["quote"]["width"]) != UK.UNIT_FOG_MAX or width == UK.UNIT_FOG_MAX:
+		_fail("units-add: the summed row was not priced again at the vacant seat (width %s, first %s)" % [row["quote"]["width"], width])
+	# A save: the summed row reads back as the same text, its quote whole.
+	var back = ns.from_dict(JSON.parse_string(JSON.stringify(ns.to_dict())))
+	var saved: Dictionary = back.tabled_bill["finance"][FinanceRows.UNITS][0]
+	if not FinanceRows.same_units_row(saved, row) or absf(float(saved["quote"]["estimate_eur_m"]) - float(row["quote"]["estimate_eur_m"])) > 1e-9:
+		_fail("units-add: the summed row did not survive a save: %s vs %s" % [saved, row])
+	# A region named twice in the incoming row sums (merge alone: refusal() refuses that text).
+	var merged := {FinanceRows.UNITS: [{"type": "fixture_school", "op": UK.OP_BUILD, "rows": [{"region": "FR1", "units": 1}]}]}
+	FinanceRows.merge(merged, school.call([{"region": "FR1", "units": 1}, {"region": "FR1", "units": 2}]), true)
+	if int(merged[FinanceRows.UNITS][0]["rows"][0]["units"]) != 4:
+		_fail("units-add: a repeated region did not sum: %s" % [merged[FinanceRows.UNITS]])
+	# {FR1} into a held {FR1, FRB}: not the same place, so a second row, and the bill tables.
+	state = GameState.new_game(loader, "FRA")
+	ns = state.player()
+	FinanceBill.table(state, loader, school.call([{"region": "FR1", "units": 1}, {"region": "FRB", "units": 1}]))
+	var more := FinanceBill.table(state, loader, school.call([{"region": "FR1", "units": 1}]), false, true)
+	var rows: Array = ns.tabled_bill["finance"][FinanceRows.UNITS]
+	if not bool(more.get("tabled", false)) or rows.size() != 2:
+		_fail("units-add: {FR1} beside a held {FR1, FRB} is not a second row: %s %s" % [more, rows])
