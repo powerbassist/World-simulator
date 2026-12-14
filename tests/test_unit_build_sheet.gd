@@ -82,6 +82,8 @@ func _process(_delta: float) -> bool:
 			_check(_mode.sheet.after != now, "the figure once it opens differs from today's")
 			_check(is_equal_approx(_mode.sheet.after, float(Units.preview(_main._state.player(), _main._loader, _mode.type_id, {_home: 2})[_home])),
 				"and is the sim's preview")
+			_check_need()
+			_check_no_need()
 		12:
 			# QA on #593: a mouse click leaves no keyboard on the rebuilt "+", so Space is the clock's alone.
 			_main.get_viewport().gui_release_focus()
@@ -103,8 +105,16 @@ func _process(_delta: float) -> bool:
 			_check(_mode.count == 2 and _order_button().disabled and _says("refusal").contains("already"), "the same programme again is greyed, with why: '%s'" % _says("refusal"))
 			_check(_says("in_bill").contains("2 units") and not _says("in_bill").contains("adds"),
 				"a reopened sheet says what the bill holds here, and no adding while refused: '%s'" % _says("in_bill"))
+			_check(_says("refusal").ends_with("Change the count to add to it."), "and the way past it: '%s'" % _says("refusal"))
+			_check_after(2)
 			_step(1)
 			_check(_says("in_bill").ends_with("This order adds to them."), "a live order says it adds: '%s'" % _says("in_bill"))
+			# Two in the bill and three ordered open five.
+			_check_after(5)
+			# The tag reads the region under the pointer: its own bill units and this order's.
+			for at in [["Paris", _other, 3], ["Lyon", _home, 5]]:
+				_hover("FRA", at[0])
+				_check(_mode.layer.tag_text().has(_once_open(at[1], at[2])), "the tag over %s: %s" % [at[0], _mode.layer.tag_text()])
 			_step(-1)
 			# A refused order closes nothing and leaves the bill as it was.
 			# (A law holds the slot, so the bill itself refuses; the greyed button cannot be pressed.)
@@ -221,6 +231,56 @@ func _process(_delta: float) -> bool:
 	return false
 
 
+## Once it opens is better than today whichever way the figure reads, beds and pupils per teacher
+## alike, and no units is today.
+func _check_need() -> void:
+	var held: String = _mode.type_id
+	var seen: Array = []
+	for type in _mode._types_here(_home):
+		_mode.type_id = type
+		_mode._refresh()
+		var better: String = String(_main._loader.unit_types[type]["figure"]["better"])
+		seen.append(better)
+		_check((_mode.sheet.after < _mode.sheet.now) == (better == "lower") and _mode.sheet.after != _mode.sheet.now,
+			"%s, %s is better: %s then %s" % [type, better, _mode.sheet.now, _mode.sheet.after])
+		_check(_mode.sheet.gap_after < _mode.sheet.gap, "%s: the gap closes, %s then %s" % [type, _mode.sheet.gap, _mode.sheet.gap_after])
+		var words := " ".join(_node("after").find_children("*", "Label", true, false).map(func(l): return l.text))
+		_check(words.contains(NeedLens.gap_words(_mode.sheet.gap_after)), "%s says the gap once it opens: '%s'" % [type, words])
+		var none: Dictionary = Units.need(_main._state.player(), _main._loader, type, _home, 0)
+		_check(none["figure_after"] == none["figure"] and none["gap_after"] == none["gap"], "%s, no units is today: %s" % [type, none])
+	_check(seen.has("higher") and seen.has("lower"), "premise: both ways round: %s" % [seen])
+	_mode.type_id = held
+	_mode._refresh()
+
+
+## The tag's line for a region once `units` are open there.
+func _once_open(region_id: String, units: int) -> String:
+	var need: Dictionary = Units.need(_main._state.player(), _main._loader, _mode.type_id, region_id, units)
+	return "Once it opens: %s · %s" % [Num.f(float(need["figure_after"]), 2), NeedLens.gap_words(float(need["gap_after"]))]
+
+
+## No read from the sim: no figure row on the sheet and none under the pointer, never a zero.
+func _check_no_need() -> void:
+	_mode._needs[_home] = {}
+	_hover("FRA", "Lyon")
+	var said: Array = _mode.layer.tag_text()
+	_check(said.size() > 2 and not said.any(func(l): return String(l).begins_with("Once it opens")),
+		"no read, the tag keeps today's alone: %s" % [said])
+	var national: Dictionary = _main._loader.unit_national[_main._state.player_nation_id]
+	var held: float = float(national[_mode.type_id])
+	national[_mode.type_id] = 0.0
+	_mode._refresh()
+	_hover("FRA", "Lyon")
+	_check(_node("now") == null and _node("after") == null and _node("place") != null, "no read, the sheet hides its figure rows")
+	national[_mode.type_id] = held
+	_mode._refresh()
+
+
+func _check_after(units: int) -> void:
+	var want := float(Units.preview(_main._state.player(), _main._loader, _mode.type_id, {_home: units})[_home])
+	_check(is_equal_approx(_mode.sheet.after, want), "once it opens counts %d units: %s / %s" % [units, _mode.sheet.after, want])
+
+
 ## The lens's tint behind the sheet: the sim's band marked, every holding region figured.
 func _check_tint() -> void:
 	var ns = _main._state.player()
@@ -236,7 +296,7 @@ func _check_tint() -> void:
 	_check(_mode.overlay.is_hatched(at), "a build under way is striped")
 	_hover_region(at)
 	var said: Array = _mode.layer.tag_text()
-	_check(said.size() == 5 and said[3] == "A build under way opens in %d." % NeedLens.opens_year(int(_mode._lens["by_id"][at]["opens"])),
+	_check(said.has("A build under way opens in %d." % NeedLens.opens_year(int(_mode._lens["by_id"][at]["opens"]))),
 		"the tag says when the build under way opens: %s" % [said])
 	ns.unit_programmes.pop_back()
 	_mode._refresh()
@@ -255,7 +315,7 @@ func _check_tag(region_id: String, act: String) -> void:
 	var figure := float(Units.preview(ns, _main._loader, _mode.type_id, {})[region_id])
 	var words: String = NeedLens.gap_words(float(Units.gaps(ns, _main._loader, _mode.type_id)[region_id]))
 	var lines: Array = _mode.layer.tag_text()
-	_check(lines.size() == 4 and lines[1] == "%s %s" % [Num.f(figure, 2), _mode.sheet.unit_text] and lines[2] == words and lines[3] == act,
+	_check(lines[1] == "%s %s" % [Num.f(figure, 2), _mode.sheet.unit_text] and lines[2] == words and lines.has(_once_open(region_id, _mode.count)) and lines.back() == act,
 		"the tag over %s: %s" % [region_id, lines])
 
 

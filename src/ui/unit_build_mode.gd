@@ -22,8 +22,11 @@ var region_id := ""
 var count := 1
 ## {type, region, month} of the warning card waiting when the sheet opened, {} without one.
 var _warned := {}
-## NeedLens.read() of the sheet's type, {} without one: the map's tint and the pointer's figures.
+## NeedLens.read() of the sheet's type, {} without one: the map's tint.
 var _lens := {}
+## Units.need() by region for the sheet's type and count: two previews a call, and the pointer
+## asks on every motion. _refresh clears it.
+var _needs := {}
 
 
 ## The name is how station_mode.gd finds this node to close it.
@@ -64,8 +67,9 @@ func _pick_type() -> void:
 		type_id = "" if here.is_empty() else String(here[0])
 
 
-func _programme() -> Dictionary:
-	return {"type": type_id, "op": UK.OP_BUILD, "rows": [{"region": region_id, "units": count}]}
+## The sheet's order, in its own region or the one the pointer is on.
+func _programme(region: String = "") -> Dictionary:
+	return {"type": type_id, "op": UK.OP_BUILD, "rows": [{"region": region if region != "" else region_id, "units": count}]}
 
 
 func _register():
@@ -99,6 +103,7 @@ func _refresh() -> void:
 	var loader = _main._loader
 	var ns = state.player()
 	_pick_type()
+	_needs = {}
 	# V5.4 C1: the need lens's tint behind the sheet, the picked region ringed.
 	var regions: Array = state.regions.get(ns.id, [])
 	_lens = {} if type_id == "" else NeedLens.read(ns, loader, regions, type_id)
@@ -111,7 +116,7 @@ func _refresh() -> void:
 		tint[region_id] = {"tone": UiTheme.accent(), "label": String((tint.get(region_id, {}) as Dictionary).get("label", ""))}  # i18n: row-ok the lens's own figure, built through Num
 	overlay.set_tint(tint)
 	overlay.set_hatch([] if _lens.is_empty() else NeedLens.hatched(_lens))
-	sheet.in_bill = _in_bill()
+	sheet.in_bill = _in_bill(region_id)
 	sheet.types = _types_here(region_id).map(
 		func(id: String) -> Dictionary: return {"id": id, "name": Strings.row_name("units", Units.row(loader, id))})
 	sheet.type_id = type_id
@@ -131,24 +136,49 @@ func _refresh() -> void:
 		return
 	var programme := _programme()
 	sheet.unit_text = Strings.row("units", type_id, "figure.unit", String((Units.row(loader, type_id).get("figure", {}) as Dictionary).get("unit", "")))
-	sheet.now = float(Units.preview(ns, loader, type_id, {}).get(region_id, 0.0))
-	sheet.after = float(Units.preview(ns, loader, type_id, {region_id: count}).get(region_id, 0.0))
+	var need := _need(region_id)
+	# No read (the sim gives {}): the sheet draws no figure rows.
+	sheet.has_need = not need.is_empty()
+	sheet.now = float(need.get("figure", 0.0))
+	sheet.gap = float(need.get("gap", 0.0))
+	sheet.after = float(need.get("figure_after", 0.0))
+	sheet.gap_after = float(need.get("gap_after", 0.0))
 	sheet.nation = Units.national_figure(ns, loader, type_id)
-	sheet.gap = float(Units.gaps(ns, loader, type_id).get(region_id, 0.0))
 	sheet.why = _register().why_not(type_id, programme["rows"])
 	sheet.refusal = sheet.why
+	# The register's words say the programme is held (its first test, so no other refusal
+	# hides behind it); here the stepper is the way past it.
+	if sheet.why != "" and _held(region_id):
+		sheet.refusal = "%s %s" % [sheet.why, tr("Change the count to add to it.")]
 	sheet.quote = _quote(programme)
 	sheet.refresh()
 
 
-## Units of the sheet's type the tabled finance bill already holds for its region.
-func _in_bill() -> int:
-	var held: Array = (_main._state.player().tabled_bill.get("finance", {}) as Dictionary).get(FinanceRows.UNITS, [])
+## The units rows of the tabled finance bill.
+func _tabled() -> Array:
+	return (_main._state.player().tabled_bill.get("finance", {}) as Dictionary).get(FinanceRows.UNITS, [])
+
+
+## Whether the bill holds this very order for the region: tabling it again would add nothing.
+func _held(region: String) -> bool:
+	return _tabled().any(func(kept) -> bool: return FinanceRows.same_units_row(kept, _programme(region)))
+
+
+## The sim's read of the region, today and once the bill's units here and this order's are open.
+func _need(region: String) -> Dictionary:
+	if not _needs.has(region):
+		var units := _in_bill(region) + (0 if _held(region) else count)
+		_needs[region] = Units.need(_main._state.player(), _main._loader, type_id, region, units)
+	return _needs[region]
+
+
+## Units of the sheet's type the tabled finance bill already holds for a region.
+func _in_bill(region: String) -> int:
 	var units := 0
-	for p in held:
+	for p in _tabled():
 		if String(p.get("type", "")) == type_id and String(p.get("op", "")) == UK.OP_BUILD:
 			for r in p.get("rows", []):
-				if String(r.get("region", "")) == region_id:
+				if String(r.get("region", "")) == region:
 					units += int(r.get("units", 0))
 	return units
 
@@ -191,6 +221,9 @@ func _on_hovered(at: Vector2) -> void:
 	if not row.is_empty():
 		lines.append("%s %s" % [Num.f(float(row["figure"]), 2), sheet.unit_text])
 		lines.append(NeedLens.gap_words(float(row["gap"])))
+		var need := _need(String(there["id"]))
+		if not need.is_empty():
+			lines.append(tr("Once it opens: %s · %s") % [Num.f(float(need["figure_after"]), 2), NeedLens.gap_words(float(need["gap_after"]))])
 		if int(row["opens"]) >= 0:
 			lines.append(tr("A build under way opens in %d.") % NeedLens.opens_year(int(row["opens"])))
 	var act := tr("The region you picked.")
