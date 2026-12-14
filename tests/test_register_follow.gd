@@ -254,13 +254,39 @@ func _check_open_lands_on_the_lens() -> void:
 		_fail("Open did not land on the lens (%s, open %s, region tab %s)" % [regions._game.measure, regions._game.open_region, _main._windows.is_open("region")])
 
 
-## The lens's Build here, pressed for real: with the card waiting it goes through the warning's door, so the
-## register opens with the warning's bar (pass 2 TAKE 1 on #571).
+## The lens's Build here, pressed for real: with the card waiting it opens the build sheet at the type's
+## band_units (V5.4 build model step 4). The register's warning door, the card's fallback, is opened after it.
 func _press_build_here_on_the_lens() -> void:
 	var regions = _main._windows.content("region")
 	for b in regions.find_children("*", "Button", true, false):
 		if b.has_meta("lens_build"):
 			_press(b)
+			var build = _main.get_node("UnitBuildMode")
+			var band_units := int(_main._loader.unit_types[String(_note["type"])]["band_units"])
+			if not build.is_open() or build.count != band_units or build.region_id != String(_note["region"]) \
+					or build.type_id != String(_note["type"]):
+				_fail("the warned lens's Build here opened %s x%d, not %s x%d" % [build.region_id, build.count, _note["region"], band_units])
+			# Cancel is no answer: the card waits, as it did when the register was left.
+			_press(_with_meta("cancel", build.sheet))
+			_main._hud.inbox.settle()
+			if build.is_open() or _go() == null:
+				_fail("Cancel on a warned build sheet took the warning's card")
+			regions.open_register_type.call(String(_note["type"]), String(_note["region"]))
+			# Pass 2 on #593: the card is answered from the sheet itself, by Leave it and by the main action.
+			_press(_with_meta("leave", build.sheet))
+			_main._hud.inbox.settle()
+			if build.is_open() or _go() != null:
+				_fail("Leave it on the build sheet left the sheet open or the card waiting")
+			RegisterWarning.restore_after_load(_main)
+			regions.open_register_type.call(String(_note["type"]), String(_note["region"]))
+			_press(_with_meta("order", build.sheet))
+			_main._hud.inbox.settle()
+			if build.is_open() or _go() != null:
+				_fail("Add to the finance bill on the build sheet did not answer the warning")
+			_main._state.player().tabled_bill = {}
+			RegisterWarning.restore_after_load(_main)
+			_register.open_from_warning(String(_note["type"]), String(_note["region"]), 1)
+			_main._windows.open("register")
 			return
 	_fail("the lens has no Build here on the warned region")
 

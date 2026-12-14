@@ -229,11 +229,12 @@ func _press_build_here() -> void:
 	_press(door)
 
 
-## Build here opens the register on the LENS's type and that region.
+## Build here opens the build sheet on the LENS's type and that region, one unit, the register closed.
 func _check_door() -> void:
-	var register = _main._windows.content("register")
-	if not _main._windows.is_open("register") or register.selected_type() != _type or String(register.selected_region()) != String(_banded[0]):
-		_fail("Build here opened the register on %s / %s, not %s / %s" % [register.selected_type(), register.selected_region(), _type, _banded[0]])
+	var build = _main.get_node("UnitBuildMode")
+	if not build.is_open() or build.type_id != _type or build.region_id != String(_banded[0]) or build.count != 1 or _main._windows.is_open("register"):
+		_fail("Build here opened %s / %s x%d, not %s / %s" % [build.type_id, build.region_id, build.count, _type, _banded[0]])
+	build.close()
 	_main._windows.open("region")
 
 
