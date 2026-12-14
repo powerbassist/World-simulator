@@ -86,7 +86,7 @@ func draw_marks() -> void:
 	var span := value_range()
 	for v in ChartStyle.ticks(span):
 		var at := _y(v, span)
-		draw_line(Vector2(scaled(LEFT), at), Vector2(size.x - scaled(RIGHT), at), UiTheme.NEUTRAL_BAR if v == 0.0 else UiTheme.LINE, 1.0)
+		draw_line(Vector2(scaled(LEFT), at), Vector2(size.x - scaled(RIGHT), at), UiTheme.NEUTRAL_BAR if v == 0.0 else UiTheme.LINE, -1.0)  # -1: as chart_line.gd's grid
 		text(Vector2(0.0, at + font_px() * 0.35), ChartStyle.tick_text(v, span).replace("-", "−"), UiTheme.TEXT_DIM,
 			HORIZONTAL_ALIGNMENT_RIGHT, scaled(LEFT - 8.0))
 	var width := clampf(step() - scaled(6.0), 2.0, scaled(BAR_MAX))

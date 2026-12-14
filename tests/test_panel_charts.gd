@@ -34,12 +34,26 @@ func _init() -> void:
 	root.add_child(_main)
 
 
+## At interface size 0.75 a stroke of width 1 is 0.75 px: it covers no pixel row at one position in four and is not
+## drawn. Width -1 is always one pixel. Headless draws nothing, so the Economy page's chart sources are read instead.
+## Blind to a width passed by name, a call over two lines, and a chart file not listed here.
+func _check_hairlines() -> void:
+	var thin := RegEx.create_from_string("(?m)draw_(line|rect|dashed_line)\\(.*, (1(\\.0+)?|0\\.\\d+)(, [\\d.]+)?\\)$")
+	for name in ["chart_line", "growth_columns", "chart_bars"]:
+		var source := FileAccess.get_file_as_string("res://src/ui/%s.gd" % name)
+		if source == "":
+			_fail("%s.gd cannot be read" % name)
+		for found in thin.search_all(source):
+			_fail("%s.gd draws a stroke that can vanish: %s" % [name, found.get_string()])
+
+
 func _process(_delta: float) -> bool:
 	_frame += 1
 	match _frame:
 		3:
 			_main._windows.open("economy")
 		5:
+			_check_hairlines()
 			_check_fresh()
 			var console = _console()
 			if console != null:

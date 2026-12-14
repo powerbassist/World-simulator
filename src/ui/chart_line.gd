@@ -271,7 +271,8 @@ func _draw() -> void:
 	for t in ChartStyle.ticks(_range):
 		var y := plot.position.y + plot.size.y * (1.0 - (t - _range.x) / span)
 		var grid := UiTheme.TEXT_DIM if (_zero and absf(t) < 1e-9) else UiTheme.EDGE
-		draw_line(Vector2(plot.position.x, y), Vector2(plot.end.x, y), grid, 1.0)
+		# Width -1: always one device pixel. A width of 1 is not drawn at one position in four at interface 0.75.
+		draw_line(Vector2(plot.position.x, y), Vector2(plot.end.x, y), grid, -1.0)
 		draw_string(font, Vector2(0.0, y + fs * 0.35), ChartStyle.tick_text(t, _range), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
 	if _months.size() >= 1:
 		var base := plot.end.y + font.get_ascent(fs) + PAD * 0.5
@@ -353,7 +354,7 @@ func _draw_fan(font: Font, fs: int, plot: Rect2) -> void:
 	if _fan.is_empty():
 		return
 	if String(_fan.get("mark", "")) != "":
-		draw_line(Vector2(plot.end.x, plot.position.y), Vector2(plot.end.x, plot.end.y), UiTheme.TEXT_DIM, 1.0)
+		draw_line(Vector2(plot.end.x, plot.position.y), Vector2(plot.end.x, plot.end.y), UiTheme.TEXT_DIM, -1.0)
 	var heads := _fan_heads()
 	var boxes := head_boxes(plot)
 	for i in heads.size():
@@ -512,7 +513,7 @@ func _draw_spark() -> void:
 	var zy := zero_y() if _zero else -1.0
 	if zy >= 0.0:
 		var plot := plot_rect()
-		draw_line(Vector2(plot.position.x, zy), Vector2(plot.end.x, zy), UiTheme.EDGE, 1.0)
+		draw_line(Vector2(plot.position.x, zy), Vector2(plot.end.x, zy), UiTheme.EDGE, -1.0)
 	draw_polyline(pts, UiTheme.TEXT_DIM, 2.0, true)
 	draw_circle(pts[-1], DOT_R - 1.0, ChartStyle.SERIES[0])
 
