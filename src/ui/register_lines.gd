@@ -90,24 +90,38 @@ static func blocs(parent: Control, ns, loader, programme: Dictionary) -> void:
 	PanelKit.plain_line(parent, " ".join(said), PanelKit.Tone.PLAIN).set_meta("blocs", true)
 
 
-## The Union's line on the order: what it would reserve at the vote (UnitEnvelope.reserve on
-## a draft, as UnitWarnings.answers reads it), or why nothing. Nothing at all for a nation in
-## no organisation, a type the Union does not cofinance, or a drawn line (its share is card S6's).
-static func union(parent: Control, state, ns, loader, programme: Dictionary, quote: Dictionary, in_unit_bn := 0.0) -> void:
-	var org := UnitEnvelope.org_of(loader, ns)
-	if org == "" or Lines.is_line(programme) or not bool(loader.unit_types[String(programme["type"])].get("cofinanced", false)):
-		return
-	var now := UnitPrice.now(state)
-	var draft := {"type": programme["type"], "op": UK.OP_BUILD, "rows": programme["rows"], "voted": now,
+## The order as UnitEnvelope.reserve would see it at the vote; {} where the order has no Union
+## line at all: a nation in no organisation, a type it does not cofinance, or a drawn line (card S6).
+static func _union_draft(state, ns, loader, programme: Dictionary, quote: Dictionary) -> Dictionary:
+	if UnitEnvelope.org_of(loader, ns) == "" or Lines.is_line(programme) \
+			or not bool(loader.unit_types[String(programme["type"])].get("cofinanced", false)):
+		return {}
+	var draft := {"type": programme["type"], "op": UK.OP_BUILD, "rows": programme["rows"], "voted": UnitPrice.now(state),
 		"months_left": int(quote["build_months"]), "surcharge": quote.get("surcharge", {})}
 	UnitEnvelope.reserve(loader, ns, draft)
+	return draft
+
+
+## What the Union would reserve for the order, in bn, 0 for nothing: the build sheet's money unit.
+static func union_bn(state, ns, loader, programme: Dictionary, quote: Dictionary) -> float:
+	return float(_union_draft(state, ns, loader, programme, quote).get("union", {}).get("reserved_eur_m", 0.0)) / 1000.0
+
+
+## The Union's line on the order: what it would reserve at the vote (UnitEnvelope.reserve on
+## a draft, as UnitWarnings.answers reads it), or why nothing. A caller keeping one money unit
+## for its sums passes the sum that sets it; -1 for none.
+static func union(parent: Control, state, ns, loader, programme: Dictionary, quote: Dictionary, in_unit_bn := -1.0) -> void:
+	var draft := _union_draft(state, ns, loader, programme, quote)
+	if draft.is_empty():
+		return
+	var org := UnitEnvelope.org_of(loader, ns)
+	var now := UnitPrice.now(state)
 	var reserved := float(draft.get("union", {}).get("reserved_eur_m", 0.0))
 	var period := UnitEnvelope.period_of(loader, org, UnitEnvelope.year_of(now))
 	var text := ""
 	if reserved > 0.0:
 		var bn := reserved / 1000.0
-		# A caller keeping one money unit for its sums passes the sum that sets it.
-		var sum := EffectsStrip.size_text(bn, 2) if in_unit_bn <= 0.0 else EffectsStrip.size_in(bn, in_unit_bn, in_unit_bn, 2)
+		var sum := EffectsStrip.size_text(bn, 2) if in_unit_bn < 0.0 else EffectsStrip.size_in(bn, in_unit_bn, in_unit_bn, 2)
 		text = Strings.t("Union: about %s back once open.") % sum
 	elif period.is_empty():
 		text = Strings.t("No Union money this year.")

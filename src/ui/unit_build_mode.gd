@@ -7,6 +7,7 @@ extends "res://src/ui/station_mode.gd"
 
 const UnitBuildSheet = preload("res://src/ui/unit_build_sheet.gd")
 const NeedLens = preload("res://src/ui/need_lens.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Num = preload("res://src/ui/num.gd")
 const RegisterPanel = preload("res://src/ui/register_panel.gd")
 const DoorRefusal = preload("res://src/ui/door_refusal.gd")
@@ -103,7 +104,12 @@ func _refresh() -> void:
 	_lens = {} if type_id == "" else NeedLens.read(ns, loader, regions, type_id)
 	overlay.select(region_id)
 	overlay.fill_alpha = MapRegions.FILL_ALPHA
-	overlay.set_tint({} if _lens.is_empty() else NeedLens.tint(_lens, regions))
+	var tint := {} if _lens.is_empty() else NeedLens.tint(_lens, regions)
+	# A marked region keeps the lens's red under the ring; any other picked one is filled in the accent,
+	# since the ring alone reads as the home outline, the same accent.
+	if not (_lens.get("band", {}) as Dictionary).has(region_id):
+		tint[region_id] = {"tone": UiTheme.accent(), "label": String((tint.get(region_id, {}) as Dictionary).get("label", ""))}  # i18n: row-ok the lens's own figure, built through Num
+	overlay.set_tint(tint)
 	overlay.set_hatch([] if _lens.is_empty() else NeedLens.hatched(_lens))
 	sheet.in_bill = _in_bill()
 	sheet.types = _types_here(region_id).map(
@@ -181,10 +187,12 @@ func _on_hovered(at: Vector2) -> void:
 		layer.show_tag(at, [tr("Not in %s.") % _main._loader.nation_name(_main._state.player_nation_id)])
 		return
 	var lines: Array = [there["region"]]
-	var row: Dictionary = _lens.get("by_id", {}).get(there["id"], {})
+	var row: Dictionary = _lens.get("by_id", {}).get(String(there["id"]), {})
 	if not row.is_empty():
 		lines.append("%s %s" % [Num.f(float(row["figure"]), 2), sheet.unit_text])
 		lines.append(NeedLens.gap_words(float(row["gap"])))
+		if int(row["opens"]) >= 0:
+			lines.append(tr("A build under way opens in %d.") % NeedLens.opens_year(int(row["opens"])))
 	var act := tr("The region you picked.")
 	if String(there["id"]) != region_id:
 		act = tr("Click to move it here.") if _types_here(there["id"]).has(type_id) else tr("This region has none of these to build on or close.")

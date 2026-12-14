@@ -91,8 +91,10 @@ func _place_block(into: VBoxContainer) -> void:
 	units.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_step_button(stepper, "+", tr("One unit more"), 1, count >= RegisterPanel.COUNT_MAX)
 	if in_bill > 0:
-		PanelKit.plain_line(into, tr_n("Already in the finance bill: %d unit here.", "Already in the finance bill: %d units here.", in_bill) % in_bill,
-			PanelKit.Tone.PLAIN).set_meta("in_bill", true)
+		var said := tr_n("Already in the finance bill: %d unit here.", "Already in the finance bill: %d units here.", in_bill) % in_bill
+		if why == "":
+			said = "%s %s" % [said, tr("This order adds to them.")]
+		PanelKit.plain_line(into, said, PanelKit.Tone.PLAIN).set_meta("in_bill", true)
 	PanelKit.plain_line(into, tr("%s, the nation %s") % [unit_text, Num.f(nation, 2)], PanelKit.Tone.DIM)
 	_row(into, tr("Here today"), Num.f(now, 2), NeedLens.gap_words(gap)).set_meta("now", true)
 	_row(into, tr("Once it opens"), Num.f(after, 2)).set_meta("after", true)
@@ -130,8 +132,12 @@ func _cost(into: VBoxContainer) -> void:
 	PanelKit.heading(into, tr("Cost"))
 	var estimate := float(quote["estimate_eur_m"]) / 1000.0
 	var running := float(quote["running_eur_m_year"]) / 1000.0
-	# One money unit for the sheet's sums, the smallest one's, so one school never reads "0.00 bn".
-	var small := minf(estimate, running)
+	# One money unit for the sheet's sums, the smallest one's, so one school never reads "0.00 bn";
+	# a sum of zero sets none.
+	var small := estimate
+	for sum in [running, RegisterLines.union_bn(_state, _state.player(), _loader, _programme(), quote)]:
+		if sum > 0.0 and (small <= 0.0 or sum < small):
+			small = sum
 	var plate := FigurePlate.new()
 	plate.setup(tr("Estimate"), "", EffectsStrip.size_in(estimate, small, small, 2), {}, PackedFloat64Array())
 	plate.set_meta("estimate", true)

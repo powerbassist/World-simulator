@@ -124,7 +124,7 @@ static func gap_words(gap: float) -> String:
 
 ## What the map's marks mean, under the list and on the build sheet.
 static func legend_words() -> String:
-	return Strings.t("%s The %d furthest behind, each at least %s%% under the nation, are marked. Striped: a build is under way.") % [
+	return Strings.t("%s Marked: the regions furthest behind, %d at most, each at least %s%% behind the nation. Striped: a build is under way.") % [
 		BEHIND.strip_edges(), UK.UNIT_REGION_WORST, Num.f(UK.UNIT_REGION_BAND * 100.0, 0)]
 
 
