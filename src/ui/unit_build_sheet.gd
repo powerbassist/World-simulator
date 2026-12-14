@@ -111,7 +111,7 @@ func _cost(into: VBoxContainer) -> void:
 	ChartKit.range_bar(into, tr("Price range"), lo, estimate, hi, {"text": EffectsStrip.size_in.bind(lo, hi, 2)}).set_meta("range", true)
 	var months := int(quote["build_months"])
 	_row(into, tr("Build time"), tr_n("%d month", "%d months", months) % months)
-	_row(into, tr("To run, each year after"), EffectsStrip.size_text(float(quote["running_eur_m_year"]) / 1000.0, 2))
+	_row(into, tr("Running cost, a year"), EffectsStrip.size_text(float(quote["running_eur_m_year"]) / 1000.0, 2))
 	RegisterLines.union(into, _state, _state.player(), _loader,
 		{"type": type_id, "rows": [{"region": region_id, "units": count}]}, quote)
 
