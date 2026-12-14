@@ -44,7 +44,7 @@ func _head(title: String) -> void:
 	_held = []
 	var focused: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
 	if focused != null and is_ancestor_of(focused):
-		for key in ["step", "kind", "order"]:
+		for key in ["step", "kind", "order", "leave", "cancel"]:
 			if focused.has_meta(key):
 				_held = [key, focused.get_meta(key)]
 	for child in _body.get_children():
@@ -105,6 +105,7 @@ func _foot(label: String, tip: String, disabled: bool) -> void:
 		order.pressed.connect(func() -> void: order_pressed.emit())
 		buttons.add_child(order)
 	var cancel := PanelKit.button(tr("Cancel"), PanelKit.Size.L, PanelKit.BTN_H_MAIN)
+	cancel.set_meta("cancel", true)
 	cancel.pressed.connect(func() -> void: cancel_pressed.emit())
 	buttons.add_child(cancel)
 	if refusal != "":
@@ -114,10 +115,14 @@ func _foot(label: String, tip: String, disabled: bool) -> void:
 	_refocus()
 
 
-## The rebuild freed the focused button: its new twin takes the keyboard back.
+## The rebuild freed the focused button: its new twin takes the keyboard back. A twin left
+## disabled ignores it, so the other step, the main action or Cancel takes it instead.
 func _refocus() -> void:
 	if _held.is_empty():
 		return
-	for node in find_children("*", "Button", true, false):  # i18n: ok a class name
-		if node.has_meta(_held[0]) and node.get_meta(_held[0]) == _held[1]:
-			node.grab_focus()
+	var buttons := find_children("*", "Button", true, false)  # i18n: ok a class name
+	for wanted in [_held, ["step"], ["order"], ["cancel"]]:
+		for node in buttons:
+			if not node.disabled and node.has_meta(wanted[0]) and (wanted.size() == 1 or node.get_meta(wanted[0]) == wanted[1]):
+				node.grab_focus()
+				return

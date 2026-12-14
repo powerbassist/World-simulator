@@ -266,7 +266,19 @@ func _press_build_here_on_the_lens() -> void:
 			if not build.is_open() or build.count != band_units or build.region_id != String(_note["region"]) \
 					or build.type_id != String(_note["type"]):
 				_fail("the warned lens's Build here opened %s x%d, not %s x%d" % [build.region_id, build.count, _note["region"], band_units])
-			build.close()
+			# Pass 2 on #593: the card is answered from the sheet itself, by Leave it and by the main action.
+			_press(_with_meta("leave", build.sheet))
+			_main._hud.inbox.settle()
+			if build.is_open() or _go() != null:
+				_fail("Leave it on the build sheet left the sheet open or the card waiting")
+			RegisterWarning.restore_after_load(_main)
+			regions.open_register_type.call(String(_note["type"]), String(_note["region"]))
+			_press(_with_meta("order", build.sheet))
+			_main._hud.inbox.settle()
+			if build.is_open() or _go() != null:
+				_fail("Add to the finance bill on the build sheet did not answer the warning")
+			_main._state.player().tabled_bill = {}
+			RegisterWarning.restore_after_load(_main)
 			_register.open_from_warning(String(_note["type"]), String(_note["region"]), 1)
 			_main._windows.open("register")
 			return

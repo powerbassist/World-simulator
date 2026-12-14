@@ -12,8 +12,10 @@ const FigureRow = preload("res://src/ui/figure_row.gd")
 const FigureUnit = preload("res://src/ui/figure_unit.gd")
 const RegisterLines = preload("res://src/ui/register_lines.gd")
 const UK = preload("res://src/sim/units_constants.gd")
+const RegisterPanel = preload("res://src/ui/register_panel.gd")
 
 signal count_stepped(by: int)
+signal leave_pressed
 
 ## Set by unit_build_mode.gd. `types` are [{id, name}] with stock in the region.
 var types: Array = []
@@ -25,6 +27,8 @@ var count := 1
 var now := 0.0
 var after := 0.0
 var nation := 0.0
+## The lens's share behind the nation (Units.gaps): + is worse, whichever way the figure reads.
+var gap := 0.0
 var unit_text := ""
 var quote: Dictionary = {}
 ## The month the region warning came, -1 without one.
@@ -49,12 +53,27 @@ func refresh() -> void:
 		if warning_month >= 0:
 			PanelKit.plain_line(_body, tr("Opened from the warning of %s: among the regions furthest behind.") % DateText.month_long(warning_month),
 				PanelKit.Tone.DIM)
+			_leave_button()
 		_place_block(middle)
-		_cost(middle)
-		_opening(middle, int(quote["build_months"]))
-		_risks(middle)
+		if not quote.is_empty():
+			_cost(middle)
+			_risks(middle)
+			_opening(middle, int(quote["build_months"]))
 	_body.add_child(scroll)
 	_foot(tr("Add to the finance bill") if type_id != "" else "", "", why != "")
+
+
+## The warning's other answer, the register bar's own: the card goes, nothing is spent.
+func _leave_button() -> void:
+	var b := PanelKit.button(tr("Leave it"), PanelKit.Size.S)
+	b.tooltip_text = tr("Nothing is spent; the region stays behind.")
+	b.set_meta("leave", true)
+	b.pressed.connect(func() -> void: leave_pressed.emit())
+	PanelKit.buttons(_body).add_child(b)
+
+
+func _programme() -> Dictionary:
+	return {"type": type_id, "op": UK.OP_BUILD, "rows": [{"region": region_id, "units": count}]}
 
 
 func _place_block(into: VBoxContainer) -> void:
@@ -66,10 +85,15 @@ func _place_block(into: VBoxContainer) -> void:
 	var units := PanelKit.figure_unit(stepper, tr_n("%d unit", "%d units", count) % count)
 	units.set_meta("count", true)
 	units.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_step_button(stepper, "+", tr("One unit more"), 1, false)
-	PanelKit.plain_line(into, unit_text, PanelKit.Tone.DIM)
-	_row(into, tr("Here today"), Num.f(now, 2), tr("The nation: %s") % Num.f(nation, 2)).set_meta("now", true)
+	_step_button(stepper, "+", tr("One unit more"), 1, count >= RegisterPanel.COUNT_MAX)
+	PanelKit.plain_line(into, tr("%s, the nation %s") % [unit_text, Num.f(nation, 2)], PanelKit.Tone.DIM)
+	var words := tr("Level with the nation")
+	var pct := Num.f(absf(gap) * 100.0, 0)
+	if pct != Num.f(0.0, 0):
+		words = (tr("%s%% behind the nation") if gap > 0.0 else tr("%s%% ahead of the nation")) % pct
+	_row(into, tr("Here today"), Num.f(now, 2), words).set_meta("now", true)
 	_row(into, tr("Once it opens"), Num.f(after, 2)).set_meta("after", true)
+	RegisterLines.blocs(into, _state.player(), _loader, _programme())
 
 
 func _step_button(into: Control, glyph: String, tip: String, by: int, off: bool) -> void:
@@ -112,14 +136,13 @@ func _cost(into: VBoxContainer) -> void:
 	var months := int(quote["build_months"])
 	_row(into, tr("Build time"), tr_n("%d month", "%d months", months) % months)
 	_row(into, tr("Running cost, a year"), EffectsStrip.size_text(float(quote["running_eur_m_year"]) / 1000.0, 2))
-	RegisterLines.union(into, _state, _state.player(), _loader,
-		{"type": type_id, "rows": [{"region": region_id, "units": count}]}, quote)
+	RegisterLines.union(into, _state, _state.player(), _loader, _programme(), quote)
 
 
-## The one warning line, and the surcharge when many units fall on one region.
+## Under Cost: the overrun chance, and the surcharge when many units fall on one region.
 func _risks(into: VBoxContainer) -> void:
 	PanelKit.chip(into, tr("%s%% chance of one overrun ask during the build") % Num.f(100.0 * float(quote["odds"]), 0),
-		UiTheme.CHIP, "warning").set_meta("odds", true)
+		UiTheme.CHIP).set_meta("odds", true)
 	var surcharge := float((quote.get("surcharge", {}) as Dictionary).get(region_id, 0.0))
 	if roundi(100.0 * surcharge) >= 1:
 		PanelKit.chip(into, tr("+%s%% on the price in %s: many units there within a year") % [Num.f(100.0 * surcharge, 0), region_name])

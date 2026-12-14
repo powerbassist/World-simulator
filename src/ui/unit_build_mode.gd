@@ -18,6 +18,14 @@ const FinanceRows = preload("res://src/sim/finance_rows.gd")
 var type_id := ""
 var region_id := ""
 var count := 1
+## {type, region, month} of the warning card waiting when the sheet opened, {} without one.
+var _warned := {}
+
+
+## The name is how station_mode.gd finds this node to close it.
+func setup(main) -> void:
+	name = "UnitBuildMode"  # i18n: ok a node name, station_mode.gd finds it
+	super(main)
 
 
 func _make_sheet() -> PanelContainer:
@@ -32,11 +40,11 @@ func open_units(type: String, region: String, warning_month := -1) -> void:
 	type_id = type
 	_pick_type()
 	count = 1
+	_warned = {}
 	if warning_month >= 0 and type_id != "":
 		count = int(_main._loader.unit_types[type_id]["band_units"])
+		_warned = {"type": type, "region": region, "month": warning_month}
 	_show()
-	sheet.warning_month = warning_month
-	sheet.refresh()
 
 
 func _types_here(region: String) -> Array:
@@ -95,10 +103,16 @@ func _refresh() -> void:
 	sheet.type_id = type_id
 	sheet.region_id = region_id
 	sheet.count = count
+	# The warning's line and its Leave it show on the warned type and region only, as the register's bar did.
+	var warned: bool = _warned.get("type") == type_id and _warned.get("region") == region_id
+	sheet.warning_month = int(_warned["month"]) if warned else -1
 	for region in state.regions.get(ns.id, []):
 		if String(region.id) == region_id:
 			sheet.region_name = String(region.region_name)
 	if type_id == "":
+		sheet.why = ""
+		sheet.refusal = ""
+		sheet.quote = {}
 		sheet.refresh()
 		return
 	var programme := _programme()
@@ -106,6 +120,7 @@ func _refresh() -> void:
 	sheet.now = float(Units.preview(ns, loader, type_id, {}).get(region_id, 0.0))
 	sheet.after = float(Units.preview(ns, loader, type_id, {region_id: count}).get(region_id, 0.0))
 	sheet.nation = Units.national_figure(ns, loader, type_id)
+	sheet.gap = float(Units.gaps(ns, loader, type_id).get(region_id, 0.0))
 	sheet.why = _register().why_not(type_id, programme["rows"])
 	sheet.refusal = sheet.why
 	sheet.quote = _quote(programme)
@@ -125,11 +140,13 @@ func _quote(programme: Dictionary) -> Dictionary:
 func _wire() -> void:
 	sheet.kind_picked.connect(func(id: String) -> void:
 		type_id = id
-		sheet.warning_month = -1  # the warning was about the other type
 		_refresh())
 	sheet.count_stepped.connect(func(by: int) -> void:
 		count = clampi(count + by, 1, RegisterPanel.COUNT_MAX)
 		_refresh())
+	sheet.leave_pressed.connect(func() -> void:
+		_register().warning_left.emit(type_id, region_id)
+		close())
 	sheet.order_pressed.connect(order)
 	sheet.cancel_pressed.connect(close)
 	layer.hovered.connect(_on_hovered)
@@ -155,7 +172,5 @@ func _on_clicked(at: Vector2) -> void:
 	var there := place(_main._map_view._screen_to_lonlat(at))
 	if there.is_empty() or not _types_here(there["id"]).has(type_id):
 		return
-	if String(there["id"]) != region_id:
-		sheet.warning_month = -1  # the warning was about the region left
 	region_id = String(there["id"])
 	_refresh()

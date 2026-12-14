@@ -7,6 +7,7 @@ const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const MapRegions = preload("res://src/ui/map_regions.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const Units = preload("res://src/sim/units.gd")
+const RegisterPanel = preload("res://src/ui/register_panel.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -84,7 +85,46 @@ func _process(_delta: float) -> bool:
 			_mode.open_units(_type_held(), _home, 3)
 			_check(_mode.sheet.warning_month == 3, "premise: opened from a warning")
 			_click("FRA", "Paris")
-			_check(_mode.sheet.warning_month == -1, "moving to another region drops the warning's line")
+			_check(_mode.sheet.warning_month == -1 and _node("leave") == null, "moving to another region drops the warning's line")
+			_click("FRA", "Lyon")
+			_mode.sheet.kind_picked.emit(_mode.type_id)
+			_check(_mode.sheet.warning_month == 3 and _node("leave") != null, "back on the warned region, and its own pill, the warning still shows")
+			_mode.close()
+			_mode.open_units("", _home)
+			# The regions furthest behind and furthest ahead read so, in the lens's direction.
+			var gaps: Dictionary = Units.gaps(_main._state.player(), _main._loader, _mode.type_id)
+			var ids: Array = gaps.keys()
+			ids.sort_custom(func(a, b): return gaps[a] > gaps[b])
+			for pair in [[ids.front(), "behind the nation"], [ids.back(), "ahead of the nation"]]:
+				_mode.region_id = String(pair[0])
+				_mode._refresh()
+				var words := " ".join(_node("now").find_children("*", "Label", true, false).map(func(l): return l.text))
+				_check(words.contains(pair[1]), "Here today on %s says '%s', not '%s'" % [pair[0], words, pair[1]])
+			_mode.region_id = _home
+			_mode._refresh()
+			# An empty quote draws the place and no price, without an error.
+			_mode.sheet.quote = {}
+			_mode.sheet.refresh()
+			_check(_node("estimate") == null and _node("now") != null, "no quote, no cost block")
+			# The ceiling and the floor: the button goes off and the keyboard stays on the sheet.
+			_mode.count = RegisterPanel.COUNT_MAX - 1
+			_mode._refresh()
+			_plus().grab_focus()
+			_step(1)
+			_check(_plus().disabled, "+ is off at the programme's ceiling")
+			_check(_focused_step() == -1, "the keyboard moves to - when + goes off: %d" % _focused_step())
+			_mode.count = 2
+			_mode._refresh()
+			_minus().grab_focus()
+			_step(-1)
+			_check(_focused_step() == 1, "the keyboard moves to + when - goes off: %d" % _focused_step())
+			# A region holding no type leaves nothing of the last one behind.
+			var home: String = _mode.region_id
+			_mode.sheet.refusal = "stale"
+			_mode.region_id = "nowhere"
+			_mode._refresh()
+			_check(_mode.sheet.refusal == "" and _mode.sheet.quote.is_empty() and _node("refusal") == null, "an empty sheet says nothing of the last one")
+			_mode.region_id = home
 			_mode.close()
 			_mode.open_units("", _home)
 			_mode.sheet.cancel_pressed.emit()
@@ -167,11 +207,24 @@ func _step(by: int) -> void:
 
 
 func _plus() -> Button:
+	return _stepper(1)
+
+
+func _minus() -> Button:
+	return _stepper(-1)
+
+
+func _stepper(by: int) -> Button:
 	for node in _mode.sheet.find_children("*", "Button", true, false):
-		if not node.is_queued_for_deletion() and int(node.get_meta("step", 0)) == 1:
+		if not node.is_queued_for_deletion() and int(node.get_meta("step", 0)) == by:
 			return node
-	_fail("no + button")
+	_fail("no step button %d" % by)
 	return Button.new()
+
+
+func _focused_step() -> int:
+	var focused: Control = _main.get_viewport().gui_get_focus_owner()
+	return 0 if focused == null else int(focused.get_meta("step", 0))
 
 
 func _lonlat(nation: String, city_name: String) -> Vector2:

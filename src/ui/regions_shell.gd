@@ -44,7 +44,6 @@ static func panel(main) -> Control:
 	main.add_child(lines)
 	tab.open_line = lines.open
 	var build = UnitBuildMode.new()
-	build.name = "UnitBuildMode"  # i18n: ok a node name, station_mode.gd finds it
 	build.setup(main)
 	main._map_view.region_picker = func(lonlat: Vector2) -> String:
 		if not tab.is_visible_in_tree():
