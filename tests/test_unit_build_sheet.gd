@@ -137,6 +137,15 @@ func _process(_delta: float) -> bool:
 			_mode.sheet.quote = {}
 			_mode.sheet.refresh()
 			_check(_node("estimate") == null and _node("now") != null, "no quote, no cost block")
+			# Ten lycees: the estimate passes 0.1 bn, the running cost does not, and all read in millions.
+			var held_type: String = _mode.type_id
+			_mode.type_id = "upper_secondary_school"
+			_mode.count = 10
+			_mode._refresh()
+			var union := _words(_node("union")).replace("\u00a0", " ")
+			_check(float(_mode.sheet.quote["estimate_eur_m"]) >= 200.0 and union.contains("m \u20ac") and not union.contains("bn"),
+				"the Union's part shares the sheet's money unit: %s / %s" % [union, _mode.sheet.quote["estimate_eur_m"]])
+			_mode.type_id = held_type
 			# The ceiling and the floor: the button goes off and the keyboard stays on the sheet.
 			_mode.count = RegisterPanel.COUNT_MAX - 1
 			_mode._refresh()

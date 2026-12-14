@@ -142,7 +142,7 @@ func _cost(into: VBoxContainer) -> void:
 	var months := int(quote["build_months"])
 	_row(into, tr("Build time"), tr_n("%d month", "%d months", months) % months)
 	_row(into, tr("Running cost, a year"), EffectsStrip.size_in(running, small, small, 2))
-	RegisterLines.union(into, _state, _state.player(), _loader, _programme(), quote)
+	RegisterLines.union(into, _state, _state.player(), _loader, _programme(), quote, small)
 
 
 ## Under Cost: the overrun chance, and the surcharge when many units fall on one region.

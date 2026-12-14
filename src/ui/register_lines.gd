@@ -93,7 +93,7 @@ static func blocs(parent: Control, ns, loader, programme: Dictionary) -> void:
 ## The Union's line on the order: what it would reserve at the vote (UnitEnvelope.reserve on
 ## a draft, as UnitWarnings.answers reads it), or why nothing. Nothing at all for a nation in
 ## no organisation, a type the Union does not cofinance, or a drawn line (its share is card S6's).
-static func union(parent: Control, state, ns, loader, programme: Dictionary, quote: Dictionary) -> void:
+static func union(parent: Control, state, ns, loader, programme: Dictionary, quote: Dictionary, in_unit_bn := 0.0) -> void:
 	var org := UnitEnvelope.org_of(loader, ns)
 	if org == "" or Lines.is_line(programme) or not bool(loader.unit_types[String(programme["type"])].get("cofinanced", false)):
 		return
@@ -105,7 +105,10 @@ static func union(parent: Control, state, ns, loader, programme: Dictionary, quo
 	var period := UnitEnvelope.period_of(loader, org, UnitEnvelope.year_of(now))
 	var text := ""
 	if reserved > 0.0:
-		text = Strings.t("Union: about %s back once open.") % EffectsStrip.size_text(reserved / 1000.0, 2)
+		var bn := reserved / 1000.0
+		# A caller keeping one money unit for its sums passes the sum that sets it.
+		var sum := EffectsStrip.size_text(bn, 2) if in_unit_bn <= 0.0 else EffectsStrip.size_in(bn, in_unit_bn, in_unit_bn, 2)
+		text = Strings.t("Union: about %s back once open.") % sum
 	elif period.is_empty():
 		text = Strings.t("No Union money this year.")
 	elif UnitEnvelope.year_of(UnitPrice.opens_at(draft)) > int(period["pays_until_year"]):
