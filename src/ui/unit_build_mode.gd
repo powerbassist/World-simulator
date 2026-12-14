@@ -185,7 +185,7 @@ func _on_hovered(at: Vector2) -> void:
 	if not row.is_empty():
 		lines.append("%s %s" % [Num.f(float(row["figure"]), 2), sheet.unit_text])
 		lines.append(NeedLens.gap_words(float(row["gap"])))
-	var act := tr("The new units go here.")
+	var act := tr("The region you picked.")
 	if String(there["id"]) != region_id:
 		act = tr("Click to move it here.") if _types_here(there["id"]).has(type_id) else tr("This region has none of these to build on or close.")
 	lines.append(act)

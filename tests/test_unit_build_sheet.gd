@@ -59,7 +59,7 @@ func _process(_delta: float) -> bool:
 			_check(_mode.is_open() and _mode.region_id == _home and _order_button() != null and not _order_button().disabled,
 				"a refused click moves nothing and uses nothing up")
 			_hover("FRA", "Lyon")
-			_check_tag(_home, "The new units go here.")
+			_check_tag(_home, "The region you picked.")
 			_hover("FRA", "Paris")
 			_check_tag(_other, "Click to move it here.")
 			_click("FRA", "Paris")
