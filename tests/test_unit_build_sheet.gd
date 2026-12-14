@@ -8,6 +8,10 @@ const MapRegions = preload("res://src/ui/map_regions.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const Units = preload("res://src/sim/units.gd")
 const RegisterPanel = preload("res://src/ui/register_panel.gd")
+const NeedLens = preload("res://src/ui/need_lens.gd")
+const Num = preload("res://src/ui/num.gd")
+const UK = preload("res://src/sim/units_constants.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -40,8 +44,14 @@ func _process(_delta: float) -> bool:
 			_check(_main._stack.top() == ScreenStack.PLACEMENT and _main._map_view.is_placing(), "on the placement rank")
 			_check(_mode.region_id == _home and _mode.count == 1 and _mode.type_id != "", "on that region, one unit: %s %d" % [_mode.region_id, _mode.count])
 			_check(_mode.overlay.selected == _home, "the region is ringed")
-			for meta in ["place", "opening", "estimate", "range", "odds", "now", "after"]:
+			for meta in ["place", "opening", "estimate", "range", "odds", "now", "after", "legend"]:
 				_check(_node(meta) != null, "the sheet shows %s" % meta)
+			_check(_node("in_bill") == null, "nothing in the bill yet, nothing said of it")
+			_check_tint()
+			# One money unit, the smallest sum's: a single hospital reads in millions throughout.
+			var money := _words(_mode.sheet).replace("\u00a0", " ")
+			_check(_words(_node("estimate")).replace("\u00a0", " ").contains("m €") and not money.contains("bn €"),
+				"one unit's sums share millions: %s" % money)
 			_frame_on("Lyon")
 		9:
 			_hover("ITA", "Turin")
@@ -50,9 +60,9 @@ func _process(_delta: float) -> bool:
 			_check(_mode.is_open() and _mode.region_id == _home and _order_button() != null and not _order_button().disabled,
 				"a refused click moves nothing and uses nothing up")
 			_hover("FRA", "Lyon")
-			_check(_mode.layer.tag_text().size() == 2 and _mode.layer.tag_text()[1] == "The programme is here.", "at home: %s" % [_mode.layer.tag_text()])
+			_check_tag(_home, "The region you picked.")
 			_hover("FRA", "Paris")
-			_check(_mode.layer.tag_text().size() == 2 and _mode.layer.tag_text()[1] == "Click to move it here.", "elsewhere: %s" % [_mode.layer.tag_text()])
+			_check_tag(_other, "Click to move it here.")
 			_click("FRA", "Paris")
 			_check(_mode.region_id == _other and _mode.overlay.selected == _other, "a click moves the programme")
 			_click("FRA", "Lyon")
@@ -90,7 +100,12 @@ func _process(_delta: float) -> bool:
 			_mode.open_units(_type_held(), _home)
 			_step(1)
 		16:
-			_check(_order_button().disabled and _says("refusal").contains("already"), "the same programme again is greyed, with why: '%s'" % _says("refusal"))
+			_check(_mode.count == 2 and _order_button().disabled and _says("refusal").contains("already"), "the same programme again is greyed, with why: '%s'" % _says("refusal"))
+			_check(_says("in_bill").contains("2 units") and not _says("in_bill").contains("adds"),
+				"a reopened sheet says what the bill holds here, and no adding while refused: '%s'" % _says("in_bill"))
+			_step(1)
+			_check(_says("in_bill").ends_with("This order adds to them."), "a live order says it adds: '%s'" % _says("in_bill"))
+			_step(-1)
 			# A refused order closes nothing and leaves the bill as it was.
 			# (A law holds the slot, so the bill itself refuses; the greyed button cannot be pressed.)
 			var ns = _main._state.player()
@@ -127,6 +142,34 @@ func _process(_delta: float) -> bool:
 			_mode.sheet.quote = {}
 			_mode.sheet.refresh()
 			_check(_node("estimate") == null and _node("now") != null, "no quote, no cost block")
+			# Ten lycees: the estimate passes 0.1 bn, the running cost does not, and all read in millions.
+			var held_type: String = _mode.type_id
+			_mode.type_id = "upper_secondary_school"
+			_mode.count = 10
+			_mode._refresh()
+			_check(_mode.type_id == "upper_secondary_school", "premise: the region builds a lycee: %s" % _mode.type_id)
+			var union := _words(_node("union")).replace("\u00a0", " ")
+			_check(float(_mode.sheet.quote["estimate_eur_m"]) >= 200.0 and union.contains("m \u20ac") and not union.contains("bn"),
+				"the Union's part shares the sheet's money unit: %s / %s" % [union, _mode.sheet.quote["estimate_eur_m"]])
+			# No running cost sets no unit: the other sums keep theirs.
+			_mode.sheet.quote = _mode.sheet.quote.duplicate()
+			_mode.sheet.quote["running_eur_m_year"] = 0.0
+			_mode.sheet.quote["estimate_eur_m"] = 3.0
+			_mode.sheet.refresh()
+			var price := _words(_node("estimate")).replace("\u00a0", " ")
+			_check(price.contains("m \u20ac") and not price.contains("bn"), "no running cost, the estimate still in millions: %s" % price)
+			_mode.type_id = held_type
+			_mode._refresh()
+			# The picked region: the lens's red when marked, else the accent, its figure kept.
+			var ns_now = _main._state.player()
+			var band: Dictionary = Units.band(ns_now, _main._loader, _mode.type_id)
+			for id in Units.gaps(ns_now, _main._loader, _mode.type_id):
+				_mode.region_id = String(id)
+				_mode._refresh()
+				var fill: Color = _mode.overlay.fill_of(id)
+				var tone: Color = UiTheme.BAD if band.has(id) else UiTheme.accent()
+				_check(fill == Color(tone.r, tone.g, tone.b, MapRegions.FILL_ALPHA) and _mode.overlay.label_of(id) != "",
+					"picked %s, %s: %s '%s'" % [id, "marked" if band.has(id) else "not marked", fill, _mode.overlay.label_of(id)])
 			# The ceiling and the floor: the button goes off and the keyboard stays on the sheet.
 			_mode.count = RegisterPanel.COUNT_MAX - 1
 			_mode._refresh()
@@ -163,12 +206,66 @@ func _process(_delta: float) -> bool:
 			_main._hud.sidebar.navigate.emit("economy")
 		17:
 			_check(_mode.is_open() and not _mode.sheet.visible and _main._stack.top() < ScreenStack.PLACEMENT, "it waits behind a tab")
-			_main._hud.sidebar.navigate.emit(_main._hud.sidebar.INBOX)
+			_check(_node("in_bill") != null, "premise: the bill holds units here")
+			_main._state.player().tabled_bill = {}
+			_main._windows.close_all()
+		18:
+			_check(_mode.sheet.visible and _node("in_bill") == null, "uncovered, the sheet reads the bill again")
+			_main._windows.open("economy")
 		19:
+			_main._hud.sidebar.navigate.emit(_main._hud.sidebar.INBOX)
+		21:
 			_check_closed("the Inbox entry")
 			_finish()
 			return true
 	return false
+
+
+## The lens's tint behind the sheet: the sim's band marked, every holding region figured.
+func _check_tint() -> void:
+	var ns = _main._state.player()
+	var band: Dictionary = Units.band(ns, _main._loader, _mode.type_id)
+	var figures: Dictionary = Units.preview(ns, _main._loader, _mode.type_id, {})
+	_check(not band.is_empty() and band.size() < figures.size(), "premise: some regions are behind, not all: %d" % band.size())
+	for id in Units.gaps(ns, _main._loader, _mode.type_id):
+		_check(_mode.overlay.label_of(id).ends_with(Num.f(float(figures[id]), 2)), "a figure on %s: '%s'" % [id, _mode.overlay.label_of(id)])
+		_check((_mode.overlay.fill_of(id).a > 0.0) == (band.has(id) or id == _mode.region_id), "%s tinted only when behind or picked" % id)
+	var at: String = band.keys()[0]
+	ns.unit_programmes.append({"type": _mode.type_id, "state": UK.STATE_BUILDING, "voted": 0, "months_left": 12, "rows": [{"region": at, "units": 1}]})
+	_mode._refresh()
+	_check(_mode.overlay.is_hatched(at), "a build under way is striped")
+	_hover_region(at)
+	var said: Array = _mode.layer.tag_text()
+	_check(said.size() == 5 and said[3] == "A build under way opens in %d." % NeedLens.opens_year(int(_mode._lens["by_id"][at]["opens"])),
+		"the tag says when the build under way opens: %s" % [said])
+	ns.unit_programmes.pop_back()
+	_mode._refresh()
+	_check(not _mode.overlay.is_hatched(at), "and only while it is under way")
+
+
+func _hover_region(region_id: String) -> void:
+	for region in _main._loader.regions["FRA"]:
+		if String(region.id) == region_id:
+			_hover("FRA", String(region.cities[0].city_name))
+
+
+## The tag: the region, its figure, how far from the nation, what a click does.
+func _check_tag(region_id: String, act: String) -> void:
+	var ns = _main._state.player()
+	var figure := float(Units.preview(ns, _main._loader, _mode.type_id, {})[region_id])
+	var words: String = NeedLens.gap_words(float(Units.gaps(ns, _main._loader, _mode.type_id)[region_id]))
+	var lines: Array = _mode.layer.tag_text()
+	_check(lines.size() == 4 and lines[1] == "%s %s" % [Num.f(figure, 2), _mode.sheet.unit_text] and lines[2] == words and lines[3] == act,
+		"the tag over %s: %s" % [region_id, lines])
+
+
+func _words(node: Node) -> String:
+	var out := []
+	if node is Label:
+		out.append(node.text)
+	for label in node.find_children("*", "Label", true, false):
+		out.append(label.text)
+	return " ".join(out)
 
 
 func _check_closed(after: String) -> void:

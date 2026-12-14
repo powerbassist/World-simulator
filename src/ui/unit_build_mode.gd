@@ -6,7 +6,9 @@ extends "res://src/ui/station_mode.gd"
 ## for its refusal; never open it.
 
 const UnitBuildSheet = preload("res://src/ui/unit_build_sheet.gd")
+const NeedLens = preload("res://src/ui/need_lens.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const Num = preload("res://src/ui/num.gd")
 const RegisterPanel = preload("res://src/ui/register_panel.gd")
 const DoorRefusal = preload("res://src/ui/door_refusal.gd")
 const Units = preload("res://src/sim/units.gd")
@@ -20,6 +22,8 @@ var region_id := ""
 var count := 1
 ## {type, region, month} of the warning card waiting when the sheet opened, {} without one.
 var _warned := {}
+## NeedLens.read() of the sheet's type, {} without one: the map's tint and the pointer's figures.
+var _lens := {}
 
 
 ## The name is how station_mode.gd finds this node to close it.
@@ -95,9 +99,19 @@ func _refresh() -> void:
 	var loader = _main._loader
 	var ns = state.player()
 	_pick_type()
-	# Ringed and filled: the ring alone reads as the home outline, which is the same accent.
+	# V5.4 C1: the need lens's tint behind the sheet, the picked region ringed.
+	var regions: Array = state.regions.get(ns.id, [])
+	_lens = {} if type_id == "" else NeedLens.read(ns, loader, regions, type_id)
 	overlay.select(region_id)
-	overlay.set_tint({region_id: {"tone": UiTheme.accent(), "label": ""}})
+	overlay.fill_alpha = MapRegions.FILL_ALPHA
+	var tint := {} if _lens.is_empty() else NeedLens.tint(_lens, regions)
+	# A marked region keeps the lens's red under the ring; any other picked one is filled in the accent,
+	# since the ring alone reads as the home outline, the same accent.
+	if not (_lens.get("band", {}) as Dictionary).has(region_id):
+		tint[region_id] = {"tone": UiTheme.accent(), "label": String((tint.get(region_id, {}) as Dictionary).get("label", ""))}  # i18n: row-ok the lens's own figure, built through Num
+	overlay.set_tint(tint)
+	overlay.set_hatch([] if _lens.is_empty() else NeedLens.hatched(_lens))
+	sheet.in_bill = _in_bill()
 	sheet.types = _types_here(region_id).map(
 		func(id: String) -> Dictionary: return {"id": id, "name": Strings.row_name("units", Units.row(loader, id))})
 	sheet.type_id = type_id
@@ -106,7 +120,7 @@ func _refresh() -> void:
 	# The warning's line and its Leave it show on the warned type and region only, as the register's bar did.
 	var warned: bool = _warned.get("type") == type_id and _warned.get("region") == region_id
 	sheet.warning_month = int(_warned["month"]) if warned else -1
-	for region in state.regions.get(ns.id, []):
+	for region in regions:
 		if String(region.id) == region_id:
 			sheet.region_name = String(region.region_name)
 	if type_id == "":
@@ -125,6 +139,18 @@ func _refresh() -> void:
 	sheet.refusal = sheet.why
 	sheet.quote = _quote(programme)
 	sheet.refresh()
+
+
+## Units of the sheet's type the tabled finance bill already holds for its region.
+func _in_bill() -> int:
+	var held: Array = (_main._state.player().tabled_bill.get("finance", {}) as Dictionary).get(FinanceRows.UNITS, [])
+	var units := 0
+	for p in held:
+		if String(p.get("type", "")) == type_id and String(p.get("op", "")) == UK.OP_BUILD:
+			for r in p.get("rows", []):
+				if String(r.get("region", "")) == region_id:
+					units += int(r.get("units", 0))
+	return units
 
 
 ## The quote the bill would carry: its own draft, which counts the rows it already holds; a
@@ -160,10 +186,18 @@ func _on_hovered(at: Vector2) -> void:
 	if there.is_empty():
 		layer.show_tag(at, [tr("Not in %s.") % _main._loader.nation_name(_main._state.player_nation_id)])
 		return
-	var line := tr("The programme is here.")
+	var lines: Array = [there["region"]]
+	var row: Dictionary = _lens.get("by_id", {}).get(String(there["id"]), {})
+	if not row.is_empty():
+		lines.append("%s %s" % [Num.f(float(row["figure"]), 2), sheet.unit_text])
+		lines.append(NeedLens.gap_words(float(row["gap"])))
+		if int(row["opens"]) >= 0:
+			lines.append(tr("A build under way opens in %d.") % NeedLens.opens_year(int(row["opens"])))
+	var act := tr("The region you picked.")
 	if String(there["id"]) != region_id:
-		line = tr("Click to move it here.") if _types_here(there["id"]).has(type_id) else tr("This region has none of these to build on or close.")
-	layer.show_tag(at, [there["region"], line])
+		act = tr("Click to move it here.") if _types_here(there["id"]).has(type_id) else tr("This region has none of these to build on or close.")
+	lines.append(act)
+	layer.show_tag(at, lines)
 
 
 ## A click moves the programme. A refused one leaves the order as it was.

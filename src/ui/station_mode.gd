@@ -180,6 +180,7 @@ func _cover(covered: bool) -> void:
 	else:
 		_main._map_view.begin_placement()
 		_main._stack.hold(ScreenStack.PLACEMENT, close)
+		_month = -1  # what the tab changed is read again (_process)
 
 
 func _clear_hud() -> void:

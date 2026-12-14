@@ -13,6 +13,7 @@ const FigureUnit = preload("res://src/ui/figure_unit.gd")
 const RegisterLines = preload("res://src/ui/register_lines.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 const RegisterPanel = preload("res://src/ui/register_panel.gd")
+const NeedLens = preload("res://src/ui/need_lens.gd")
 
 signal count_stepped(by: int)
 signal leave_pressed
@@ -29,6 +30,8 @@ var after := 0.0
 var nation := 0.0
 ## The lens's share behind the nation (Units.gaps): + is worse, whichever way the figure reads.
 var gap := 0.0
+## Units of this type the tabled finance bill already holds for this region.
+var in_bill := 0
 var unit_text := ""
 var quote: Dictionary = {}
 ## The month the region warning came, -1 without one.
@@ -50,6 +53,7 @@ func refresh() -> void:
 		_kinds(types, type_id)
 		PanelKit.plain_line(_body, tr("Click another region of %s to move it.") % _loader.nation_name(_state.player_nation_id),
 			PanelKit.Tone.PLAIN)
+		PanelKit.plain_line(_body, NeedLens.legend_words(), PanelKit.Tone.DIM).set_meta("legend", true)
 		if warning_month >= 0:
 			PanelKit.plain_line(_body, tr("Opened from the warning of %s: among the regions furthest behind.") % DateText.month_long(warning_month),
 				PanelKit.Tone.DIM)
@@ -86,12 +90,13 @@ func _place_block(into: VBoxContainer) -> void:
 	units.set_meta("count", true)
 	units.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_step_button(stepper, "+", tr("One unit more"), 1, count >= RegisterPanel.COUNT_MAX)
+	if in_bill > 0:
+		var said := tr_n("Already in the finance bill: %d unit here.", "Already in the finance bill: %d units here.", in_bill) % in_bill
+		if why == "":
+			said = "%s %s" % [said, tr("This order adds to them.")]
+		PanelKit.plain_line(into, said, PanelKit.Tone.PLAIN).set_meta("in_bill", true)
 	PanelKit.plain_line(into, tr("%s, the nation %s") % [unit_text, Num.f(nation, 2)], PanelKit.Tone.DIM)
-	var words := tr("Level with the nation")
-	var pct := Num.f(absf(gap) * 100.0, 0)
-	if pct != Num.f(0.0, 0):
-		words = (tr("%s%% behind the nation") if gap > 0.0 else tr("%s%% ahead of the nation")) % pct
-	_row(into, tr("Here today"), Num.f(now, 2), words).set_meta("now", true)
+	_row(into, tr("Here today"), Num.f(now, 2), NeedLens.gap_words(gap)).set_meta("now", true)
 	_row(into, tr("Once it opens"), Num.f(after, 2)).set_meta("after", true)
 	RegisterLines.blocs(into, _state.player(), _loader, _programme())
 
@@ -126,17 +131,24 @@ func _row(into: Control, label: String, value: String, words := "") -> Control:
 func _cost(into: VBoxContainer) -> void:
 	PanelKit.heading(into, tr("Cost"))
 	var estimate := float(quote["estimate_eur_m"]) / 1000.0
+	var running := float(quote["running_eur_m_year"]) / 1000.0
+	# One money unit for the sheet's sums, the smallest one's, so one school never reads "0.00 bn";
+	# a sum of zero sets none.
+	var small := estimate
+	for sum in [running, RegisterLines.union_bn(_state, _state.player(), _loader, _programme(), quote)]:
+		if sum > 0.0 and (small <= 0.0 or sum < small):
+			small = sum
 	var plate := FigurePlate.new()
-	plate.setup(tr("Estimate"), "", EffectsStrip.size_text(estimate, 2), {}, PackedFloat64Array())
+	plate.setup(tr("Estimate"), "", EffectsStrip.size_in(estimate, small, small, 2), {}, PackedFloat64Array())
 	plate.set_meta("estimate", true)
 	into.add_child(plate)
 	var lo := float(quote["lo_eur_m"]) / 1000.0
 	var hi := float(quote["hi_eur_m"]) / 1000.0
-	ChartKit.range_bar(into, tr("Price range"), lo, estimate, hi, {"text": EffectsStrip.size_in.bind(lo, hi, 2)}).set_meta("range", true)
+	ChartKit.range_bar(into, tr("Price range"), lo, estimate, hi, {"text": EffectsStrip.size_in.bind(small, small, 2)}).set_meta("range", true)
 	var months := int(quote["build_months"])
 	_row(into, tr("Build time"), tr_n("%d month", "%d months", months) % months)
-	_row(into, tr("Running cost, a year"), EffectsStrip.size_text(float(quote["running_eur_m_year"]) / 1000.0, 2))
-	RegisterLines.union(into, _state, _state.player(), _loader, _programme(), quote)
+	_row(into, tr("Running cost, a year"), EffectsStrip.size_in(running, small, small, 2))
+	RegisterLines.union(into, _state, _state.player(), _loader, _programme(), quote, small)
 
 
 ## Under Cost: the overrun chance, and the surcharge when many units fall on one region.
