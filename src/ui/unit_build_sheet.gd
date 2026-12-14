@@ -24,12 +24,14 @@ var type_id := ""
 var region_id := ""
 var region_name := ""
 var count := 1
-## Units.preview() now and with the order placed, the nation's figure and what the figure counts.
+## Units.need(): the region's figure today and once the bill's units here and this order's are
+## open, then the nation's figure and what the figure counts.
 var now := 0.0
 var after := 0.0
 var nation := 0.0
-## The lens's share behind the nation (Units.gaps): + is worse, whichever way the figure reads.
+## Each figure's share behind the nation: + is worse, whichever way the figure reads.
 var gap := 0.0
+var gap_after := 0.0
 ## Units of this type the tabled finance bill already holds for this region.
 var in_bill := 0
 var unit_text := ""
@@ -97,7 +99,7 @@ func _place_block(into: VBoxContainer) -> void:
 		PanelKit.plain_line(into, said, PanelKit.Tone.PLAIN).set_meta("in_bill", true)
 	PanelKit.plain_line(into, tr("%s, the nation %s") % [unit_text, Num.f(nation, 2)], PanelKit.Tone.DIM)
 	_row(into, tr("Here today"), Num.f(now, 2), NeedLens.gap_words(gap)).set_meta("now", true)
-	_row(into, tr("Once it opens"), Num.f(after, 2)).set_meta("after", true)
+	_row(into, tr("Once it opens"), Num.f(after, 2), NeedLens.gap_words(gap_after)).set_meta("after", true)
 	RegisterLines.blocs(into, _state.player(), _loader, _programme())
 
 
