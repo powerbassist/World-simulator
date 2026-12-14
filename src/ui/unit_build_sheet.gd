@@ -32,6 +32,8 @@ var nation := 0.0
 ## Each figure's share behind the nation: + is worse, whichever way the figure reads.
 var gap := 0.0
 var gap_after := 0.0
+## False when the sim gives no read for the region: no figure rows, never a zero.
+var has_need := true
 ## Units of this type the tabled finance bill already holds for this region.
 var in_bill := 0
 var unit_text := ""
@@ -97,9 +99,10 @@ func _place_block(into: VBoxContainer) -> void:
 		if why == "":
 			said = "%s %s" % [said, tr("This order adds to them.")]
 		PanelKit.plain_line(into, said, PanelKit.Tone.PLAIN).set_meta("in_bill", true)
-	PanelKit.plain_line(into, tr("%s, the nation %s") % [unit_text, Num.f(nation, 2)], PanelKit.Tone.DIM)
-	_row(into, tr("Here today"), Num.f(now, 2), NeedLens.gap_words(gap)).set_meta("now", true)
-	_row(into, tr("Once it opens"), Num.f(after, 2), NeedLens.gap_words(gap_after)).set_meta("after", true)
+	if has_need:
+		PanelKit.plain_line(into, tr("%s, the nation %s") % [unit_text, Num.f(nation, 2)], PanelKit.Tone.DIM)
+		_row(into, tr("Here today"), Num.f(now, 2), NeedLens.gap_words(gap)).set_meta("now", true)
+		_row(into, tr("Once it opens"), Num.f(after, 2), NeedLens.gap_words(gap_after)).set_meta("after", true)
 	RegisterLines.blocs(into, _state.player(), _loader, _programme())
 
 

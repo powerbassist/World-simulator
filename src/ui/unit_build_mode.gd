@@ -68,7 +68,7 @@ func _pick_type() -> void:
 
 
 ## The sheet's order, in its own region or the one the pointer is on.
-func _programme(region := "") -> Dictionary:
+func _programme(region: String = "") -> Dictionary:
 	return {"type": type_id, "op": UK.OP_BUILD, "rows": [{"region": region if region != "" else region_id, "units": count}]}
 
 
@@ -137,6 +137,8 @@ func _refresh() -> void:
 	var programme := _programme()
 	sheet.unit_text = Strings.row("units", type_id, "figure.unit", String((Units.row(loader, type_id).get("figure", {}) as Dictionary).get("unit", "")))
 	var need := _need(region_id)
+	# No read (the sim gives {}): the sheet draws no figure rows.
+	sheet.has_need = not need.is_empty()
 	sheet.now = float(need.get("figure", 0.0))
 	sheet.gap = float(need.get("gap", 0.0))
 	sheet.after = float(need.get("figure_after", 0.0))
@@ -144,8 +146,9 @@ func _refresh() -> void:
 	sheet.nation = Units.national_figure(ns, loader, type_id)
 	sheet.why = _register().why_not(type_id, programme["rows"])
 	sheet.refusal = sheet.why
-	# The register's words say the programme is held; here the stepper is the way past it.
-	if _held(region_id):
+	# The register's words say the programme is held (its first test, so no other refusal
+	# hides behind it); here the stepper is the way past it.
+	if sheet.why != "" and _held(region_id):
 		sheet.refusal = "%s %s" % [sheet.why, tr("Change the count to add to it.")]
 	sheet.quote = _quote(programme)
 	sheet.refresh()
@@ -216,10 +219,11 @@ func _on_hovered(at: Vector2) -> void:
 	var lines: Array = [there["region"]]
 	var row: Dictionary = _lens.get("by_id", {}).get(String(there["id"]), {})
 	if not row.is_empty():
+		lines.append("%s %s" % [Num.f(float(row["figure"]), 2), sheet.unit_text])
+		lines.append(NeedLens.gap_words(float(row["gap"])))
 		var need := _need(String(there["id"]))
-		lines.append("%s %s" % [Num.f(float(need["figure"]), 2), sheet.unit_text])
-		lines.append(NeedLens.gap_words(float(need["gap"])))
-		lines.append(tr("Once it opens: %s · %s") % [Num.f(float(need["figure_after"]), 2), NeedLens.gap_words(float(need["gap_after"]))])
+		if not need.is_empty():
+			lines.append(tr("Once it opens: %s · %s") % [Num.f(float(need["figure_after"]), 2), NeedLens.gap_words(float(need["gap_after"]))])
 		if int(row["opens"]) >= 0:
 			lines.append(tr("A build under way opens in %d.") % NeedLens.opens_year(int(row["opens"])))
 	var act := tr("The region you picked.")
