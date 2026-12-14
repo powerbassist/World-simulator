@@ -89,12 +89,12 @@ func _draw() -> void:
 		return
 	var wide := drawn_width()
 	var plot := PLOT_H * UiTheme.text_scale()
-	draw_line(Vector2(wide * 0.5, 0.0), Vector2(wide * 0.5, plot), UiTheme.EDGE, 1.0)  # the year mark
+	draw_line(Vector2(wide * 0.5, 0.0), Vector2(wide * 0.5, plot), UiTheme.EDGE, -1.0)  # the year mark
 	for i in values.size():
 		var r := bar_rect(i)
 		if r.size.y > 0.0:
 			draw_rect(r, colour_of(values[i]))
-	draw_line(Vector2(0.0, zero_y()), Vector2(wide, zero_y()), UiTheme.TEXT_DIM, 1.0)
+	draw_line(Vector2(0.0, zero_y()), Vector2(wide, zero_y()), UiTheme.TEXT_DIM, -1.0)
 	var font := get_theme_font("font", UiTheme.MICRO)
 	var fs := get_theme_font_size("font_size", UiTheme.MICRO)
 	var y := plot + 2.0 + font.get_ascent(fs)

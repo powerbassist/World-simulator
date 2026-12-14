@@ -286,7 +286,9 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var fs := _fs()
 	var h := row_height()
-	draw_rect(zero_rect(), UiTheme.TEXT_DIM)  # first, so every bar draws over it
+	var zero := zero_rect()  # first, so every bar draws over it; drawn as a line, a 1 px rect can vanish under 1.0
+	var mid := zero.position.x + 0.5
+	draw_line(Vector2(mid, zero.position.y), Vector2(mid, zero.end.y), UiTheme.TEXT_DIM, -1.0)
 	var label_w := _col - 8.0  # measured by zero_rect() above
 	for i in _rows.size():
 		var row: Dictionary = _rows[i]
@@ -304,7 +306,7 @@ func _draw() -> void:
 			# The connector: from where this bar leaves the running total to the next bar's row.
 			# An open fold hands on from its start: its own steps are the walk.
 			var x := x_of(float(row["from"] if unfolded and i == _fold_row else row["to"]))
-			draw_dashed_line(Vector2(x, bar.end.y), Vector2(x, bar_rect(i + 1).position.y), UiTheme.LINE_STRONG, 1.0, 3.0)
+			draw_dashed_line(Vector2(x, bar.end.y), Vector2(x, bar_rect(i + 1).position.y), UiTheme.LINE_STRONG, -1.0, 3.0)
 
 
 ## `text` cut to `width` with an ellipsis: draw_string neither clips nor trims, so a long change ran over its bar.

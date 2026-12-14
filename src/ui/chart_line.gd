@@ -271,7 +271,8 @@ func _draw() -> void:
 	for t in ChartStyle.ticks(_range):
 		var y := plot.position.y + plot.size.y * (1.0 - (t - _range.x) / span)
 		var grid := UiTheme.TEXT_DIM if (_zero and absf(t) < 1e-9) else UiTheme.EDGE
-		# Width -1: always one device pixel. A width of 1 is not drawn at one position in four at interface 0.75.
+		# Width -1: always one device pixel. A width of 1 is not drawn at one position in four at interface 0.75. Every chart
+		# hairline takes it; no interface size is over 1.0, where a device pixel would be thinner than the rest.
 		draw_line(Vector2(plot.position.x, y), Vector2(plot.end.x, y), grid, -1.0)
 		draw_string(font, Vector2(0.0, y + fs * 0.35), ChartStyle.tick_text(t, _range), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UiTheme.TEXT_DIM)
 	if _months.size() >= 1:

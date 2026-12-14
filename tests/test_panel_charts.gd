@@ -34,17 +34,20 @@ func _init() -> void:
 	root.add_child(_main)
 
 
-## At interface size 0.75 a stroke of width 1 is 0.75 px: it covers no pixel row at one position in four and is not
-## drawn. Width -1 is always one pixel. Headless draws nothing, so the Economy page's chart sources are read instead.
-## Blind to a width passed by name, a call over two lines, and a chart file not listed here.
+## Under interface size 1.0 a stroke of width 1 is under one device pixel: at 0.75 it covers no pixel row at one
+## position in four and is not drawn. Width -1 is always one pixel. Headless draws nothing, so every chart's source is
+## read instead. Blind to a width passed by name, a call over two lines, a 1 px filled rect, and a chart in a file not
+## named chart_*, growth_* or approval_*.
 func _check_hairlines() -> void:
-	var thin := RegEx.create_from_string("(?m)draw_(line|rect|dashed_line)\\(.*, (1(\\.0+)?|0\\.\\d+)(, [\\d.]+)?\\)$")
-	for name in ["chart_line", "growth_columns", "chart_bars"]:
-		var source := FileAccess.get_file_as_string("res://src/ui/%s.gd" % name)
-		if source == "":
-			_fail("%s.gd cannot be read" % name)
-		for found in thin.search_all(source):
-			_fail("%s.gd draws a stroke that can vanish: %s" % [name, found.get_string()])
+	var thin := RegEx.create_from_string("(?m)draw_(line|rect|dashed_line)\\(.*, (1(\\.0+)?|0\\.\\d+)(, [\\d.]+)?\\)\\s*(#.*)?$")
+	var charts: Array = Array(DirAccess.get_files_at("res://src/ui")).filter(func(f: String) -> bool:
+		return f.ends_with(".gd") and (f.begins_with("chart_") or f.begins_with("growth_")
+			or f.begins_with("approval_")))
+	if charts.size() < 15:
+		_fail("only %d chart files found to scan" % charts.size())
+	for file: String in charts:
+		for found in thin.search_all(FileAccess.get_file_as_string("res://src/ui/" + file)):
+			_fail("%s draws a stroke that can vanish: %s" % [file, found.get_string()])
 
 
 func _process(_delta: float) -> bool:
