@@ -466,7 +466,8 @@ func _other_region() -> String:
 ## the register's own door to a region (open_for) is then pinned by hand.
 func _check_door_opened(region_id: String) -> void:
 	var build = _main.get_node("UnitBuildMode")
-	if not build.is_open() or build.region_id != region_id or _main._windows.is_open("register"):
+	var type_id: String = build._types_here(region_id)[0]  # no type asked: the first the region holds
+	if not build.is_open() or build.region_id != region_id or build.type_id != type_id or _main._windows.is_open("register"):
 		_fail("the door did not open the build sheet on %s: %s" % [region_id, build.region_id])
 	build.close()
 	_panel.open_for(region_id)

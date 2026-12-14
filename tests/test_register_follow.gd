@@ -263,7 +263,8 @@ func _press_build_here_on_the_lens() -> void:
 			_press(b)
 			var build = _main.get_node("UnitBuildMode")
 			var band_units := int(_main._loader.unit_types[String(_note["type"])]["band_units"])
-			if not build.is_open() or build.count != band_units or build.region_id != String(_note["region"]):
+			if not build.is_open() or build.count != band_units or build.region_id != String(_note["region"]) \
+					or build.type_id != String(_note["type"]):
 				_fail("the warned lens's Build here opened %s x%d, not %s x%d" % [build.region_id, build.count, _note["region"], band_units])
 			build.close()
 			_register.open_from_warning(String(_note["type"]), String(_note["region"]), 1)
