@@ -83,7 +83,6 @@ func _show() -> void:
 		sheet.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 		sheet.offset_left = -Inbox.WIDTH
 		_wire()
-		layer.hovered.connect(func(at: Vector2) -> void: _at = at)
 		layer.left.connect(func() -> void: _at = null)
 	_covered = true  # so that the next line arms the map and takes the rank
 	_cover(false)
@@ -261,6 +260,7 @@ func _wire() -> void:
 
 ## The pointer always answers: what the place costs, or why a click would do nothing.
 func _on_hovered(at: Vector2) -> void:
+	_at = at  # here, not on `hovered` alone: a click is a pointer position too
 	if sheet.action == null:
 		layer.show_tag(at, [tr("Nothing can be ordered right now.")])
 		return

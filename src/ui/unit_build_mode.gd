@@ -216,6 +216,7 @@ func _wire() -> void:
 
 ## The pointer always answers: what a click would do there, or why it would do nothing.
 func _on_hovered(at: Vector2) -> void:
+	_at = at  # here, not on `hovered` alone: a click is a pointer position too
 	var there := place(_main._map_view._screen_to_lonlat(at))
 	if there.is_empty():
 		layer.show_tag(at, [tr("Not in %s.") % _main._loader.nation_name(_main._state.player_nation_id)])

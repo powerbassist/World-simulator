@@ -67,6 +67,23 @@ func _process(_delta: float) -> bool:
 			_check(_mode.region_id == _other and _mode.overlay.selected == _other, "a click moves the programme")
 			_check(_mode.layer.tag_text().back() == "The region you picked.", "and the tag under the pointer says so: %s" % [_mode.layer.tag_text()])
 			_click("FRA", "Lyon")
+			# A click no motion came before (a tab just closed): the tag stays with that spot.
+			_hover("FRA", "Lyon")
+			for pressed in [true, false]:
+				_button_at(_screen("FRA", "Paris"), pressed)
+			var unmoved: Array = _mode.layer.tag_text()
+			_check(unmoved.back() == "The region you picked." and _mode.region_id == _other, "a click with no motion before it: %s" % [unmoved])
+			# A pan ends under a still pointer: a month turn then reads that place.
+			_button_at(_screen("FRA", "Paris"), true)
+			var move := InputEventMouseMotion.new()
+			move.position = _screen("FRA", "Paris") + Vector2(40, 0)
+			var end: Vector2 = move.position
+			_mode.layer._gui_input(move)
+			_button_at(end, false)
+			_mode._refresh()
+			_check(_mode._at == end and _mode.layer.tag_text().back() == "The region you picked.", "a pan leaves the tag under the pointer: %s %s" % [_mode._at, end])
+			_main._map_view.pan_by(Vector2(-40, 0))
+			_click("FRA", "Lyon")
 			_plus().grab_focus()
 			_step(1)
 		11:
@@ -226,6 +243,17 @@ func _process(_delta: float) -> bool:
 			lines._confirm.find_child("Confirm", true, false).pressed.emit()
 			_check(not lines.is_open() and _mode.is_open() and _mode.region_id == _home and _mode.sheet.warning_month == 3,
 				"Drop the line opens the sheet that was asked for")
+			# Another count is another row: with two held, three more are appended.
+			var ns_kept = _main._state.player()
+			var kept: Dictionary = ns_kept.tabled_bill.duplicate(true)
+			_mode.open_units(_type_held(), _home)
+			_step(1)
+			_step(1)
+			_order_button().pressed.emit()
+			var rows: Array = ns_kept.tabled_bill["finance"][FinanceRows.UNITS]
+			_check(rows.size() == 2 and rows[1]["rows"] == [{"region": _home, "units": 3}] and not _mode.is_open(),
+				"another count is appended: %s" % [rows.map(func(r): return r["rows"])])
+			ns_kept.tabled_bill = kept
 			_mode.open_units("", _home)
 			_main._hud.sidebar.navigate.emit("economy")
 		17:
@@ -466,6 +494,14 @@ func _hover(nation: String, city_name: String) -> void:
 	var move := InputEventMouseMotion.new()
 	move.position = _screen(nation, city_name)
 	_mode.layer._gui_input(move)
+
+
+func _button_at(at: Vector2, pressed: bool) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = pressed
+	click.position = at
+	_mode.layer._gui_input(click)
 
 
 func _click(nation: String, city_name: String) -> void:

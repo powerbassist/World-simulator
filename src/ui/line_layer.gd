@@ -124,6 +124,8 @@ func _gui_input(event: InputEvent) -> void:
 					point_clicked.emit(_grabbed)
 			elif not _moved:
 				clicked.emit(event.position)
+			else:
+				hovered.emit(event.position)  # a pan ends under a still pointer
 			_grabbed = -1
 	elif event is InputEventMouseMotion:
 		if _pressed:
