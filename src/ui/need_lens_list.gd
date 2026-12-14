@@ -11,7 +11,6 @@ extends RefCounted
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
-const UK = preload("res://src/sim/units_constants.gd")
 const NeedLens = preload("res://src/ui/need_lens.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
@@ -30,8 +29,7 @@ static func build(body: Control, loader, regions: Array, lens: Dictionary, type_
 		refocus: String, on_pick: Callable, on_build: Callable, warned := Callable(), on_leave := Callable()) -> void:
 	PanelKit.plain_line(body, Strings.t("%s, in %s. The nation: %s.") % [
 		NeedLens.label(loader, type_id), NeedLens.unit_text(loader, type_id), Num.f(float(lens["national"]), 2)], PanelKit.Tone.PLAIN)
-	PanelKit.plain_line(body, Strings.t("%s The %d furthest behind, each at least %s%% under the nation, are marked. Striped: a build is under way.") % [
-		NeedLens.BEHIND.strip_edges(), UK.UNIT_REGION_WORST, Num.f(UK.UNIT_REGION_BAND * 100.0, 0)], PanelKit.Tone.DIM)
+	PanelKit.plain_line(body, NeedLens.legend_words(), PanelKit.Tone.DIM)
 	var rows: Array = (lens["rows"] as Array).duplicate()
 	# The open region stays in the list even when it holds none of this type (a click on the map): a row with
 	# no figure, so the selection is never a ring on the map with no row to match.

@@ -114,6 +114,20 @@ static func hatched(lens: Dictionary) -> Array:
 	return out
 
 
+## A gap as words, + is worse whichever way the figure reads; the build sheet and its pointer's tag.
+static func gap_words(gap: float) -> String:
+	var pct := Num.f(absf(gap) * 100.0, 0)
+	if pct == Num.f(0.0, 0):
+		return Strings.t("Level with the nation")
+	return (Strings.t("%s%% behind the nation") if gap > 0.0 else Strings.t("%s%% ahead of the nation")) % pct
+
+
+## What the map's marks mean, under the list and on the build sheet.
+static func legend_words() -> String:
+	return Strings.t("%s The %d furthest behind, each at least %s%% under the nation, are marked. Striped: a build is under way.") % [
+		BEHIND.strip_edges(), UK.UNIT_REGION_WORST, Num.f(UK.UNIT_REGION_BAND * 100.0, 0)]
+
+
 ## region id -> {tone, label} for the map's overlay: the banded regions in BAD with their glyph, every
 ## region holding the type with its figure printed.
 static func tint(lens: Dictionary, regions: Array) -> Dictionary:

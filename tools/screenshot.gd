@@ -119,7 +119,8 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --lens-building --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --lens-warning --open region
-##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --build-here pin --open region --zoom 5 --center 2.5 46.5   (the build sheet, the pointer on Paris; "abroad": on Turin)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --build-here pin --open region --zoom 5 --center 2.5 46.5   (the build sheet, the pointer on Paris; "abroad": on Turin; "held": reopened on a tabled programme)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:upper_secondary_school --build-here held --open region --zoom 5 --center 2.5 46.5   (a school, the bill already holding two for the region)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --b7-cards
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --b7-lapse
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --compose
@@ -805,7 +806,7 @@ var _region_sheet := ""
 ## --lens-building (with --region-sheet unit:<type>): a programme of that type building in the lens's
 ## worst region, so the frame shows the hatch and the opening year (V5.4 A1).
 var _lens_building := false
-## --build-here <pin|abroad> (with --region-sheet and --open region): the build sheet, see _stage_build_here().
+## --build-here <pin|abroad|held> (with --region-sheet and --open region): the build sheet, see _stage_build_here().
 var _build_here := ""
 ## --lens-warning (with --region-sheet unit:<type>): the regional warning's card waiting for the open region, so the list
 ## shows "Leave it" under the open row beside "Build here" (V5.4 A1).
@@ -1118,6 +1119,9 @@ func _stage_build_here() -> void:
 	var build: Node = _main.get_node("UnitBuildMode")
 	build.open_units(type_id, region, preload("res://src/ui/register_warning.gd").warning_month(type_id, region, _main))
 	build.sheet.count_stepped.emit(1)
+	if _build_here == "held":
+		build.order()
+		build.open_units(type_id, region)
 	var move := Vector2(7.68, 45.07) if _build_here == "abroad" else Vector2(2.35, 48.86)
 	build._on_hovered(_main._map_view.lonlat_to_screen(move.x, move.y))
 
