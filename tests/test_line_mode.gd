@@ -7,6 +7,7 @@ extends SceneTree
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const Region = preload("res://src/core/region.gd")
+const LineWhatIf = preload("res://src/sim/line_whatif.gd")
 const LK = preload("res://src/sim/lines_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 const LineDraft = preload("res://src/ui/line_draft.gd")
@@ -189,8 +190,10 @@ func _process(_delta: float) -> bool:
 			_lines.sheet.refresh()
 			_check(is_same(_lines.sheet._job, running), "a month does not restart a job still running")
 			_lines.sheet.finish_changes()
+			var shown := _block()
 			_lines.sheet.refresh()
 			_check(not is_same(_lines.sheet._job, running), "a landed answer is asked again for another month")
+			_check(_block() == shown, "and stays shown meanwhile: %s, then %s" % [shown, _block()])
 			_lines.sheet.finish_changes()
 			_main._state.month -= 1
 			_lines.sheet.refresh()
@@ -226,6 +229,9 @@ func _process(_delta: float) -> bool:
 			_lines.draft.remove(_lines.draft.points.size() - 1)
 			_lines.sheet.refresh()
 			_check(_lines.sheet._job.is_empty(), "a line no longer ending in a city drops its job")
+			_lines.close()
+			_lines.open()
+			_figures_stay_and_go()
 			_lines.close()
 			_lines.open()
 		35:
@@ -379,6 +385,55 @@ func _push_move(at: Vector2, held: int) -> void:
 func _screen_of(nation: String, city_name: String) -> Vector2:
 	var lonlat: Vector2 = _city(nation, city_name).lonlat
 	return _main._map_view.lonlat_to_screen(lonlat.x, lonlat.y)
+
+
+## Two regions, so the block has figures. They land through the frames' own units, stay over a month turn and go when
+## what they answer moves.
+func _figures_stay_and_go() -> void:
+	_lines.draft.add_city(_city("FRA", "Lyon").id)
+	_lines.draft.add_city(_city("FRA", "Marseille").id)
+	while not _lines.draft.step(1000000):
+		pass
+	_lines.sheet.refresh()
+	while not LineWhatIf.done(_lines.sheet._job):
+		_lines.sheet._process(0.0)
+	var shown := _block()
+	_check(shown.has("GROWTH FROM YOUR LINES, A YEAR") and not shown.has("Working out…"),
+		"the figures land a unit a frame: %s" % [shown])
+	_main._state.month += 1
+	_lines.sheet.refresh()
+	_check(not LineWhatIf.done(_lines.sheet._job) and _block() == shown,
+		"a month turn on an unchanged line keeps the figures: %s" % [_block()])
+	_main._state.month -= 1
+	_main._state.player().line_worth_pct += 0.01
+	_lines.sheet.refresh()
+	_check(_block().has("Working out…"), "what the answer reads moving takes the figures down: %s" % [_block()])
+	_main._state.player().line_worth_pct -= 0.01
+	_lines.sheet.refresh()
+	_lines.sheet.finish_changes()
+	_lines.sheet._job["result"] = {"ok": false, "refusal": "x"}
+	_lines.sheet._fill_changes()
+	_check(_block().has("What the line changes could not be worked out."), "a refused answer is said: %s" % [_block()])
+	var held: Dictionary = _lines.sheet._job
+	_lines.draft.add_city(_city("FRA", "Paris").id)
+	while not _lines.draft.step(1000000):
+		pass
+	_lines.sheet.refresh()
+	_check(not is_same(_lines.sheet._job, held) and _block().has("Working out…"),
+		"another stop asks again, with nothing of the old line shown: %s" % [_block()])
+	var line := {"id": "t", "kind": LK.KIND_LINE, "type": "rail", "sections": [{"state": "building"}]}
+	_main._state.player().unit_programmes.append(line)
+	var feeds: Array = _lines.sheet._feeds()
+	line["sections"][0]["state"] = "done"
+	_check(_lines.sheet._feeds() != feeds, "a section of another line opening asks again")
+	_main._state.player().unit_programmes.pop_back()
+
+
+## The what-if block's texts, in order.
+func _block() -> Array:
+	return _lines.sheet._changes.find_children("*", "Control", true, false).filter(
+		func(n): return not n.is_queued_for_deletion() and (n is Label or n is RichTextLabel or n.has_meta("shown"))).map(
+		func(n): return n.get_meta("shown") if n.has_meta("shown") else n.get_parsed_text() if n is RichTextLabel else n.text)
 
 
 func _sheet_says(text: String) -> bool:

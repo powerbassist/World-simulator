@@ -52,6 +52,9 @@ var _row_count := 0
 ## The what-if's job and the [row, month, feeds] it answers, kept across a rebuild of the sheet.
 var _job: Dictionary = {}
 var _job_key: Array = []
+## The last answer that landed, [result, its key]: shown while only the month differs from the one being asked, so a
+## month turning does not blank the figures of an unchanged line.
+var _landed: Array = []
 var _quote: Dictionary = {}
 var _changes: VBoxContainer
 var _warning: Label
@@ -117,6 +120,7 @@ func refresh() -> void:
 		# No block, no reader: the job stops with it.
 		_job = {}
 		_job_key = []
+		_landed = []
 	_fill_changes()
 
 
@@ -174,11 +178,15 @@ func _fill_changes() -> void:
 	for child in _changes.get_children():
 		_changes.remove_child(child)
 		child.queue_free()
-	var answer: Dictionary = _job["result"] if LineWhatIf.done(_job) else {}
+	if LineWhatIf.done(_job):
+		_landed = [_job["result"], _job_key]
+	var same: bool = not _landed.is_empty() and _landed[1][0] == _job_key[0] and _landed[1][2] == _job_key[2]
+	var answer: Dictionary = _landed[0] if same else {}
 	# The player's own vote, as the time bar's "Next vote" reads it.
 	var vote := Trends.vote_date(_state.player())
-	# The month the job was started in: its answer is that month's.
-	var ctx := {"loader": _loader, "draft": draft, "quote": _quote, "answer": answer, "month": _job_key[1],
+	# The month the answer's job was started in: its figures are that month's.
+	var ctx := {"loader": _loader, "draft": draft, "quote": _quote, "answer": answer,
+		"month": _landed[1][1] if same else _job_key[1],
 		"vote": vote.x * 12 + vote.y - 1, "other_worth": float(_state.player().line_worth_pct)}
 	Changes.fill(_changes, ctx)
 	var said := Changes.warning(ctx)
