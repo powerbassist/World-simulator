@@ -65,6 +65,7 @@ func _process(_delta: float) -> bool:
 			_check_tag(_other, "Click to move it here.")
 			_click("FRA", "Paris")
 			_check(_mode.region_id == _other and _mode.overlay.selected == _other, "a click moves the programme")
+			_check(_mode.layer.tag_text().back() == "The region you picked.", "and the tag under the pointer says so: %s" % [_mode.layer.tag_text()])
 			_click("FRA", "Lyon")
 			_plus().grab_focus()
 			_step(1)
@@ -115,6 +116,11 @@ func _process(_delta: float) -> bool:
 			for at in [["Paris", _other, 3], ["Lyon", _home, 5]]:
 				_hover("FRA", at[0])
 				_check(_mode.layer.tag_text().has(_once_open(at[1], at[2])), "the tag over %s: %s" % [at[0], _mode.layer.tag_text()])
+			_hover("FRA", "Lyon")
+			_step(-1)
+			_check(_mode.layer.tag_text().has(_once_open(_home, 2)), "a step under a resting pointer re-reads the tag: %s" % [_mode.layer.tag_text()])
+			_step(1)
+			_check_the_tag_follows_the_month()
 			_step(-1)
 			# A refused order closes nothing and leaves the bill as it was.
 			# (A law holds the slot, so the bill itself refuses; the greyed button cannot be pressed.)
@@ -211,7 +217,15 @@ func _process(_delta: float) -> bool:
 			_check(_mode.is_open() and not _main._station.is_open(), "and Build here closes the station sheet")
 			_main.get_node("LineMode").open()
 			_check(not _mode.is_open(), "a new line closes it too")
-			_main.get_node("LineMode").close()
+			# A line of two points is asked about, and the sheet then opens as it was asked for.
+			var lines = _main.get_node("LineMode")
+			for city_name in ["Lyon", "Paris"]:
+				lines.draft.add_city(_city_id(city_name))
+			_mode.open_units(_mode.type_id, _home, 3)
+			_check(not _mode.is_open() and lines.is_open() and lines.draft.points.size() == 2, "Build here over a line asks first")
+			lines._confirm.find_child("Confirm", true, false).pressed.emit()
+			_check(not lines.is_open() and _mode.is_open() and _mode.region_id == _home and _mode.sheet.warning_month == 3,
+				"Drop the line opens the sheet that was asked for")
 			_mode.open_units("", _home)
 			_main._hud.sidebar.navigate.emit("economy")
 		17:
@@ -251,6 +265,29 @@ func _check_need() -> void:
 	_check(seen.has("higher") and seen.has("lower"), "premise: both ways round: %s" % [seen])
 	_mode.type_id = held
 	_mode._refresh()
+
+
+## A month turns under a resting pointer: the tag reads what the month brought.
+func _check_the_tag_follows_the_month() -> void:
+	var ns = _main._state.player()
+	_hover("FRA", "Lyon")
+	ns.unit_programmes.append({"type": _mode.type_id, "state": UK.STATE_BUILDING, "voted": 0, "months_left": 12, "rows": [{"region": _home, "units": 1}]})
+	_main._state.month += 1
+	_mode._process(0.0)
+	var said: Array = _mode.layer.tag_text()
+	_check(said.any(func(l): return String(l).begins_with("A build under way opens in")), "the resting pointer reads the new month: %s" % [said])
+	_main._state.month -= 1
+	ns.unit_programmes.pop_back()
+	_mode._refresh()
+
+
+func _city_id(city_name: String) -> String:
+	for region in _main._loader.regions["FRA"]:
+		for city in region.cities:
+			if String(city.city_name) == city_name:
+				return String(city.id)
+	_fail("no city %s" % city_name)
+	return ""
 
 
 ## The tag's line for a region once `units` are open there.

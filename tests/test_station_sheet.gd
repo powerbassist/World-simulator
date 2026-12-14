@@ -97,6 +97,7 @@ func _process(_delta: float) -> bool:
 			_check(_tint_draws == 0, "a refresh with the same prices does not repaint the tint: %d draws" % _tint_draws)
 			_refuse_then_recover()
 			_nothing_to_order()
+			_check_the_tag_follows_the_month()
 			_order().pressed.emit()
 		25:
 			var plants: Dictionary = _main._state.player().plants
@@ -129,6 +130,7 @@ func _process(_delta: float) -> bool:
 		35:
 			_check(_lines().sheet.visible and _main._stack.top() == ScreenStack.PLACEMENT, "and comes back")
 			_tag_stays_clear(_lines().layer, _lines().sheet, "the line's tag")
+			_check_a_draft_is_asked_about()
 			_main._energy_panel.order_armed.emit(_action_id())
 		37:
 			_check(not _lines().is_open() and _station.is_open(), "an order closes the line draft")
@@ -247,6 +249,73 @@ func _nothing_to_order() -> void:
 		"the pointer still answers: %s" % [_station.layer.tag_text()])
 	ns.deficit_pct_gdp = deficit
 	_station._refresh()
+
+
+## A month turns under a resting pointer: the tag reads the new figures, and a pointer that
+## has left gets no tag back.
+func _check_the_tag_follows_the_month() -> void:
+	var ns = _main._state.player()
+	var deficit: float = ns.deficit_pct_gdp
+	_hover("FRA", "Lyon")
+	_check(_station.layer.tag_text().size() == 3, "premise: the place is priced: %s" % [_station.layer.tag_text()])
+	ns.deficit_pct_gdp = 99.0
+	_next_month()
+	_check(_station.layer.tag_text() == ["Nothing can be ordered right now."],
+		"the resting pointer reads the new month: %s" % [_station.layer.tag_text()])
+	_station.layer.left.emit()
+	ns.deficit_pct_gdp = deficit
+	_next_month()
+	_check(_station.layer.tag_text().is_empty(), "a pointer that left gets no tag back: %s" % [_station.layer.tag_text()])
+
+
+func _next_month() -> void:
+	_main._state.month += 1
+	_station._process(0.0)
+	_main._state.month -= 1
+	_station._month = _today()
+
+
+## A line with two points is never dropped unasked: an order asks the line tool's own question.
+func _check_a_draft_is_asked_about() -> void:
+	_draw_two_points()
+	_main._windows.open("energy")
+	_main._energy_panel.order_armed.emit(_action_id())
+	_check(not _station.is_open() and _lines().is_open() and _lines().draft.points.size() == 2, "an order over a line asks first")
+	var card = _lines()._confirm
+	_check(card != null and card.visible, "with the line tool's own card")
+	_card_button("Cancel").pressed.emit()
+	_check(not card.visible and not _station.is_open() and _lines().is_open() and _main._windows.open_ids().is_empty(),
+		"Keep drawing gives the line its map back")
+	# A later Escape asks again; dropping then must not open the order that was turned down.
+	_lines().escape()
+	_card_button("Confirm").pressed.emit()
+	_check(not _lines().is_open() and not _station.is_open(), "and a later drop opens no order")
+	_draw_two_points()
+	_main._energy_panel.order_armed.emit(_action_id())
+	_card_button("Confirm").pressed.emit()
+	_check(not _lines().is_open() and _station.is_open(), "Drop the line goes on to the order")
+	_station.close()
+	_lines().open()
+
+
+func _draw_two_points() -> void:
+	_lines().open()
+	for city_name in ["Lyon", "Paris"]:
+		_lines().draft.add_city(_city_id(city_name))
+	_check(_lines().draft.points.size() == 2, "premise: two points")
+
+
+func _city_id(city_name: String) -> String:
+	for region in _main._loader.regions["FRA"]:
+		for city in region.cities:
+			if String(city.city_name) == city_name:
+				return String(city.id)
+	_fail("no city %s" % city_name)
+	return ""
+
+
+func _card_button(which: String) -> Button:
+	return _lines()._confirm.find_child(which, true, false)
 
 
 ## The station's tint overlay is gone from the map; the Regions tab's own stays, hidden.

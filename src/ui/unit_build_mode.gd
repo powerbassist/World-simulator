@@ -42,6 +42,8 @@ func _make_sheet() -> PanelContainer:
 ## `type` "" picks the first the region holds; `warning_month` >= 0 is a region warning's card
 ## waiting, which starts at the type's band_units as the register's warning door does.
 func open_units(type: String, region: String, warning_month := -1) -> void:
+	if _draft_holds(open_units.bind(type, region, warning_month)):
+		return
 	_main._station.close()  # either build sheet: one placement at a time
 	region_id = region
 	type_id = type
@@ -133,6 +135,7 @@ func _refresh() -> void:
 		sheet.refusal = ""
 		sheet.quote = {}
 		sheet.refresh()
+		_retag()
 		return
 	var programme := _programme()
 	sheet.unit_text = Strings.row("units", type_id, "figure.unit", String((Units.row(loader, type_id).get("figure", {}) as Dictionary).get("unit", "")))
@@ -152,6 +155,7 @@ func _refresh() -> void:
 		sheet.refusal = "%s %s" % [sheet.why, tr("Change the count to add to it.")]
 	sheet.quote = _quote(programme)
 	sheet.refresh()
+	_retag()
 
 
 ## The units rows of the tabled finance bill.

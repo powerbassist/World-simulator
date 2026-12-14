@@ -28,6 +28,8 @@ var sheet: PanelContainer
 var _main
 var _key: PanelContainer
 var _confirm
+## What a dropped draft goes on to (holds()); empty when Escape itself asked.
+var _then := Callable()
 var _drawn := -1
 var _looked := -1
 var _month := -1
@@ -101,11 +103,36 @@ func escape() -> void:
 	if draft.points.size() < 2:
 		close()
 		return
+	_ask(Callable())
+
+
+## Another placement wants the map. A draft worth asking about holds it (true) and runs `then`
+## once dropped; a shorter one is closed at once, as Escape would.
+func holds(then: Callable) -> bool:
+	if not is_open():
+		return false
+	if draft.points.size() < 2:
+		close()
+		return false
+	_ask(then)
+	return true
+
+
+func _ask(then: Callable) -> void:
 	if _confirm == null:
 		_confirm = ConfirmCard.on_stack(self)
-		_confirm.confirmed.connect(close)
+		_confirm.confirmed.connect(_drop)
+		# Asked from a tab, "Keep drawing" gives the line its map back.
+		(_confirm.find_child("Cancel", true, false) as Button).pressed.connect(func() -> void: _main._windows.close_all())
+	_then = then
 	_confirm.ask(tr("Drop this line?"), tr("Drop the line"))
 	(_confirm.find_child("Cancel", true, false) as Button).text = tr("Keep drawing")
+
+
+func _drop() -> void:
+	close()
+	if _then.is_valid():
+		_then.call()
 
 
 ## Nothing held any more: no drag, no pointer's line.
