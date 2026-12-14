@@ -34,6 +34,10 @@ const ControlStyle = preload("res://src/ui/control_style.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
 const GrowthBlock = preload("res://src/ui/growth_block.gd")
 const GrowthColumns = preload("res://src/ui/growth_columns.gd")
+const FigureUnit = preload("res://src/ui/figure_unit.gd")
+const Num = preload("res://src/ui/num.gd")
+const Tax = preload("res://src/sim/tax.gd")
+const TaxK = preload("res://src/sim/tax_constants.gd")
 
 
 ## effect_at() and the two update flags, as with_bill() reads them.
@@ -558,6 +562,7 @@ func _check_the_page() -> bool:
 		return false
 	if _frame == 16:
 		_check_the_later_page()
+		_check_the_gini_row()
 		_check_the_header_slot()
 		_free_the_sheets()
 		return false
@@ -579,6 +584,10 @@ func _play_a_year() -> void:
 	# Both rows drifted from the start: energy by its mix, the retired by their share.
 	ns.plants["p1"] = {"source_id": "nuclear_epr", "region_id": "FR10", "months_left": 0, "done": true}
 	ns.start_old_share -= 0.01
+	# Gini: a rate moved, so the policy offset is not zero, and the player pushed off the median.
+	var rate: String = TaxK.GINI_RATE_BETA.keys()[0]
+	ns.tax_rates_pct[rate] = float(ns.tax_rates_pct.get(rate, 0.0)) - 10.0
+	ns.gini_index += 5.0
 	_redraw()
 
 
@@ -605,6 +614,21 @@ func _check_the_later_page() -> void:
 		var under: bool = drift[0].global_position.y >= label.global_position.y + label.size.y - 0.5
 		if under != name.begins_with("Retired"):
 			_fail("'%s': its drift is %s the row's line" % [name, "under" if under else "on"])
+
+
+## The Gini row is a list figure: the sim's shown index, read against Europe's median.
+func _check_the_gini_row() -> void:
+	var ns = _game.player()
+	var shown := Num.f(Tax.gini_shown(ns), 2)
+	var median := Num.f(Tax.gini_median(_game), 2)
+	if shown == median or shown == Num.f(ns.gini_index, 2):
+		_fail("the staged Gini %s cannot tell the median %s or the bare index apart" % [shown, median])
+	var line := _one("Inequality (Gini)").get_parent()
+	var figures: Array = line.get_children().filter(func(c: Node) -> bool: return c.get_script() == FigureUnit)
+	if figures.size() != 1 or String(figures[0].get_meta("shown")) != shown:
+		_fail("the Gini row does not show %s" % shown)
+	if _one("Europe median %s" % median).get_parent() != line:
+		_fail("the Europe median is not the Gini row's reference")
 
 
 func _labels_of(node: Node) -> Array:
