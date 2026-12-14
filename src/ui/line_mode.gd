@@ -122,7 +122,8 @@ func _ask(then: Callable) -> void:
 	if _confirm == null:
 		_confirm = ConfirmCard.on_stack(self)
 		_confirm.confirmed.connect(_drop)
-		# Asked from a tab, putting the card away (Keep drawing, Escape) gives the line its map back.
+		# Asked from a tab, putting the card away gives the map back: Keep drawing, Escape, and Drop
+		# the line too (it hides first), whose `then` closes the tabs anyway.
 		_confirm.visibility_changed.connect(func() -> void:
 			if not _confirm.visible and _then.is_valid():
 				_main._windows.close_all())
