@@ -19,6 +19,7 @@ const RegionFunds = preload("res://src/sim/region_funds.gd")
 
 const UnitBuild = preload("res://src/sim/unit_build.gd")
 const Lines = preload("res://src/sim/lines.gd")
+const UK = preload("res://src/sim/units_constants.gd")
 
 const PROGRAMMES := "programmes"
 ## V5.3 c' (docs/design/v5.3-c-register.md section 4): unit programmes, a list of
@@ -100,9 +101,10 @@ static func same_units_row(a: Dictionary, b: Dictionary) -> bool:
 ## never a line): all of them fold into the first, units summed region by region and its
 ## quote dropped so drafted() prices the new count. Folding them all, not only the first,
 ## leaves no two identical rows (held [1] and [2], +1 would read [2] twice, which
-## UnitBuild.refusal forbids). False when no held row is of that place.
+## UnitBuild.refusal forbids). False when no held row is of that place, and for a
+## closure (it counts capacity, not units): a closure keeps merge()'s dedup.
 static func _add_units(list: Array, bare: Dictionary) -> bool:
-	if Lines.is_line(bare):
+	if Lines.is_line(bare) or String(bare.get("op", "")) != UK.OP_BUILD:
 		return false
 	var into := -1
 	var i := 0
@@ -134,8 +136,7 @@ static func _same_place(a: Dictionary, b: Dictionary) -> bool:
 	return ra == rb
 
 
-## `from`'s units added into `into`'s rows, region by region. Only `units`: a closure row
-## counts capacity and adds nothing here, so a repeated closure folds as merge()'s dedup.
+## `from`'s units added into `into`'s rows, region by region (build rows only).
 static func _sum_units(into: Dictionary, from: Dictionary) -> void:
 	var extra := {}
 	for r in from.get("rows", []):

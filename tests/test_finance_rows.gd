@@ -330,3 +330,11 @@ func _check_a_fresh_units_order_adds_to_the_held_row() -> void:
 	rows = ns.tabled_bill["finance"][FinanceRows.UNITS]
 	if rows.size() != 1 or int(rows[0]["rows"][0]["units"]) != 1:
 		_fail("units-add: re-tabling without add changed the held row: %s" % [rows])
+	# A closure counts capacity, not units: with add it keeps the dedup, and two held
+	# closures of one place stay two (folding them would drop one's capacity).
+	var shut := func(cap: int) -> Dictionary:
+		return {"type": "fixture_school", "op": UK.OP_DEMOLISH, "rows": [{"region": "FR1", "capacity": cap}]}
+	var held := {FinanceRows.UNITS: [shut.call(100), shut.call(200)]}
+	FinanceRows.merge(held, {FinanceRows.UNITS: [shut.call(100)]}, true)
+	if (held[FinanceRows.UNITS] as Array).size() != 2 or int(held[FinanceRows.UNITS][1]["rows"][0]["capacity"]) != 200:
+		_fail("units-add: a closure order with add changed the held closures: %s" % [held[FinanceRows.UNITS]])
