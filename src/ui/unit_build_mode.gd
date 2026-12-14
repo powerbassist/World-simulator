@@ -125,6 +125,7 @@ func _quote(programme: Dictionary) -> Dictionary:
 func _wire() -> void:
 	sheet.kind_picked.connect(func(id: String) -> void:
 		type_id = id
+		sheet.warning_month = -1  # the warning was about the other type
 		_refresh())
 	sheet.count_stepped.connect(func(by: int) -> void:
 		count = clampi(count + by, 1, RegisterPanel.COUNT_MAX)
@@ -154,5 +155,7 @@ func _on_clicked(at: Vector2) -> void:
 	var there := place(_main._map_view._screen_to_lonlat(at))
 	if there.is_empty() or not _types_here(there["id"]).has(type_id):
 		return
+	if String(there["id"]) != region_id:
+		sheet.warning_month = -1  # the warning was about the region left
 	region_id = String(there["id"])
 	_refresh()

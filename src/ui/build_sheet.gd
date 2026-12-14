@@ -22,6 +22,8 @@ var refusal := ""
 var _loader
 var _state
 var _body: VBoxContainer
+## [meta, value] of the button holding the keyboard across a rebuild, [] without one.
+var _held: Array = []
 
 
 func setup(loader, state) -> void:
@@ -39,6 +41,12 @@ func _ready() -> void:
 
 ## The sheet emptied and its head put back.
 func _head(title: String) -> void:
+	_held = []
+	var focused: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if focused != null and is_ancestor_of(focused):
+		for key in ["step", "kind", "order"]:
+			if focused.has_meta(key):
+				_held = [key, focused.get_meta(key)]
 	for child in _body.get_children():
 		_body.remove_child(child)
 		child.queue_free()
@@ -103,3 +111,13 @@ func _foot(label: String, tip: String, disabled: bool) -> void:
 		var line := PanelKit.plain_line(_body, refusal, PanelKit.Tone.PLAIN)
 		line.set_meta("refusal", true)
 		ResultTone.tint(line, ResultTone.BLOCKED)
+	_refocus()
+
+
+## The rebuild freed the focused button: its new twin takes the keyboard back.
+func _refocus() -> void:
+	if _held.is_empty():
+		return
+	for node in find_children("*", "Button", true, false):  # i18n: ok a class name
+		if node.has_meta(_held[0]) and node.get_meta(_held[0]) == _held[1]:
+			node.grab_focus()

@@ -55,9 +55,11 @@ func _process(_delta: float) -> bool:
 			_click("FRA", "Paris")
 			_check(_mode.region_id == _other and _mode.overlay.selected == _other, "a click moves the programme")
 			_click("FRA", "Lyon")
+			_plus().grab_focus()
 			_step(1)
 		11:
 			_check(_mode.count == 2, "+ adds a unit")
+			_check(_main.get_viewport().gui_get_focus_owner() == _plus(), "and the rebuilt + keeps the keyboard")
 			# The sheet's figures are the register's own quote for the same order.
 			var register = _main._windows.content("register")
 			register.open_for_type(_mode.type_id, _home)
@@ -79,6 +81,11 @@ func _process(_delta: float) -> bool:
 			_check(_order_button().disabled and _says("refusal").contains("already"), "the same programme again is greyed, with why: '%s'" % _says("refusal"))
 			_key(KEY_ESCAPE)
 			_check_closed("Escape")
+			_mode.open_units(_type_held(), _home, 3)
+			_check(_mode.sheet.warning_month == 3, "premise: opened from a warning")
+			_click("FRA", "Paris")
+			_check(_mode.sheet.warning_month == -1, "moving to another region drops the warning's line")
+			_mode.close()
 			_mode.open_units("", _home)
 			_mode.sheet.cancel_pressed.emit()
 			_check_closed("Cancel")
@@ -157,6 +164,14 @@ func _step(by: int) -> void:
 			node.pressed.emit()
 			return
 	_fail("no step button %d" % by)
+
+
+func _plus() -> Button:
+	for node in _mode.sheet.find_children("*", "Button", true, false):
+		if not node.is_queued_for_deletion() and int(node.get_meta("step", 0)) == 1:
+			return node
+	_fail("no + button")
+	return Button.new()
 
 
 func _lonlat(nation: String, city_name: String) -> Vector2:
