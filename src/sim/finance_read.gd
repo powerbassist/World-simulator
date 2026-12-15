@@ -39,15 +39,17 @@ const TaxLibrary = preload("res://src/core/tax_library.gd")
 
 ## {refusal, vote}: `refusal` "" when tabling would take `bill` now, else its flag; `vote` the
 ## division the drafted text would meet now (FinanceBill.resolve's shape), {} when refused.
-static func draft(state, loader, bill: Dictionary) -> Dictionary:
+## `add`: the text a fresh units order would make (FinanceBill.table's flag), so the preview
+## reads the very bill table(.., add) writes.
+static func draft(state, loader, bill: Dictionary, add := false) -> Dictionary:
 	var ns = state.player()
-	var why := FinanceBill.refusal(state, loader, bill)
+	var why := FinanceBill.refusal(state, loader, bill, false, false, add)
 	for key in why:
 		if key != "tabled" and key != "refused":
 			return {"refusal": String(key), "vote": {}}
 	var held: Dictionary = ns.tabled_bill
 	var id := String(held.get("law_id", "")) if not held.is_empty() else FinanceBillLaw.id_for(state)
-	var law = FinanceBillLaw.law(ns, {"law_id": id, "finance": FinanceBill.drafted(state, loader, bill)})
+	var law = FinanceBillLaw.law(ns, {"law_id": id, "finance": FinanceBill.drafted(state, loader, bill, add)})
 	return {"refusal": "", "vote": FinanceBill.resolve(ns, loader.parties.get(ns.id, []), law)}
 
 
