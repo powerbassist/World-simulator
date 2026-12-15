@@ -2,6 +2,7 @@
   "id": "vat",
   "name": "Value added tax",
   "summary": "A tax on consumption, collected at every stage of sale.",
+  "about": "Shoppers pay a share of the price on most goods and services. Each firm along the chain collects it on its sales and passes on what it has already paid, so the final buyer bears it. Everyone who buys things feels it, the poorest most, since they spend most of their income.",
   "rate_meaning": "statutory standard rate",
   "unit": "%",
   "group": "consumption",

@@ -2,6 +2,7 @@
   "id": "fuel_duty",
   "name": "Fuel duty",
   "summary": "An excise on every litre of petrol and diesel sold for road use.",
+  "about": "Petrol and diesel bought for the road carry a fixed charge on every litre, whatever the pump price. Fuel used by farms, ships or heating is generally outside it. The fuel seller adds it to the price, so drivers pay it, rural ones and commuters above all.",
   "rate_meaning": "EUR per litre of petrol",
   "unit": "EUR/l",
   "group": "energy_environment",

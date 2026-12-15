@@ -2,6 +2,7 @@
   "id": "capital_gains",
   "name": "Capital gains tax",
   "summary": "A tax on the gains made when assets are sold.",
+  "about": "Selling a share, a flat or a business for more than it cost creates a gain, and this tax takes a cut of that gain. Nothing is due while the asset is kept, nor on a loss. Sellers pay it at the sale, mostly retirees, city dwellers and business owners, who hold most such assets.",
   "rate_meaning": "statutory rate on realised gains",
   "unit": "%",
   "group": "wealth_property",

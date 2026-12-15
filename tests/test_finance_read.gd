@@ -100,6 +100,17 @@ func _check_a_draft_reads_a_fresh_units_order() -> void:
 		_fail("a fresh units order's preview is not the tabling's forecast: %s vs %s" % [added["vote"].get("party_support"), tabled["forecast"].get("party_support")])
 	if added["vote"].get("party_support") == deduped["vote"].get("party_support"):
 		_fail("the preview reads the same with and without add: the test cannot see the flag")
+	# The refusal reads the flag too: with one programme left under the cap, more units in the
+	# held row are one programme still, where the same row read as a second one is past it.
+	for i in UK.UNIT_PROGRAMMES_MAX_OPEN - 1:
+		state.player().unit_programmes.append({"id": "x:%d" % i, "type": "x", "op": UK.OP_BUILD, "state": UK.STATE_BUILDING, "rows": []})
+	var more := {FinanceRows.UNITS: [{"type": "fixture_school", "op": UK.OP_BUILD, "rows": [{"region": "FR1", "units": 3}]}]}
+	if String(FinanceRead.draft(state, loader, more.duplicate(true))["refusal"]) != "verb":
+		_fail("premise: a second row does not go past the cap")
+	var at_cap := FinanceRead.draft(state, loader, more.duplicate(true), true)
+	if String(at_cap["refusal"]) != "" or (at_cap["vote"] as Dictionary).is_empty():
+		_fail("a fresh units order at the cap previews a refusal table(.., add) does not give: '%s'" % at_cap["refusal"])
+
 
 func _check_a_draft_tabling_would_refuse_says_why() -> void:
 	var state = _state()

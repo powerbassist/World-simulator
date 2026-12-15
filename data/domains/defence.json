@@ -1,5 +1,6 @@
 {
   "line": "defence",
+  "about": "Soldiers and their pay, ships, aircraft and vehicles, and the cost of keeping forces running all come from here. Armed forces and allies see changes first. The nation's military capability follows this spending upward or downward over time, rather than jumping at once.",
   "sectors": [
     {
       "id": "personnel",

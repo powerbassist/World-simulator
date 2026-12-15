@@ -56,6 +56,7 @@ static func search_mode(loader, mode_id: String) -> Dictionary:
 
 
 const UNPRICED := "A line is built in a mode with a price, from stop to stop."
+const NO_LENGTH := "Two stops of this line are in the same place. Move one or remove it."
 
 
 ## Why the line cannot be tabled by `ns`; "" when it can. A row quote() could not price is
@@ -66,7 +67,9 @@ const UNPRICED := "A line is built in a mode with a price, from stop to stop."
 ## water km are its tunnel and water items' km summed (pass 2): the items set the price and
 ## the km the build time, so a mismatch is refused, never re-derived, since either side
 ## could be the wrong one. One partner per line (the parent's ruling, 2026-12-07), as the
-## search masks it.
+## search masks it. A section of no km (two stops in one cell of the grid) is refused on its
+## own, not only a line of none: nothing is built there, yet it would hold the floor's months
+## and could join two regions for nothing.
 static func refusal(ns, row: Dictionary) -> String:
 	if not LK.MODES.has(String(row.get("type", ""))) or String(row.get("op", "")) != UK.OP_BUILD \
 			or (row.get("sections", []) as Array).is_empty():
@@ -86,6 +89,8 @@ static func refusal(ns, row: Dictionary) -> String:
 		for kind in in_items:
 			if absf(float(s["km"].get(kind, 0.0)) - float(in_items[kind])) > LK.KM_AGREE:
 				return UNPRICED
+		if _sum(s["km"]) <= 0.0:
+			return NO_LENGTH
 		for n in s.get("km_nation", {}):
 			if String(n) != String(ns.id):
 				foreign[n] = true
@@ -96,9 +101,13 @@ static func refusal(ns, row: Dictionary) -> String:
 
 ## Whether two bill rows are the same line: its mode, its sections' ends and its traced
 ## cells, the numbers compared as whole numbers (a saved bill reads them back as floats).
+## Drawn from its last city to its first it is the same line, the same works paid once. A
+## track shared in part is another line.
+## shortcut: the search breaks equal-cost ties by its direction, so about a third of city
+## pairs trace other cells backwards and still read as two lines (measured 2026-12-15, 48
+## cases); when that matters, search every pair in one direction and turn the cells.
 static func same(a: Dictionary, b: Dictionary) -> bool:
-	return String(a.get("type", "")) == String(b.get("type", "")) and _ends(a) == _ends(b) \
-		and _ints(a.get("path", [])) == _ints(b.get("path", []))
+	return String(a.get("type", "")) == String(b.get("type", "")) and (_track(a) == _track(b) or _track(a) == _track(b, true))
 
 
 ## The budget line a row's capital is billed to: a line's, else its unit type's.
@@ -273,11 +282,30 @@ static func _where(loader, by_region: Dictionary, by_nation: Dictionary, length:
 	return out
 
 
-static func _ends(row: Dictionary) -> Array:
-	var out: Array = []
+static func _sum(km: Dictionary) -> float:
+	var total := 0.0
+	for k in km:
+		total += float(km[k])
+	return total
+
+
+## [its sections' ends, its cells as [x, y]] in the order drawn, or `back` from the last
+## city to the first. The path is flat (x, y, x, y), so it turns a cell at a time.
+static func _track(row: Dictionary, back := false) -> Array:
+	var ends: Array = []
 	for s in row.get("sections", []):
-		out.append("%s|%s" % [String(s.get("from", "")), String(s.get("to", ""))])
-	return out
+		var pair := [String(s.get("from", "")), String(s.get("to", ""))]
+		if back:
+			pair.reverse()
+		ends.append(pair)
+	var path := _ints(row.get("path", []))
+	var cells: Array = []
+	for i in range(0, path.size(), 2):
+		cells.append(path.slice(i, i + 2))
+	if back:
+		ends.reverse()
+		cells.reverse()
+	return [ends, cells]
 
 
 static func _ints(values: Array) -> Array:

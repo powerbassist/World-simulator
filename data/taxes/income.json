@@ -2,6 +2,7 @@
   "id": "income",
   "name": "Income tax",
   "summary": "A tax on the incomes of households, in bands that rise with income.",
+  "about": "People pay a share of what they earn, taken from wages, pensions and self-employment. Income is cut into bands, and each band has its own rate, so higher earners pay a larger share overall. Employers usually withhold it from pay, so nearly every working household feels it.",
   "rate_meaning": "effective average rate on household income",
   "unit": "%",
   "group": "income",

@@ -28,6 +28,7 @@ func _init() -> void:
 	_test_a_good_line_parses_and_renormalises()
 	_test_every_refusal()
 	_test_a_need_drift_is_optional()
+	_test_a_lines_about_is_optional_text()
 	_test_every_sector_id_has_a_moving_elasticity()
 	_test_a_share_move_moves_each_quantity_by_its_elasticity()
 	_test_a_lower_is_better_quantity_falls_with_spending()
@@ -133,6 +134,22 @@ func _test_a_need_drift_is_optional() -> void:
 		_fail("the need drift did not load: %s" % [fra])
 	if float(line["sectors"][1]["start"]["FRA"]["need_drift_pct_year"]) != 0.0:
 		_fail("a row with no need drift did not read 0")
+
+
+## A line may say what it pays for (`about`, the Finances screen's text): kept as written, ""
+## when the file has none, and refused when it is no text.
+func _test_a_lines_about_is_optional_text() -> void:
+	var errors: Array[String] = []
+	var raw := _health()
+	var without: Dictionary = DomainsLoader.parse_line(_loader, raw, "health.json", errors)
+	raw["about"] = "Hospitals, doctors and prevention."
+	var with_text: Dictionary = DomainsLoader.parse_line(_loader, raw, "health.json", errors)
+	if not errors.is_empty() or without.get("about") != "" or with_text.get("about") != raw["about"]:
+		_fail("a line's about reads %s without one and %s with one: %s" % [without.get("about"), with_text.get("about"), errors])
+	for bad in [3.0, null, ["text"]]:
+		raw["about"] = bad
+		if _parse(raw).is_empty():
+			_fail("the loader accepted an about of %s" % [bad])
 
 
 ## A2's load half: a sector that moves nothing is refused, so every sector id the
