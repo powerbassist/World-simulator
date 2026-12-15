@@ -109,7 +109,7 @@ func _draw_gap(rects: Array[Rect2]) -> void:
 	var far := maxf(rects[0].end.x, rects[1].end.x)
 	if far - short.end.x < 1.0:
 		return
-	draw_rect(Rect2(short.end.x, short.position.y, far - short.end.x, short.size.y), UiTheme.TEXT_DIM, false, 1.0)
+	draw_rect(Rect2(short.end.x, short.position.y, far - short.end.x, short.size.y), UiTheme.TEXT_DIM, false, -1.0)
 
 
 func _get_tooltip(at: Vector2) -> String:

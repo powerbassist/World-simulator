@@ -81,7 +81,7 @@ func _draw() -> void:
 			draw_rect(Rect2(r.position + Vector2(0.0, 4.0), Vector2(r.size.x, _bar)), _colors[mini(i, _colors.size() - 1)])
 	for share in _markers:
 		var x := size.x * float(share)
-		draw_line(Vector2(x, 0.0), Vector2(x, _bar + 8.0), UiTheme.TEXT, 1.0)
+		draw_line(Vector2(x, 0.0), Vector2(x, _bar + 8.0), UiTheme.TEXT, -1.0)
 
 
 func has_marker() -> bool:

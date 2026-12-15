@@ -60,7 +60,7 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var fs := _fs()
 	if _track.size() == 2:
-		draw_line(Vector2(_x(float(_track[0])), 3.0 + BAR_H * 0.5), Vector2(_x(float(_track[1])), 3.0 + BAR_H * 0.5), UiTheme.EDGE, 1.0)
+		draw_line(Vector2(_x(float(_track[0])), 3.0 + BAR_H * 0.5), Vector2(_x(float(_track[1])), 3.0 + BAR_H * 0.5), UiTheme.EDGE, -1.0)
 	draw_rect(bar_rect(), BAR)
 	draw_rect(Rect2(tick_x() - 1.0, 0.0, 2.0, BAR_H + 6.0), UiTheme.TEXT)
 	var y := BAR_H + 6.0 + fs

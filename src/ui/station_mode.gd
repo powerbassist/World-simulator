@@ -33,6 +33,8 @@ var _access: Dictionary = {}
 var _weights: Dictionary = {}
 var _month := -1
 var _covered := false
+## The pointer on the map, null once it has left: what it reads is answered again on a refresh.
+var _at: Variant = null
 
 
 func setup(main) -> void:
@@ -45,16 +47,21 @@ func is_open() -> bool:
 
 
 func open(action_id: String) -> void:
+	if _draft_holds(open.bind(action_id)):
+		return
 	_close_build()
 	_picked = action_id
 	_show()
 
 
+## A line draft is asked about before a placement takes its map (line_mode.gd holds()).
+func _draft_holds(then: Callable) -> bool:
+	var lines = _main.get_node_or_null("LineMode")
+	return lines != null and lines.holds(then)
+
+
 ## The placement's screen, shared with unit_build_mode.gd: the map free, the sheet on the right.
 func _show() -> void:
-	var lines = _main.get_node_or_null("LineMode")
-	if lines != null:
-		lines.close()
 	_main._windows.close_all()
 	if not is_open():
 		overlay = MapRegions.new()
@@ -76,6 +83,7 @@ func _show() -> void:
 		sheet.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
 		sheet.offset_left = -Inbox.WIDTH
 		_wire()
+		layer.left.connect(func() -> void: _at = null)
 	_covered = true  # so that the next line arms the map and takes the rank
 	_cover(false)
 	_clear_hud()
@@ -106,6 +114,7 @@ func close() -> void:
 	layer = null
 	sheet = null
 	pin = null
+	_at = null
 	_main._map_view.end_placement()
 	# Covered, it gave the rank up already: whoever holds it now keeps it.
 	if not _covered:
@@ -177,6 +186,7 @@ func _cover(covered: bool) -> void:
 		_main._map_view.end_placement()
 		layer.release()
 		layer.show_tag(Vector2.ZERO, [])
+		_at = null
 	else:
 		_main._map_view.begin_placement()
 		_main._stack.hold(ScreenStack.PLACEMENT, close)
@@ -228,6 +238,13 @@ func _refresh() -> void:
 		overlay.set_tint(StationTint.tint(prices))
 	sheet.refusal = ""
 	sheet.refresh()
+	_retag()
+
+
+## A month or a pick changes what is under a pointer that has not moved.
+func _retag() -> void:
+	if _at != null:
+		_on_hovered(_at)
 
 
 func _wire() -> void:
@@ -243,6 +260,7 @@ func _wire() -> void:
 
 ## The pointer always answers: what the place costs, or why a click would do nothing.
 func _on_hovered(at: Vector2) -> void:
+	_at = at  # here, not on `hovered` alone: a click is a pointer position too
 	if sheet.action == null:
 		layer.show_tag(at, [tr("Nothing can be ordered right now.")])
 		return

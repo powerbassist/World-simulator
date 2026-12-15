@@ -86,7 +86,7 @@ func draw_marks() -> void:
 	while v <= span.y + 1e-6:
 		var zero := absf(v) < 1e-6
 		var y := _y(v, span)
-		draw_line(Vector2(scaled(LEFT), y), Vector2(size.x - scaled(RIGHT), y), UiTheme.NEUTRAL_BAR if zero else UiTheme.LINE, 1.0)
+		draw_line(Vector2(scaled(LEFT), y), Vector2(size.x - scaled(RIGHT), y), UiTheme.NEUTRAL_BAR if zero else UiTheme.LINE, -1.0)
 		text(Vector2(0.0, y + font_px() * 0.35), "0" if zero else ("%+.0f" % v).replace("-", "−"), UiTheme.TEXT_DIM,
 			HORIZONTAL_ALIGNMENT_RIGHT, scaled(LEFT - 8.0))
 		v += tick

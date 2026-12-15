@@ -141,7 +141,7 @@ func _draw() -> void:
 	for i in _markers.size():
 		var at := clampi(int(ceil(float(_markers[i]) * _seats.size())) - 1, 0, _seats.size() - 1)
 		var dir := _seats[at].normalized()
-		draw_line(center + dir * radius * (INNER - 0.08), center + dir * radius, UiTheme.TEXT, 1.0)
+		draw_line(center + dir * radius * (INNER - 0.08), center + dir * radius, UiTheme.TEXT, -1.0)
 		if i < _marker_labels.size():
 			_label(center + dir * radius, String(_marker_labels[i]))
 

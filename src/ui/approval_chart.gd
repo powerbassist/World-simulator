@@ -106,11 +106,11 @@ func _draw() -> void:
 		draw_rect(column_rect(_hover), UiTheme.TILE_HOVER)
 	for i in _months.size():
 		if _months[i]["vote"]:
-			draw_line(Vector2(column_x(i), scaled(TOP)), Vector2(column_x(i), plot_end()), UiTheme.NEUTRAL_BAR, 1.0)
+			draw_line(Vector2(column_x(i), scaled(TOP)), Vector2(column_x(i), plot_end()), UiTheme.NEUTRAL_BAR, -1.0)
 	draw_marks()
 	# An outline and not a fill: a fill one step off the sheet reads at 1.1:1 and is lost.
 	if outlines_pick():
-		draw_rect(column_rect(_picked), UiTheme.TEXT_DIM, false, 1.0)
+		draw_rect(column_rect(_picked), UiTheme.TEXT_DIM, false, -1.0)
 	if has_focus():
 		draw_rect(Rect2(Vector2.ZERO, size).grow(-1.0), UiTheme.accent(), false, 2.0)
 
