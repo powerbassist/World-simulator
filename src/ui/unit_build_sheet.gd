@@ -38,6 +38,9 @@ var has_need := true
 var in_bill := 0
 var unit_text := ""
 var quote: Dictionary = {}
+## The units the quote prices when it is the whole order here (the bill's units and this order's),
+## 0 when it prices this order alone.
+var priced := 0
 ## The month the region warning came, -1 without one.
 var warning_month := -1
 ## Why the sim would refuse the order now, "" when it would table it.
@@ -81,7 +84,7 @@ func _leave_button() -> void:
 
 
 func _programme() -> Dictionary:
-	return {"type": type_id, "op": UK.OP_BUILD, "rows": [{"region": region_id, "units": count}]}
+	return {"type": type_id, "op": UK.OP_BUILD, "rows": [{"region": region_id, "units": priced if priced > 0 else count}]}
 
 
 func _place_block(into: VBoxContainer) -> void:
@@ -135,6 +138,9 @@ func _row(into: Control, label: String, value: String, words := "") -> Control:
 
 func _cost(into: VBoxContainer) -> void:
 	PanelKit.heading(into, tr("Cost"))
+	if priced > 0:
+		PanelKit.plain_line(into, tr("The price is for all %d units here, the bill's included.") % priced,
+			PanelKit.Tone.DIM).set_meta("covers", true)
 	var estimate := float(quote["estimate_eur_m"]) / 1000.0
 	var running := float(quote["running_eur_m_year"]) / 1000.0
 	# One money unit for the sheet's sums, the smallest one's, so one school never reads "0.00 bn";

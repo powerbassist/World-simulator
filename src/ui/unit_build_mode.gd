@@ -42,6 +42,8 @@ func _make_sheet() -> PanelContainer:
 ## `type` "" picks the first the region holds; `warning_month` >= 0 is a region warning's card
 ## waiting, which starts at the type's band_units as the register's warning door does.
 func open_units(type: String, region: String, warning_month := -1) -> void:
+	if _draft_holds(open_units.bind(type, region, warning_month)):
+		return
 	_main._station.close()  # either build sheet: one placement at a time
 	region_id = region
 	type_id = type
@@ -88,7 +90,8 @@ func place(lonlat: Vector2) -> Dictionary:
 func order() -> void:
 	if type_id == "":
 		return
-	var answer: Dictionary = FinanceBill.table(_main._state, _main._loader, {FinanceRows.UNITS: [_programme()]})
+	# A fresh order: it adds to what the bill holds here (FinanceRows.merge's `add`).
+	var answer: Dictionary = FinanceBill.table(_main._state, _main._loader, {FinanceRows.UNITS: [_programme()]}, false, true)
 	if not bool(answer.get("tabled", false)):
 		sheet.refusal = DoorRefusal.text(_main._state, _main._loader, answer)
 		sheet.refresh()
@@ -132,7 +135,9 @@ func _refresh() -> void:
 		sheet.why = ""
 		sheet.refusal = ""
 		sheet.quote = {}
+		sheet.priced = 0
 		sheet.refresh()
+		_retag()
 		return
 	var programme := _programme()
 	sheet.unit_text = Strings.row("units", type_id, "figure.unit", String((Units.row(loader, type_id).get("figure", {}) as Dictionary).get("unit", "")))
@@ -144,14 +149,19 @@ func _refresh() -> void:
 	sheet.after = float(need.get("figure_after", 0.0))
 	sheet.gap_after = float(need.get("gap_after", 0.0))
 	sheet.nation = Units.national_figure(ns, loader, type_id)
-	sheet.why = _register().why_not(type_id, programme["rows"])
+	# The gate's own words for an order that adds (the register's dedup is for its re-tabled text).
+	sheet.why = DoorRefusal.text(state, loader, FinanceBill.refusal(state, loader, {FinanceRows.UNITS: [programme]}, false, false, true))
 	sheet.refusal = sheet.why
-	# The register's words say the programme is held (its first test, so no other refusal
-	# hides behind it); here the stepper is the way past it.
-	if sheet.why != "" and _held(region_id):
-		sheet.refusal = "%s %s" % [sheet.why, tr("Change the count to add to it.")]
-	sheet.quote = _quote(programme)
+	var folded := _folded(programme)
+	if folded.is_empty():
+		sheet.quote = UnitPrice.quote(state, ns, loader, programme)
+		sheet.priced = 0
+	else:
+		sheet.quote = folded["quote"]
+		var units := int(folded["rows"][0]["units"])
+		sheet.priced = units if units != count else 0
 	sheet.refresh()
+	_retag()
 
 
 ## The units rows of the tabled finance bill.
@@ -159,16 +169,10 @@ func _tabled() -> Array:
 	return (_main._state.player().tabled_bill.get("finance", {}) as Dictionary).get(FinanceRows.UNITS, [])
 
 
-## Whether the bill holds this very order for the region: tabling it again would add nothing.
-func _held(region: String) -> bool:
-	return _tabled().any(func(kept) -> bool: return FinanceRows.same_units_row(kept, _programme(region)))
-
-
 ## The sim's read of the region, today and once the bill's units here and this order's are open.
 func _need(region: String) -> Dictionary:
 	if not _needs.has(region):
-		var units := _in_bill(region) + (0 if _held(region) else count)
-		_needs[region] = Units.need(_main._state.player(), _main._loader, type_id, region, units)
+		_needs[region] = Units.need(_main._state.player(), _main._loader, type_id, region, _in_bill(region) + count)
 	return _needs[region]
 
 
@@ -183,14 +187,18 @@ func _in_bill(region: String) -> int:
 	return units
 
 
-## The quote the bill would carry: its own draft, which counts the rows it already holds; a
-## programme the sim refuses is priced alone, for the sheet to show beside the reason.
-func _quote(programme: Dictionary) -> Dictionary:
-	var drafted: Dictionary = FinanceBill.drafted(_main._state, _main._loader, {FinanceRows.UNITS: [programme]})
+## The row the bill would hold for this place once the order is added: the order folded into a
+## held row of the same type and region, so its quote prices the region's whole order, the units
+## already there included. {} when the sim refuses the text (no quote): the order is then priced
+## alone, for the sheet to show beside the reason.
+func _folded(programme: Dictionary) -> Dictionary:
+	var drafted: Dictionary = FinanceBill.drafted(_main._state, _main._loader, {FinanceRows.UNITS: [programme]}, true)
 	for row in drafted.get(FinanceRows.UNITS, []):
-		if FinanceRows.same_units_row(row, programme) and row.has("quote"):
-			return row["quote"]
-	return UnitPrice.quote(_main._state, _main._state.player(), _main._loader, programme)
+		var rows: Array = row.get("rows", [])
+		if row.has("quote") and String(row.get("type", "")) == type_id and String(row.get("op", "")) == UK.OP_BUILD \
+				and rows.size() == 1 and String(rows[0].get("region", "")) == region_id:
+			return row
+	return {}
 
 
 func _wire() -> void:
@@ -212,6 +220,7 @@ func _wire() -> void:
 
 ## The pointer always answers: what a click would do there, or why it would do nothing.
 func _on_hovered(at: Vector2) -> void:
+	_at = at  # here, not on `hovered` alone: a click is a pointer position too
 	var there := place(_main._map_view._screen_to_lonlat(at))
 	if there.is_empty():
 		layer.show_tag(at, [tr("Not in %s.") % _main._loader.nation_name(_main._state.player_nation_id)])

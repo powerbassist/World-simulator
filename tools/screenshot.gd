@@ -52,6 +52,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line computing --zoom 3 --center 4.5 46.5   (the same before the what-if has answered)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line spine --zoom 3 --center 4.5 46.5   (the same with the High-Speed Rail Spine finished)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line many --zoom 3 --center 4.5 46.5   (Paris to Lyon by the south west: six stops, the block scrolls with the cost)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line asked --zoom 16 --center 5.4 45.4   (the line behind the Energy tab, a station order asking "Drop this line?")
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --open programmes   (G3 S4 Building in C: no programme building yet)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --inbox-away --open register   (G3 S4 Register in C: the bill's rail open beside it, the programme's dashed place)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --play DEU --open register   (pass 2 T6 on #447: the press in view with the inbox, a second register)
@@ -1091,7 +1092,7 @@ func _stage_draw_line() -> void:
 			elif _draw_line != "start":
 				city.call("FRK_lyon")
 				city.call("FRK_chambery")
-			if _draw_line in ["whole", "held", "most"]:
+			if _draw_line in ["whole", "asked", "held", "most"]:
 				city.call("FRK_grenoble")
 			if _draw_line == "long":
 				for k in 11:
@@ -1111,6 +1112,9 @@ func _stage_draw_line() -> void:
 				node.sheet.set_process(false)
 			else:
 				node.sheet.finish_changes()
+			if _draw_line == "asked":
+				_main._windows.open("energy")
+				_main._energy_panel.order_armed.emit(String(_main._loader.energy_actions[0].id))
 			return
 	push_error("screenshot: --draw-line found no line mode")
 
