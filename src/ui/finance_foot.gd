@@ -3,7 +3,8 @@ extends PanelContainer
 ## The finance bill's RAIL -- G3 S4, Finances in C ("the bill is the page", the author's pick). One sheet at the
 ## workspace's right that stays on every Finances tab (Books, Public works, Register, Building: window_manager's
 ## aside for the domain), because Register and Building feed the same bill and the player should not have to come
-## back to Books to see it. It replaces the tray docked under Books (the rework pass's C), and keeps its rules:
+## back to Books to see it. On Books, where the workspace is wide enough, it is also the fixed sheet that holds the picked
+## row (finance_fixed.gd). It replaces the tray docked under Books (the rework pass's C), and keeps its rules:
 ##
 ## - The bill's head: the month, and the day the Assembly divides, in the attention tone (a date that waits on you).
 ## - The deficit as a WATERFALL (ChartKit.waterfall): today, each change a signed step, the bill. Each change's money

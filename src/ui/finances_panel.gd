@@ -3,11 +3,13 @@ extends PanelContainer
 ## The Finances page -- G3 S4, Books in C ("the bill is the page", the author's pick). Two sheets: the head (books_head.gd:
 ## the deficit and the debt, then the two-year forecast or what the draft does against it); under it ONE table, spending then revenue, every row the same: its name, who it is for or who pays, its lever's figure,
 ## its bar on one money scale (finance_lever.gd: the bar is the lever, its end the handle), its money a year and its
-## balance while the draft moves it (finance_rows.gd). The open row's sub-shares and exact box unfold under it. The
-## bill is the RAIL (finance_foot.gd), handed to the window manager as the Finances domain's aside, so it stays on
-## Public works, Register and Building too.
+## balance while the draft moves it (finance_rows.gd). The bill is the RAIL
+## (finance_foot.gd), handed to the window manager as the Finances domain's aside, so it stays on Public works,
+## Register and Building too. Where the workspace is wide enough, the rail is the FIXED SHEET (finance_fixed.gd): the
+## picked row's editor and the head's two groups sit in it, and no row of the table changes height. Where it is not
+## (1080 with the inbox open), the head stays here and the open row's editor unfolds under it.
 ##
-## Slice 2 makes the rows the controls: a row's name opens its editor (finance_editor.gd) under it, every
+## Slice 2 makes the rows the controls: a row's name opens its editor (finance_editor.gd), every
 ## moved row is part of ONE draft (finance_draft.gd), and the footer (finance_foot.gd) tables that draft as the
 ## month's finance bill. The Budget and Tax Code tabs are gone. The page reads the state and writes nothing
 ## but that one command; the two-year ranges are the budget forecast's own (budget_forecast.gd, off the frame).
