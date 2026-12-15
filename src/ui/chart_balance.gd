@@ -312,7 +312,8 @@ func _draw() -> void:
 		var word := Num.f(absf(t), 0)
 		var x := x_of(t)
 		_line(plain, micro_fs, x - _wide(plain, word, micro_fs) * 0.5, axis * 0.75, word, UiTheme.TEXT_DIM)
-		draw_rect(Rect2(floorf(x), axis, 1.0, row_top(_rows.size()) - axis), UiTheme.TEXT_DIM if is_zero_approx(t) else UiTheme.LINE_STRONG)
+		var mid := floorf(x) + 0.5  # a line, not a 1 px rect: that too can vanish under interface 1.0
+		draw_line(Vector2(mid, axis), Vector2(mid, row_top(_rows.size())), UiTheme.TEXT_DIM if is_zero_approx(t) else UiTheme.LINE_STRONG, -1.0)
 	for i in _rows.size():
 		var row: Dictionary = _rows[i]
 		var total := String(row["kind"]) == "total"
@@ -331,7 +332,7 @@ func _draw() -> void:
 		_line(_strong(), base, figure_rect(i).position.x, mid, figure(i), tone)
 		if i + 1 < _rows.size():
 			var at := x_of(float(row["to"]))
-			draw_dashed_line(Vector2(at, _bar_top(i) + BAR_H), Vector2(at, _bar_top(i + 1)), UiTheme.LINE_STRONG, 1.0, 3.0)
+			draw_dashed_line(Vector2(at, _bar_top(i) + BAR_H), Vector2(at, _bar_top(i + 1)), UiTheme.LINE_STRONG, -1.0, 3.0)
 
 
 func _get_tooltip(at: Vector2) -> String:

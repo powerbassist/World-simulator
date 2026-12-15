@@ -146,7 +146,7 @@ func _draw() -> void:
 		var bx := _x(_band.x)
 		draw_rect(Rect2(bx, top, _x(_band.y) - bx, bottom - top), BAND_FILL)
 	if not is_nan(_reference):
-		draw_line(Vector2(_x(_reference), top), Vector2(_x(_reference), bottom), UiTheme.TEXT_DIM, 1.0)
+		draw_line(Vector2(_x(_reference), top), Vector2(_x(_reference), bottom), UiTheme.TEXT_DIM, -1.0)
 	for i in _rows.size():
 		var r: Dictionary = _rows[i]
 		var mid := top + h * i + h * 0.5

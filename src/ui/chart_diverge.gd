@@ -43,4 +43,4 @@ func _draw() -> void:
 	var r := bar_rect(value, span, size.x)
 	if r.size.x > 0.0:
 		draw_rect(r, colour_of(value))
-	draw_line(Vector2(size.x * 0.5, 0.0), Vector2(size.x * 0.5, size.y), UiTheme.EDGE, 1.0)
+	draw_line(Vector2(size.x * 0.5, 0.0), Vector2(size.x * 0.5, size.y), UiTheme.EDGE, -1.0)
