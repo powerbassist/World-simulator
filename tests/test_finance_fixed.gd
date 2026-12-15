@@ -169,6 +169,17 @@ func _check_no_row_moves() -> void:
 	await _frames(2)
 	if not last.button_pressed or _named("Box") == null:
 		_fail("a second press on the picked row let it go")
+	# A new day builds the rows again: the same places, the lever still the sheet's alone.
+	_panel.mark_dirty()
+	await _frames(6)
+	var again := _names()
+	if _panel._table.find_child("Box", true, false) != null or _named("Box") == null or again.size() != places.size():
+		_fail("the books rebuilt put the picked row's lever in the list")
+		return
+	for i in again.size():
+		if not (again[i] as Control).get_global_rect().is_equal_approx(places[i]):
+			_fail("the books rebuilt with a row picked moved %s" % again[i].get_meta("row"))
+			return
 
 
 ## On a 1080 screen the sheet is its narrowest: no row's controls may widen it, or the list beside it would shift.
@@ -216,6 +227,8 @@ func _check_every_lever() -> void:
 		_panel._draft.revert()
 		if editor._who.get_child_count() == 0:
 			_fail("%s: the sheet does not say who it is for" % id)
+		if channel == FinanceDraft.SPENDING and (_named("About") == null or (_named("About") as Label).text != String(_loader.domains[key]["about"])):
+			_fail("%s: its paragraph is not on the sheet" % id)
 		if channel == FinanceDraft.SPENDING:
 			if FinanceSectors.has_sectors(_loader, key):
 				sectored += 1
@@ -244,6 +257,7 @@ func _check_one_draft() -> void:
 	await _frames(3)
 	var names := _names()
 	var bar: HSlider = _panel._ctx["levers"][id][0]
+	var lever_at: float = _panel._editor._slider.global_position.y
 	bar.value += 2.0
 	await _frames(3)
 	var value: float = _panel._draft.value(FinanceDraft.TAX, "vat")
@@ -255,6 +269,8 @@ func _check_one_draft() -> void:
 		_fail("the sheet's lever is at %s, the list's dot at %s" % [_panel._draft.value(FinanceDraft.TAX, "vat"), bar.shown])
 	if _names() != names:
 		_fail("a drag rebuilt the list")
+	if not is_equal_approx(_panel._editor._slider.global_position.y, lever_at):
+		_fail("the first change moved the sheet's lever from %s to %s under the hand" % [lever_at, _panel._editor._slider.global_position.y])
 	if not _panel.rail()._changes.visible or not _panel.rail()._table.is_visible_in_tree():
 		_fail("with a change drafted the bill is not under the books")
 	_panel._on_discard()

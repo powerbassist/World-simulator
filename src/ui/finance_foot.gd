@@ -296,6 +296,7 @@ func refresh(state, loader, draft, price) -> void:
 	_vote_box.visible = false
 	_empty.visible = not drafted and moves == 0 and tabled == null and waiting.is_empty()
 	_date.visible = drafted or tabled != null or not waiting.is_empty()
+	_head.custom_minimum_size.y = maxf(_head.custom_minimum_size.y, _date.get_combined_minimum_size().y)  # the first change drops nothing under the hand
 	if tabled != null:
 		due = Vector2i(int(ns.tabled_bill.get("vote_day", 1)), int(ns.tabled_bill.get("vote_month", 1)))
 	due = _head_for(state, waiting, due)

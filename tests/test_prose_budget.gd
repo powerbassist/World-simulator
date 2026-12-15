@@ -189,6 +189,7 @@ const INDUSTRY_CARD_CEILING := 90
 ## The same band for a spending line's tile on the Budget (spec 3.1), opened with
 ## its share move and strip.
 const SECTOR_TILE_CEILING := 90
+const ABOUT_CEILING := 60
 ## An announced closure's row on In progress, its answers and its counters (the
 ## parent's ruling on #287): a decision this size must read at a glance. G3 S3 moved it to
 ## the Sectors side sheet, whose head (sector and kind, the title, the jobs and Answer-by
@@ -359,8 +360,7 @@ func _sweep_sector_tile(main) -> void:
 	await process_frame
 	await process_frame
 	var total := 0
-	for node in _visible_text_nodes(panel._editor):
-		total += _words(_text_of(node)).size()
+	total = _row_words(panel._editor)
 	print("prose: opened spending row (health, editor + sectors) %d words" % total)
 	if total == 0:
 		_fail("opened spending row: the health row drew nothing")
@@ -368,6 +368,19 @@ func _sweep_sector_tile(main) -> void:
 		_fail("opened spending row: %d visible words, the ceiling is %d (A6)" % [total, SECTOR_TILE_CEILING])
 	panel._open_id = ""
 	main._windows.close_all()
+
+
+## An opened row's words but its paragraph's: what the line is, asked for by the author (2026-12-15), has a ceiling of
+## its own, so it neither eats the controls' ceiling nor grows past a short paragraph.
+func _row_words(editor: Control) -> int:
+	var total := 0
+	for node in _visible_text_nodes(editor):
+		var words := _words(_text_of(node)).size()
+		if node.name != &"About":
+			total += words
+		elif words > ABOUT_CEILING:
+			_fail("a row's paragraph: %d words, the ceiling is %d" % [words, ABOUT_CEILING])
+	return total
 
 
 ## The announced closure, as it arrives: its three answers, its chips, the first chip's
@@ -416,8 +429,7 @@ func _sweep_warned_tile(main) -> void:
 	await process_frame
 	await process_frame
 	var total := 0
-	for node in _visible_text_nodes(panel._editor):
-		total += _words(_text_of(node)).size()
+	total = _row_words(panel._editor)
 	print("prose: opened spending row (health, all warned: editor + marks + chip + verb + strip) %d words" % total)
 	if total > SECTOR_TILE_CEILING:
 		_fail("opened spending row, warned: %d visible words, the ceiling is %d (A6)" % [total, SECTOR_TILE_CEILING])
