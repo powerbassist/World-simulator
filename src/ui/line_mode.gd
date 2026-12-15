@@ -93,6 +93,7 @@ func close() -> void:
 	draft = null
 	_next = {}
 	_grabbed = -1
+	_over = false
 	_main._stack.release(ScreenStack.PLACEMENT)
 	_main._hud.inbox.visible = _main._windows.open_ids().is_empty()
 	_main._hud.map_legend.visible = _main._windows.open_ids().is_empty()
