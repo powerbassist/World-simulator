@@ -2,6 +2,7 @@
   "id": "air_passenger_tax",
   "name": "Air passenger tax",
   "summary": "A charge on every passenger flying out, by distance and class.",
+  "about": "Every airline passenger leaving the country pays a fixed sum on the ticket, higher for longer routes and better cabins. Freight, and passengers merely changing planes, are generally left out. Airlines collect it with the fare, so it falls on travellers, city dwellers and business trips most.",
   "rate_meaning": "EUR per short-haul economy passenger",
   "unit": "EUR/passenger",
   "group": "energy_environment",

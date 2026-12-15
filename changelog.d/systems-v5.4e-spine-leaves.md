@@ -1,1 +1,1 @@
-Removed: the high-speed rail national work; draw high-speed lines instead.
+Removed: The high-speed rail national work; draw high-speed lines instead.

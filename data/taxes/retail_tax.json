@@ -2,6 +2,7 @@
   "id": "retail_tax",
   "name": "Retail turnover tax",
   "summary": "A tax on the turnover of the largest retailers.",
+  "about": "The largest retail chains pay a small share of their total sales, whether or not they make a profit. Small shops are left out. The chains pay it, but they may raise prices or squeeze suppliers, so shoppers can end up paying part of it.",
   "rate_meaning": "% of retail turnover, top band",
   "unit": "%",
   "group": "companies_finance",

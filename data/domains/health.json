@@ -1,5 +1,6 @@
 {
   "line": "health",
+  "about": "Hospital beds, family doctors, medicines and public health campaigns all draw on this line. Patients and pensioners notice a change first. Spending above its starting level slowly lifts the quality of care, and spending below it lets quality drift down, since quality follows sustained spending, not a single year.",
   "sectors": [
     {
       "id": "hospitals",
