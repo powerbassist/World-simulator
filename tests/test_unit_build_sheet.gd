@@ -11,6 +11,8 @@ const RegisterPanel = preload("res://src/ui/register_panel.gd")
 const NeedLens = preload("res://src/ui/need_lens.gd")
 const Num = preload("res://src/ui/num.gd")
 const UK = preload("res://src/sim/units_constants.gd")
+const UnitPrice = preload("res://src/sim/unit_price.gd")
+const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 
 var _failures: Array[String] = []
@@ -120,22 +122,23 @@ func _process(_delta: float) -> bool:
 			_mode.open_units(_type_held(), _home)
 			_step(1)
 		16:
-			_check(_mode.count == 2 and _order_button().disabled and _says("refusal").contains("already"), "the same programme again is greyed, with why: '%s'" % _says("refusal"))
-			_check(_says("in_bill").contains("2 units") and not _says("in_bill").contains("adds"),
-				"a reopened sheet says what the bill holds here, and no adding while refused: '%s'" % _says("in_bill"))
-			_check(_says("refusal").ends_with("Change the count to add to it."), "and the way past it: '%s'" % _says("refusal"))
-			_check_after(2)
+			# The same count again is a fresh order: it adds, and the sheet prices the whole of it.
+			_check(_mode.count == 2 and not _order_button().disabled and _says("refusal") == "", "the same count again is live: '%s'" % _says("refusal"))
+			_check(_says("in_bill").contains("2 units") and _says("in_bill").ends_with("This order adds to them."),
+				"a reopened sheet says what the bill holds here, and that this order adds: '%s'" % _says("in_bill"))
+			_check_summed(2, 4)
 			_step(1)
 			_check(_says("in_bill").ends_with("This order adds to them."), "a live order says it adds: '%s'" % _says("in_bill"))
 			# Two in the bill and three ordered open five.
 			_check_after(5)
+			_check_summed(3, 5)
 			# The tag reads the region under the pointer: its own bill units and this order's.
 			for at in [["Paris", _other, 3], ["Lyon", _home, 5]]:
 				_hover("FRA", at[0])
 				_check(_mode.layer.tag_text().has(_once_open(at[1], at[2])), "the tag over %s: %s" % [at[0], _mode.layer.tag_text()])
 			_hover("FRA", "Lyon")
 			_step(-1)
-			_check(_mode.layer.tag_text().has(_once_open(_home, 2)), "a step under a resting pointer re-reads the tag: %s" % [_mode.layer.tag_text()])
+			_check(_mode.layer.tag_text().has(_once_open(_home, 4)), "a step under a resting pointer re-reads the tag: %s" % [_mode.layer.tag_text()])
 			_step(1)
 			_check_the_tag_follows_the_month()
 			_step(-1)
@@ -243,7 +246,7 @@ func _process(_delta: float) -> bool:
 			lines._confirm.find_child("Confirm", true, false).pressed.emit()
 			_check(not lines.is_open() and _mode.is_open() and _mode.region_id == _home and _mode.sheet.warning_month == 3,
 				"Drop the line opens the sheet that was asked for")
-			# Another count is another row: with two held, three more are appended.
+			# A second order adds to the held row, one row of five, priced once for five.
 			var ns_kept = _main._state.player()
 			var kept: Dictionary = ns_kept.tabled_bill.duplicate(true)
 			_mode.open_units(_type_held(), _home)
@@ -251,9 +254,12 @@ func _process(_delta: float) -> bool:
 			_step(1)
 			_order_button().pressed.emit()
 			var rows: Array = ns_kept.tabled_bill["finance"][FinanceRows.UNITS]
-			_check(rows.size() == 2 and rows[1]["rows"] == [{"region": _home, "units": 3}] and not _mode.is_open(),
-				"another count is appended: %s" % [rows.map(func(r): return r["rows"])])
+			_check(rows.size() == 1 and rows[0]["rows"] == [{"region": _home, "units": 5}] and not _mode.is_open(),
+				"a second order adds to the held row: %s" % [rows.map(func(r): return r["rows"])])
+			var five: Dictionary = UnitPrice.quote(_main._state, ns_kept, _main._loader, {"type": _type_held(), "op": UK.OP_BUILD, "rows": [{"region": _home, "units": 5}]})
+			_check(float(rows[0]["quote"]["estimate_eur_m"]) == float(five["estimate_eur_m"]), "and is quoted once for the five: %s / %s" % [rows[0]["quote"]["estimate_eur_m"], five["estimate_eur_m"]])
 			ns_kept.tabled_bill = kept
+			_check_other_places(kept)
 			_mode.open_units("", _home)
 			_main._hud.sidebar.navigate.emit("economy")
 		17:
@@ -271,6 +277,39 @@ func _process(_delta: float) -> bool:
 			_finish()
 			return true
 	return false
+
+
+## The bill holds `held` units here and `count` are ordered: the sheet's quote and its figure
+## once open both read the sum, and it says so.
+func _check_summed(count: int, whole: int) -> void:
+	var alone := {"type": _mode.type_id, "op": UK.OP_BUILD, "rows": [{"region": _home, "units": whole}]}
+	var want: Dictionary = UnitPrice.quote(_main._state, _main._state.player(), _main._loader, alone)
+	_check(_mode.count == count and _mode.sheet.priced == whole, "premise: the sheet prices %d: %d / %d" % [whole, _mode.sheet.count, _mode.sheet.priced])
+	_check(float(_mode.sheet.quote["estimate_eur_m"]) == float(want["estimate_eur_m"]), "the quote is the whole order's: %s / %s" % [_mode.sheet.quote["estimate_eur_m"], want["estimate_eur_m"]])
+	_check(_says("covers").contains(str(whole)), "and the sheet says it covers all %d: '%s'" % [whole, _says("covers")])
+	_check_after(whole)
+
+
+## A held row over two regions is not this place: the order is a second row, priced alone. An
+## empty bill is the first order, unchanged.
+func _check_other_places(kept: Dictionary) -> void:
+	var ns = _main._state.player()
+	var type := _type_held()
+	ns.tabled_bill = {}
+	_mode.open_units(type, _home)
+	_check(_node("in_bill") == null and _node("covers") == null and _mode.sheet.priced == 0, "an empty bill: nothing held, nothing summed")
+	_order_button().pressed.emit()
+	_check(_held() == [{"region": _home, "units": 1}], "the first order is the row itself: %s" % [_held()])
+	ns.tabled_bill = {}
+	var two := {"type": type, "op": UK.OP_BUILD, "rows": [{"region": _home, "units": 1}, {"region": _other, "units": 1}]}
+	_check(bool(FinanceBill.table(_main._state, _main._loader, {FinanceRows.UNITS: [two]}).get("tabled", false)), "premise: a row over two regions is tabled")
+	_mode.open_units(type, _home)
+	_check(_mode.sheet.priced == 0 and _node("covers") == null, "a row over two regions is not summed into: %s" % _mode.sheet.priced)
+	_order_button().pressed.emit()
+	var rows: Array = ns.tabled_bill["finance"][FinanceRows.UNITS]
+	_check(rows.size() == 2 and rows[0]["rows"].size() == 2 and rows[1]["rows"] == [{"region": _home, "units": 1}],
+		"it stays a second row: %s" % [rows.map(func(r): return r["rows"])])
+	ns.tabled_bill = kept
 
 
 ## Once it opens is better than today whichever way the figure reads, beds and pupils per teacher
