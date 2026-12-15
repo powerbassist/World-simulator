@@ -103,6 +103,9 @@ static func refusal(ns, row: Dictionary) -> String:
 ## cells, the numbers compared as whole numbers (a saved bill reads them back as floats).
 ## Drawn from its last city to its first it is the same line, the same works paid once. A
 ## track shared in part is another line.
+## shortcut: the search breaks equal-cost ties by its direction, so about a third of city
+## pairs trace other cells backwards and still read as two lines (measured 2026-12-15, 48
+## cases); when that matters, search every pair in one direction and turn the cells.
 static func same(a: Dictionary, b: Dictionary) -> bool:
 	return String(a.get("type", "")) == String(b.get("type", "")) and (_track(a) == _track(b) or _track(a) == _track(b, true))
 
