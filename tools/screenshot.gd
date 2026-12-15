@@ -46,6 +46,8 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line live --zoom 16 --center 5.4 45.4   (Lyon to Chambery, the pointer pricing a free point)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line whole --zoom 16 --center 5.4 45.4   (Lyon, Chambery, Grenoble: ready for the finance bill)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line long --zoom 12 --center 5.4 45.4   (14 points: the rows scroll, the buttons stay)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line held --zoom 16 --center 5.4 45.4   (the whole line is in the finance bill already: Add shut, the sheet says so)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line most --zoom 16 --center 5.4 45.4   (four programmes already building: Add shut, the gate's own words)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line two --zoom 3 --center 4.5 46.5   (V5.4 I-S3c: Paris, Bordeaux, Toulouse at high speed, what it changes: two openings)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line computing --zoom 3 --center 4.5 46.5   (the same before the what-if has answered)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --draw-line spine --zoom 3 --center 4.5 46.5   (the same with the High-Speed Rail Spine finished)
@@ -908,7 +910,7 @@ var _warned := false
 var _programmes := false
 ## V5.4d: with --programmes, the staged programme is a voted drawn line, not a unit order.
 var _line := false
-## V5.4d I2: "start", "live" or "whole" -- a line being drawn.
+## V5.4d I2: "start", "live", "whole", "held" or "most" -- a line being drawn.
 var _draw_line := ""
 ## "pin", "abroad" or "edge": a place picked on the armed station sheet, the pointer elsewhere.
 var _station := ""
@@ -1062,6 +1064,19 @@ func _stage_draw_line() -> void:
 			node.open()
 			var draft = node.draft
 			var city := func(id: String) -> void: draft.add_city(id)
+			# "held": the same whole line is in the finance bill already; "most": the programmes at once are all taken.
+			if _draw_line == "held":
+				for id in ["FRK_lyon", "FRK_chambery", "FRK_grenoble"]:
+					city.call(id)
+				while not draft.step(1000000):
+					pass
+				node.commit()
+				node.open()
+				draft = node.draft
+				city = func(id: String) -> void: draft.add_city(id)
+			if _draw_line == "most":
+				for i in 4:
+					_main._state.player().unit_programmes.append({"state": "building"})
 			var national := _draw_line in ["two", "computing", "spine", "many"]
 			if national:
 				draft.set_mode("high_speed")
@@ -1076,7 +1091,7 @@ func _stage_draw_line() -> void:
 			elif _draw_line != "start":
 				city.call("FRK_lyon")
 				city.call("FRK_chambery")
-			if _draw_line == "whole":
+			if _draw_line in ["whole", "held", "most"]:
 				city.call("FRK_grenoble")
 			if _draw_line == "long":
 				for k in 11:

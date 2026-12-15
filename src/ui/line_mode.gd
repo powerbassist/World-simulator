@@ -37,6 +37,8 @@ var _at := Vector2.ZERO
 var _next: Dictionary = {}
 var _refused := ""
 var _grabbed := -1
+## Whether the pointer rests on the map's layer, so its line can be drawn again after an edit.
+var _over := false
 
 
 func setup(main) -> void:
@@ -49,6 +51,9 @@ func is_open() -> bool:
 
 func open() -> void:
 	if is_open():
+		# A draft waiting behind a tab (or the station sheet) comes back, its points kept.
+		_main._station.close()
+		_main._windows.close_all()
 		return
 	var errors: Array[String] = []
 	var grid := LineDraft.load_grid(errors)
@@ -111,6 +116,7 @@ func escape() -> void:
 ## Nothing held any more: no drag, no pointer's line.
 func _let_go() -> void:
 	_grabbed = -1
+	_over = false
 	sheet.dragging = false
 	_next = {}
 	_refused = ""
@@ -122,6 +128,12 @@ func _let_go() -> void:
 func commit() -> void:
 	var row: Dictionary = draft.row()
 	if row.is_empty():
+		return
+	# The sheet's own word first (a line already in the bill is kept once, never added): the sheet stays open.
+	var why: String = sheet.gate()
+	if why != "":
+		sheet.refusal = why
+		sheet.refresh()
 		return
 	var answer: Dictionary = FinanceBill.table(_main._state, _main._loader, {FinanceRows.UNITS: [row]})
 	if not bool(answer.get("tabled", false)):
@@ -181,23 +193,24 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if _main._stack.top() > ScreenStack.PLACEMENT or sheet.dragging:
 		return
 	if event.keycode == KEY_BACKSPACE and not draft.points.is_empty():
-		draft.remove(draft.points.size() - 1)
+		_edit(func() -> void: draft.remove(draft.points.size() - 1))
 	elif event.keycode == KEY_Z and event.is_command_or_control_pressed():
-		draft.undo()
+		_edit(draft.undo)
 	else:
 		return
 	get_viewport().set_input_as_handled()
 
 
 func _wire() -> void:
-	sheet.mode_picked.connect(func(id: String) -> void: draft.set_mode(id))
-	sheet.remove_point.connect(func(i: int) -> void: draft.remove(i))
-	sheet.stop_set.connect(func(i: int, stop: bool) -> void: draft.set_stop(i, stop))
+	sheet.mode_picked.connect(func(id: String) -> void: _edit(func() -> void: draft.set_mode(id)))
+	sheet.remove_point.connect(func(i: int) -> void: _edit(func() -> void: draft.remove(i)))
+	sheet.stop_set.connect(func(i: int, stop: bool) -> void: _edit(func() -> void: draft.set_stop(i, stop)))
 	sheet.add_pressed.connect(commit)
 	sheet.cancel_pressed.connect(escape)
 	layer.hovered.connect(_on_hovered)
 	layer.left.connect(func() -> void:
 		if _grabbed < 0:
+			_over = false
 			_next = {}
 			_refused = ""
 			_look([])
@@ -235,7 +248,16 @@ func _would_click(at: Vector2) -> void:
 			_refused = tr("For now a line stays inside %s.") % home
 
 
+## An edit that is not the pointer's own (a key, a button of the sheet): the pointer's line and its tag are
+## read again from where it rests, so they never show a point the draft no longer holds.
+func _edit(change: Callable) -> void:
+	change.call()
+	if _over and _grabbed < 0:
+		_on_hovered(_at)
+
+
 func _on_hovered(at: Vector2) -> void:
+	_over = true
 	_would_click(at)
 	var through: Array = []
 	if not _next.is_empty() and not draft.points.is_empty():
