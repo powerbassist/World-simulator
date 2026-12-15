@@ -1,5 +1,6 @@
 {
   "line": "pensions",
+  "about": "Retired people living on a state pension, and older people on a small means-tested income, are paid from this line. Pensioners feel any change first, in what their monthly payment buys. Spending above its starting level lifts the quality of this support slowly, and spending below it lets quality fall.",
   "sectors": [
     {
       "id": "basic_pension",

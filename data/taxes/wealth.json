@@ -2,6 +2,7 @@
   "id": "wealth",
   "name": "Net wealth tax",
   "summary": "An annual tax on large net fortunes, above a high threshold.",
+  "about": "People with very large fortunes pay a yearly share of what they own, after debts, above a high threshold. Smaller fortunes owe nothing, and earnings are not what is measured. It reaches only the wealthy, who may move their money abroad when the rate rises.",
   "rate_meaning": "top rate on net wealth per year",
   "unit": "%",
   "group": "wealth_property",

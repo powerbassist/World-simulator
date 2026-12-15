@@ -2,6 +2,7 @@
   "id": "inheritance_tax",
   "name": "Inheritance tax",
   "summary": "A tax on estates and large gifts, above an allowance.",
+  "about": "When someone dies or gives away a large sum, the heirs pay a share of what they receive above a tax-free allowance. Small estates owe nothing. The bill comes once, to the family, and falls hardest on owners of property and family firms who must sell to pay.",
   "rate_meaning": "top marginal rate",
   "unit": "%",
   "group": "wealth_property",

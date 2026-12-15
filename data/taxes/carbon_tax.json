@@ -2,6 +2,7 @@
   "id": "carbon_tax",
   "name": "Carbon tax",
   "summary": "A price on the carbon in heating and transport fuels, outside the EU emissions market.",
+  "about": "Burning fuel for heating and transport releases carbon, and this tax puts a price on each tonne. Industries already covered by the continental emissions market are left out. Suppliers pay it and pass it on, so commuters, rural households and firms with long fuel bills feel it.",
   "rate_meaning": "EUR per tonne of CO2",
   "unit": "EUR/t",
   "group": "energy_environment",
