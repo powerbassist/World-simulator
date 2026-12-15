@@ -23,6 +23,9 @@ const Changes = preload("res://src/ui/line_whatif_block.gd")
 const LineWhatIf = preload("res://src/sim/line_whatif.gd")
 const Lines = preload("res://src/sim/lines.gd")
 const Projects = preload("res://src/sim/projects.gd")
+const FinanceBill = preload("res://src/sim/finance_bill.gd")
+const FinanceRows = preload("res://src/sim/finance_rows.gd")
+const DoorRefusal = preload("res://src/ui/door_refusal.gd")
 
 signal mode_picked(id: String)
 signal remove_point(index: int)
@@ -404,6 +407,19 @@ func _item(into: VBoxContainer, what: String, eur: int) -> void:
 	line.set_meta("cost_item", eur)
 
 
+## Why the finished line could not be added now, "" when it can: the line already held (the bill keeps it once,
+## by FinanceRows' own comparison), else the gate's own answer (FinanceBill.refusal, programmes at once included).
+func gate() -> String:
+	var row: Dictionary = draft.row()
+	if row.is_empty():
+		return ""
+	var held: Array = (_state.player().tabled_bill.get("finance", {}) as Dictionary).get(FinanceRows.UNITS, [])
+	for kept in held:
+		if FinanceRows.same_units_row(kept, row):
+			return tr("This line is already in the finance bill.")
+	return DoorRefusal.text(_state, _loader, FinanceBill.refusal(_state, _loader, {FinanceRows.UNITS: [row]}))
+
+
 ## One line above the main action, the first that applies (words 3.8), then the buttons.
 func _foot(row: Dictionary, q: Dictionary, failed: int) -> void:
 	var warning := ""
@@ -422,13 +438,15 @@ func _foot(row: Dictionary, q: Dictionary, failed: int) -> void:
 	var buttons := PanelKit.buttons(_body)
 	var add := PanelKit.button(tr("Add to the finance bill"), PanelKit.Size.L, PanelKit.BTN_H_MAIN)
 	add.theme_type_variation = UiTheme.PRIMARY
-	add.disabled = row.is_empty() or not draft.ends_in_city()
+	var gated := gate()
+	add.disabled = row.is_empty() or not draft.ends_in_city() or gated != ""
 	add.set_meta("add_to_bill", true)
 	add.pressed.connect(func() -> void: add_pressed.emit())
 	buttons.add_child(add)
 	var cancel := PanelKit.button(tr("Cancel"), PanelKit.Size.L, PanelKit.BTN_H_MAIN)
 	cancel.pressed.connect(func() -> void: cancel_pressed.emit())
 	buttons.add_child(cancel)
-	if refusal != "":
-		PanelKit.plain_line(_body, refusal, PanelKit.Tone.BAD).set_meta("refusal", true)
+	var said := refusal if refusal != "" else gated
+	if said != "":
+		PanelKit.plain_line(_body, said, PanelKit.Tone.BAD).set_meta("refusal", true)
 

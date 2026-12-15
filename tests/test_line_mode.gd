@@ -45,7 +45,7 @@ func _process(_delta: float) -> bool:
 		_waited += 1
 		if _waited < PATIENCE:
 			return false
-		_fail("the search never finished")
+		_fail("the search never finished at step %d" % _step)
 		_finish()
 		return false
 	_step += 1
@@ -282,6 +282,76 @@ func _process(_delta: float) -> bool:
 			_origin = _main._map_view.lonlat_to_screen(0.0, 0.0)
 			_push_move(_screen_of("FRA", "Lyon") + Vector2(160, 120), 0)
 			_check(_main._map_view.lonlat_to_screen(0.0, 0.0) == _origin, "a covered pan is let go")
+			_lines.close()
+			_lines.open()
+		# The hunt's four: a draft behind a tab comes back, an edit redraws the pointer's line, a held line and the
+		# most programmes are said before the press.
+		57:
+			_lines.draft.add_city(_city("FRA", "Lyon").id)
+			_lines.draft.add_city(_city("FRA", "Grenoble").id)
+		58:
+			# Covered, the draft is not stepped: the line is traced first.
+			_main._windows.open("region")
+			_main._windows.content("region").open_region(_region_of("Lyon"))
+		59:
+			_check(not _lines.sheet.visible, "premise: a tab covers the draft")
+			var button := _button("new_line", _main._windows.content("region"))
+			_check(button != null and not button.disabled, "premise: the region's sheet offers New line")
+			if button != null:
+				button.pressed.emit()
+		61:
+			_check(_main._windows.open_ids().is_empty() and _lines.sheet.visible and _lines.draft.points.size() == 2,
+				"New line over a waiting draft brings it back, its points kept: %s, %d" % [_main._windows.open_ids(), _lines.draft.points.size()])
+			_frame_on("Lyon")
+			_hover("FRA", "Marseille")
+		63:
+			_check(_lines.draft.preview.size() == 3, "premise: the pointer's line runs on to Marseille: %d" % _lines.draft.preview.size())
+			_push_key(KEY_BACKSPACE, false)
+		65:
+			_check(_lines.draft.points.size() == 1, "Backspace took the last point: %d" % _lines.draft.points.size())
+			_check(_lines.draft.preview.size() == 2 and _lines.draft.preview[1]["city"] == _city("FRA", "Marseille").id,
+				"the pointer's line is drawn again from the one point left: %d" % _lines.draft.preview.size())
+			_check(_lines.layer.tag_text()[0] == "Stop at Marseille", "and its tag too: %s" % [_lines.layer.tag_text()])
+			_push_key(KEY_Z, true)
+		67:
+			_check(_lines.draft.points.size() == 2 and _lines.draft.preview.size() == 3,
+				"Ctrl+Z gives the point back and the pointer's line with it: %d, %d" % [_lines.draft.points.size(), _lines.draft.preview.size()])
+			_lines.close()
+			_lines.open()
+		69:
+			_frame_on("Lyon")
+			_lines.draft.add_city(_city("FRA", "Lyon").id)
+			_lines.draft.add_city(_city("FRA", "Grenoble").id)
+		71:
+			var held: int = _bill_rows()
+			_check(held == 1, "premise: the first line is in the bill: %d" % held)
+			var same := "This line is already in the finance bill."
+			_check(_lines.sheet.gate() == same and _button("add_to_bill", _lines.sheet).disabled,
+				"the same line again is said before the press, Add shut: %s" % _lines.sheet.gate())
+			_lines.commit()
+			_check(_lines.is_open() and _bill_rows() == held and _labels("refusal") == [same],
+				"pressing it anyway keeps the sheet open and says so: %s" % [_labels("refusal")])
+			_lines.close()
+			var programmes: Array = _main._state.player().unit_programmes
+			_held = programmes.size()
+			for i in UK.UNIT_PROGRAMMES_MAX_OPEN - 1:
+				programmes.append({"state": UK.STATE_BUILDING})
+			_main._windows.open("region")
+			_main._windows.content("region").open_region(_region_of("Lyon"))
+		73:
+			var full := _button("new_line", _main._windows.content("region"))
+			_check(full != null and full.disabled and full.tooltip_text.begins_with("%d programmes" % UK.UNIT_PROGRAMMES_MAX_OPEN),
+				"New line counts the bill's row with the builds: the most at once")
+			_main._windows.close_all()
+			_lines.open()
+			_frame_on("Lyon")
+			_lines.draft.add_city(_city("FRA", "Lyon").id)
+			_lines.draft.add_city(_city("FRA", "Marseille").id)
+		75:
+			var why := "Too many programmes would be under way at once."
+			_check(_lines.sheet.gate() == why and _button("add_to_bill", _lines.sheet).disabled and _labels("refusal") == [why],
+				"a line past the most is refused on the sheet as soon as it is drawn: %s, %s" % [_lines.sheet.gate(), _labels("refusal")])
+			_main._state.player().unit_programmes.resize(_held)
 			_finish()
 	return false
 
@@ -314,6 +384,18 @@ func _check_tunnel_rows() -> void:
 	_check(rows == regions.size(), "one tunnel row a region: %d for %d" % [rows, regions.size()])
 	_check(sum == int(quote["estimate_eur"]), "the rows sum to the cost: %d, %s" % [sum, quote["estimate_eur"]])
 	_check(absf(item_km - bar_km) < 0.5, "the tunnels' km are the bar's: %f, %f" % [item_km, bar_km])
+
+
+func _push_key(code: Key, ctrl: bool) -> void:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.ctrl_pressed = ctrl
+	key.pressed = true
+	root.push_input(key)
+
+
+func _bill_rows() -> int:
+	return ((_main._state.player().tabled_bill.get("finance", {}) as Dictionary).get(FinanceRows.UNITS, []) as Array).size()
 
 
 func _region_of(city_name: String) -> String:

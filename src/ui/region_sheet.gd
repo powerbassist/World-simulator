@@ -20,6 +20,7 @@ const Migration = preload("res://src/sim/migration.gd")
 const CK = preload("res://src/sim/character_act_constants.gd")
 const RegionFund = preload("res://src/ui/region_fund.gd")
 const UK = preload("res://src/sim/units_constants.gd")
+const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const RegisterPanel = preload("res://src/ui/register_panel.gd")
 const RegionVoice = preload("res://src/ui/region_voice.gd")
 const RegionTint = preload("res://src/ui/region_tint.gd")
@@ -78,13 +79,20 @@ static func build(panel, box: Control, ns, region, regions: Array, access: Dicti
 		new_line.text = Strings.t("New line")
 		new_line.set_meta("new_line", true)
 		new_line.pressed.connect(func() -> void: panel.open_line.call())
-		var building: int = ns.unit_programmes.filter(func(p) -> bool: return p.get("state") == UK.STATE_BUILDING).size()
-		if building >= UK.UNIT_PROGRAMMES_MAX_OPEN:
+		# The gate's own count (UnitBuild.refusal): what is building plus every row the bill holds, a new line being one more.
+		if open_programmes(ns) >= UK.UNIT_PROGRAMMES_MAX_OPEN:
 			new_line.disabled = true
 			var most := UK.UNIT_PROGRAMMES_MAX_OPEN
-			new_line.tooltip_text = Strings.tn("%d programme is already building, the most at once. A line can be added when one is finished.", "%d programmes are already building, the most at once. A line can be added when one is finished.", most) % most
+			new_line.tooltip_text = Strings.tn("%d programme is already building or in the finance bill, the most at once. A line can be added when one is finished.", "%d programmes are already building or in the finance bill, the most at once. A line can be added when one is finished.", most) % most
 		doors.add_child(new_line)
 	RegionFund.build(panel, box, ns, region, regions, access)
+
+
+## The programmes a new order would count beside: those building and the units rows of the tabled finance bill.
+static func open_programmes(ns) -> int:
+	var building: int = ns.unit_programmes.filter(func(p) -> bool: return p.get("state") == UK.STATE_BUILDING).size()
+	var held: Array = (ns.tabled_bill.get("finance", {}) as Dictionary).get(FinanceRows.UNITS, [])
+	return building + held.size()
 
 
 ## "Jobless over 12 months: -0.3 point here, -0.1 in the nation." The nation's change is the

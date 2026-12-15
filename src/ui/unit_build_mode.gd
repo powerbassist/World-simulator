@@ -169,11 +169,23 @@ func _tabled() -> Array:
 	return (_main._state.player().tabled_bill.get("finance", {}) as Dictionary).get(FinanceRows.UNITS, [])
 
 
-## The sim's read of the region, today and once the bill's units here and this order's are open.
+## The sim's read of the region, today and once the units building here, the bill's and this order's are open.
 func _need(region: String) -> Dictionary:
 	if not _needs.has(region):
-		_needs[region] = Units.need(_main._state.player(), _main._loader, type_id, region, _in_bill(region) + count)
+		_needs[region] = Units.need(_main._state.player(), _main._loader, type_id, region, _building(region) + _in_bill(region) + count)
 	return _needs[region]
+
+
+## Units of the sheet's type already BUILDING in a region (voted, not open yet): the sim's preview counts only the
+## open ones, so without them "Once it opens" would fall when the bill passes. No sim helper counts them.
+func _building(region: String) -> int:
+	var units := 0
+	for p in _main._state.player().unit_programmes:
+		if String(p.get("state", "")) == UK.STATE_BUILDING and String(p.get("type", "")) == type_id and String(p.get("op", "")) == UK.OP_BUILD:
+			for r in p.get("rows", []):
+				if String(r.get("region", "")) == region:
+					units += int(r.get("units", 0))
+	return units
 
 
 ## Units of the sheet's type the tabled finance bill already holds for a region.
