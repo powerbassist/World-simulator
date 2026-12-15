@@ -101,15 +101,16 @@ TRANSLATABLE = {
     # V5.1-c, the glossary the tooltips read (docs/design/glossary-tooltips.md).
     "glossary": ["term", "definition", "body"],
     # V5.3: the sectors a budget line funds (budget_sectors.gd, sector_warning_view.gd).
-    # Their `summary` is not shown anywhere yet, so it is not counted.
-    "domains": ["name", "quantity.unit"],
+    # Their `summary` is not shown anywhere yet, so it is not counted. `about` is the line's own (the Finances page),
+    # a row of its own beside the sectors (_rows_of).
+    "domains": ["name", "quantity.unit", "about"],
     # The archetypes' voiced lines, shown as the subtitle (audience_voice.gd,
     # briefing_driver.gd); the clip itself stays in its recorded language.
     "voices": ["lines.*"],
     # The power plant catalogue, data/energy-sources.json (energy_panel.gd).
     "energy-sources": ["name"],
     # V5.3 e, the tax library (data/taxes/, tax_panel.gd): no rows until it merges.
-    "taxes": ["name", "rate_meaning"],
+    "taxes": ["name", "rate_meaning", "about"],
     # The goods register, data/commodities/goods.json (the Industry tab, the outliner, the strip).
     "goods": ["name"],
     # Approval's five cause families, the Society screen (approval_record.gd).
@@ -245,7 +246,8 @@ def ui_msgids():
 def _rows_of(kind, doc):
     key = ROW_LISTS.get(kind)
     if key and isinstance(doc.get(key), list):
-        return doc[key]
+        own = [{"id": doc["line"], "about": doc["about"]}] if kind == "domains" and doc.get("about") else []
+        return doc[key] + own
     for value in doc.values():
         if isinstance(value, list) and value and isinstance(value[0], dict) and "id" in value[0]:
             return value
@@ -408,8 +410,8 @@ def line_callers(line):
             continue
         args = _call_args(code, m.end())
         lit = [LEADING_LITERAL.match(a) for a in args]
-        if fn in ("row_name", "row_summary") and lit and lit[0]:
-            out.append((lit[0].group(1), "name" if fn == "row_name" else "summary"))
+        if fn in ("row_name", "row_summary", "row_about") and lit and lit[0]:
+            out.append((lit[0].group(1), fn[len("row_"):]))
         elif fn == "row" and len(lit) > 2 and lit[0] and lit[2]:
             out.append((lit[0].group(1), lit[2].group(1).replace("%s", "*")))
         elif fn == "row" and lit and lit[0]:
@@ -662,6 +664,7 @@ def selftest():
         found = sum(1 for key in rows.get(kind, {}) if key.endswith("." + field))
         check("%s %s rows found" % (kind, field), found > 0, True)
     check("caller name", line_callers('x.text = Strings.row_name("events", ev)'), [("events", "name")])
+    check("caller about", line_callers('x = Strings.row_about("taxes", key, tax)'), [("taxes", "about")])
     check("caller in a comment", line_callers('# Strings.row_name("events", ev)'), [])
     check("caller dotted", line_callers('Strings.row("events", id, "choices.%s.label" % c, e)'), [("events", "choices.*.label")])
     check("caller noun", line_callers('Strings.noun("pledges", a, "pledge", "pledge_id", id, "pledge_name", e)'),
@@ -692,7 +695,7 @@ def selftest():
     # The new sources must find text in the real data, or a wrong path counts nothing.
     check("dialogue lines found", len(dialogue_msgids()) > 0, True)
     check("headlines found", len(headline_texts()) > 0, True)
-    for kind, field in (("domains", "name"), ("domains", "quantity.unit"), ("voices", "lines."), ("energy-sources", "name")):
+    for kind, field in (("domains", "name"), ("domains", "quantity.unit"), ("domains", "about"), ("taxes", "about"), ("voices", "lines."), ("energy-sources", "name")):
         found = sum(1 for key in rows.get(kind, {}) if ("." + field) in key)
         check("%s %s rows found" % (kind, field), found > 0, True)
     check("unwired summits found", all(n > 0 for _what, n in unwired_texts()), True)

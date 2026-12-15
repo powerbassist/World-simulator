@@ -349,8 +349,9 @@ func _check_the_open_rail_wraps() -> void:
 		_fail("the open rail's refusal reads '%s' (shown %s, %s), want it red" % [refusal.text, refusal.is_visible_in_tree(), refusal.theme_type_variation])
 	if rail._text.text.contains(why):
 		_fail("the open rail says the refusal twice: '%s'" % rail._text.text)
-	if rail.size.x > rail.WIDTH * UiTheme.text_scale() + 1.0:
-		_fail("a long line widens the rail to %s px, past %s" % [rail.size.x, rail.WIDTH * UiTheme.text_scale()])
+	var wide: float = maxf(rail.fixed.wide, rail.WIDTH * UiTheme.text_scale())  # on Books the rail is the fixed sheet
+	if rail.size.x > wide + 1.0:
+		_fail("a long line widens the rail to %s px, past %s" % [rail.size.x, wide])
 	for label: Label in [refusal, rail._text]:
 		if label.get_visible_line_count() != label.get_line_count() or not rail.get_global_rect().grow(0.5).encloses(label.get_global_rect()):
 			_fail("'%s' shows %d of %d lines at %s in the rail %s" % [label.text, label.get_visible_line_count(), label.get_line_count(),
@@ -386,9 +387,12 @@ func _check_the_rail_ends_between_rows() -> void:
 	await _draft(rows)
 	await _frames(4)
 	var rail: Control = _page().rail()
+	# The rail as it stands beside the other Finances tabs: on Books the fixed sheet's books and forecast are over the list.
+	rail.fixed.page = null
+	await _frames(6)
 	var scroll: ScrollContainer = rail._groups.get_parent().get_parent().get_parent()
 	for pad in [0.0, 7.0, 14.0, 21.0]:
-		rail._stays.custom_minimum_size.y = 240.0 + pad
+		rail._head.custom_minimum_size.y = 240.0 + pad
 		await _frames(6)
 		var foot := scroll.get_global_rect().end.y - 2.0  # the ring's room inside the scroll area
 		var below := 0
@@ -403,7 +407,7 @@ func _check_the_rail_ends_between_rows() -> void:
 			_fail("the rail's verbs left it")
 	# Scrolled down, the list sorts again (a row removed near its foot): the same holds at the edge now in view
 	# (pass 2 T1 on #474: the cut was measured as if the list stood at its top).
-	rail._stays.custom_minimum_size.y = 240.0
+	rail._head.custom_minimum_size.y = 240.0
 	await _frames(6)
 	for part in [0.25, 0.4, 0.55, 0.7]:
 		scroll.scroll_vertical = int(part * (scroll.get_v_scroll_bar().max_value - scroll.size.y))
@@ -414,7 +418,7 @@ func _check_the_rail_ends_between_rows() -> void:
 			_fail("premise: the list is not scrolled at %s" % part)
 	# And back at its top by hand, where nothing sorts: it still ends between two rows. With the most room, so the
 	# foot at the top falls among the rows.
-	rail._stays.custom_minimum_size.y = 0.0
+	rail._head.custom_minimum_size.y = 0.0
 	await _frames(6)
 	for part in [0.25, 0.4, 0.55, 0.7]:
 		scroll.scroll_vertical = int(part * (scroll.get_v_scroll_bar().max_value - scroll.size.y))
@@ -426,7 +430,7 @@ func _check_the_rail_ends_between_rows() -> void:
 		var foot := scroll.get_global_rect().end.y - 2.0
 		if (rail._groups.get_child(0) as Control).get_global_rect().position.y >= foot:
 			_fail("premise: no change row reaches the foot of the list at its top")
-	rail._stays.custom_minimum_size.y = 240.0
+	rail._head.custom_minimum_size.y = 240.0
 	await _frames(6)
 	# The real path: a remove near the foot, the keyboard on the cross that takes its place.
 	for back in [2, 4, 6]:
@@ -441,10 +445,10 @@ func _check_the_rail_ends_between_rows() -> void:
 		if held == null or not rail._groups.is_ancestor_of(held) or not scroll.get_global_rect().grow(0.5).encloses(held.get_global_rect()):
 			_fail("after a remove %d from the end the keyboard's cross is not in view (%s)" % [back, held])
 	# A view shorter than a row has no gap to end in: it gives nothing up, wherever it stands in the row.
-	rail._stays.custom_minimum_size.y = 0.0
+	rail._head.custom_minimum_size.y = 0.0
 	await _frames(6)
 	var slot := scroll.get_parent() as Control
-	rail._stays.custom_minimum_size.y = slot.size.y + (rail._stays as Control).size.y - 16.0  # leaves 16 px
+	rail._head.custom_minimum_size.y = slot.size.y + (rail._head as Control).size.y - 16.0  # leaves 16 px
 	await _frames(6)
 	var third := rail._groups.get_child(2) as Control
 	if slot.size.y - 4.0 >= third.size.y:
@@ -456,7 +460,8 @@ func _check_the_rail_ends_between_rows() -> void:
 			_fail("premise: the view does not stand %s px into the row (%s)" % [into, third.global_position.y - scroll.global_position.y])
 		if scroll.size.y < slot.size.y - 0.5:
 			_fail("%s px into a row, a list of %s px keeps %s" % [into, slot.size.y, scroll.size.y])
-	rail._stays.custom_minimum_size.y = 0.0
+	rail._head.custom_minimum_size.y = 0.0
+	rail.fixed.page = _page()
 	_page().shared_draft().revert()
 	inbox.show()
 	inbox.slide_in()

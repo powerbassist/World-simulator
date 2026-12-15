@@ -50,6 +50,18 @@ static func setup(chart: ChartWaterfall, state, loader, draft, price, whole: Dic
 			"fold_under": SMALL_STEP_BN})
 
 
+## The balance with nothing drafted: what comes in, what is borrowed (or left over), what is spent. `now` is
+## FinancePrice.now().
+static func today(chart: ChartWaterfall, now: Dictionary) -> void:
+	var bn := func(key: String) -> float: return float(now[key]) / 100.0 * float(now["gdp_eur_bn"])
+	var revenue: float = bn.call("total_revenue_pct_gdp")
+	var spending: float = bn.call("total_spending_pct_gdp")
+	chart.setup({"label": Strings.t("Revenue"), "value": revenue, "figure": EffectsStrip.whole_text(revenue)},
+		[{"label": Strings.t("Borrowed") if spending > revenue else Strings.t("Left over"), "value": spending - revenue, "keep": true}],
+		{"label": Strings.t("Spending"), "value": spending, "figure": EffectsStrip.whole_text(spending)},
+		{"label_w": LABEL_W, "worse_up": true, "step_text": EffectsStrip.sum_text, "zero_under": EffectsStrip.SUM_ZERO_BN})
+
+
 ## The document's balance (chart_balance.gd): today, what each side of the bill moves, the balance with the bill.
 ## `whole` is FinancePrice.whole of the draft; `sides` [{spending, bn, parts}] in the order drawn, `bn` the whole side's
 ## move of the balance and `parts` [{name, value}] its drafted rows. An `amendment`'s side also holds the bill already

@@ -152,9 +152,6 @@ func _check_columns(state: String) -> void:
 		if cell.visible:
 			_fail("%s: spending keeps the who-pays cell in columns: '%s'" % [state, cell.text])
 			break
-	var noted := _slot(spending, "pct").filter(func(c) -> bool: return c.text == Strings.t("not set here"))
-	if noted.size() != 2:
-		_fail("%s: 'not set here' said on %d of spending's two unset rows" % [state, noted.size()])
 	for pair in [["rate", "Rate"], ["drag", "Drag"], ["year", "A year"], ["balance", "Balance"]]:
 		if _head_text(revenue, pair[0]) != Strings.t(pair[1]).to_upper():
 			_fail("%s: revenue's head reads '%s' for %s" % [state, _head_text(revenue, pair[0]), pair[1]])
@@ -479,6 +476,7 @@ func _check_the_scroll_bar() -> void:
 	manager.register("finances", "Finances", panel)
 	panel.setup(_state, _loader)
 	manager.set_aside("finances", panel.rail())
+	panel.rail().fixed.page = null  # beside the fixed sheet (test_finance_fixed.gd) the list has no room for columns
 	for width in [2560, 1920, 2560]:
 		root.size = Vector2i(width, 900)
 		host.size = Vector2(width, 900)

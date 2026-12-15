@@ -49,6 +49,7 @@ const SCALE_ROOM := 1.15
 var _state
 var _loader
 var _head: BooksHead
+var _head_sheet: Control
 var _revenue_box: VBoxContainer
 var _spending_box: VBoxContainer
 var _foot: FinanceFoot
@@ -92,7 +93,9 @@ func _ready() -> void:
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	frame.add_child(root)
 	_head = BooksHead.new()
-	PanelKit.sheet(root).add_child(_head)
+	var head_body := PanelKit.sheet(root)
+	head_body.add_child(_head)
+	_head_sheet = head_body.get_parent()
 	_table = FinanceColumns.new()
 	_table.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_table)
@@ -102,6 +105,7 @@ func _ready() -> void:
 	# The rail is built here, so a page with no window manager (a test) still has its verbs; the driver hands it to
 	# the manager as the Finances domain's aside (rail()).
 	_foot = FinanceFoot.new()
+	_foot.fixed.page = self
 	frame.add_child(_foot)
 	_foot.table_pressed.connect(_on_table)
 	_foot.open_pressed.connect(go_requested.emit.bind("legislature"))
@@ -155,6 +159,8 @@ func _process(_delta: float) -> void:
 		_language_built = Strings.language()
 		_stamp = ""
 		_dirty = true
+	if _foot.fixed.on() != _head.placed():  # the workspace got or lost the room for the fixed sheet
+		_dirty = true
 	if not _dirty and not _paint_due:
 		return
 	var ns = _state.player()
@@ -186,12 +192,19 @@ func _refresh(ns) -> void:
 			box.remove_child(child)
 			child.queue_free()
 	_editor = null
+	var fixed := _foot.fixed
+	if fixed.on() != _head.placed():
+		_head.place(fixed.books if fixed.on() else null, fixed.ahead if fixed.on() else null)
+		_head_sheet.visible = not fixed.on()
 	_ctx = {"draft": _draft, "open": _open_id, "on_open": _on_open, "tabled": FinanceAutumn.tabled_rows(ns), "cells": {}, "editor": _make_editor,
 		"parts": FinanceRead.other_parts(ns), "autumn": FinanceBill.autumn_open(_state, _loader), "on_create": _on_create, "slipping": FinanceSectors.slipping(ns, _loader), "open_groups": _open_groups, "toggle": _toggle_group,
 		"price": _price, "scale_bn": _money_scale(), "gdp_bn": ns.gdp_eur_bn, "on_lever": _on_lever, "span": func(channel: String, key: String) -> Dictionary: return FinanceEditor.span(ns, _draft, channel, key)}
+	if fixed.on():
+		_ctx.erase("editor")  # the sheet's, never the list's
 	FinanceRows.spending(_spending_box, _book, _ctx)
 	FinanceRows.revenue(_revenue_box, _book, _state, _loader, _open_groups, _toggle_group, _ctx)
 	_table.measure(_book["groups"])
+	_show_picked(ns)
 	_paint(ns)
 	# The request is the rebuild's: with no editor to land on (a birth taken back) it dies here, or the next row opened
 	# by the mouse would take the keyboard unasked.
@@ -207,9 +220,25 @@ func _focus_editor(editor: FinanceEditor) -> void:
 		if not is_inside_tree():
 			return
 		await get_tree().process_frame
-	if is_inside_tree() and is_instance_valid(editor) and editor.is_inside_tree() and _scroll.is_ancestor_of(editor):
-		_scroll.ensure_control_visible(editor)
+	if not is_inside_tree() or not is_instance_valid(editor) or not editor.is_inside_tree():
+		return
+	var at: Node = editor  # the list's scroll, or the fixed sheet's
+	while at != null and not at is ScrollContainer:
+		at = at.get_parent()
+	if at != null:
+		(at as ScrollContainer).ensure_control_visible(editor)
 		editor.focus_lever()
+
+
+## The fixed sheet's picked row, or none (nothing picked, a row at vote, no room for the sheet).
+func _show_picked(ns) -> void:
+	var fixed := _foot.fixed
+	fixed.clear()
+	if not fixed.on() or _open_id == "" or (_ctx["tabled"] as Dictionary).has(_open_id):
+		return
+	var channel := _open_id.get_slice(":", 0)
+	var key := _open_id.get_slice(":", 1)
+	fixed.show_picked(ns, channel, key, _make_editor(channel, key))
 
 
 ## What changes without a rebuild: the rows' figures, the footer and the head.
@@ -221,6 +250,8 @@ func _paint(ns) -> void:
 	_paint_due = false
 	_sweep_autumn()
 	FinanceRows.paint_rates(_ctx)
+	if _foot.fixed.on() and is_instance_valid(_editor):
+		_editor.follow()
 	_foot.refresh(_state, _loader, _draft, _price)
 	# A document with nothing to say (the draft discarded or tabled) is put away; one with a draft follows it.
 	if _draft.is_empty():
@@ -420,7 +451,7 @@ func _make_editor(channel: String, key: String) -> Control:
 	var editor := FinanceEditor.new()
 	editor.autumn = FinanceBill.autumn_open(_state, _loader)
 	var lever: Array = (_ctx.get("levers", {}) as Dictionary).get(FinanceRows.row_id(channel, key), [])
-	editor.row_lever = lever[0] if not lever.is_empty() else null
+	editor.row_lever = lever[0] if not lever.is_empty() and not _foot.fixed.on() else null  # the sheet's has its own slider
 	editor.setup(_state, _loader, _draft, _price, channel, key)
 	editor.moved.connect(_on_moved)
 	# The verb pressed is freed by the rebuild: the keyboard lands back on the rebuilt editor.
@@ -451,8 +482,17 @@ func _on_structure_changed(focus := false) -> void:
 	_dirty = true
 
 
-## A row's name pressed: its editor opens under it, or closes if it was the open one.
+## A row's name pressed. Beside the fixed sheet it is picked, nothing in the list rebuilt; elsewhere its editor opens
+## under it, or closes if it was the open one.
 func _on_open(id: String) -> void:
+	if _foot.fixed.on():
+		_open_id = id
+		_ctx["open"] = id
+		for box in [_spending_box, _revenue_box]:
+			FinanceRows.mark_picked(box, id)
+		_editor = null
+		_show_picked(_state.player())
+		return
 	_open_id = "" if _open_id == id else id
 	_dirty = true
 

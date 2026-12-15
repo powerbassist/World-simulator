@@ -4,7 +4,7 @@ extends RefCounted
 ## the only place a name or a figure is written: the stacks carry neither. Revenue rows by base, a
 ## group's header with its total and its kinds under it, the small kinds folded into one line, the
 ## kinds not in force named once with the month they can be created; spending rows by line, then what
-## no row here sets, said so in words (and never by colour alone: a muted swatch and "not set here").
+## no row here sets (a muted swatch, a bar with no handle, and the reason on its hover).
 
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
@@ -81,7 +81,7 @@ static func revenue(box: Control, book: Dictionary, state, loader, open_groups: 
 	columns(box, Strings.t("Revenue · %s") % bn_text(float(book["revenue_bn"])), Strings.t("Who pays"), false, ctx)
 	for group in book["groups"]:
 		var gid := String(group["id"])
-		_header(box, group_color(gid), group_name(gid), bn_text(float(group["total"])), "")
+		_header(box, group_color(gid), group_name(gid), bn_text(float(group["total"])))
 		for kind in group["kinds"]:
 			_kind_with_editor(box, ns, kind, ctx)
 		var folded: Array = group["folded"]
@@ -102,7 +102,7 @@ static func revenue(box: Control, book: Dictionary, state, loader, open_groups: 
 			var month := int(loader.nations[ns.id].finance_autumn_month)
 			var line := PanelKit.plain_line(box, Strings.t("Not in force, creatable in %s: %s") % [DateText.month_long(month), names], PanelKit.Tone.DIM)
 			line.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_header(box, MUTED, Strings.t("Other revenue"), bn_text(float(book["other_revenue_bn"])), Strings.t("not set here"), _other_revenue_tip(ctx), float(book["other_revenue_bn"]), ctx)
+	_header(box, MUTED, Strings.t("Other revenue"), bn_text(float(book["other_revenue_bn"])), _other_revenue_tip(ctx), float(book["other_revenue_bn"]), ctx)
 	FinanceOfWhich.build(box, book["of_which"]["revenue"], "other_revenue", ctx)
 
 
@@ -125,11 +125,10 @@ static func spending(box: Control, book: Dictionary, ctx: Dictionary) -> void:
 		(ctx["cells"] as Dictionary)[id] = [pct, FinanceDraft.SPENDING, String(line["key"]), float(line["pct"])]
 		_money_cells(row, id, FinanceDraft.SPENDING, String(line["key"]), float(line["bn"]), float(line["pct"]), line_color(String(line["key"])), ctx)
 		box.add_child(row)
-		if String(ctx["open"]) == id and not (ctx["tabled"] as Dictionary).has(id):
-			box.add_child(_on_ground((ctx["editor"] as Callable).call(FinanceDraft.SPENDING, String(line["key"]))))
-	_header(box, SERVICE, Strings.t("Debt service"), bn_text(float(book["service_bn"])), Strings.t("not set here"),
+		_editor_under(box, id, FinanceDraft.SPENDING, String(line["key"]), ctx)
+	_header(box, SERVICE, Strings.t("Debt service"), bn_text(float(book["service_bn"])),
 		Strings.t("Interest on the debt: it follows the debt and the rates the markets ask."), float(book["service_bn"]), ctx)
-	_header(box, MUTED, Strings.t("Other spending"), bn_text(float(book["other_spending_bn"])), Strings.t("not set here"),
+	_header(box, MUTED, Strings.t("Other spending"), bn_text(float(book["other_spending_bn"])),
 		Strings.t("Everything the state spends that none of the five lines sets. The parts that are not zero are listed under it (the Union, deployments, subsidies and the like); the rest of the authored figure is not split."), float(book["other_spending_bn"]), ctx)
 	FinanceOfWhich.build(box, book["of_which"]["spending"], "other_spending", ctx)
 
@@ -162,8 +161,8 @@ static func _cell(parent: Control, text: String, variation: String, width: float
 	return label
 
 
-## A group's header (or a part's): swatch, name, a note ("not set here"), the total.
-static func _header(box: Control, color: Color, name: String, total: String, note: String, tip := "", bar_bn := -1.0, ctx := {}) -> void:
+## A group's header (or a part's): swatch, name, the total.
+static func _header(box: Control, color: Color, name: String, total: String, tip := "", bar_bn := -1.0, ctx := {}) -> void:
 	var row := _row()
 	row.add_theme_constant_override("separation", 8)
 	if color.a > 0.0:
@@ -172,23 +171,17 @@ static func _header(box: Control, color: Color, name: String, total: String, not
 		var gap := Control.new()
 		gap.custom_minimum_size.x = SWATCH
 		row.add_child(gap)
-	# A header with a bar lays its cells out as a line's (swatch, name, note, figure column, bar): the bars share one x and
+	# A header with a bar lays its cells out as a line's (swatch, name, who, figure column, bar): the bars share one x and
 	# one length, so the same billions draw the same pixels (pass 2 T5 on #443).
 	var label := _cell(row, name, UiTheme.HEADING, NAME_WIDTH + INDENT / UiTheme.text_scale() if bar_bn >= 0.0 else 0.0)
-	# A header's name is what the column is read by: it keeps its own width, and the note gives way (it fills what is
-	# left and is trimmed), never "Other spend..." (QA's T1 on #366, once the scroll bar's gap took 8 px at the
-	# former 130 % text size).
+	# A header's name is what the column is read by: it keeps its own width, never "Other spend..." (QA's T1 on #366,
+	# once the scroll bar's gap took 8 px at the former 130 % text size).
 	label.clip_text = false
 	label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	if note != "":
-		var caption := _cell(row, note, UiTheme.CAPTION, CAPTION_MIN if bar_bn >= 0.0 else 0.0, "who")
-		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	else:
+	if bar_bn < 0.0:
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if note != "":
-			tip = note if tip == "" else note + ". " + tip
-	if bar_bn >= 0.0:
+	else:
+		_cell(row, "", UiTheme.CAPTION, CAPTION_MIN, "who").size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		# A part no rate here sets is drawn on the table's money scale too, a bar with no handle.
 		_cell(row, "", "", PCT_WIDTH, "pct")
 		var bar := FinanceLever.new()
@@ -373,8 +366,21 @@ static func _birth_row(box: Control, ns, kind: String, ctx: Dictionary) -> void:
 static func _kind_with_editor(box: Control, ns, kind: Dictionary, ctx: Dictionary) -> void:
 	box.add_child(_kind_row(ns, kind, ctx))
 	var id := row_id(FinanceDraft.TAX, String(kind["id"]))
-	if String(ctx["open"]) == id and not (ctx["tabled"] as Dictionary).has(id):
-		box.add_child(_on_ground((ctx["editor"] as Callable).call(FinanceDraft.TAX, String(kind["id"]))))
+	_editor_under(box, id, FinanceDraft.TAX, String(kind["id"]), ctx)
+
+
+## The open row's editor under it: only where the fixed sheet does not fit beside the list (`ctx` carries no "editor"
+## where it does: the sheet holds it, and no row ever moves).
+static func _editor_under(box: Control, id: String, channel: String, key: String, ctx: Dictionary) -> void:
+	if ctx.has("editor") and String(ctx["open"]) == id and not (ctx["tabled"] as Dictionary).has(id):
+		box.add_child(_on_ground((ctx["editor"] as Callable).call(channel, key)))
+
+
+## The list's half of the pick, with nothing rebuilt: the picked row's name is held down, every other up. The page says
+## which is picked; a row says it was pressed (ctx "on_open").
+static func mark_picked(box: Control, id: String) -> void:
+	for name in box.find_children("RowName", "Button", true, false):  # i18n: ok a node name
+		(name as Button).set_pressed_no_signal(String(name.get_meta("row", "")) == id)
 
 
 ## A row's name: the button that opens its editor, or a plain name while the row is at vote (a tabled
@@ -398,6 +404,7 @@ static func _name_cell(row: Control, text: String, id: String, width: float, ctx
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	button.toggle_mode = true
 	button.button_pressed = String(ctx["open"]) == id
+	button.set_meta("row", id)
 	button.custom_minimum_size.x = width * UiTheme.text_scale()
 	button.clip_text = true
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER

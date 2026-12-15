@@ -182,6 +182,13 @@ static func row_summary(kind: String, row_data) -> String:
 	return row(kind, String(row_data.id), "summary", String(row_data.summary))
 
 
+## What a tax is or a spending line pays for, in a sentence or two (the Finances page): a row without it (a save keeps
+## the tax library it was made with) says its summary, "" with neither.
+static func row_about(kind: String, id: String, row_data: Dictionary) -> String:
+	var english := String(row_data.get("about", ""))
+	return row(kind, id, "about", english) if english != "" else row(kind, id, "summary", String(row_data.get("summary", "")))
+
+
 ## An event's choice: `<event id>.choices.<choice id>.label|summary`.
 static func choice_label(event_id: String, choice: Dictionary) -> String:
 	return row("events", event_id, "choices.%s.label" % String(choice.get("id", "")), String(choice.get("label", "")))

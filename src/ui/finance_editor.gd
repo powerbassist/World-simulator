@@ -40,6 +40,8 @@ const TaxK = preload("res://src/sim/tax_constants.gd")
 const LINE_STEP := 0.1
 const LINE_MAX := 30.0
 const LINE_SPAN := 5.0
+## From this erosion (data/taxes/) the rate's hover says that part of a rise is lost.
+const AVOIDED := 0.5
 
 var channel := ""
 var key := ""
@@ -58,6 +60,8 @@ var _brackets: HSlider
 var _brackets_box: LineEdit
 ## The editor's verb (Abolish, Keep it, Take it back): focus_lever's landing when there is no slider.
 var _last_verb: Button
+## The draft's value the lever last showed (follow).
+var _synced := NAN
 var _lo := 0.0
 var _hi := 0.0
 ## A spending line's sectors (slice 5), drawn from the draft again whenever the slider moves.
@@ -76,6 +80,9 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 	key = row_key
 	var ns = state.player()
 	add_theme_constant_override("separation", 6)
+	var about := Strings.row_about("taxes", key, ns.tax_library[key]) if channel == FinanceDraft.TAX else Strings.row_about("domains", key, loader.domains.get(key, {}))
+	if about != "":
+		PanelKit.plain_line(self, about, PanelKit.Tone.PLAIN).name = "About"  # i18n: ok a node name, found by tests
 	var reach := span(ns, _draft, channel, key)
 	var step := float(reach["step"])
 	var decimals := int(reach["decimals"])
@@ -92,13 +99,15 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 	var now := PanelKit.plain_line(self, Strings.t("Now %s") % (FinanceUnits.rate(LedgerBox.text(_draft.live(channel, key), decimals), code) if code == "index" else LedgerBox.text(_draft.live(channel, key), decimals) + unit) if in_force else Strings.t("Not in force yet"), PanelKit.Tone.DIM)
 	now.name = "Now"  # i18n: ok a node name, found by tests
 	now.visible = channel == FinanceDraft.TAX and not in_force  # the row's lever text says "now" (G3 S4 gate T3)
-	if channel == FinanceDraft.TAX:
-		# What the rate is a rate OF (the data's own words): the hover on the figure, not a sentence on the page.
-		now.tooltip_text = Strings.row("taxes", key, "rate_meaning", String(ns.tax_library[key].get("rate_meaning", "")))
-		now.mouse_filter = Control.MOUSE_FILTER_PASS
+	var meaning := _meaning(ns)
+	now.tooltip_text = meaning
+	now.mouse_filter = Control.MOUSE_FILTER_PASS
 	var made := _lever(self, step, float(reach["track_lo"]), float(reach["track_hi"]), decimals, "Box", _lo, _hi)  # i18n: ok a node name, found by tests
 	_slider = made[0]
 	_box = made[1]
+	_box.tooltip_text = meaning
+	if _slider != row_lever:  # the row's bar says how it is dragged
+		_slider.tooltip_text = meaning
 	if channel == FinanceDraft.TAX and key == _income_key(ns):
 		PanelKit.plain_line(self, Strings.t("Income brackets"), PanelKit.Tone.DIM)
 		var brackets := _lever(self, 0.01, 0.0, float(TaxK.PROGRESSIVITY_MAX), 2, "BracketsBox", 0.0, float(TaxK.PROGRESSIVITY_MAX), FinanceDraft.BRACKETS, "")  # i18n: ok a node name, found by tests
@@ -128,6 +137,18 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 			var one := PanelKit.plain_line(self, Strings.t("+%s: %s a year.") % [FinanceUnits.step(LedgerBox.text(float(yields["step"]), decimals), float(yields["step"]), code), EffectsStrip.sum_text(float(yields["up_bn"]))], PanelKit.Tone.DIM)
 			one.name = "OneStep"  # i18n: ok a node name, found by tests
 	_sync()
+
+
+## What the rate is a rate OF (the data's own words), and that part of a rise is lost where the kind is one people
+## avoid: the hover on the rate, never a sentence on the page (the author, 2026-12-15). "" for a spending line.
+func _meaning(ns) -> String:
+	if channel != FinanceDraft.TAX:
+		return ""
+	var tax: Dictionary = ns.tax_library[key]
+	var said := Strings.row("taxes", key, "rate_meaning", String(tax.get("rate_meaning", "")))
+	if float(tax.get("erosion", 0.0)) >= AVOIDED:
+		said += ("\n" if said != "" else "") + Strings.t("Part of a rise is lost to avoidance.")
+	return said
 
 
 ## A verb of the autumn bill under the row's figures: it changes the draft, and the page rebuilds.
@@ -257,6 +278,16 @@ func _say_who() -> void:
 		names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 
+## The draft moved from outside (the row's own bar, beside the fixed sheet): the lever and the sectors follow. A move of
+## this editor's own is already on it, and a tile redrawn for nothing would drop the press on it.
+func follow() -> void:
+	if _slider == null or is_equal_approx(_synced, _draft.value(channel, key)):
+		return
+	_sync()
+	if _tile != null:
+		_tile.refresh()
+
+
 ## Slider, box and effect line from the draft (a refresh from outside lands here too, and writes nothing).
 func _sync() -> void:
 	_say_who()
@@ -265,6 +296,7 @@ func _sync() -> void:
 	var ns = _state.player()
 	var places := TaxLibrary.step_decimals(ns, key) if channel == FinanceDraft.TAX else 1
 	var value: float = _draft.value(channel, key)
+	_synced = value
 	_slider.set_block_signals(true)
 	_slider.value = value
 	_slider.set_block_signals(false)

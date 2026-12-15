@@ -49,6 +49,7 @@ const FinanceQueue = preload("res://src/ui/finance_queue.gd")
 const FinanceStrip = preload("res://src/ui/finance_strip.gd")
 const FinancePages = preload("res://src/ui/finance_pages.gd")
 const FinanceLanding = preload("res://src/ui/finance_landing.gd")
+const FinanceFixed = preload("res://src/ui/finance_fixed.gd")
 const FinanceWho = preload("res://src/ui/finance_who.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const Icon = preload("res://src/ui/icon.gd")
@@ -56,7 +57,7 @@ const HOURGLASS := "res://assets/icons/ui/hourglass.svg"
 
 ## The rail's width at text 100: the waterfall's name column (a change and its figures, "Health, 11.0 → 12.5"), a bar
 ## that still reads at its shortest step, and its figure; with the sheet's margins.
-const WIDTH := 470.0
+const WIDTH := FinanceFixed.LEAST
 
 var _title: Label
 var _date: PanelContainer
@@ -97,7 +98,8 @@ var _verbs: Container
 var _strip: FinanceStrip
 var _verdict: Label
 var _landing: FinanceLanding  # where the page's programme would land (Register): a dashed place
-var _stays: Label
+## What Books adds to the rail where the workspace is wide enough: the picked row, the books, the forecast.
+var fixed := FinanceFixed.new()
 ## The frame the chevron was pressed: an unfold that follows within a few frames is the chevron's, and the keyboard
 ## follows it; a later one (the inbox closed some other way) leaves the focus where it is (pass 1 on #447).
 var _unfold_frame := -100
@@ -119,10 +121,13 @@ func _ready() -> void:
 	col.add_child(head)
 	_title = Label.new()
 	_title.theme_type_variation = UiTheme.LEAD
-	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(_title)
+	_empty = PanelKit.plain_line(head, "", PanelKit.Tone.DIM)
+	_empty.size_flags_vertical = Control.SIZE_SHRINK_END
+	_empty.autowrap_mode = TextServer.AUTOWRAP_OFF
+	head.add_theme_constant_override("separation", 8)
 	_date = PanelKit.chip(head, "", UiTheme.CHIP_WARN)
-	_date.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_date.size_flags_horizontal = Control.SIZE_SHRINK_END | Control.SIZE_EXPAND
 	_date.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_date_words().autowrap_mode = TextServer.AUTOWRAP_OFF  # a date is one line; a wrapping chip squeezed it to a letter a line
 	# A deadline tag wears the hourglass (gate T8 on #443), as the time bar's do.
@@ -133,10 +138,6 @@ func _ready() -> void:
 	glass.custom_minimum_size = Vector2(px, px)
 	_date.get_child(0).add_child(glass)
 	_date.get_child(0).move_child(glass, 0)
-	_stays = PanelKit.plain_line(col, Strings.t("It stays on every Finances tab: Register and Building add to it."), PanelKit.Tone.DIM)
-	_stays.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_empty = PanelKit.plain_line(col, "", PanelKit.Tone.PLAIN)
-	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD
 	# The waterfall and the changes scroll between the bill's head and its verdict and verbs: a long draft keeps "Table the
 	# bill" on screen (pass 2 T3 on #443). It takes the room the spacer took, so the verbs stay at the rail's foot.
 	var scroll := RowSnap.new()  # at rest it ends between two rows; its focus follows a remove to an x in it
@@ -146,22 +147,20 @@ func _ready() -> void:
 	listed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	listed.add_theme_constant_override("separation", 10)
 	scroll.hold(listed)
+	listed.add_child(fixed)
 	_fall = VBoxContainer.new()
 	listed.add_child(_fall)
 	var box := ChartKit.waterfall(_fall, Strings.t("The balance, a year").to_upper(), {"label": "", "value": 0.0}, [], {"label": "", "value": 0.0})
 	_chart = box.get_meta("chart")
 	_chart.set_meta("rail", "waterfall")
 	_pct = PanelKit.plain_line(_fall, "", PanelKit.Tone.DIM)
+	listed.add_child(fixed.ahead)
 
 	_changes = VBoxContainer.new()
 	listed.add_child(_changes)
-	var changes_head := HBoxContainer.new()
-	changes_head.add_theme_constant_override("separation", 8)
-	_changes.add_child(changes_head)
 	_count = Label.new()
 	_count.theme_type_variation = UiTheme.MICRO
-	changes_head.add_child(_count)
-	PanelKit.plain_line(changes_head, Strings.t("× takes one out")).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_changes.add_child(_count)
 	_groups = VBoxContainer.new()
 	_groups.add_theme_constant_override("separation", 2)
 	_changes.add_child(_groups)
@@ -204,8 +203,14 @@ func _date_words() -> Label:
 
 
 ## Folds the rail to one line under the header (window_manager, while the inbox shows) or opens it again: the date tag
-## and the verbs move with it, so each stays one control. True when it changed.
+## and the verbs move with it, so each stays one control. True when it changed. Where Books has room for the fixed sheet
+## beside its list, inbox or not, it stays open (the page cut to the folded line is the narrow screen's).
 func set_folded(folded: bool) -> bool:
+	var refitted := fixed.fit((get_parent() as Control).size.x, _col)
+	folded = folded and not fixed.on()
+	if refitted:
+		custom_minimum_size.x = _width()
+		_stamp = ""
 	if folded == _folded:
 		return false
 	_folded = folded
@@ -284,7 +289,10 @@ func refresh(state, loader, draft, price) -> void:
 	_open.visible = not drafted and (tabled != null or not waiting.is_empty())
 	_withdraw.visible = tabled != null
 	_changes.visible = drafted
-	_fall.visible = drafted
+	_fall.visible = drafted or fixed.on()
+	_pct.visible = drafted
+	if not drafted and fixed.on():
+		FinanceSteps.today(_chart, price.now())
 	_vote_box.visible = false
 	_empty.visible = not drafted and moves == 0 and tabled == null and waiting.is_empty()
 	_date.visible = drafted or tabled != null or not waiting.is_empty()
@@ -370,7 +378,7 @@ func _head_for(state, lands: Dictionary, due: Vector2i) -> Vector2i:
 
 
 func _width() -> float:
-	return 0.0 if _folded else WIDTH * UiTheme.text_scale()
+	return 0.0 if _folded else maxf(fixed.wide, WIDTH * UiTheme.text_scale())
 
 
 ## No figure parts from what follows it at a line's end: its unit, or the arrow to the next figure (Design R1 on #468).

@@ -185,10 +185,6 @@ func _lay() -> void:
 	var bar_wide := FinanceRows.BAR_MIN * scale
 	for cell in _slot(spending, "who"):
 		cell.visible = not _columns
-	for cell in _slot(spending, "pct"):  # "not set here" moves into the blank figure cell
-		var note := _slot(cell.get_parent(), "who")
-		cell.text = note[0].text if _columns and not note.is_empty() else ""
-		cell.theme_type_variation = UiTheme.CAPTION if _columns else ""
 	for cell in _slot(revenue, "who"):
 		cell.custom_minimum_size.x = _who if _columns else FinanceRows.CAPTION_MIN * scale
 	for slot in HEADS:

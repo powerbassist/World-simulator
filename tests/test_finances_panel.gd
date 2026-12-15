@@ -266,8 +266,8 @@ func _check_the_picture() -> void:
 
 func _check_the_rows() -> void:
 	var text := _text_of(_panel._revenue_box) + _text_of(_panel._spending_box)
-	if text.count("not set here") != 3:
-		_fail("the parts no row sets (other revenue, debt service, other spending) say so %d times" % text.count("not set here"))
+	if text.contains("not set here"):
+		_fail("a part no row sets says so in the list: the author's rule of 2026-12-15 keeps it to the hover")
 	if not text.contains("Not in force, creatable in"):
 		_fail("the kinds not in force are not named with the month they can be created")
 	if not text.contains("0.67"):
