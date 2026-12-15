@@ -45,6 +45,8 @@ func _init() -> void:
 	_test_where_and_the_cost_share_by_km()
 	_test_refusals_and_the_cap()
 	_test_two_lines_are_two_rows()
+	_test_a_section_of_no_length_is_refused()
+	_test_the_line_drawn_the_other_way_is_the_same()
 	_test_the_bill_quotes_and_the_vote_opens()
 	_test_a_section_opens_when_its_works_end()
 	_test_a_delay_moves_every_unopened_section()
@@ -298,6 +300,67 @@ func _test_two_lines_are_two_rows() -> void:
 	var back: Dictionary = JSON.parse_string(JSON.stringify(_plain([50], [1, 2])))
 	if not FinanceRows.same_units_row(back, _plain([50], [1, 2])):
 		_fail("a line read back from a save is not the same line")
+
+
+## Two stops in one cell of the grid: nothing is built between them, yet the line was tabled,
+## cost nothing and held a programme for the floor's 30 months. Refused a section at a time: a
+## longer line is no more honest for one stretch of no length.
+func _test_a_section_of_no_length_is_refused() -> void:
+	var state = _state()
+	var ns = state.player()
+	for lengths in [[0], [0, 50], [50, 0], [50, 0, 50]]:
+		if Lines.refusal(ns, _plain(lengths)) != Lines.NO_LENGTH:
+			_fail("a line of sections %s km is not refused for its length: '%s'" % [lengths, Lines.refusal(ns, _plain(lengths))])
+	var bare := _plain([50])
+	bare["sections"][0]["km"] = {}
+	if Lines.refusal(ns, bare) != Lines.NO_LENGTH:
+		_fail("a section with no km at all is not refused for its length")
+	# Any class of km is a length, not the plain km alone.
+	for kind in ["rolling", "hills", "tunnel", "water"]:
+		var row := _plain([0])
+		row["sections"][0]["km"][kind] = 2.0
+		if kind == "tunnel" or kind == "water":
+			row["sections"][0]["items"] = [{"kind": kind, "km": 2.0}]
+		if Lines.refusal(ns, row) != "":
+			_fail("a section of 2 km of %s is refused: %s" % [kind, Lines.refusal(ns, row)])
+
+
+## The same track from its last city to its first: the same works, so one row, paid once.
+## The path is flat cell pairs (x, y, x, y): turned pair by pair, never number by number.
+func _test_the_line_drawn_the_other_way_is_the_same() -> void:
+	var line := _plain([50, 30], [1, 2, 3, 4, 5, 6])
+	var back := _plain([30, 50], [5, 6, 3, 4, 1, 2])
+	var ends := [["FR1_a2", "FR1_a1"], ["FR1_a1", "FR1_a0"]]
+	for i in ends.size():
+		back["sections"][i]["from"] = ends[i][0]
+		back["sections"][i]["to"] = ends[i][1]
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(back))
+	for other in [back, saved]:
+		if not FinanceRows.same_units_row(line, other) or not FinanceRows.same_units_row(other, line):
+			_fail("the same track drawn the other way is read as another line")
+	# Another line: another mode, a stop that differs, the ends or the cells turned alone, a
+	# cell that differs, the numbers turned one by one.
+	var others := {
+		"in another mode": func(r): r["type"] = "motorway",
+		"with another stop": func(r): r["sections"][0]["to"] = "FR1_b"; r["sections"][1]["from"] = "FR1_b",
+		"with its ends alone turned": func(r): r["path"] = [1, 2, 3, 4, 5, 6],
+		"with its cells alone turned": func(r): r["sections"] = line["sections"].duplicate(true),
+		"sharing part of the track": func(r): r["path"] = [5, 6, 3, 5, 1, 2],
+		"with x and y swapped": func(r): r["path"] = [6, 5, 4, 3, 2, 1],
+	}
+	for name in others:
+		var row: Dictionary = back.duplicate(true)
+		others[name].call(row)
+		if FinanceRows.same_units_row(line, row):
+			_fail("a line %s is read as the same line" % name)
+	# On the bill: the held row stays as it was tabled, with its quote, and is paid once.
+	var state = _state()
+	var ns = state.player()
+	FinanceBill.table(state, _loader, {FinanceRows.UNITS: [line]})
+	var held := JSON.stringify(ns.tabled_bill["finance"])
+	var again := FinanceBill.table(state, _loader, {FinanceRows.UNITS: [back]})
+	if not bool(again.get("tabled", false)) or JSON.stringify(ns.tabled_bill["finance"]) != held:
+		_fail("the line drawn the other way changed the bill: %s" % [ns.tabled_bill["finance"]])
 
 
 func _test_the_bill_quotes_and_the_vote_opens() -> void:

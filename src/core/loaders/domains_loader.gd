@@ -4,12 +4,13 @@ extends RefCounted
 ## shape agreed between Content and Systems, 2026-11-01; docs/design/v5.3-ab.md
 ## 3.1). One file per line of economy_constants.SPENDING_KEYS:
 ##
-##   {line, sectors: [{id, name, summary, codes: [string],
+##   {line, about?, sectors: [{id, name, summary, codes: [string],
 ##                     quantity: {id, unit, better: "higher" | "lower"},
 ##                     start: {<NATION> | "default": {share, quantity, year, source,
 ##                                                   note?, need_drift_pct_year?,
 ##                                                   need_source?}}}]}
 ##
+## `about` is the line's own text, what it pays for: "" when the file has none.
 ## The facts are Content's (sourced, one row per sector); the tuning is
 ## src/sim/domains_constants.gd's (a sector id the table does not know for its line
 ## is refused: it would move nothing, band A2). A missing directory is no sectors
@@ -43,7 +44,7 @@ static func load_domains(loader, dir: String) -> void:
 
 ## One line's file, validated, with each nation's shares renormalised to exactly
 ## 1.0. Public so tests/test_domains.gd can feed it a bad row without a file on
-## disk. Returns {line, sectors} ({} with errors appended when it refuses).
+## disk. Returns {line, about, sectors} ({} with errors appended when it refuses).
 static func parse_line(loader, parsed: Dictionary, fname: String, errors: Array[String]) -> Dictionary:
 	var line := String(parsed.get("line", ""))
 	if not EK.SPENDING_KEYS.has(line):
@@ -51,6 +52,10 @@ static func parse_line(loader, parsed: Dictionary, fname: String, errors: Array[
 		return {}
 	if fname.get_basename() != line:
 		errors.append("%s: holds line '%s'; one file per line, named after it" % [fname, line])
+		return {}
+	var about = parsed.get("about", "")
+	if typeof(about) != TYPE_STRING:
+		errors.append("%s: 'about' must be a string" % fname)
 		return {}
 	var rows = parsed.get("sectors")
 	if typeof(rows) != TYPE_ARRAY or (rows as Array).size() < 2:
@@ -82,7 +87,7 @@ static func parse_line(loader, parsed: Dictionary, fname: String, errors: Array[
 			return {}
 		for s in sectors:
 			s["start"][nation]["share"] = float(s["start"][nation]["share"]) / total
-	return {"line": line, "sectors": sectors}
+	return {"line": line, "about": about, "sectors": sectors}
 
 
 static func _sector(loader, raw, line: String, where: String, errors: Array[String]) -> Dictionary:
