@@ -246,9 +246,6 @@ func _check_the_offer_is_built_on_the_file(state, ns, loader) -> void:
 		_fail("the file page drew %d Choose buttons; the selected entry's detail carries one" % buttons)
 	if not _text(page).contains(Strings.t("The term's programme")):
 		_fail("the programme file's page lost its title")
-	# T5 (d): the intro keeps its dotted term.
-	if not _walk(page).any(func(n): return n is RichTextLabel and n.is_visible_in_tree() and String(n.text).contains("Delivery is judged")):
-		_fail("the programme file's page lost the intro with its [g=programme] term")
 	var picker = _folder()._picker
 	var last: Button = _walk(page).filter(func(n): return n is Button and n.has_meta("entry")).back()
 	last.pressed.emit()

@@ -209,7 +209,6 @@ func _refresh() -> void:
 	elif _chip == "needs":
 		_group(tr("Needs you"), RosterRows.rows(_state, _loader, "needs", ""), tr("Nobody waits on you this month."))
 		_offices()
-		PanelKit.line(_body, tr("The rest: pick a group above."))
 	elif _chip == "government":
 		_offices()
 		_group(tr("The government's people"), RosterRows.rows(_state, _loader, "government", ""), "")

@@ -246,9 +246,12 @@ func _check_why_these_days(panel, label: String) -> void:
 		return
 	var last: Dictionary = dates[dates.size() - 1]
 	var want := "Click a free day to see %s: any free day until %s." % [who, DateText.date_long(int(last["day"]), int(last["month"]), int(last["year"]))]
-	var line := panel.find_child("ArmedLine", true, false) as Label
-	if line == null or not line.is_visible_in_tree() or line.text != want:
-		_fail("%s: the line over the grid says '%s', not '%s'" % [label, line.text if line != null else "nothing", want])
+	var grid = _main._calendar_panel._grid
+	var said := false
+	for cell in grid._days.get_children():
+		said = said or (cell.tooltip_text as String).contains(want)
+	if not said:
+		_fail("%s: no bookable day says '%s' on its hover" % [label, want])
 
 
 ## The line names the window's last day with its year, and says nothing for no day.

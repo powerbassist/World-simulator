@@ -82,8 +82,6 @@ var _next: Array
 var _due: Array
 ## Next month's strip under the grid.
 var _next_strip: HFlowContainer
-## The armed person's window in words, over the month (armed_line()); hidden when none is.
-var _armed_label: Label
 var _days: GridContainer
 var _later: Button
 ## The person a click on a free day books: {id (the request's, "" for a summons), person_id,
@@ -104,11 +102,6 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_armed_label = Label.new()
-	_armed_label.name = "ArmedLine"  # i18n: ok a node name, found by tests
-	_armed_label.theme_type_variation = UiTheme.WARN_TEXT
-	_armed_label.autowrap_mode = TextServer.AUTOWRAP_WORD
-	add_child(_armed_label)
 	var head := HBoxContainer.new()
 	add_child(head)
 	var back := PanelKit.sized(Button.new())
@@ -297,6 +290,9 @@ func _render() -> void:
 		cell.entries = entries.get(d, [])
 		for e in cell.entries:
 			texts.append(String(e["text"]))
+		# The armed person's window, on the hover of a day that books (no standing line over the grid).
+		if cell.tinted:
+			texts.append(armed_line())
 		for o in offered.get(d, []):
 			# A refused day of the window says why on its hover, as the day list does.
 			var why := BookingWords.of(o["date"])
@@ -314,8 +310,6 @@ func _render() -> void:
 		after += 1
 	_render_furniture(ym)
 	_render_list(entries.get(_selected, []), offered.get(_selected, []))
-	_armed_label.text = armed_line()
-	_armed_label.visible = _armed_label.text != ""
 
 
 ## The appointment just booked: the audience with this person the register did not hold before
@@ -559,6 +553,7 @@ func _render_list(entries: Array, offered: Array) -> void:
 
 ## The armed person's window in words, for the line over the grid: "" when nobody is armed or
 ## no day of it is free (a refused day says why on its own hover).
+## The armed person's window in words, on the hover of a bookable day.
 func armed_line() -> String:
 	if armed.is_empty() or not _armed_dates.any(func(d: Dictionary) -> bool: return bool(d.get("free", false))):
 		return ""

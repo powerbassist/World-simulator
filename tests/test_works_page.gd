@@ -205,12 +205,14 @@ func _check_marks() -> void:
 			_fail("the lane %s, not picked, says how long after the term it opens" % lane.get_meta("works_lane"))
 	if _with_meta("works_legend", _page) == null:
 		_fail("no legend under the lanes")
-	var captions: Array = []
+	var chart = _with_meta("works_bill", _page)
+	var words := String(chart.tooltip_text) if chart != null else ""
+	if not words.contains(_page.tr("Paid until the work opens.")) or not words.contains(_page.tr("Dashed: with the picked work.")) \
+			or chart.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		_fail("the bill's two lines are not read on its hover: '%s'" % words)
 	for l in _page.find_children("*", "Label", true, false):  # i18n: ok a class name
 		if (l as Label).text in [_page.tr("Paid until the work opens."), _page.tr("Dashed: with the picked work.")]:
-			captions.append(l)
-	if captions.size() != 2 or captions[0].theme_type_variation != captions[1].theme_type_variation:
-		_fail("the bill's two captions do not wear one style")
+			_fail("the bill's legend is a standing sentence again")
 	var sub = _with_meta("works_sub", _page)
 	var title = _with_meta("works_title", _page)
 	if sub == null or title == null:

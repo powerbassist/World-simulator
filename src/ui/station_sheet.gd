@@ -36,10 +36,6 @@ func refresh() -> void:
 			var kind = _loader.energy_sources[String(offer.effects["energy"]["source_id"])]
 			kinds.append({"id": String(offer.id), "name": Strings.row_name("energy-sources", kind)})
 		_kinds(kinds, String(action.id))
-		var prompt := tr("Click the map in %s to place the station.") % _loader.nation_name(_state.player_nation_id)
-		if not place.is_empty():
-			prompt = tr("Click elsewhere to move it. The price follows the place.")
-		PanelKit.plain_line(_body, prompt, PanelKit.Tone.PLAIN)
 		if not prices.is_empty():
 			StationTint.legend(_body, prices)
 		_cost(middle)

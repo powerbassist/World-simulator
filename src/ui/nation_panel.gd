@@ -143,7 +143,6 @@ func _show_empty_state() -> void:
 		child.queue_free()
 	for child in _actions.get_children():
 		child.queue_free()
-	PanelKit.line(_body, tr("Click a country on the map to open its file. The coloured ones are the nations the game simulates."), PanelKit.Tone.PLAIN)
 
 
 func mark_dirty() -> void:

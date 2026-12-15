@@ -22,6 +22,7 @@ const ChartSeries = preload("res://src/ui/chart_series.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
 const PartyChip = preload("res://src/ui/party_chip.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const ElectionK = preload("res://src/sim/election_constants.gd")
 const GrowthBlock = preload("res://src/ui/growth_block.gd")
 const EconomySheets = preload("res://src/ui/economy_sheets.gd")
@@ -125,8 +126,8 @@ func _build(state) -> void:
 		SEATS:
 			var ns = state.player()
 			var seated := _seat_parts(ns, _panel.get("_loader"))
-			ChartKit.hemicycle(self, Strings.t("By party; the line is a majority"), seated[0],
-				{"marker": 0.5, "unit": Strings.t(" seats"), "places": 0, "colors": seated[1]})
+			TipOn.put(ChartKit.hemicycle(self, Strings.t("Seats by party"), seated[0],
+				{"marker": 0.5, "unit": Strings.t(" seats"), "places": 0, "colors": seated[1]}), Strings.t("The line is a majority."))
 
 
 ## Holds every plot under PLOT_CAP, the growth sheet's columns too. A maximum size only clamps the node it is on

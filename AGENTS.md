@@ -455,6 +455,8 @@ panel is registered with `_windows.register(id, title, panel)` **before** its
 surface is that one call plus its row in `domains.gd`; a modal is
 `_stack.add(layer, panel, dim, cancel)`.
 
+**No standing sentence explains a screen** (the author, 2026-12-15: "AI slop"). No legend in prose, no "Pick a ... in the list", no repeated "not set here": the drawing says it. A definition is a tooltip (`src/ui/tip_on.gd`, which makes a Label hoverable), a how-to is told once at first use and goes at the first gesture (`src/ui/hint_once.gd`, a key in the settings file, never the save); a text about the thing itself (a tax's paragraph, a refusal, an event) is not concerned. `tests/test_explainers.gd` fails a removed sentence that comes back.
+
 **Glossary terms** (V5.1-c, [docs/design/glossary-tooltips.md](docs/design/glossary-tooltips.md)):
 a writer marks a term as `[g=id]word[/g]` in prose shown through `PanelKit.rich()` -- a
 `TermText` (`src/ui/term_text.gd`), the one place a term is drawn; the ids are

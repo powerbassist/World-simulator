@@ -85,7 +85,7 @@ static func offer_seen(main) -> bool:
 static func build(main, page: Control, picker) -> void:
 	var ns = main._state.player()
 	FileView.build(page, {"id": "", "kind": "other", "micro": "", "title": Strings.t("The term's programme"),
-		"situation": Strings.t("Pick the term's [g=programme]programme[/g]. Delivery is judged when it lands or its deadline passes."),
+		"situation": "",
 		"by_text": "", "by_month": -1, "who": {}, "choices": []}, func(_i: int) -> void: pass)
 	_record(page, ns, main._loader)
 	picker.fill(main._state, offer(main))

@@ -127,8 +127,6 @@ func _refresh() -> void:
 		lede.text = tr_n("%d programme building.", "%d programmes building.", building.size()) % building.size()
 		if not asks.is_empty():
 			lede.text += " " + tr_n("%d question waits for you.", "%d questions wait for you.", asks.size()) % asks.size()
-		if building.any(func(p): return not Lines.is_line(p)):  # a drawn line has no units and no running cost
-			PanelKit.plain_line(words, tr("Every unit voted is built over its months, then open at a running cost for good."), PanelKit.Tone.DIM)
 	if not asks.is_empty():
 		# The one date on the page: amber is for a date to answer by (Building in C).
 		var first_due: int = asks.map(func(c): return _last_month(c)).min()  # the earliest: the one that lapses first

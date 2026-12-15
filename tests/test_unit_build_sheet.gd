@@ -125,11 +125,11 @@ func _process(_delta: float) -> bool:
 		16:
 			# The same count again is a fresh order: it adds, and the sheet prices the whole of it.
 			_check(_mode.count == 2 and not _order_button().disabled and _says("refusal") == "", "the same count again is live: '%s'" % _says("refusal"))
-			_check(_says("in_bill").contains("2 units") and _says("in_bill").ends_with("This order adds to them."),
-				"a reopened sheet says what the bill holds here, and that this order adds: '%s'" % _says("in_bill"))
+			_check(_says("in_bill").contains("2 units"),
+				"a reopened sheet says what the bill holds here: '%s'" % _says("in_bill"))
 			_check_summed(2, 4)
 			_step(1)
-			_check(_says("in_bill").ends_with("This order adds to them."), "a live order says it adds: '%s'" % _says("in_bill"))
+			_check(_says("in_bill").contains("units here"), "a live order says what the bill holds: '%s'" % _says("in_bill"))
 			# Two in the bill and three ordered open five.
 			_check_after(5)
 			_check_summed(3, 5)
@@ -288,7 +288,7 @@ func _check_summed(count: int, whole: int) -> void:
 	var want: Dictionary = UnitPrice.quote(_main._state, _main._state.player(), _main._loader, alone)
 	_check(_mode.count == count and _mode.sheet.priced == whole, "premise: the sheet prices %d: %d / %d" % [whole, _mode.sheet.count, _mode.sheet.priced])
 	_check(float(_mode.sheet.quote["estimate_eur_m"]) == float(want["estimate_eur_m"]), "the quote is the whole order's: %s / %s" % [_mode.sheet.quote["estimate_eur_m"], want["estimate_eur_m"]])
-	_check(_says("covers").contains(str(whole)), "and the sheet says it covers all %d: '%s'" % [whole, _says("covers")])
+	_check(_tip("covers").contains(str(whole)), "and the Cost heading says on hover it covers all %d: '%s'" % [whole, _tip("covers")])
 	# The blocs and the Union line read the whole order too, not this order alone.
 	_check(int(_mode.sheet._programme()["rows"][0]["units"]) == whole, "the sheet's blocs and Union read all %d units" % whole)
 	_check_after(whole)
@@ -499,6 +499,12 @@ func _node(meta: String) -> Node:
 		if node.has_meta(meta) and not node.is_queued_for_deletion():
 			return node
 	return null
+
+
+## A removed standing sentence now rides a tooltip: its host must be hoverable.
+func _tip(meta: String) -> String:
+	var node := _node(meta) as Control
+	return node.tooltip_text if node != null and node.mouse_filter != Control.MOUSE_FILTER_IGNORE else ""
 
 
 func _says(meta: String) -> String:

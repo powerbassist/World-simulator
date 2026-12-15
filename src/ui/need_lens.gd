@@ -122,10 +122,14 @@ static func gap_words(gap: float) -> String:
 	return (Strings.t("%s%% behind the nation") if gap > 0.0 else Strings.t("%s%% ahead of the nation")) % pct
 
 
-## What the map's marks mean, under the list and on the build sheet.
+## What the map's marks mean, under the list and on the build sheet: the short key, its threshold on the hover.
 static func legend_words() -> String:
-	return Strings.t("%s Marked: the regions furthest behind, %d at most, each at least %s%% behind the nation. Striped: a build is under way.") % [
-		BEHIND.strip_edges(), UK.UNIT_REGION_WORST, Num.f(UK.UNIT_REGION_BAND * 100.0, 0)]
+	return Strings.t("%s Marked: furthest behind. Striped: a build is under way.") % BEHIND.strip_edges()
+
+
+static func legend_tip() -> String:
+	return Strings.t("Marked: the regions furthest behind, %d at most, each at least %s%% behind the nation.") % [
+		UK.UNIT_REGION_WORST, Num.f(UK.UNIT_REGION_BAND * 100.0, 0)]
 
 
 ## region id -> {tone, label} for the map's overlay: the banded regions in BAD with their glyph, every

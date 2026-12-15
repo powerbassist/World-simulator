@@ -119,7 +119,6 @@ func price(box: Control, compact := false) -> void:
 	var section := PanelKit.section(box, tr("The price"))
 	var price: Dictionary = _read().effects.get("bloc_offset", {}) if _law != null else _draft.get("price", {})
 	if price.is_empty():
-		PanelKit.line(section, tr("The book prices this bill at no bloc directly."), PanelKit.Tone.DIM)
 		return
 
 	var offended: Array = []
@@ -133,9 +132,7 @@ func price(box: Control, compact := false) -> void:
 			PanelKit.Tone.BAD if landed < 0.0 else PanelKit.Tone.GOOD)
 		if landed < 0.0:
 			offended.append(Labels.bloc(bloc))
-	if not compact and offended.is_empty():
-		PanelKit.line(section, tr("It offends no bloc outright."), PanelKit.Tone.DIM)
-	elif not compact:
+	if not compact and not offended.is_empty():
 		PanelKit.line(section, tr("It offends: %s.") % ", ".join(offended), PanelKit.Tone.PLAIN)
 
 	# The reversal preview is the record of what the player was SHOWN at draft time -- the
@@ -158,9 +155,7 @@ func price(box: Control, compact := false) -> void:
 func polls(box: Control, assembly_text := "") -> void:
 	var section := PanelKit.section(box, tr("The polls"))
 	# A draft has no division to forecast until it reaches the order paper.
-	if _law == null:
-		PanelKit.line(section, tr("Drafting first; when it completes, the bill waits on your Propose in the Legislature."), PanelKit.Tone.DIM)
-	elif assembly_text != "":
+	if _law != null and assembly_text != "":
 		PanelKit.line(section, tr("The Assembly: %s") % assembly_text, PanelKit.Tone.PLAIN)
 
 	# The country's read: what the player has bought, and the tiers they can buy. A bill that

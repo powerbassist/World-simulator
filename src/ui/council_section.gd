@@ -273,7 +273,7 @@ static func _decision_line(body: VBoxContainer, loader, org, pending: Dictionary
 	if rule == CouncilK.DECISION_UNANIMITY:
 		PanelKit.line(body, Strings.t("A [g=treaty]treaty[/g]: one [g=veto]veto[/g] kills it, then %d months to [g=ratification]ratify[/g].") % CouncilK.RATIFY_WINDOW_MONTHS)
 	else:
-		PanelKit.line(body, Strings.t("[g=qualified_majority]Qualified majority[/g]: %d%% of the seats cast; abstaining lowers the bar.") % roundi(BK.PASS_SEAT_FRACTION * 100.0))
+		PanelKit.line(body, Strings.t("[g=qualified_majority]Qualified majority[/g]: %d%% of the seats cast.") % roundi(BK.PASS_SEAT_FRACTION * 100.0))
 
 
 static func _lobbying_line(body: VBoxContainer, loader, pending: Dictionary) -> void:

@@ -4,6 +4,7 @@ extends "res://src/ui/build_sheet.gd"
 ## grammar. It shows what unit_build_mode.gd hands it: the sim's own quote and figures.
 
 const Strings = preload("res://src/ui/strings.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const Num = preload("res://src/ui/num.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const ChartKit = preload("res://src/ui/chart_kit.gd")
@@ -58,9 +59,7 @@ func refresh() -> void:
 	var middle: VBoxContainer = scroll.get_child(0)
 	if type_id != "":
 		_kinds(types, type_id)
-		PanelKit.plain_line(_body, tr("Click another region of %s to move it.") % _loader.nation_name(_state.player_nation_id),
-			PanelKit.Tone.PLAIN)
-		PanelKit.plain_line(_body, NeedLens.legend_words(), PanelKit.Tone.DIM).set_meta("legend", true)
+		TipOn.put(PanelKit.plain_line(_body, NeedLens.legend_words(), PanelKit.Tone.DIM), NeedLens.legend_tip()).set_meta("legend", true)
 		if warning_month >= 0:
 			PanelKit.plain_line(_body, tr("Opened from the warning of %s: among the regions furthest behind.") % DateText.month_long(warning_month),
 				PanelKit.Tone.DIM)
@@ -99,8 +98,6 @@ func _place_block(into: VBoxContainer) -> void:
 	_step_button(stepper, "+", tr("One unit more"), 1, count >= RegisterPanel.COUNT_MAX)
 	if in_bill > 0:
 		var said := tr_n("Already in the finance bill: %d unit here.", "Already in the finance bill: %d units here.", in_bill) % in_bill
-		if why == "":
-			said = "%s %s" % [said, tr("This order adds to them.")]
 		PanelKit.plain_line(into, said, PanelKit.Tone.PLAIN).set_meta("in_bill", true)
 	if has_need:
 		PanelKit.plain_line(into, tr("%s, the nation %s") % [unit_text, Num.f(nation, 2)], PanelKit.Tone.DIM)
@@ -137,10 +134,9 @@ func _row(into: Control, label: String, value: String, words := "") -> Control:
 
 
 func _cost(into: VBoxContainer) -> void:
-	PanelKit.heading(into, tr("Cost"))
+	var head := PanelKit.heading(into, tr("Cost"))
 	if priced > 0:
-		PanelKit.plain_line(into, tr("The price is for all %d units here, the bill's included.") % priced,
-			PanelKit.Tone.DIM).set_meta("covers", true)
+		TipOn.put(head, tr("The price is for all %d units here, the bill's included.") % priced).set_meta("covers", true)
 	var estimate := float(quote["estimate_eur_m"]) / 1000.0
 	var running := float(quote["running_eur_m_year"]) / 1000.0
 	# One money unit for the sheet's sums, the smallest one's, so one school never reads "0.00 bn";
