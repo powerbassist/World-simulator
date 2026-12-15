@@ -130,7 +130,9 @@ static func _row(box: Control, spec: Dictionary, ctx: Dictionary) -> Control:
 	bar.set_meta("row", id)
 	bar.custom_minimum_size = Vector2(0.0, roundf(FinanceLook.ROW_H * size))
 	bar.scale_shared = ctx.get_or_add("scale", {"k": 1.0})
-	bar.name_end = (FinanceLook.PAD + float(FinanceLook.COLUMNS["icon"]) + float(FinanceLook.COLUMNS["name"])) * size
+	bar.name_start = (FinanceLook.PAD + float(FinanceLook.COLUMNS["icon"])) * size
+	bar.name_end = bar.name_start + float(FinanceLook.COLUMNS["name"]) * size
+	bar.figures = FinanceLook.figures_width(settable, size)
 	bar.still = not settable
 	box.add_child(bar)
 	if settable:
@@ -172,7 +174,7 @@ static func _row(box: Control, spec: Dictionary, ctx: Dictionary) -> Control:
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cells.add_child(icon)
 	_name(cells, bar, spec, size, ctx)
-	var who := _cell(cells, "Who", UiTheme.CAPTION, 0.0, HORIZONTAL_ALIGNMENT_LEFT)  # i18n: ok a node name
+	var who := _cell(cells, "Who", UiTheme.CHIP_TEXT, 0.0, HORIZONTAL_ALIGNMENT_LEFT)  # i18n: ok a node name
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.text = Strings.t("At vote") if at_vote else (Strings.t("Creation") if draft.is_created(key) else String(spec["who"]))
 	var parts := {"bar": bar, "channel": channel, "key": key, "bn": spec["bn"], "live": spec["rate"], "spec": spec,
@@ -327,15 +329,20 @@ static func mark_picked(ctx: Dictionary, id: String) -> void:
 			(bar.find_child("RowName", true, false) as Button).theme_type_variation = ControlStyle.ROW_NAME_ON if bar.picked else ControlStyle.ROW_NAME
 
 
-## The one money scale, from the width the rows were given.
+## The one money scale, from the width the rows were given: taken once when the page opens and kept, so no bar moves but
+## the one a draft moves. A width of its own (a resize, the sheet come or gone) takes it again.
 static func rescale(ctx: Dictionary) -> void:
 	var rows := []
 	var width := 0.0
+	var scale: Dictionary = ctx.get("scale", {})
 	for id in ctx.get("rows", {}):
 		var row: Dictionary = ctx["rows"][id]
 		rows.append([row["bn"], row["channel"] != ""])
 		width = maxf(width, (row["bar"] as Control).size.x)
-	(ctx["scale"] as Dictionary)["k"] = FinanceLook.px_per_bn(rows, width, grown(ctx))
+	if width < 1.0 or is_equal_approx(width, float(scale.get("width", 0.0))):
+		return
+	scale["width"] = width
+	scale["k"] = FinanceLook.px_per_bn(rows, width, grown(ctx))
 	for id in ctx.get("rows", {}):
 		(ctx["rows"][id]["bar"] as Control).queue_redraw()
 
@@ -353,8 +360,10 @@ static func moved_bn(parts: Dictionary, ctx: Dictionary, drafted: Dictionary) ->
 	return out
 
 
-## Every figure the draft moves, in place: a rebuild would drop the row the player is dragging.
-static func paint(ctx: Dictionary) -> void:
+## Every figure the draft moves, in place: a rebuild would drop the row the player is dragging. Returns {row id: the bn a
+## year the draft moves it}.
+static func paint(ctx: Dictionary) -> Dictionary:
+	var out := {}
 	var draft: FinanceDraft = ctx["draft"]
 	var tabled: Dictionary = ctx["tabled"]
 	var drafted := {}
@@ -369,6 +378,8 @@ static func paint(ctx: Dictionary) -> void:
 		var channel := String(parts["channel"])
 		var key := String(parts["key"])
 		var moved := moved_bn(parts, ctx, drafted) if channel != "" else 0.0
+		if absf(moved) > 1e-6:
+			out[id] = moved
 		sums[channel == FinanceDraft.SPENDING] += moved
 		var said := absf(moved) >= 0.05
 		(parts["change"] as Label).text = _signed(moved) if said else ""
@@ -397,6 +408,7 @@ static func paint(ctx: Dictionary) -> void:
 				old.free()
 			PanelKit.figure_unit(total, text, true)
 		(head["was"] as Label).text = Strings.t("was %s") % Num.f(float(head["bn"]), 0) if absf(moved) >= 0.05 else ""
+	return out
 
 
 static func rate_text(spec: Dictionary, rate: float) -> String:

@@ -43,6 +43,8 @@ const MEASURES := [["proj_growth", "growth"], ["proj_unemployment", "unemploymen
 var wide := 0.0
 ## The list's page, set by it: the sheet is Books' own, the rail's other tabs never have it.
 var page: Control
+## The page's list: its text is as large as the sheet's.
+var list: Control
 var balance := FinanceBalance.new()
 var _deficit: VBoxContainer
 var _debt: VBoxContainer
@@ -144,7 +146,7 @@ static func width_in(body: float) -> float:
 
 
 ## Asked each time the rail is placed: the sheet in a workspace `body` wide. `dressed` are the parts whose text follows
-## the width. True when the arrangement or the width changed.
+## the width, with the list. True when the arrangement or the width changed.
 func fit(body: float, dressed: Array) -> bool:
 	var want := width_in(body) if page != null and page.is_visible_in_tree() else 0.0
 	var changed := not is_equal_approx(want, wide)
@@ -154,7 +156,7 @@ func fit(body: float, dressed: Array) -> bool:
 	if not is_equal_approx(roomy_at, _roomy_at):
 		_roomy_at = roomy_at
 		var up: Theme = one_class_up() if roomy_at > 0.0 else null
-		for part: Control in dressed:
+		for part: Control in dressed + ([list] if list != null else []):
 			part.theme = up
 		changed = true
 	return changed
@@ -209,7 +211,7 @@ func _difference(id: String, effect: Dictionary) -> String:
 	if effect.is_empty():
 		return ""
 	var value := float(effect[id])
-	var said := Strings.t("no visible effect") if absf(value) < 0.05 else Strings.t("%s pp") % Num.fs(value, 1) + " " + \
+	var said: String = Strings.t("no visible effect") if absf(value) < 0.05 else Strings.t("%s pp") % Num.fs(value, 1) + " " + \
 		{"growth": Strings.t("in year 1"), "unemployment": Strings.t("at most"), "debt": Strings.t("in 2 years")}[id]
 	return "\n" + Strings.t("Against no change: %s") % said
 

@@ -33,9 +33,6 @@ signal drop_pressed(channel: String, key: String)
 const FinanceRead = preload("res://src/sim/finance_read.gd")
 const FinanceBillLaw = preload("res://src/sim/finance_bill_law.gd")
 const Calendar = preload("res://src/sim/calendar.gd")
-const EffectsStrip = preload("res://src/ui/effects_strip.gd")
-const FinanceRows = preload("res://src/ui/finance_rows.gd")
-const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const ChartKit = preload("res://src/ui/chart_kit.gd")
 const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
 const FinanceSteps = preload("res://src/ui/finance_steps.gd")
@@ -51,7 +48,7 @@ const FinanceStrip = preload("res://src/ui/finance_strip.gd")
 const FinancePages = preload("res://src/ui/finance_pages.gd")
 const FinanceLanding = preload("res://src/ui/finance_landing.gd")
 const FinanceFixed = preload("res://src/ui/finance_fixed.gd")
-const FinanceWho = preload("res://src/ui/finance_who.gd")
+const FinanceChanges = preload("res://src/ui/finance_changes.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const Icon = preload("res://src/ui/icon.gd")
 const HOURGLASS := "res://assets/icons/ui/hourglass.svg"
@@ -69,18 +66,13 @@ var _discard: Button
 var _open: Button
 var _review: Button
 var _withdraw: Button
-var _changes: VBoxContainer
+var _changes := FinanceChanges.new()
 var _count: Label
 var _groups: VBoxContainer
 var _fall: VBoxContainer
 var _chart: ChartWaterfall
 var _pct: Label
-## Who each change is for or who pays it (finance_who.gd keeps a line's blocs for the day).
-var _who := FinanceWho.new()
-## The index of the change a remove mark took out, -1 for none: the focus goes to the mark now in its place.
-var _dropped_at := -1
 var _vote_box: VBoxContainer
-var _built_ids := []
 var _vote_key := ""
 var _state
 var _loader
@@ -94,10 +86,18 @@ var _open_seen: Array = []
 ## Open: the column. Folded (the inbox shows): one line under the header (finance_strip.gd), the date tag and the verbs
 ## docked into it.
 var _col: VBoxContainer
+## The sheet the rail draws: as tall as the workspace, or in the fixed sheet as what it holds.
+var _plate := PanelContainer.new()
 var _head: HBoxContainer
 var _verbs: Container
 var _strip: FinanceStrip
 var _verdict: Label
+var _scroll: RowSnap
+var _listed: VBoxContainer
+## The verdict, the day of the vote and the verbs: one line in the fixed sheet where they fit, stacked elsewhere.
+var _foot_row: BoxContainer
+var _when: Label
+var _short := false
 var _landing: FinanceLanding  # where the page's programme would land (Register): a dashed place
 ## What Books adds to the rail where the workspace is wide enough: the picked row, the books, the forecast.
 var fixed := FinanceFixed.new()
@@ -107,14 +107,17 @@ var _unfold_frame := -100
 
 
 func _ready() -> void:
-	theme_type_variation = UiTheme.PLATE
+	theme_type_variation = UiTheme.BARE
+	mouse_filter = Control.MOUSE_FILTER_IGNORE  # under a sheet that hugs, the map is the map's
+	_plate.theme_type_variation = UiTheme.PLATE
+	add_child(_plate)
 	custom_minimum_size.x = WIDTH * UiTheme.text_scale()
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
-	add_child(col)
+	_plate.add_child(col)
 	_col = col
 	_strip = FinanceStrip.new()
-	add_child(_strip)
+	_plate.add_child(_strip)
 	_strip.unfold_pressed.connect(func() -> void: _unfold_frame = Engine.get_process_frames(); unfold_pressed.emit())
 	_strip.hide()
 	var head := HBoxContainer.new()
@@ -144,10 +147,12 @@ func _ready() -> void:
 	var scroll := RowSnap.new()  # at rest it ends between two rows; its focus follows a remove to an x in it
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	col.add_child(scroll)
+	_scroll = scroll
 	var listed := VBoxContainer.new()
 	listed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	listed.add_theme_constant_override("separation", 10)
 	scroll.hold(listed)
+	_listed = listed
 	listed.add_child(fixed)
 	_fall = VBoxContainer.new()
 	listed.add_child(_fall)
@@ -155,16 +160,10 @@ func _ready() -> void:
 	_chart = box.get_meta("chart")
 	_chart.set_meta("rail", "waterfall")
 	_pct = PanelKit.plain_line(_fall, "", PanelKit.Tone.DIM)
-	listed.add_child(fixed.ahead)
-
-	_changes = VBoxContainer.new()
 	listed.add_child(_changes)
-	_count = Label.new()
-	_count.theme_type_variation = UiTheme.MICRO
-	_changes.add_child(_count)
-	_groups = VBoxContainer.new()
-	_groups.add_theme_constant_override("separation", 2)
-	_changes.add_child(_groups)
+	_changes.drop_pressed.connect(drop_pressed.emit)
+	_count = _changes.count
+	_groups = _changes.groups
 	scroll.between(_groups)
 	_landing = FinanceLanding.new()
 	listed.add_child(_landing)
@@ -175,10 +174,22 @@ func _ready() -> void:
 	_vote_box = VBoxContainer.new()
 	col.add_child(_vote_box)
 	# The Assembly's result in words under its bar, with its check or its cross (gate T9 on #443).
+	_foot_row = BoxContainer.new()
+	_foot_row.vertical = true
+	_foot_row.add_theme_constant_override("separation", 10)
+	col.add_child(_foot_row)
+	var result := HBoxContainer.new()
+	result.add_theme_constant_override("separation", 12)
+	result.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_foot_row.add_child(result)
 	_verdict = Label.new()
-	_verdict.autowrap_mode = TextServer.AUTOWRAP_WORD
-	col.add_child(_verdict)
-	var verbs := PanelKit.buttons(col)
+	_verdict.mouse_filter = Control.MOUSE_FILTER_PASS
+	_verdict.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	result.add_child(_verdict)
+	_when = PanelKit.plain_line(result, "", PanelKit.Tone.DIM)
+	_when.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_when.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var verbs := PanelKit.buttons(_foot_row)
 	_verbs = verbs
 	_table = _button(verbs, "Table", Strings.t("Table the bill"), table_pressed, UiTheme.PRIMARY)  # i18n: ok a node name
 	_open = _button(verbs, "OpenBill", Strings.t("Open the bill"), open_pressed)
@@ -207,10 +218,11 @@ func _date_words() -> Label:
 ## and the verbs move with it, so each stays one control. True when it changed. Where Books has room for the fixed sheet
 ## beside its list, inbox or not, it stays open (the page cut to the folded line is the narrow screen's).
 func set_folded(folded: bool) -> bool:
-	var refitted := fixed.fit((get_parent() as Control).size.x, _col)
+	var refitted := fixed.fit((get_parent() as Control).size.x, [_col])
 	folded = folded and not fixed.on()
 	if refitted:
 		custom_minimum_size.x = _width()
+		_plate.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if fixed.on() else Control.SIZE_FILL
 		_stamp = ""
 	if folded == _folded:
 		return false
@@ -253,6 +265,7 @@ func mark_dirty() -> void:
 func _process(_delta: float) -> void:
 	if _state == null or not is_visible_in_tree() or _state.player() == null:
 		return
+	_settle()
 	var ns = _state.player()
 	var stamp := FinanceQueue.stamp(_state, ns, _draft)
 	if not is_equal_approx(custom_minimum_size.x, _width()):
@@ -271,6 +284,25 @@ func _process(_delta: float) -> void:
 		_quiet_if_the_page_leads()
 
 
+## The fixed sheet is as tall as what it holds, up to the workspace, where its middle scrolls; its last line takes the
+## verdict, the day and the verbs side by side where they fit. The rail fills the height and stacks them.
+func _settle() -> void:
+	_scroll.custom_minimum_size.y = 0.0
+	_verbs.custom_minimum_size.x = 0.0
+	_foot_row.vertical = true
+	if not fixed.on():
+		return
+	var room := fixed.wide - _plate.get_theme_stylebox("panel").get_minimum_size().x
+	var verbs := -8.0
+	for verb in _verbs.get_children():
+		verbs += verb.get_combined_minimum_size().x + 8.0 if verb.visible else 0.0
+	if _short and (_verdict.get_parent() as Control).get_combined_minimum_size().x + 16.0 + verbs <= room:
+		_foot_row.vertical = false
+		_verbs.custom_minimum_size.x = verbs
+	var tall := (get_parent() as Control).size.y - get_combined_minimum_size().y
+	_scroll.custom_minimum_size.y = clampf(_listed.get_combined_minimum_size().y, 0.0, maxf(tall, 0.0))
+
+
 ## Written from the draft and the books; called on every draft move and every redraw, so it reads only.
 func refresh(state, loader, draft, price) -> void:
 	var ns = state.player()
@@ -284,16 +316,19 @@ func refresh(state, loader, draft, price) -> void:
 	var waiting: Dictionary = FinanceQueue.waiting(state) if not drafted and tabled == null else {}
 	_text.visible = true
 	_verdict.visible = false
+	_when.visible = false
+	_short = false
+	_head.visible = not fixed.on()
+	_discard.text = Strings.t("Discard") if fixed.on() else Strings.t("Discard all")
+	_review.text = Strings.t("Review") if fixed.on() else Strings.t("Review the bill")
 	_table.visible = drafted or moves > 0
 	_discard.visible = drafted or moves > 0
 	_review.visible = drafted
 	_open.visible = not drafted and (tabled != null or not waiting.is_empty())
 	_withdraw.visible = tabled != null
+	_foot_row.visible = drafted or moves > 0 or _open.visible or _withdraw.visible
 	_changes.visible = drafted
-	_fall.visible = drafted or fixed.on()
-	_pct.visible = drafted and not fixed.on()  # the sheet's deficit plate and the chart's two ends say it
-	if not drafted and fixed.on():
-		FinanceSteps.today(_chart, price.now())
+	_fall.visible = drafted and not fixed.on()  # the sheet's deficit and its list of changes say it
 	_vote_box.visible = false
 	_empty.visible = not drafted and moves == 0 and tabled == null and waiting.is_empty()
 	_date.visible = drafted or tabled != null or not waiting.is_empty()
@@ -302,10 +337,10 @@ func refresh(state, loader, draft, price) -> void:
 		due = Vector2i(int(ns.tabled_bill.get("vote_day", 1)), int(ns.tabled_bill.get("vote_month", 1)))
 	due = _head_for(state, waiting, due)
 	_empty.text = Strings.t("No change yet.")
-	if not drafted and _dropped_at >= 0:
+	if not drafted and _changes.dropped_at >= 0:
 		# The changes went with the last one: the focus goes to a verb still here (Discard all while share moves remain,
 		# pass 2 T8 on #443), never nowhere; a stale index would pull the next draft's focus onto an x.
-		_dropped_at = -1
+		_changes.dropped_at = -1
 		var next: Control = _discard if _discard.visible else (_open if _open.visible else null)
 		if next != null:
 			next.grab_focus()
@@ -333,8 +368,13 @@ func refresh(state, loader, draft, price) -> void:
 	# The same pricing as the document (FinancePrice.whole): the bill the vote decides. On an amendment the money is the
 	# whole bill's, and the sentence says so.
 	var whole: Dictionary = price.whole(loader, draft, refusal != "")
-	_list(ns, draft, price, whole)
-	FinanceSteps.setup(_chart, state, loader, draft, price, whole, refusal != "")
+	_changes.refresh(state, loader, draft, price, fixed.on(), _table)
+	# Sizes under the document's caption for which side each stands on (pass 2 T7 on #468), today to the bill
+	# throughout, the way the caption's arrow reads.
+	_pct.text = _no_break(Strings.t("%s: %s; %s → %s%% of GDP.") % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole),
+		Num.f(absf(float(price.now().get("deficit_pct_gdp", 0.0))), 2), Num.f(absf(float(whole["deficit_after_pct"])), 2)])
+	if not fixed.on():
+		FinanceSteps.setup(_chart, state, loader, draft, price, whole, refusal != "")
 	var text := ""
 	if tabled != null:
 		text = Strings.t("An amendment to the bill before the Assembly: the figures are the whole bill's.")
@@ -343,7 +383,7 @@ func refresh(state, loader, draft, price) -> void:
 		autumn.append(Strings.t("creation of %s") % Strings.row_name("taxes", ns.tax_library[kind]))
 	for kind in draft.abolitions():
 		autumn.append(Strings.t("abolition of %s") % Strings.row_name("taxes", ns.tax_library[kind]))
-	if not autumn.is_empty():
+	if not autumn.is_empty() and not fixed.on():  # the sheet's changes name them
 		text += ("\n" if text != "" else "") + Strings.t("The autumn bill: %s.") % ", ".join(autumn)
 	var verb := Strings.t("Add to the bill") if tabled != null else Strings.t("Table the bill")
 	_table.text = verb if String(queue.get("text", "")) == "" else String(queue["text"])
@@ -357,12 +397,20 @@ func refresh(state, loader, draft, price) -> void:
 	var vote: Dictionary = read["vote"]
 	var verdict := said if refusal != "" else FinanceRefusal.carries_text(vote)
 	var passed := refusal == "" and bool(vote.get("passed", false))
-	if refusal == "":
+	if refusal == "" and fixed.on():
+		_short = true
+		verdict = FinanceRefusal.short_text(vote)
+		_when.text = Strings.t("vote %s") % DateText.day_long(due.x, due.y)
+		_when.visible = true
+		_verdict.tooltip_text = Strings.tn("%d undecided", "%d undecided", int(vote["abstain_seats"])) % int(vote["abstain_seats"])
+	elif refusal == "":
 		_vote(vote)  # the seats are the bar's (its legend prints each count); the verdict says the result in words
 	# A refusal sits where the result would and wears the folded bar's tone (Design R3 on #468): amber beside a verb
 	# that still queues, red under a greyed one.
 	_verdict.text = verdict
-	_verdict.theme_type_variation = UiTheme.GOOD_SMALL if passed else (UiTheme.WARN_TEXT if can_queue else UiTheme.BAD_SMALL)
+	_verdict.autowrap_mode = TextServer.AUTOWRAP_OFF if _short else TextServer.AUTOWRAP_WORD
+	_verdict.size_flags_horizontal = Control.SIZE_FILL if _short else Control.SIZE_EXPAND_FILL
+	_verdict.theme_type_variation = ControlStyle.STRONG if _short else (UiTheme.GOOD_SMALL if passed else (UiTheme.WARN_TEXT if can_queue else UiTheme.BAD_SMALL))
 	_verdict.visible = verdict != ""
 	_strip.say(_title.text, Strings.tn("%d change", "%d changes", draft.count()) % draft.count() + " · " + \
 		Strings.t("%s: %s") % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole)],
@@ -386,89 +434,6 @@ func _width() -> float:
 ## No figure parts from what follows it at a line's end: its unit, or the arrow to the next figure (Design R1 on #468).
 static func _no_break(text: String) -> String:
 	return RegEx.create_from_string("(?<=\\d) (?=\\D)").sub(text, "\u00a0", true)
-
-
-## The change list: rebuilt when the rows change, the figures every refresh (the waterfall is FinanceSteps').
-func _list(ns, draft, price, whole: Dictionary) -> void:
-	var rows: Array = draft.rows()
-	var ids := []
-	for row in rows:
-		ids.append(FinanceRows.row_id(String(row["channel"]), String(row["key"])))
-	var shape := [ids, UiTheme.text_scale()]
-	if shape != _built_ids:
-		_built_ids = shape
-		for child in _groups.get_children():
-			_groups.remove_child(child)
-			child.queue_free()
-		for row in rows:
-			_change(ns, row)
-	_count.text = (Strings.tn("%d change", "%d changes", rows.size()) % rows.size()).to_upper()
-	# A row's money is kept by the price while the books hold (FinancePrice.row_balance_bn).
-	for i in rows.size():
-		var gain: float = price.row_balance_bn(rows[i])
-		var money: Label = _groups.get_child(i).find_child("Money_*", true, false)
-		money.text = EffectsStrip.sum_text(gain)
-		money.theme_type_variation = ControlStyle.STRONG  # a price is neutral with its sign (gate T4 on #443)
-	# Sizes under the document's caption for which side each stands on (pass 2 T7 on #468), today to the bill
-	# throughout, the way the caption's arrow reads.
-	_pct.text = _no_break(Strings.t("%s: %s; %s → %s%% of GDP.") % [FinanceSteps.year_caption(whole), FinanceSteps.sizes_bn(whole),
-		Num.f(absf(float(price.now().get("deficit_pct_gdp", 0.0))), 2), Num.f(absf(float(whole["deficit_after_pct"])), 2)])
-	if _dropped_at >= 0:
-		var marks_now := []
-		for button in _groups.find_children("*", "BaseButton", true, false):  # i18n: ok a class name
-			if button.has_meta("drop") and not button.is_queued_for_deletion():
-				marks_now.append(button)
-		var next: Control = marks_now[mini(_dropped_at, marks_now.size() - 1)] if not marks_now.is_empty() else _table
-		_dropped_at = -1
-		next.grab_focus()
-
-
-## One change: its name, who it is for or who pays, its money a year and its remove mark.
-func _change(ns, row: Dictionary) -> void:
-	var channel := String(row["channel"])
-	var key := String(row["key"])
-	var id := FinanceRows.row_id(channel, key)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 8)
-	line.set_meta("rail", "change")
-	line.set_meta("id", id)
-	_groups.add_child(line)
-	var name := PanelKit.plain_line(line, FinanceRows.change_label(ns, row), PanelKit.Tone.PLAIN)
-	name.autowrap_mode = TextServer.AUTOWRAP_OFF
-	name.custom_minimum_size.x = 110.0 * UiTheme.text_scale()
-	var who := PanelKit.plain_line(line, _who.say(_state, _loader, row), PanelKit.Tone.DIM)
-	who.autowrap_mode = TextServer.AUTOWRAP_WORD  # a second line, never a name cut mid-word
-	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	who.tooltip_text = _who.say(_state, _loader, row, true)
-	who.mouse_filter = Control.MOUSE_FILTER_PASS
-	var money := Label.new()
-	money.name = "Money_" + id.replace(":", "_")  # i18n: ok a node name, found by tests
-	money.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	money.custom_minimum_size.x = 76.0 * UiTheme.text_scale()
-	line.add_child(money)
-	# A LinkButton: no stylebox padding, so it fits the row; its focus box still draws (Godot 4.7 LinkButton: theme style `focus`).
-	var drop := LinkButton.new()
-	drop.underline = LinkButton.UNDERLINE_MODE_NEVER
-	drop.focus_mode = Control.FOCUS_ALL  # reachable by the keyboard, and where the focus goes after a remove
-	drop.text = "×"  # i18n: ok a glyph, its tooltip says it
-	drop.tooltip_text = Strings.t("Take this change out of the draft")
-	drop.custom_minimum_size = Vector2(22.0 * UiTheme.text_scale(), 0.0)
-	drop.set_meta("drop", id)
-	drop.pressed.connect(func() -> void:
-		_dropped_at = _index_of(id)
-		drop_pressed.emit(channel, key))
-	line.add_child(drop)
-
-
-## The place of change `id` among the remove marks on screen, in reading order.
-func _index_of(id: String) -> int:
-	var i := 0
-	for button in _groups.find_children("*", "BaseButton", true, false):  # i18n: ok a class name
-		if button.has_meta("drop"):
-			if String(button.get_meta("drop")) == id:
-				return i
-			i += 1
-	return -1
 
 
 ## How the Assembly would divide on the draft now, as the sheet draws it; redrawn only when the seats move.

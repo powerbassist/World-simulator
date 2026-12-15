@@ -6,13 +6,11 @@ extends RefCounted
 ## programme, public works, a regional fund, a plant rescue, the energy fleet. A budget that quietly widened its deficit
 ## for a reason nothing on screen names is the unnamed-reason failure these lines exist to prevent (docs/scenario-model.md).
 ##
-## Under "Other revenue" and "Other spending" there is one line while they are shut, counting the parts that are not zero
-## ("1 part", the names on its hover); a press opens each part with its figure. A part at zero is never listed, so a game that has
-## never used the verb behind it shows nothing of it.
+## "Other revenue" and "Other spending" list them when picked. A part at zero is never listed, so a game that has never
+## used the verb behind it shows nothing of it.
 
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Strings = preload("res://src/ui/strings.gd")
-const UiTheme = preload("res://src/ui/ui_theme.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## [snapshot key, name] per side, in the order the Budget printed them.
@@ -50,28 +48,8 @@ static func _parts(snapshot: Dictionary, table: Array, gdp: float) -> Array:
 	return out
 
 
-## The parts under their header: a shut line naming them, or each with its figure once opened (`id` is the group's key in
-## ctx["open_groups"], `ctx["toggle"]` flips it, as the revenue groups' folded kinds do).
-static func build(box: Control, parts: Array, id: String, ctx: Dictionary) -> void:
-	if parts.is_empty():
-		return
-	var gap := MarginContainer.new()
-	gap.add_theme_constant_override("margin_left", 18)
-	if (ctx["open_groups"] as Dictionary).has(id):
-		var lines := VBoxContainer.new()
-		for part in parts:
-			var text := Strings.t("of which %s: %s") % [Strings.t(String(part["part"])), EffectsStrip.sum_text(float(part["bn"]), 2 if absf(float(part["bn"])) < 1.0 else 1)]
-			PanelKit.plain_line(lines, text, PanelKit.Tone.DIM)
-		gap.add_child(lines)
-	else:
-		var button := Button.new()
-		button.theme_type_variation = UiTheme.GHOST  # a fold: a ghost with its chevron (g3-spec "Borderless toggle")
-		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		button.name = "OfWhich"  # i18n: ok a node name, found by tests
-		# Two words and a count, not the names: the page's prose is held at its ceiling, and the names are the hover.
-		button.text = Strings.tn("%d part", "%d parts", parts.size()) % parts.size() + "  ▸"  # i18n: ok a glyph
-		button.tooltip_text = Strings.t("of which: %s") % ", ".join(parts.map(func(p: Dictionary) -> String: return Strings.t(String(p["part"]))))
-		button.pressed.connect((ctx["toggle"] as Callable).bind(id))
-		gap.add_child(button)
-	box.add_child(gap)
+## The parts, one a line, each with its figure.
+static func build(box: Control, parts: Array) -> void:
+	for part in parts:
+		var text := Strings.t("of which %s: %s") % [Strings.t(String(part["part"])), EffectsStrip.sum_text(float(part["bn"]), 2 if absf(float(part["bn"])) < 1.0 else 1)]
+		PanelKit.plain_line(box, text, PanelKit.Tone.DIM)

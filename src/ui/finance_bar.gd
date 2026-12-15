@@ -24,8 +24,11 @@ var picked := false:
 		queue_redraw()
 ## A row no rate sets: dimmer, with no edge and no grip.
 var still := false
-## Where the row's name ends: a fill that stops under it loses its edge, so no line runs through a word.
+## Where the row's name starts and ends: a fill that stops under it loses its edge, so no line runs through a word.
+var name_start := 0.0
 var name_end := 0.0
+## What the row's figures take at its right: a fill that would run under them stops there, its end cut.
+var figures := 0.0
 var _over := false
 var _pressed := false
 
@@ -48,7 +51,12 @@ func lock() -> void:
 
 
 func x_of(rate: float) -> float:
-	return clampf(rate * _per_unit * float(scale_shared["k"]), 0.0, size.x)
+	return clampf(rate * _per_unit * float(scale_shared["k"]), 0.0, size.x - figures)
+
+
+## The row holds more than it can draw: its figures say the rest.
+func is_cut() -> bool:
+	return _at() * _per_unit * float(scale_shared["k"]) > size.x - figures + 0.5
 
 
 ## The first press picks the row and moves nothing; a picked row's press is the slider's own.
@@ -75,13 +83,17 @@ func _draw() -> void:
 	var base := maxf(live, LEAST)
 	if still:
 		_piece(0.0, fill, Color(_color, 0.15), Color(_color, 0.15), true)
-	elif fill > 24.0 and fill < name_end:
-		_piece(0.0, fill, Color(_color, 0.34), Color(_color, 0.22), true)
+	elif fill < name_end:
+		# Under the glyph's own width it fades out: an end there would read as an empty box (Design, 2026-12-16).
+		var short := fill < name_start
+		_piece(0.0, fill, Color(_color, 0.5 if short else 0.34), Color(_color, 0.06 if short else 0.22), true)
 	else:
 		_piece(0.0, fill, Color(_color, 0.16), Color(_color, 0.46), true)
 		draw_rect(Rect2(fill - 2.0, 0.0, 2.0, size.y), _color)
 	if at > live + 0.5:
 		_piece(base, at, _color, _color, false)
+		if is_cut():
+			_cut(at)
 	elif at < live - 0.5:
 		_dashed(Rect2(fill, 0.5, live - fill, size.y - 1.0), Color(_color, 0.7))
 	if picked or has_focus():
@@ -97,6 +109,12 @@ func _draw() -> void:
 		_rounded(grip, UiTheme.TEXT, 3)
 
 
+## Two slanted gaps through a fill's end: the bar goes on past what is drawn.
+func _cut(at: float) -> void:
+	for back in [7.0, 14.0]:
+		draw_line(Vector2(at - back - 3.0, size.y), Vector2(at - back + 3.0, 0.0), UiTheme.SHEET, 3.0, true)
+
+
 func _rounded(rect: Rect2, color: Color, radius: int) -> void:
 	var box := StyleBoxFlat.new()
 	box.bg_color = color
@@ -109,7 +127,10 @@ func _rounded(rect: Rect2, color: Color, radius: int) -> void:
 func _piece(from: float, to: float, left: Color, right: Color, starts: bool) -> void:
 	if to - from < 1.0:
 		return
-	var r := minf(FinanceLook.RADIUS, (to - from) * 0.5)
+	if to - from < 4.0:  # too thin to round
+		draw_rect(Rect2(from, 0.0, to - from, size.y), left)
+		return
+	var r := minf(FinanceLook.RADIUS, (to - from) * 0.5 - 0.5)
 	var points := PackedVector2Array()
 	var corners := [[Vector2(to - r, r), -PI * 0.5], [Vector2(to - r, size.y - r), 0.0]]
 	if starts:

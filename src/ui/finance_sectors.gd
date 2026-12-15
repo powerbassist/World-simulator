@@ -35,6 +35,7 @@ const ResultTone = preload("res://src/ui/result_tone.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const FinanceLook = preload("res://src/ui/finance_look.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const FinanceUnits = preload("res://src/ui/finance_units.gd")
 const FinanceLever = preload("res://src/ui/finance_lever.gd")
@@ -154,7 +155,7 @@ func _sector_row(dns, sector: Dictionary, share: float, warned: bool) -> void:
 	bar.custom_minimum_size.x = FinanceRows.BAR_MIN * 0.5 * UiTheme.text_scale()
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(bar)
-	bar.setup(1.0, 100.0, 100.0 * share, FinanceRows.line_color(_line))
+	bar.setup(1.0, 100.0, 100.0 * share, FinanceLook.SPENDING)
 	bar.step = 0.0  # the share as it is: a slider's step of 1 would round it
 	bar.max_value = 100.0
 	bar.value = 100.0 * share

@@ -25,6 +25,12 @@ static func carries_text(vote: Dictionary) -> String:
 		else ("✗ " + Strings.t("It falls: %d for, %d against.") % counts)
 
 
+## The same in the fixed sheet, beside the day of the vote.
+static func short_text(vote: Dictionary) -> String:
+	var counts := [int(vote["yes_seats"]), int(vote["no_seats"])]
+	return (Strings.t("Carries, %d to %d") if bool(vote.get("passed", false)) else Strings.t("Falls, %d to %d")) % counts
+
+
 ## The refusal in words, for a page with no queue verb: another bill in the slot is said as it is.
 static func reason(flag: String) -> String:
 	if flag == "already_tabled":
