@@ -1,5 +1,6 @@
 {
   "line": "infrastructure",
+  "about": "Roads, railways, ports, power grids and broadband are built and kept up with this line. Firms and commuters meet the results first, as faster trips and steadier supply. Spending held above its starting level raises the economy's long-run growth a little, and spending below it lowers it.",
   "sectors": [
     {
       "id": "transport",
