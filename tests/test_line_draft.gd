@@ -38,6 +38,8 @@ func _init() -> void:
 	_test_a_city_drafts_from_home_land()
 	_test_undo_puts_a_move_back()
 	_test_the_row_is_tabled()
+	_test_the_way_back_is_the_same_line()
+	_test_two_cities_in_one_cell_are_no_line()
 	_finish()
 
 
@@ -255,6 +257,35 @@ func _test_the_row_is_tabled() -> void:
 	var answer: Dictionary = FinanceBill.table(draft.state(), _loader, {FinanceRows.UNITS: [draft.row()]})
 	_check(bool(answer.get("tabled", false)), "the finance bill takes the line: %s" % answer)
 	_check((draft.ns().tabled_bill["finance"][FinanceRows.UNITS] as Array).size() == 1, "one row")
+
+
+## Lyon - Grenoble, then Grenoble - Lyon: the search traces the same cells, so the bill holds
+## one row.
+func _test_the_way_back_is_the_same_line() -> void:
+	var draft = _draft()
+	draft.add_city(_city("Lyon"))
+	draft.add_city(_city("Grenoble"))
+	_trace(draft)
+	var back = LineDraft.new(_loader, draft.state(), _grid)
+	back.add_city(_city("Grenoble"))
+	back.add_city(_city("Lyon"))
+	_trace(back)
+	_check(draft.row()["path"] != back.row()["path"], "premise: the two paths run opposite ways")
+	for d in [draft, back]:
+		FinanceBill.table(draft.state(), _loader, {FinanceRows.UNITS: [d.row()]})
+	_check((draft.ns().tabled_bill["finance"][FinanceRows.UNITS] as Array).size() == 1, "the way back is the same line")
+
+
+## Warsaw and Srodmiescie share a cell of the grid: no track between them, no line.
+func _test_two_cities_in_one_cell_are_no_line() -> void:
+	var state = GameState.new_game(_loader, "POL")
+	var draft = LineDraft.new(_loader, state, _grid)
+	draft.add_city("PL91_warsaw")
+	draft.add_city("PL91_srodmiescie")
+	_trace(draft)
+	_check((draft.row().get("path", []) as Array).size() == 2, "premise: the two cities share a cell")
+	var answer: Dictionary = FinanceBill.table(state, _loader, {FinanceRows.UNITS: [draft.row()]})
+	_check(String(answer.get("reason", "")) == Lines.NO_LENGTH, "a line of no length is refused, and says why: %s" % answer)
 
 
 func _finish() -> void:
