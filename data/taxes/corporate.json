@@ -2,6 +2,7 @@
   "id": "corporate",
   "name": "Corporate tax",
   "summary": "A tax on the profits of companies.",
+  "about": "Companies pay a share of their yearly profit, after costs are taken off. Losses are not taxed, and wages and sales are untouched. The firm pays the state, but the cost can reach shareholders, staff and customers. Profits can move abroad when the rate climbs.",
   "rate_meaning": "statutory rate on company profits",
   "unit": "%",
   "group": "companies_finance",

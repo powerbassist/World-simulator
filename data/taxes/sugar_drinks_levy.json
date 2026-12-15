@@ -2,6 +2,7 @@
   "id": "sugar_drinks_levy",
   "name": "Sugar drinks levy",
   "summary": "A levy on sweetened soft drinks, rising with their sugar content.",
+  "about": "Soft drinks pay per litre, with a higher charge for more sugar. Plain water, milk and unsweetened drinks are left out. Bottlers pay it and pass it on at the shelf, so regular buyers of fizzy drinks, often workers and students, feel it most.",
   "rate_meaning": "EUR per litre, top sugar band",
   "unit": "EUR/l",
   "group": "consumption",

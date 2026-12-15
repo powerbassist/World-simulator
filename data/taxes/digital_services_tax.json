@@ -2,6 +2,7 @@
   "id": "digital_services_tax",
   "name": "Digital services tax",
   "summary": "A tax on what the largest digital platforms earn in the country.",
+  "about": "The biggest online platforms, such as search, advertising and marketplaces, pay a small share of the revenue they earn from users in the country. Profit is not the base, and small firms fall under the threshold. The platforms pay it, and business customers may be charged more.",
   "rate_meaning": "% of in-scope revenue",
   "unit": "%",
   "group": "companies_finance",

@@ -2,6 +2,7 @@
   "id": "windfall_tax",
   "name": "Windfall tax",
   "summary": "A levy on the excess profits of energy producers when prices spike.",
+  "about": "When energy prices spike, producers can earn far more than usual. This levy takes a share of the profit above a normal level, and ordinary profit is left alone. The energy companies pay it, and it matters most in years of high prices.",
   "rate_meaning": "% of excess profit",
   "unit": "%",
   "group": "companies_finance",
