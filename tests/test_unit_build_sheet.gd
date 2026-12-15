@@ -287,6 +287,8 @@ func _check_summed(count: int, whole: int) -> void:
 	_check(_mode.count == count and _mode.sheet.priced == whole, "premise: the sheet prices %d: %d / %d" % [whole, _mode.sheet.count, _mode.sheet.priced])
 	_check(float(_mode.sheet.quote["estimate_eur_m"]) == float(want["estimate_eur_m"]), "the quote is the whole order's: %s / %s" % [_mode.sheet.quote["estimate_eur_m"], want["estimate_eur_m"]])
 	_check(_says("covers").contains(str(whole)), "and the sheet says it covers all %d: '%s'" % [whole, _says("covers")])
+	# The blocs and the Union line read the whole order too, not this order alone.
+	_check(int(_mode.sheet._programme()["rows"][0]["units"]) == whole, "the sheet's blocs and Union read all %d units" % whole)
 	_check_after(whole)
 
 
@@ -305,6 +307,16 @@ func _check_other_places(kept: Dictionary) -> void:
 	_check(bool(FinanceBill.table(_main._state, _main._loader, {FinanceRows.UNITS: [two]}).get("tabled", false)), "premise: a row over two regions is tabled")
 	_mode.open_units(type, _home)
 	_check(_mode.sheet.priced == 0 and _node("covers") == null, "a row over two regions is not summed into: %s" % _mode.sheet.priced)
+	var alone1: Dictionary = UnitPrice.quote(_main._state, ns, _main._loader, {"type": type, "op": UK.OP_BUILD, "rows": [{"region": _home, "units": 1}]})
+	_check(float(_mode.sheet.quote["estimate_eur_m"]) == float(alone1["estimate_eur_m"]), "QA2 two-region: quote is the order alone: %s / %s" % [_mode.sheet.quote["estimate_eur_m"], alone1["estimate_eur_m"]])
+	ns.tabled_bill = {}
+	var oth := {"type": type, "op": UK.OP_BUILD, "rows": [{"region": _other, "units": 3}]}
+	_check(bool(FinanceBill.table(_main._state, _main._loader, {FinanceRows.UNITS: [oth]}).get("tabled", false)), "premise: other region tabled")
+	_mode.open_units(type, _home)
+	_check(_mode.sheet.priced == 0 and float(_mode.sheet.quote["estimate_eur_m"]) == float(alone1["estimate_eur_m"]), "QA2 other region held: quote alone: %s / %s priced %s" % [_mode.sheet.quote["estimate_eur_m"], alone1["estimate_eur_m"], _mode.sheet.priced])
+	ns.tabled_bill = {}
+	FinanceBill.table(_main._state, _main._loader, {FinanceRows.UNITS: [two]})
+	_mode.open_units(type, _home)
 	_order_button().pressed.emit()
 	var rows: Array = ns.tabled_bill["finance"][FinanceRows.UNITS]
 	_check(rows.size() == 2 and rows[0]["rows"].size() == 2 and rows[1]["rows"] == [{"region": _home, "units": 1}],
