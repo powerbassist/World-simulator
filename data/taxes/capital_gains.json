@@ -7,9 +7,12 @@
   "unit": "%",
   "group": "wealth_property",
   "who_pays": [
+    "workers",
     "pensioners",
     "urban",
-    "business"
+    "rural",
+    "business",
+    "students"
   ],
   "base_share": 0.02,
   "erosion": 0.75,

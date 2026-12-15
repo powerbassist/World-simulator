@@ -7,7 +7,9 @@
   "unit": "%",
   "group": "wealth_property",
   "who_pays": [
+    "workers",
     "pensioners",
+    "urban",
     "rural",
     "business"
   ],
