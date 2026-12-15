@@ -2,7 +2,7 @@
   "id": "high_income_surcharge",
   "name": "High-income surcharge",
   "summary": "Extra points of tax on the very highest incomes.",
-  "about": "Once a person's income passes a high threshold, extra points of tax apply to the part above it. Everyone below the line pays nothing more. It is collected through the ordinary income tax, so only a small group of top earners, mostly urban, feels it.",
+  "about": "Once a person's income passes a high threshold, extra points of tax apply to the part above it. Everyone below the line pays nothing more. It is collected through the ordinary income tax, so only a small group of top earners, mostly urban, ever pays it.",
   "rate_meaning": "points added on incomes above the threshold",
   "unit": "pt",
   "group": "income",
