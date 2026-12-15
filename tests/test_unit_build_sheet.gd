@@ -12,6 +12,7 @@ const NeedLens = preload("res://src/ui/need_lens.gd")
 const Num = preload("res://src/ui/num.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
+const UnitBuild = preload("res://src/sim/unit_build.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 
@@ -132,6 +133,7 @@ func _process(_delta: float) -> bool:
 			# Two in the bill and three ordered open five.
 			_check_after(5)
 			_check_summed(3, 5)
+			_check_under_way()
 			# The tag reads the region under the pointer: its own bill units and this order's.
 			for at in [["Paris", _other, 3], ["Lyon", _home, 5]]:
 				_hover("FRA", at[0])
@@ -290,6 +292,22 @@ func _check_summed(count: int, whole: int) -> void:
 	# The blocs and the Union line read the whole order too, not this order alone.
 	_check(int(_mode.sheet._programme()["rows"][0]["units"]) == whole, "the sheet's blocs and Union read all %d units" % whole)
 	_check_after(whole)
+
+
+## Two units already BUILDING here count like the bill's two: the figure once it opens does not fall when the bill
+## passes and its programme goes to building, and the tag reads the same figure as the sheet.
+func _check_under_way() -> void:
+	var ns = _main._state.player()
+	var bill: Dictionary = ns.tabled_bill
+	ns.tabled_bill = {}
+	UnitBuild.open(_main._state, ns, _main._loader, {"type": _mode.type_id, "op": UK.OP_BUILD, "rows": [{"region": _home, "units": 2}]})
+	_mode._refresh()
+	_check_after(_mode.count + 2)
+	_hover("FRA", "Lyon")
+	_check(_mode.layer.tag_text().has(_once_open(_home, _mode.count + 2)), "the tag counts the builds under way: %s" % [_mode.layer.tag_text()])
+	ns.unit_programmes.pop_back()
+	ns.tabled_bill = bill
+	_mode._refresh()
 
 
 ## A held row over two regions is not this place: the order is a second row, priced alone. An
