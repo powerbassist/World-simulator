@@ -53,6 +53,7 @@ func _run() -> void:
 	await _check_every_lever()
 	await _check_one_draft()
 	_check_no_standing_sentence()
+	await _check_the_narrowest()
 	await _check_the_go()
 	await _check_the_autumn()
 	await _check_no_room()
@@ -168,6 +169,26 @@ func _check_no_row_moves() -> void:
 	await _frames(2)
 	if not last.button_pressed or _named("Box") == null:
 		_fail("a second press on the picked row let it go")
+
+
+## On a 1080 screen the sheet is its narrowest: no row's controls may widen it, or the list beside it would shift.
+func _check_the_narrowest() -> void:
+	await _at(1920, 1080)
+	var rail: Control = _panel.rail()
+	for scale in [1.0, 0.9]:
+		UiTheme.set_text_scale(scale)
+		_host.theme = UiTheme.build()
+		await _frames(12)
+		for id: String in _ids():
+			_panel._on_open(id)
+			await _frames(4)
+			if absf(rail.size.x - _fixed.wide) > 1.0:
+				_fail("at 1080, text %d, %s widens the sheet to %.0f px, past %.0f" % [roundi(scale * 100), id, rail.size.x, _fixed.wide])
+	UiTheme.set_text_scale(1.0)
+	_host.theme = UiTheme.build()
+	_panel._open_id = ""
+	_panel.mark_dirty()
+	await _at(2560, 1440)
 
 
 ## Every control the row's editor had, on the sheet: the exact box and a slider that writes the draft, the brackets, the

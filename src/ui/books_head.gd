@@ -14,6 +14,7 @@ const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const ChartMonths = preload("res://src/ui/chart_months.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
 
 ## A measure: the forecast's key, what the effect calls it, whether rising is good, and the widest range it shows
 ## (value, decimals).
@@ -24,6 +25,8 @@ const MEASURES := [
 ]
 const WAITING := "…"
 const GAP := 8
+## A forecast figure in the sheet is a list figure, not a head one: its tones a class under the head's.
+const IN_LIST := {UiTheme.FIGURE: UiTheme.LEAD, UiTheme.FIGURE_GOOD: ControlStyle.VERDICT_GOOD, UiTheme.FIGURE_ALERT: ControlStyle.VERDICT_BAD}
 
 ## The right group's title; the autumn's note takes its line, cut, the rest on its hover.
 var title: Label
@@ -113,6 +116,9 @@ func place(books: Control, ahead: Control) -> void:
 		var row: Container = parts["row"]
 		var words: Container = parts["text"]
 		(parts["plate"] as Control).theme_type_variation = UiTheme.BARE if _placed else UiTheme.TILE_PANEL
+		for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+			PanelKit.tile_body(parts["plate"]).add_theme_constant_override(side, 0 if _placed else PanelKit.TILE_PAD)
+		words.size_flags_vertical = Control.SIZE_SHRINK_CENTER if _placed else Control.SIZE_FILL
 		(parts["cap"] as Control).reparent(row if _placed else words, false)
 		row.move_child(words, -1 if _placed else 0)
 		if _placed:
@@ -123,6 +129,7 @@ func place(books: Control, ahead: Control) -> void:
 		(parts["cap"] as Label).uppercase = not _placed
 		(parts["cap"] as Control).custom_minimum_size.x = 0.0
 		for label: Label in [parts["figure"], parts["sub"]]:
+			label.visible = true
 			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _placed else HORIZONTAL_ALIGNMENT_LEFT
 
 
@@ -171,7 +178,7 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 	for measure in MEASURES:
 		_measure(ns, measure, changes > 0, rows, bounds, effect, updating, births > 0 and births >= changes)
 	if _placed:
-		_align()
+		_align()  # after every word is written
 		_dress(deficit)
 		_dress(debt)
 
@@ -183,6 +190,7 @@ func _align() -> void:
 		for id in tiles:
 			var cell: Control = tiles[id][part]
 			cell.custom_minimum_size.x = 0.0
+			(tiles[id]["figure"] as Control).custom_minimum_size.y = 0.0
 			widest = maxf(widest, cell.get_combined_minimum_size().x)
 		for id in tiles:
 			(tiles[id][part] as Control).custom_minimum_size.x = widest
@@ -276,7 +284,8 @@ func _measure(ns, measure: Dictionary, drafted: bool, rows: Dictionary, bounds: 
 			tone = UiTheme.FIGURE_GOOD if (value > 0.0) == bool(measure["up"]) else UiTheme.FIGURE_ALERT
 		sub.text = qualifier
 		months.setup(effect["series"][id], measure["up"], hover)
-	figure.theme_type_variation = tone
+	sub.visible = not _placed or sub.text != " "  # the head keeps the line's height, the sheet's row does not need it
+	figure.theme_type_variation = IN_LIST.get(tone, tone) if _placed else tone
 	cap.text = _name(id, drafted) + (Forecast.UPDATING if updating else "")
 	for chart: Control in [today, months]:
 		chart.custom_minimum_size.x = ChartMonths.MIN_W * UiTheme.text_scale() + widest - column

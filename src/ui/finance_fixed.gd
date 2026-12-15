@@ -18,7 +18,7 @@ const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 
 ## Widths at text 100. The sheet takes what the list leaves over LIST_ROOM, between LEAST and MOST; it does not fit
 ## where the list beside the narrowest sheet would keep less than LIST_MIN (its one table, read whole).
-const LEAST := 470.0
+const LEAST := 640.0  # what a spending line's sectors need: a row picked never widens the sheet, or the list would shift
 const MOST := 775.0
 const LIST_ROOM := 1124.0
 const LIST_MIN := 900.0
@@ -130,7 +130,7 @@ static func one_class_up() -> Theme:
 		"OptionButton": ["font_size"], "RichTextLabel": ["normal_font_size", "bold_font_size"]}  # i18n: ok class names
 	for type in plain:
 		for item in plain[type]:
-			if not base.has_font_size(item, type) or not base.get_font_size_list(type).has(item):
+			if not base.get_font_size_list(type).has(item):
 				out.set_font_size(item, type, int(classes[roundi(UiTheme.SIZE_BASE * UiTheme.text_scale())]))
 	for type in base.get_type_list():
 		if base.get_type_variation_base(type) != &"":

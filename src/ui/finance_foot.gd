@@ -57,7 +57,7 @@ const HOURGLASS := "res://assets/icons/ui/hourglass.svg"
 
 ## The rail's width at text 100: the waterfall's name column (a change and its figures, "Health, 11.0 → 12.5"), a bar
 ## that still reads at its shortest step, and its figure; with the sheet's margins.
-const WIDTH := FinanceFixed.LEAST
+const WIDTH := 470.0
 
 var _title: Label
 var _date: PanelContainer
@@ -290,7 +290,7 @@ func refresh(state, loader, draft, price) -> void:
 	_withdraw.visible = tabled != null
 	_changes.visible = drafted
 	_fall.visible = drafted or fixed.on()
-	_pct.visible = drafted
+	_pct.visible = drafted and not fixed.on()  # the sheet's deficit plate and the chart's two ends say it
 	if not drafted and fixed.on():
 		FinanceSteps.today(_chart, price.now())
 	_vote_box.visible = false

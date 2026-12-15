@@ -59,7 +59,7 @@ static func today(chart: ChartWaterfall, now: Dictionary) -> void:
 	chart.setup({"label": Strings.t("Revenue"), "value": revenue, "figure": EffectsStrip.whole_text(revenue)},
 		[{"label": Strings.t("Borrowed") if spending > revenue else Strings.t("Left over"), "value": spending - revenue, "keep": true}],
 		{"label": Strings.t("Spending"), "value": spending, "figure": EffectsStrip.whole_text(spending)},
-		{"label_w": LABEL_W, "worse_up": true, "step_text": EffectsStrip.sum_text, "zero_under": EffectsStrip.SUM_ZERO_BN})
+		{"label_w": LABEL_W, "step_text": EffectsStrip.whole_text, "zero_under": INF})  # no tone: the game holds no line that borrowing crosses
 
 
 ## The document's balance (chart_balance.gd): today, what each side of the bill moves, the balance with the bill.
