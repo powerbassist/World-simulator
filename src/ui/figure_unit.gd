@@ -26,8 +26,8 @@ var _unit: Label
 var _inset: MarginContainer
 
 
-## `big` is a head figure (FIGURE); otherwise a row's.
-func setup(text: String, big := false) -> void:
+## `big` is a head figure (FIGURE); otherwise a row's. `variation` names another class for the figure (a page's DISPLAY).
+func setup(text: String, big := false, variation := "") -> void:
 	var parts := split(text)
 	add_theme_constant_override("separation", 0)
 	if parts[0] != "":
@@ -37,7 +37,7 @@ func setup(text: String, big := false) -> void:
 		before.size_flags_vertical = Control.SIZE_SHRINK_END
 		add_child(before)
 	_number = Label.new()
-	_number.theme_type_variation = UiTheme.FIGURE if big else ControlStyle.STRONG
+	_number.theme_type_variation = variation if variation != "" else (UiTheme.FIGURE if big else ControlStyle.STRONG)
 	_number.text = String(parts[1]).replace("-", "\u2212")
 	_number.size_flags_vertical = Control.SIZE_SHRINK_END
 	add_child(_number)

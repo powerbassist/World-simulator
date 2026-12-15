@@ -1,0 +1,134 @@
+extends "res://src/ui/finance_lever.gd"
+
+## A row of the Finances list: the row IS the bar (the author's pick, 2026-12-15). It fills from the row's left edge, its
+## length the row's money a year on the one scale the whole list shares (`scale`, finance_look.gd px_per_bn), under the
+## words the row carries. A draft adds a brighter piece after it or leaves the part it cuts dashed; the picked row wears a
+## light outline and a white grip at its fill's end. A press picks the row; once picked, a drag moves its rate in small
+## steps, as the sheet's slider does (fine_slider.gd). An HSlider still, so the arrows are the engine's.
+
+const ControlStyle = preload("res://src/ui/control_style.gd")
+const FinanceLook = preload("res://src/ui/finance_look.gd")
+
+const GRIP := Vector2(6.0, 6.0)  # its width, and what the row keeps over and under it
+const GROUND := Color(1, 1, 1, 0.022)
+const GROUND_OVER := Color(1, 1, 1, 0.05)
+const OUTLINE := Color(1, 1, 1, 0.55)
+const LEAST := 3.0
+
+## {"k": px for a billion a year}: one dictionary for the list, written when the list is laid out.
+var scale_shared := {"k": 1.0}
+var picked := false:
+	set(value):
+		picked = value
+		mouse_default_cursor_shape = Control.CURSOR_HSIZE if picked and can_drag() else Control.CURSOR_POINTING_HAND
+		queue_redraw()
+## A row no rate sets: dimmer, with no edge and no grip.
+var still := false
+## Where the row's name ends: a fill that stops under it loses its edge, so no line runs through a word.
+var name_end := 0.0
+var _over := false
+var _pressed := false
+
+
+func _init() -> void:
+	super()
+	size_flags_vertical = Control.SIZE_FILL
+	mouse_entered.connect(func() -> void: _over = true; queue_redraw())
+	mouse_exited.connect(func() -> void: _over = false; queue_redraw())
+
+
+func setup(per_unit: float, scale_bn: float, live: float, color: Color) -> void:
+	super(per_unit, scale_bn, live, color)
+	picked = picked  # the cursor, after the base set its own
+
+
+func lock() -> void:
+	super()
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+func x_of(rate: float) -> float:
+	return clampf(rate * _per_unit * float(scale_shared["k"]), 0.0, size.x)
+
+
+## The first press picks the row and moves nothing; a picked row's press is the slider's own.
+func _gui_input(event: InputEvent) -> void:
+	if picked and can_drag():
+		super(event)
+		return
+	var button := event as InputEventMouseButton
+	if button != null and button.button_index == MOUSE_BUTTON_LEFT:
+		accept_event()
+		if _pressed and not button.pressed and Rect2(Vector2.ZERO, size).has_point(button.position):
+			clicked.emit()
+		_pressed = button.pressed
+	elif event.is_action_pressed("ui_accept"):
+		accept_event()
+		clicked.emit()
+
+
+func _draw() -> void:
+	_piece(0.0, size.x, GROUND_OVER if picked or _over else GROUND, GROUND_OVER if picked or _over else GROUND, true)
+	var live := x_of(_live)
+	var at := x_of(_at())
+	var fill := maxf(minf(live, at), LEAST)
+	var base := maxf(live, LEAST)
+	if still:
+		_piece(0.0, fill, Color(_color, 0.15), Color(_color, 0.15), true)
+	elif fill > 24.0 and fill < name_end:
+		_piece(0.0, fill, Color(_color, 0.34), Color(_color, 0.22), true)
+	else:
+		_piece(0.0, fill, Color(_color, 0.16), Color(_color, 0.46), true)
+		draw_rect(Rect2(fill - 2.0, 0.0, 2.0, size.y), _color)
+	if at > live + 0.5:
+		_piece(base, at, _color, _color, false)
+	elif at < live - 0.5:
+		_dashed(Rect2(fill, 0.5, live - fill, size.y - 1.0), Color(_color, 0.7))
+	if picked or has_focus():
+		var ring := StyleBoxFlat.new()
+		ring.draw_center = false
+		ring.set_corner_radius_all(int(FinanceLook.RADIUS))
+		ring.set_border_width_all(2)
+		ring.border_color = UiTheme.accent() if has_focus() else OUTLINE
+		draw_style_box(ring, Rect2(Vector2.ZERO, size))
+	if picked and can_drag():
+		var grip := Rect2(clampf(at - GRIP.x * 0.5 - 1.0, 0.0, size.x - GRIP.x), GRIP.y, GRIP.x, size.y - 2.0 * GRIP.y)
+		_rounded(grip.grow(4.0), Color(0, 0, 0, 0.35), 5)
+		_rounded(grip, UiTheme.TEXT, 3)
+
+
+func _rounded(rect: Rect2, color: Color, radius: int) -> void:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(radius)
+	draw_style_box(box, rect)
+
+
+## A piece of the row from `from` to `to`, one colour running into the other; rounded at its right, at its left too when
+## it starts the row.
+func _piece(from: float, to: float, left: Color, right: Color, starts: bool) -> void:
+	if to - from < 1.0:
+		return
+	var r := minf(FinanceLook.RADIUS, (to - from) * 0.5)
+	var points := PackedVector2Array()
+	var corners := [[Vector2(to - r, r), -PI * 0.5], [Vector2(to - r, size.y - r), 0.0]]
+	if starts:
+		corners.append_array([[Vector2(from + r, size.y - r), PI * 0.5], [Vector2(from + r, r), PI]])
+	for corner in corners:
+		for i in 5:
+			points.append(corner[0] + Vector2.from_angle(float(corner[1]) + PI * 0.125 * i) * r)
+	if not starts:
+		points.append_array([Vector2(from, size.y), Vector2(from, 0.0)])
+	var colors := PackedColorArray()
+	for point in points:
+		colors.append(left.lerp(right, (point.x - from) / (to - from)))
+	draw_polygon(points, colors)
+
+
+func _dashed(rect: Rect2, color: Color) -> void:
+	if rect.size.x < 1.0:
+		return
+	var far := rect.end.x - 0.5
+	draw_dashed_line(rect.position, Vector2(far, rect.position.y), color, 1.0, 3.0)
+	draw_dashed_line(Vector2(far, rect.position.y), Vector2(far, rect.end.y), color, 1.0, 3.0)
+	draw_dashed_line(Vector2(far, rect.end.y), Vector2(rect.position.x, rect.end.y), color, 1.0, 3.0)
