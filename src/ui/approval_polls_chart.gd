@@ -108,7 +108,7 @@ func draw_marks() -> void:
 	var grid := span.x
 	while grid <= span.y + 0.5:
 		var y := _y(grid, span)
-		draw_line(Vector2(scaled(LEFT), y), Vector2(size.x - scaled(RIGHT), y), UiTheme.LINE, 1.0)
+		draw_line(Vector2(scaled(LEFT), y), Vector2(size.x - scaled(RIGHT), y), UiTheme.LINE, -1.0)
 		text(Vector2(0.0, y + font_px() * 0.35), "%.0f" % grid, UiTheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, scaled(LEFT - 8.0))
 		grid += GRID_PTS
 	for i in _months.size():

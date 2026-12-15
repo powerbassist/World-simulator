@@ -65,7 +65,7 @@ class Track extends Control:
 		var at := domain.x
 		while at <= domain.y + 0.01:
 			var x := x_of(at)
-			draw_line(Vector2(x, y - 3.0 * s), Vector2(x, y + 3.0 * s), UiTheme.CHART_QUIET, 1.0)
+			draw_line(Vector2(x, y - 3.0 * s), Vector2(x, y + 3.0 * s), UiTheme.CHART_QUIET, -1.0)
 			var text := "%d" % roundi(at)
 			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 			draw_string(font, Vector2(clampf(x - width * 0.5, 0.0, size.x - width), 40.0 * s), text,
@@ -126,7 +126,7 @@ class Trace extends Control:
 		var plot := Rect2(DOT, DOT, size.x - DOT * 2.0, size.y - DOT * 2.0)
 		var span := domain.y - domain.x
 		var zero := plot.position.y + plot.size.y * (1.0 - clampf(-domain.x / span, 0.0, 1.0))
-		draw_dashed_line(Vector2(plot.position.x, zero), Vector2(plot.end.x, zero), UiTheme.CHART_QUIET, 1.0, 3.0)
+		draw_dashed_line(Vector2(plot.position.x, zero), Vector2(plot.end.x, zero), UiTheme.CHART_QUIET, -1.0, 3.0)
 		if values.is_empty():
 			return
 		var inside := PackedFloat64Array()
