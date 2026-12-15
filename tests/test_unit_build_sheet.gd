@@ -305,6 +305,17 @@ func _check_under_way() -> void:
 	_check_after(_mode.count + 2)
 	_hover("FRA", "Lyon")
 	_check(_mode.layer.tag_text().has(_once_open(_home, _mode.count + 2)), "the tag counts the builds under way: %s" % [_mode.layer.tag_text()])
+	# QA: a build under way in ANOTHER region, and a CLOSURE under way here, count for nothing here.
+	ns.unit_programmes.pop_back()
+	UnitBuild.open(_main._state, ns, _main._loader, {"type": _mode.type_id, "op": UK.OP_BUILD, "rows": [{"region": _other, "units": 2}]})
+	_mode._refresh()
+	_check_after(_mode.count)
+	ns.unit_programmes.pop_back()
+	var cap := float(Units.unit_capacity(_main._loader, _main._state.player_nation_id, _mode.type_id))
+	var closing := UnitBuild.open(_main._state, ns, _main._loader, {"type": _mode.type_id, "op": UK.OP_DEMOLISH, "rows": [{"region": _home, "capacity": cap}]})
+	_check(closing.get("op") == UK.OP_DEMOLISH, "QA premise: a closure under way: %s" % [closing.get("op")])
+	_mode._refresh()
+	_check_after(_mode.count)
 	ns.unit_programmes.pop_back()
 	ns.tabled_bill = bill
 	_mode._refresh()
