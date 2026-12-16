@@ -112,7 +112,10 @@ func _process(_delta: float) -> bool:
 		38:
 			_check_the_slot_opens_the_bill()
 			_press_withdraw()
-		41:
+		43:
+			if _main.get_viewport().gui_get_focus_owner() != _law_row(_kept_row):
+				_fail("Withdraw took the keyboard off the law it was on: %s" % _main.get_viewport().gui_get_focus_owner())
+		44:
 			_finish()
 			return true
 	return false
@@ -140,7 +143,23 @@ func _check_the_slot_opens_the_bill() -> void:
 	_key(KEY_ESCAPE)
 	if _at_vote().visible or not _main._windows.is_open("legislature"):
 		_fail("Escape on the bill did not return to Parliament")
+	for line in _panel()._laws._rows.get_children():
+		if line.has_meta("pick"):
+			_kept_row = String(line.get_meta("law_id"))
+			break
+	_law_row(_kept_row).grab_focus()
 	_paper().places[0].opened.emit()
+
+
+## The law the keyboard is on when the bill opens.
+var _kept_row := ""
+
+
+func _law_row(id: String) -> Button:
+	for line in _panel()._laws._rows.get_children():
+		if String(line.get_meta("law_id", "")) == id:
+			return line.get_meta("pick")
+	return null
 
 
 func _press_withdraw() -> void:

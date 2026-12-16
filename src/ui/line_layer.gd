@@ -121,10 +121,10 @@ func city_under(at: Vector2) -> String:
 	var near := INF
 	for city in _map._cities:
 		var away := _screen(city["lonlat"]).distance_to(at)
-		if away < near and away <= maxf(RING_REACH, MapCities.radius_of(city) + _map.MARKER_HIT_PAD):
+		# Another nation's city wears no ring: it answers for its own mark alone, never for a click on a ring beside it.
+		if away < near and away <= maxf(RING_REACH if bool(city["own"]) else 0.0, MapCities.radius_of(city) + _map.MARKER_HIT_PAD):
 			hit = city
 			near = away
-	# Another nation's city wears no ring: it is neither taken nor taken for a neighbour of this nation's.
 	if hit.is_empty() or not bool(hit["own"]):
 		return String(hit.get("city_id", ""))
 	var spot := _screen(hit["lonlat"])

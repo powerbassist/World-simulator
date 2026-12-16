@@ -158,12 +158,19 @@ func _process(_delta: float) -> bool:
 			var bill: Control = _main._stack.find_child("SheetAtVote", true, false)
 			if not bill.is_visible_in_tree() or not _main._windows.is_open("finances"):
 				_fail("Open the bill, pressed on the Finances tab, did not open the bill over it")
-			_main._stack.cancel()
-			if bill.visible or not _main._windows.is_open("finances"):
-				_fail("Escape on the bill did not return to the Finances tab")
-			# From the keyboard: Withdraw leaves it on a control of the page, never on nothing.
+			# Escape and Close give the keyboard back to the button that opened the document.
 			var door: Button = _main._windows.content("finances").primary_action()
-			door.grab_focus()
+			for way in ["Escape", "Close"]:
+				bill.hide()
+				door.grab_focus()
+				door.pressed.emit()
+				if way == "Escape":
+					_main._stack.cancel()
+				else:
+					(bill.find_child("SheetClose", true, false) as Button).pressed.emit()
+				if bill.visible or not _main._windows.is_open("finances") or _main.get_viewport().gui_get_focus_owner() != door:
+					_fail("%s on the bill did not return to the Finances tab's button: %s" % [way, _main.get_viewport().gui_get_focus_owner()])
+			# Withdraw leaves it on a control of the page, never on nothing.
 			door.pressed.emit()
 			(bill.find_child("SheetWithdraw", true, false) as Button).pressed.emit()
 		69:

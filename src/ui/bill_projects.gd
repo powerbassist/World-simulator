@@ -12,7 +12,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const Units = preload("res://src/sim/units.gd")
 const UnitsK = preload("res://src/sim/units_constants.gd")
 
-## A unit order names this many regions, then counts them.
+## A unit order names its regions up to this many, then says how many ("By population" can reach them all).
 const REGIONS_NAMED := 2
 
 

@@ -27,8 +27,6 @@ const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## How many projects a list names before it counts the rest; one left over is named, never counted.
 const FELL_NAMED := 3
-## A programme names its regions up to this many, then says how many ("By population" can reach them all).
-const REGIONS_NAMED := 2
 
 ## main's instance id -> {law_id, card}: the card the tabling pushed, which the
 ## division's verdict is set on in place (one card follows the bill). A static

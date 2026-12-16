@@ -398,6 +398,15 @@ func _check_a_cluster_takes_its_capital() -> void:
 	_main._map_view.set_zoom_for_test(24.0)
 	_hover("FRA", "Argenteuil")
 	_check(_lines.layer.tag_text() == ["Start at Argenteuil"], "zoomed in, the suburb is its own: %s" % [_lines.layer.tag_text()])
+	# A click on an own ring's edge is that city's, though a foreign mark beside it, which wears no ring, is nearer.
+	var map = _main._map_view
+	var kept: Array = map._cities
+	var at := Vector2(600, 400)
+	map._cities = [{"city_id": "own", "lonlat": map._screen_to_lonlat(at), "population": 100000, "own": true},
+		{"city_id": "abroad", "lonlat": map._screen_to_lonlat(at + Vector2(12.0, 0.0)), "population": 100000, "own": false}]
+	_check(_lines.layer.city_under(at + Vector2(6.5, 0.0)) == "own", "an own ring's edge beside a foreign city reads '%s'" % _lines.layer.city_under(at + Vector2(6.5, 0.0)))
+	_check(_lines.layer.city_under(at + Vector2(11.0, 0.0)) == "abroad", "the foreign mark itself still answers: '%s'" % _lines.layer.city_under(at + Vector2(11.0, 0.0)))
+	map._cities = kept
 	_lines.close()
 
 

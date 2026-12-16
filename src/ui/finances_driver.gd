@@ -33,16 +33,9 @@ static func register(main) -> void:
 	at_vote.name = "SheetAtVote"  # i18n: ok a node name, found by tests
 	at_vote.close_pressed.connect(at_vote.hide)
 	at_vote.withdraw_pressed.connect(func() -> void:
-		at_vote.hide()
+		at_vote.hide()  # the stack gives the keyboard back to what held it under the document
 		panel.rail().withdraw_pressed.emit()  # the page's one withdrawal: its card, its baseline
-		# A keyboard's player is back on the rail's "Open the bill", which the next paint hides: on to the books.
-		var held: Control = main.get_viewport().gui_get_focus_owner()
-		if held == null or not panel.rail().is_ancestor_of(held):
-			return
-		held.release_focus()
-		for frame in 2:
-			await main.get_tree().process_frame
-		panel._focus_the_books())
+		_keep_the_keyboard(main, panel))
 	var open_bill := _open_at_vote.bind(main, at_vote)
 	main._law_panel.finance_bill_opened.connect(open_bill)
 	# A queued bill has no vote yet: its door stays the order paper.
@@ -72,6 +65,31 @@ static func _stage(main, sheet: FinanceSheet, cancel: Callable) -> void:
 		else:
 			main._holds.release("finance")
 		main._hud.clock_cluster.refresh(main._clock, HoldReason.line(main)))
+
+
+## The withdrawal repaints the page under the document, and a hidden or freed control loses the keyboard (class_control:
+## "nodes lose focus ... if you hide the node in focus"). The rail's "Open the bill" goes, so the books take it; a law
+## of Parliament's list is built again, so its new row does.
+static func _keep_the_keyboard(main, panel: FinancesPanel) -> void:
+	var view: Viewport = main.get_viewport()
+	var held := view.gui_get_focus_owner() as Button
+	if held == null:
+		return
+	var on_rail: bool = panel.rail().is_ancestor_of(held)
+	var said := held.text
+	if on_rail:
+		held.release_focus()
+	for frame in 2:
+		await main.get_tree().process_frame
+	if view.gui_get_focus_owner() != null:
+		return
+	if on_rail:
+		panel._focus_the_books()
+		return
+	for button: Button in main._law_panel.find_children("*", "Button", true, false):  # i18n: ok a class name
+		if button.text == said and button.is_visible_in_tree():
+			button.grab_focus()
+			return
 
 
 ## The bill before the Assembly on the same document, over whichever tab the player pressed it from: closing it leaves
