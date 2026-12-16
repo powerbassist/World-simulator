@@ -299,6 +299,7 @@ tests=(
   tests/test_month_close_pause.gd
   tests/test_effect_baselines.gd
   tests/test_inbox_stays.gd
+  tests/test_tooltip_clicks.gd
   tests/test_real_click.gd
   tests/test_request_lane.gd
   tests/test_result_tone_lint.gd

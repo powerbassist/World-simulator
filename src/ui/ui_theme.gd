@@ -431,7 +431,7 @@ static func _panels(theme: Theme) -> void:
 	for side in [SIDE_TOP, SIDE_BOTTOM]:
 		popover.set_content_margin(side, 10)
 	_variation(theme, POPOVER_PANEL, popover)
-	theme.set_stylebox("panel", "TooltipPanel", popover)  # i18n: ok
+	ControlStyle.tooltip(theme, popover)
 	theme.set_color("font_color", "TooltipLabel", TEXT)  # i18n: ok
 
 	# A glass PANE of the chrome: the tint over the blurred map (frost.gd draws the blur
