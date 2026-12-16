@@ -540,23 +540,36 @@ func _check_enter_lets_go() -> void:
 func _check_a_month_turns_under_a_left_focus() -> void:
 	var autumn := int(_loader.nations["FRA"].finance_autumn_month)
 	var month: int = _state.month
-	for place: String in ["_slider", "_box"]:
+	for at: Array in [["tax_rates_pct:vat", "_slider"], ["tax_rates_pct:vat", "_box"], ["tax_rates_pct:income", "_brackets"], ["spending_pct_gdp:health", "share"]]:
+		var place: String = at[1]
 		_state.month = autumn - 1
-		_panel._on_open(FinanceRows.row_id(FinanceDraft.TAX, "vat"))
+		_panel._on_open(at[0])
 		_panel.mark_dirty()
 		await _frames(6)
 		if _named("AbolishTax") != null:
 			_fail("premise: September offers to abolish a tax")
-		(_panel._editor.get(place) as Control).grab_focus()
+		_part(place).grab_focus()
 		_state.month = autumn
 		_panel.mark_dirty()
 		await _frames(6)
 		var put := _panel._table.find_child("NewTax", true, false) as BaseButton
-		if _named("AbolishTax") == null or put == null or put.disabled:
+		if (place != "share" and _named("AbolishTax") == null) or put == null or put.disabled:
 			_fail("with %s left focused the page stays on September" % place)
-		if root.gui_get_focus_owner() != _panel._editor._slider:
+		# Back on the same control: on another one the next arrow or digit would change another figure.
+		if root.gui_get_focus_owner() != _part(place):
 			_fail("the keyboard's place (%s) is not found again: %s" % [place, root.gui_get_focus_owner()])
+		if place == "_box":
+			for figure in "22":
+				_type(figure)
+			_key(KEY_ENTER)
+			if not is_equal_approx(_panel._draft.value(FinanceDraft.TAX, "vat"), 22.0):
+				_fail("a rate typed in the box after the month turned is lost: %s" % _panel._draft.value(FinanceDraft.TAX, "vat"))
+			_panel._on_discard()
 		root.gui_release_focus()
+		await _frames(4)
+	_panel._on_open("tax_rates_pct:vat")
+	_panel.mark_dirty()
+	await _frames(6)
 	var lever = _panel._editor._slider
 	var box: LineEdit = _panel._editor._box
 	for hand: String in ["a drag", "a figure half typed"]:
@@ -582,6 +595,21 @@ func _check_a_month_turns_under_a_left_focus() -> void:
 	_state.month = month
 	_panel.mark_dirty()
 	await _frames(4)
+
+
+## The editor's control by its member, or the sectors' share slider under it.
+func _part(part: String) -> Control:
+	if part != "share":
+		return _panel._editor.get(part)
+	return _panel._editor._tile.find_children("*", "HSlider", true, false).filter(func(bar) -> bool: return bar.has_meta(&"amount"))[0]
+
+
+func _type(figure: String) -> void:
+	var key := InputEventKey.new()
+	key.unicode = figure.unicode_at(0)
+	key.keycode = key.unicode
+	key.pressed = true
+	root.push_input(key, true)
 
 
 func _mouse(on: Control, down: bool) -> void:

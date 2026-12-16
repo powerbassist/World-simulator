@@ -222,7 +222,7 @@ func _dragging() -> bool:
 
 
 func _refresh(ns) -> void:
-	var place = null if _focus_wanted else FinancePlace.of(_ctx, get_viewport().gui_get_focus_owner() if is_inside_tree() else null, _focus_in_editor())
+	var place = null if _focus_wanted else FinancePlace.of(_ctx, get_viewport().gui_get_focus_owner() if is_inside_tree() else null, _editor)
 	for box in [_revenue_box, _spending_box]:
 		for child in box.get_children():
 			box.remove_child(child)
