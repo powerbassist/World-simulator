@@ -6,3 +6,4 @@ Added: A New tax button in Finances lists every tax you could create, with what 
 Removed: The explanatory sentences on the finance bill's cards.
 Changed: While the inbox is open on a smaller screen, Finances shows the deficit, the debt, the balance and the two-year forecast in one low sheet over the list instead of five boxes.
 Changed: The card for a bill you table now says the day of the vote.
+Fixed: When your draft turns a deficit into a surplus, or the other way round, Finances says which of the two the earlier figure was.

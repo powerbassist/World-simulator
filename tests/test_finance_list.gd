@@ -17,6 +17,7 @@ const FinanceBooks = preload("res://src/ui/finance_books.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const FinanceAutumn = preload("res://src/ui/finance_autumn.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
+const FinanceUnits = preload("res://src/ui/finance_units.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const WindowManager = preload("res://src/ui/window_manager.gd")
@@ -59,6 +60,9 @@ func _run() -> void:
 		_check_one_scale("%d wide" % size.x)
 	await _at(Vector2i(1920, 1080))
 	await _check_a_drag()
+	await _check_a_drag_holds_the_page()
+	await _check_the_index_words()
+	await _check_other_words_and_sizes()
 	await _check_the_end_is_the_amount()
 	await _check_a_raise_under_words()
 	await _check_the_hint()
@@ -146,7 +150,8 @@ func _check_the_rows(at: String) -> void:
 		if row["channel"] == "" and (bar.can_drag() or bar.find_child("RowName", true, false).modulate.a >= 1.0):
 			_fail("%s: %s, which no rate sets, can be dragged or is as bright as the others" % [at, id])
 	for head in _panel._ctx["heads"]:
-		if not String(head["total"].get_meta("shown", "")).ends_with("bn\u00a0€"):
+		var shown := String(head["total"].get_meta("shown", ""))
+		if not (shown.contains("€") if TranslationServer.pseudolocalization_enabled else shown.ends_with("bn\u00a0€")):
 			_fail("%s: a section's head reads '%s'" % [at, head["total"].get_meta("shown", "")])
 
 
@@ -201,6 +206,108 @@ func _check_a_drag() -> void:
 		_fail("with a tax raised the two heads say %s" % [said])
 	_panel._on_discard()
 	await _frames(6)
+
+
+## A bar in the hand keeps the page as it is: a new day and a tax newly in force wait for its release, the scale too, and
+## the rate drafted on the way is kept. The new tax, bigger than any row, then takes the scale again.
+func _check_a_drag_holds_the_page() -> void:
+	_panel._on_open(VAT)
+	await _frames(3)
+	var bar = _bar(VAT)
+	var k: float = _panel._scale["k"]
+	_press(bar, 90.0, false)
+	await _frames(2)
+	var rate: float = _panel._draft.value(FinanceDraft.TAX, "vat")
+	if not bar.is_dragging() or not _panel._draft.is_moved(FinanceDraft.TAX, "vat"):
+		_fail("premise: the bar is not in the hand (%s) or drafts nothing" % bar.is_dragging())
+	var ns = _state.player()
+	var born := FinanceRows.row_id(FinanceDraft.TAX, "carbon_tax")
+	var library: Dictionary = ns.tax_library
+	ns.tax_library = library.duplicate(true)
+	ns.tax_library["carbon_tax"]["base_share"] = float(library["carbon_tax"]["base_share"]) * 100.0
+	ns.tax_rates_pct["carbon_tax"] = float(ns.tax_library["carbon_tax"]["rate_range_pct"][1])
+	_panel.mark_dirty()
+	await _frames(6)
+	if not is_instance_valid(bar) or _bar(VAT) != bar or not bar.is_dragging() or _panel._ctx["rows"].has(born):
+		_fail("the books were rebuilt under the bar in the hand")
+		return
+	if not is_equal_approx(_panel._scale["k"], k) or not is_equal_approx(_panel._draft.value(FinanceDraft.TAX, "vat"), rate):
+		_fail("under the hand the scale went from %s to %s, the rate from %s to %s" % [k, _panel._scale["k"], rate, _panel._draft.value(FinanceDraft.TAX, "vat")])
+	_let_go(bar)
+	await _frames(6)
+	if not _panel._ctx["rows"].has(born) or not is_equal_approx(_panel._draft.value(FinanceDraft.TAX, "vat"), rate):
+		_fail("let go, the books are not rebuilt (a row for the new tax: %s) or the rate moved to %s" % [_panel._ctx["rows"].has(born), _panel._draft.value(FinanceDraft.TAX, "vat")])
+		return
+	_panel._on_discard()
+	await _frames(6)
+	if float(_row(born)["bn"]) < float(_row("spending_pct_gdp:pensions")["bn"]) * 1.2:
+		_fail("premise: the new tax brings %.0f bn, less than the list's largest rows" % _row(born)["bn"])
+	if not _panel._scale["k"] < k * 0.95:
+		_fail("a new largest row leaves the scale at %s, was %s" % [_panel._scale["k"], k])
+	_check_one_scale("a new largest tax")
+	ns.tax_rates_pct.erase("carbon_tax")
+	ns.tax_library = library
+	_panel.mark_dirty()
+	await _frames(6)
+	if not is_equal_approx(_panel._scale["k"], k):
+		_fail("the new tax gone again, the scale is %s, was %s" % [_panel._scale["k"], k])
+
+
+## An index reads before its number, on the row, in the change and in the step's price (the parent's rule on the author's
+## Books comment); a percentage's change says its sign once.
+func _check_the_index_words() -> void:
+	var ns = _state.player()
+	var id := FinanceRows.row_id(FinanceDraft.TAX, "tobacco_duty")
+	for pair in [[100.0, "index\u00a0100"], [105.0, "index\u00a0105"]]:
+		_panel._draft.set_value(FinanceDraft.TAX, "tobacco_duty", pair[0])
+		_panel._on_moved()
+		await _frames(3)
+		if _row(id)["rate"].text != pair[1]:
+			_fail("the row's index reads '%s', wanted '%s'" % [_row(id)["rate"].text, pair[1]])
+	_panel._on_discard()
+	for pair in [["tobacco_duty", 100.0, 105.0, "index\u00a0100 → 105"], ["vat", 20.0, 21.0, "20 → 21%"]]:
+		var said := FinanceRows.change_figures(ns, {"channel": FinanceDraft.TAX, "key": pair[0], "live": pair[1], "draft": pair[2]})
+		if said != pair[3]:
+			_fail("the change of %s reads '%s', wanted '%s'" % [pair[0], said, pair[3]])
+	if FinanceUnits.moving("100", "105", "index") != "from index\u00a0100 to 105":
+		_fail("an index moving reads '%s'" % FinanceUnits.moving("100", "105", "index"))
+	_panel._on_open(id)
+	await _frames(6)
+	if not String(_panel._editor._one_step).begins_with("+index\u00a010:"):
+		_fail("an index's step reads '%s'" % _panel._editor._one_step)
+	# The word stands before the box the index is typed in.
+	var beside: Node = _panel._editor._rate.get_child(0)
+	var words: Array = beside.find_children("*", "Label", true, false).map(func(label: Label) -> String: return label.text)
+	if words != ["index"]:
+		_fail("beside the typed index stands %s, wanted 'index'" % [words])
+
+
+## The rows' figures stay whole, on their columns and inside the page at the smaller text size and in a language a third
+## longer, with the sheet and without it.
+func _check_other_words_and_sizes() -> void:
+	ProjectSettings.set_setting("internationalization/pseudolocalization/expansion_ratio", 0.35)
+	for pseudo in [false, true]:
+		TranslationServer.pseudolocalization_enabled = pseudo
+		TranslationServer.reload_pseudolocalization()
+		for scale in [0.9, 1.0]:
+			UiTheme.set_text_scale(scale)
+			_host.theme = UiTheme.build()
+			for wide in [2560, 1920, 1500]:
+				var at := "%d wide, text %d%s" % [wide, roundi(scale * 100), ", pseudo" if pseudo else ""]
+				await _at(Vector2i(wide, 1440 if wide == 2560 else 1080))
+				await _rebuild()
+				_check_the_rows(at)
+				_check_one_scale(at)
+				var page: Rect2 = _panel._table.get_global_rect()
+				var first: Rect2 = _bar(HEALTH).get_global_rect()
+				if first.end.x > page.end.x + 0.5 or first.position.x < page.position.x - 0.5:
+					_fail("%s: the rows at %s leave the list at %s" % [at, first, page])
+	if not (_row(HEALTH)["spec"]["name"] as String).begins_with("["):
+		_fail("premise: the rows are still English under the pseudo-locale")
+	TranslationServer.pseudolocalization_enabled = false
+	TranslationServer.reload_pseudolocalization()
+	await _at(Vector2i(1920, 1080))
+	await _rebuild()
 
 
 ## A drafted row ends where its amount says, by every family and both ways: what the tax brings at the new rate, with
@@ -445,8 +552,8 @@ func _check_every_tax() -> void:
 		_fail("%d rows and %d folded for %d taxes" % [taxes.size(), folded, ns.tax_library.size()])
 
 
-## A press on a row's fill, `px` of travel, a release, through the row's own input.
-func _press(bar, px: float) -> void:
+## A press on a row's fill, `px` of travel, a release (or none, `let_go` false), through the row's own input.
+func _press(bar, px: float, let_go := true) -> void:
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
@@ -458,10 +565,15 @@ func _press(bar, px: float) -> void:
 	motion.position = press.position + Vector2(px, 0.0)
 	motion.global_position = press.global_position + Vector2(px, 0.0)
 	bar._gui_input(motion)
-	var release := press.duplicate() as InputEventMouseButton
-	release.pressed = false
-	release.position = motion.position
-	release.global_position = motion.global_position
+	if let_go:
+		_let_go(bar, motion.position)
+
+
+func _let_go(bar, at := Vector2(1.0, 1.0)) -> void:
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.position = at
+	release.global_position = bar.global_position + at
 	bar._gui_input(release)
 
 

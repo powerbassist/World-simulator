@@ -94,13 +94,20 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 	var after := float(priced.get("deficit_after_bn", now))
 	var share := absf(float(priced.get("deficit_after_pct", book["deficit_pct"])))
 	var under: String = Strings.t("%s of GDP") % (Strings.t("%s%%") % Num.f(share, 1))
+	# Across zero the figure before names its side, or "Surplus 5, was 10" reads as a surplus of 10.
+	var crossed: String = (Strings.t("surplus was %s") if now < 0.0 else Strings.t("deficit was %s")) % Num.f(absf(now), 0) + " · "
+	var same: String = Strings.t("was %s") % Num.f(absf(now), 0) + " · "
 	if Num.f(after, 0) != Num.f(now, 0):
-		under = Strings.t("was %s") % Num.f(absf(now), 0) + " · " + under
+		under = (crossed if (after < 0.0) != (now < 0.0) else same) + under
 	_write(deficit, Strings.t("Surplus, a year") if after < 0.0 else Strings.t("Deficit, a year"), EffectsStrip.whole_text(after), under)
 	# The place of the longest line a draft writes there, so the debt beside it never steps aside for one.
 	var under_label := deficit.get_child(2) as Label
-	deficit.custom_minimum_size.x = under_label.get_theme_font("font").get_string_size(Strings.t("was %s") % Num.f(absf(now), 0) + " · " + \
-		Strings.t("%s of GDP") % (Strings.t("%s%%") % Num.f(88.8 if share >= 9.95 else 8.8, 1)), HORIZONTAL_ALIGNMENT_LEFT, -1, under_label.get_theme_font_size("font_size")).x
+	var font := under_label.get_theme_font("font")
+	var gdp: String = Strings.t("%s of GDP") % (Strings.t("%s%%") % Num.f(88.8 if share >= 9.95 else 8.8, 1))
+	var longest := 0.0
+	for before in [same, crossed]:
+		longest = maxf(longest, font.get_string_size(before + gdp, HORIZONTAL_ALIGNMENT_LEFT, -1, under_label.get_theme_font_size("font_size")).x)
+	deficit.custom_minimum_size.x = longest
 	_write(debt, Strings.t("Debt"), Strings.t("%s of GDP") % (Strings.t("%s%%") % Num.f(float(book["debt_pct"]), 0)), "")
 	_bars(book, moved)
 	var known := births == 0 or births < changes

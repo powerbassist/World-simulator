@@ -760,6 +760,8 @@
   "short": "en pénurie",
   "surplus %s": "excédent de %s",
   "deficit %s": "déficit de %s",
+  "deficit was %s": "contre un déficit de %s",
+  "surplus was %s": "contre un excédent de %s",
   "The majors · %d": "Les grands groupes · %d",
   "%s jobs": "%s emplois",
   "closing a plant": "fermeture d'un site",

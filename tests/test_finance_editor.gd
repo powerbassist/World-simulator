@@ -585,6 +585,10 @@ func _check_a_held_slot_queues_the_budget() -> void:
 		_fail("held slot: the rail's refusal beside a live queue verb is not amber: %s" % said.theme_type_variation)
 	if not _panel._foot._title.text.contains(DateText.month_long(int(day["month"]))):
 		_fail("held slot: the bar's title is not the month the bill lands in: '%s'" % _panel._foot._title.text)
+	# The tag beside it dates the vote: the queued bill's own day, never this month's end.
+	var tag := Strings.t("vote %s") % DateText.day_mon(int(day["day"]), int(day["month"]))
+	if not _panel._foot._date.visible or _panel._foot._date_words().text != tag:
+		_fail("held slot: the date tag reads '%s', want '%s'" % [_panel._foot._date_words().text, tag])
 	# R8 on #464 (Design): amber while the verb can still queue, red only under a greyed one.
 	if _panel._foot._strip._verdict.theme_type_variation != Tones.WARN_TEXT:
 		_fail("held slot: the folded bar's verdict beside a live queue verb is not amber: %s" % _panel._foot._strip._verdict.theme_type_variation)
@@ -599,6 +603,8 @@ func _check_a_held_slot_queues_the_budget() -> void:
 	_panel._process(0.0)
 	if not _panel._foot._text.text.contains(when) or not (_panel._foot.find_child("OpenBill", true, false) as Button).visible:
 		_fail("queued: the empty bar does not say when the queued budget divides: '%s'" % _panel._foot._text.text)
+	if not _panel._foot._date.visible or _panel._foot._date_words().text != tag:
+		_fail("queued: the date tag reads '%s', want '%s'" % [_panel._foot._date_words().text, tag])
 	# Pass 1: share moves alone beside a queued budget keep its sentence under the queued month's date.
 	var sectors: Array = Sectors.shares(ns, _loader, "health").keys()
 	_panel._draft.add_move("health", String(sectors[0]), String(sectors[1]), 0.01)
@@ -720,6 +726,15 @@ func _check_table_locks_the_rows_and_withdraw_frees_them() -> void:
 		_fail("a row at vote does not show where it is going")
 	if not _panel._foot.find_child("OpenBill", true, false).visible or not _panel._foot.find_child("Withdraw", true, false).visible:
 		_fail("the footer does not offer the bill's sheet and its withdrawal")
+	# A tabled bill's tag is its own vote's day, whatever day this month ends on.
+	var day: int = ns.tabled_bill["vote_day"]
+	ns.tabled_bill["vote_day"] = 7
+	_panel.mark_dirty()
+	_panel._process(0.0)
+	var tag := Strings.t("vote %s") % DateText.day_mon(7, int(ns.tabled_bill["vote_month"]))
+	if _panel._foot._date_words().text != tag:
+		_fail("at vote: the date tag reads '%s', want '%s'" % [_panel._foot._date_words().text, tag])
+	ns.tabled_bill["vote_day"] = day
 	_panel._foot.find_child("Withdraw", true, false).pressed.emit()
 	if not ns.tabled_bill.is_empty():
 		_fail("Withdraw did not take the bill back")

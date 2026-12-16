@@ -56,10 +56,16 @@ func _run() -> void:
 	await _check_every_lever()
 	await _check_one_draft()
 	_check_no_standing_sentence()
+	await _check_the_bars_follow_the_draft()
+	await _check_the_undecided_hover()
+	await _check_a_still_sheet_lays_nothing()
 	await _check_the_narrowest()
+	await _check_the_bar_goes()
 	await _check_the_go()
 	await _check_the_autumn()
 	await _check_no_room()
+	await _check_the_inbox_keeps_the_hand()
+	await _check_the_head_follows_the_text()
 	for line in _failures:
 		printerr("FAIL: " + line)
 	print("test_finance_fixed: %s" % ("OK" if _failures.is_empty() else "%d failures" % _failures.size()))
@@ -185,21 +191,82 @@ func _check_no_row_moves() -> void:
 			return
 
 
-## On a 1080 screen the sheet is its narrowest: no row's controls may widen it, or the list beside it would shift.
+## On a 1080 screen the sheet is its narrowest: no row's controls may widen it, or the list beside it would shift, at
+## either text size and in a language a third longer.
 func _check_the_narrowest() -> void:
 	await _at(1920, 1080)
 	var rail: Control = _panel.rail()
-	for scale in [1.0, 0.9]:
-		UiTheme.set_text_scale(scale)
+	ProjectSettings.set_setting("internationalization/pseudolocalization/expansion_ratio", 0.35)
+	for look in [[1.0, false], [0.9, false], [1.0, true], [0.9, true]]:
+		TranslationServer.pseudolocalization_enabled = look[1]
+		TranslationServer.reload_pseudolocalization()
+		UiTheme.set_text_scale(look[0])
 		_host.theme = UiTheme.build()
+		_panel._stamp = ""  # the foot's words change language with the rest
+		_panel.mark_dirty()
 		await _frames(12)
 		for id: String in _ids():
 			_panel._on_open(id)
 			await _frames(4)
 			if absf(rail.size.x - _fixed.wide) > 1.0:
-				_fail("at 1080, text %d, %s widens the sheet to %.0f px, past %.0f" % [roundi(scale * 100), id, rail.size.x, _fixed.wide])
+				_fail("at 1080, text %d, pseudo %s, %s widens the sheet to %.0f px, past %.0f" % [roundi(look[0] * 100), look[1], id, rail.size.x, _fixed.wide])
+		if _fixed.standing.title.text.begins_with("[") != look[1]:
+			_fail("premise: the sheet reads '%s', pseudo %s" % [_fixed.standing.title.text, look[1]])
+		# In these words the income tax's text comes out shorter beside the bar than without it, so at some heights (948 when
+		# written) it overflows without its bar and fits with it: the bar has to settle.
+		if look == [1.0, true]:
+			_panel._on_open("tax_rates_pct:income")
+			await _at(1920, 880)
+			for tall in range(936, 960):
+				await _at(1920, tall)
+				var modes := {}
+				for _still in 4:
+					await _frames(1)
+					modes[rail._scroll.scroll.vertical_scroll_mode] = true
+				if modes.size() > 1:
+					_fail("at %d px high the sheet's bar comes and goes" % tall)
+			await _at(1920, 1080)
+	TranslationServer.pseudolocalization_enabled = false
+	TranslationServer.reload_pseudolocalization()
 	UiTheme.set_text_scale(1.0)
 	_host.theme = UiTheme.build()
+	_panel._open_id = ""
+	_panel._stamp = ""
+	_panel.mark_dirty()
+	await _at(2560, 1440)
+
+
+## At 1080 the sheet's scroll bar takes its 20 px only where there is something to scroll, whatever came before: the draft
+## grows a row at a time past the sheet's foot and comes back. Then the bar stays as it is.
+func _check_the_bar_goes() -> void:
+	await _at(1920, 1080)
+	var scroll: ScrollContainer = _panel.rail()._scroll.scroll
+	var ids := _ids()
+	var seen := {true: 0, false: 0}
+	for open: String in ["tax_rates_pct:income", "spending_pct_gdp:health"]:
+		_panel._on_open(open)
+		for i in 2 * ids.size():
+			var id: String = ids[i if i < ids.size() else 2 * ids.size() - 1 - i]
+			var channel := id.get_slice(":", 0)
+			var key := id.get_slice(":", 1)
+			var live: float = _panel._draft.live(channel, key)
+			_panel._draft.set_value(channel, key, live + 0.5 if i < ids.size() else live)
+			_panel._on_moved()
+			await _frames(8)
+			var mode := scroll.vertical_scroll_mode
+			var bar := scroll.get_v_scroll_bar()
+			var scrolls := bar.max_value > bar.page + 0.5
+			seen[scrolls] += 1
+			if (mode == ScrollContainer.SCROLL_MODE_RESERVE) != scrolls:
+				_fail("%s open, change %d (%s): the bar's room is %s and the sheet %s" % [open, i, id,
+					"kept" if mode == ScrollContainer.SCROLL_MODE_RESERVE else "given up", "scrolls" if scrolls else "does not scroll"])
+			for _still in 3:
+				await _frames(1)
+				if scroll.vertical_scroll_mode != mode:
+					_fail("%s open, change %d (%s): the bar still comes and goes" % [open, i, id])
+	if seen[true] == 0 or seen[false] == 0:
+		_fail("premise: the sheet scrolled in %d states and fitted in %d" % [seen[true], seen[false]])
+	_panel._on_discard()
 	_panel._open_id = ""
 	_panel.mark_dirty()
 	await _at(2560, 1440)
@@ -283,6 +350,84 @@ func _check_one_draft() -> void:
 	var line: Dictionary = _panel._ctx["rows"]["spending_pct_gdp:health"]
 	if not (line["change"] as Label).text.begins_with("+") or not String(line["bar"].change_tip).begins_with("This line: +"):
 		_fail("half a point more on health reads '%s', its hover '%s'" % [line["change"].text, line["bar"].change_tip])
+	_panel._on_discard()
+	await _frames(4)
+
+
+## The billions of one of the balance's bars (0 spending, 1 revenue), the hatched gap left out.
+func _billions(bar: int) -> float:
+	return _fixed.standing.balance.bars[bar].reduce(func(sum: float, part) -> float: return sum + (0.0 if part.get("gap", false) else float(part["bn"])), 0.0)
+
+
+## The balance's two bars hold the draft: a tax's move lengthens Revenue by what it brings, a line's Spending by what it
+## costs, each alone, and what is borrowed is what is left between them.
+func _check_the_bars_follow_the_draft() -> void:
+	var was := [_billions(0), _billions(1)]
+	for drafted in [[FinanceDraft.TAX, "vat", 1.0, 1], [FinanceDraft.SPENDING, "health", 0.5, 0]]:
+		var id := FinanceRows.row_id(drafted[0], drafted[1])
+		_panel._draft.set_value(drafted[0], drafted[1], _panel._draft.live(drafted[0], drafted[1]) + float(drafted[2]))
+		_panel._on_moved()
+		await _frames(3)
+		var row: Dictionary = _panel._ctx["rows"][id]
+		var moved: float = row["bar"].amount_bn - float(row["bn"])
+		var side: int = drafted[3]
+		if moved < 5.0 or absf(_billions(side) - was[side] - moved) > 0.01 or absf(_billions(1 - side) - was[1 - side]) > 0.01:
+			_fail("%s moves its row by %.1f bn and the bars by %.1f (spending) and %.1f (revenue)" % [id, moved, _billions(0) - was[0], _billions(1) - was[1]])
+		var gap: Array = _fixed.standing.balance.bars[1].filter(func(part) -> bool: return part.get("gap", false))
+		if gap.size() != 1 or absf(float(gap[0]["bn"]) - (_billions(0) - _billions(1))) > 0.01:
+			_fail("with %s drafted the borrowed part is %s, the bars are %.1f apart" % [id, gap, _billions(0) - _billions(1)])
+		_panel._on_discard()
+		await _frames(3)
+
+
+## The undecided seats are the hover of the short verdict alone: a refusal in its place, or the rail with no sheet, has
+## none left over from it.
+func _check_the_undecided_hover() -> void:
+	var verdict: Label = _panel.rail()._verdict
+	var ns = _state.player()
+	_panel._draft.set_value(FinanceDraft.TAX, "vat", 21.0)
+	_panel._on_moved()
+	await _frames(3)
+	if not verdict.tooltip_text.ends_with("undecided"):
+		_fail("premise: the sheet's verdict hovers '%s'" % verdict.tooltip_text)
+	var held: Dictionary = ns.tabled_bill
+	ns.tabled_bill = {"law_id": "some_law", "vote_year": 2026, "vote_month": 1, "vote_day": 31}
+	_panel.mark_dirty()
+	await _frames(4)
+	if not verdict.visible or verdict.tooltip_text != "":
+		_fail("a refusal, '%s', hovers '%s'" % [verdict.text, verdict.tooltip_text])
+	ns.tabled_bill = held
+	_panel.mark_dirty()
+	await _frames(4)
+	if verdict.tooltip_text == "":
+		_fail("premise: the vote's verdict came back with no hover")
+	await _at(1500, 1080)
+	if _fixed.on() or verdict.tooltip_text != "":
+		_fail("with no sheet (on %s) the rail's verdict hovers '%s'" % [_fixed.on(), verdict.tooltip_text])
+	await _at(2560, 1440)
+	_panel._on_discard()
+	await _frames(4)
+
+
+## Nothing moves, nothing is laid out again: the sheet is asked its height every frame and writes it only when it changed.
+func _check_a_still_sheet_lays_nothing() -> void:
+	_panel._draft.set_value(FinanceDraft.TAX, "vat", 21.0)
+	_panel._on_moved()
+	await _frames(30)
+	var rail = _panel.rail()
+	if rail._foot_row.vertical or rail._scroll.custom_minimum_size.y < 1.0:
+		_fail("premise: the sheet's last line is not one line, so its frame writes nothing back")
+	var asked := [0]
+	var count := func() -> void: asked[0] += 1
+	for part: Control in [rail._foot_row, rail._verbs, rail._scroll]:
+		part.minimum_size_changed.connect(count)
+		(part as Container).sort_children.connect(count)
+	await _frames(10)
+	if asked[0] != 0:
+		_fail("a sheet nobody touches was laid out again %d times in 10 frames" % asked[0])
+	for part: Control in [rail._foot_row, rail._verbs, rail._scroll]:
+		part.minimum_size_changed.disconnect(count)
+		(part as Container).sort_children.disconnect(count)
 	_panel._on_discard()
 	await _frames(4)
 
@@ -389,6 +534,67 @@ func _check_the_low_sheet() -> void:
 		_fail("the first change moves the list: the head and the bill's line were %s px tall, then %s" % tall)
 	strip.queue_free()
 	_panel._on_discard()
+
+
+## The inbox opening takes the sheet's room mid-draft, and closing gives it back: the picked row stays open with its draft
+## and its lever keeps the keyboard, the sheet's own pick (the page's first row, never pressed) as one the player pressed.
+func _check_the_inbox_keeps_the_hand() -> void:
+	for pressed: String in ["tax_rates_pct:vat", ""]:
+		_panel._open_id = pressed
+		_panel.mark_dirty()
+		await _at(1920, 1080)
+		var id := String(_panel._ctx["open"])
+		var key := id.get_slice(":", 1)
+		_panel._editor._slider.grab_focus()
+		_panel._editor._slider.value += 1.0
+		await _frames(3)
+		var drafted: float = _panel._draft.value(FinanceDraft.TAX, key)
+		if not _fixed.on() or not _panel._draft.is_moved(FinanceDraft.TAX, key):
+			_fail("premise: no draft of %s on the sheet" % id)
+		for width in [1500, 1920]:
+			await _at(width, 1080)
+			var at := "%s at %d" % [id, width]
+			if _fixed.on() != (width == 1920) or _panel._ctx["open"] != id or _panel._editor == null:
+				_fail("%s: the sheet is %s, the open row '%s', its editor %s" % [at, _fixed.on(), _panel._ctx["open"], _panel._editor])
+				continue
+			if not (_fixed if width == 1920 else _panel._table).is_ancestor_of(_panel._editor):
+				_fail("%s: the lever stayed where it was" % at)
+			if not is_equal_approx(_panel._draft.value(FinanceDraft.TAX, key), drafted):
+				_fail("%s: the draft went from %s to %s" % [at, drafted, _panel._draft.value(FinanceDraft.TAX, key)])
+			if root.gui_get_focus_owner() != _panel._editor._slider:
+				_fail("%s: the keyboard went to %s" % [at, root.gui_get_focus_owner()])
+		root.gui_release_focus()
+		_panel._on_discard()
+		await _frames(4)
+	# A hand elsewhere is left there: the switch takes no keyboard it did not drop.
+	_panel._on_open("tax_rates_pct:vat")
+	await _frames(4)
+	var away := Button.new()
+	_host.add_child(away)
+	away.grab_focus()
+	await _at(1500, 1080)
+	if root.gui_get_focus_owner() != away:
+		_fail("the layout switch took the keyboard from another control")
+	away.free()
+	await _at(1920, 1080)
+
+
+## The bill's head is as tall as its date tag at the text size shown, not the largest one it ever had.
+func _check_the_head_follows_the_text() -> void:
+	await _at(1500, 1080)
+	var rail = _panel.rail()
+	var tall := {}
+	for scale in [1.0, 0.9, 1.0]:
+		UiTheme.set_text_scale(scale)
+		_host.theme = UiTheme.build()
+		await _frames(12)
+		var head: float = rail._head.custom_minimum_size.y
+		tall[scale] = head
+		if absf(head - rail._date.get_combined_minimum_size().y) > 0.5:
+			_fail("at text %d the head keeps %.0f px for a date of %.0f" % [roundi(scale * 100), head, rail._date.get_combined_minimum_size().y])
+	if tall[0.9] >= tall[1.0]:
+		_fail("premise: the date is as tall at both text sizes %s" % tall)
+	await _at(1920, 1080)
 
 
 func _fail(message: String) -> void:

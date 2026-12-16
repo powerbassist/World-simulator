@@ -813,9 +813,14 @@ func _document_chart() -> Control:
 
 ## The author's rule (2026-11-28): a deficit's figure prints a size and its side carries the sign (a word on the rail,
 ## the named side of the scale on the document), so a surplus is never a negative deficit. Fresh books each time: FinancePrice
-## keeps today's by the day. A case is [pensions moved on the books, then drafted, the captions' words].
+## keeps today's by the day. A case is [pensions moved on the books, then drafted, the captions' words]; the last two stand
+## near balance, where a small draft crosses zero.
 func _check_a_surplus_says_surplus() -> void:
-	for case in [[0.0, -0.5, "Deficit"], [0.0, -8.0, "Deficit → surplus"], [-8.0, -0.5, "Surplus"], [-8.0, 8.0, "Surplus → deficit"]]:
+	var books := FinancePrice.new()
+	books.setup(GameState.new_game(_loader, "FRA"))
+	var level := -float(books.now()["deficit_pct_gdp"])
+	for case in [[0.0, -0.5, "Deficit"], [0.0, -8.0, "Deficit → surplus"], [-8.0, -0.5, "Surplus"], [-8.0, 8.0, "Surplus → deficit"],
+			[level + 0.4, -0.6, "Deficit → surplus"], [level - 0.4, 0.6, "Surplus → deficit"]]:
 		var state = GameState.new_game(_loader, "FRA")
 		var ns = state.player()
 		ns.spending_pct_gdp["pensions"] = float(ns.spending_pct_gdp["pensions"]) + float(case[0])
@@ -824,9 +829,14 @@ func _check_a_surplus_says_surplus() -> void:
 		_state = state
 		var draft = _panel.shared_draft()
 		draft.revert()
+		_panel._on_moved()
+		_panel._process(0.0)
+		var held := _plate_width()
 		draft.set_value(FinanceDraft.SPENDING, "pensions", draft.live(FinanceDraft.SPENDING, "pensions") + float(case[1]))
 		_panel._on_moved()
 		_panel._process(0.0)
+		if held <= 0.0 or _plate_width() != held:
+			_fail("%s: the draft takes the plate from %s to %s px wide" % [case[2], held, _plate_width()])
 		_open_sheet()
 		_settle()
 		var price := FinancePrice.new()
@@ -844,7 +854,9 @@ func _check_a_surplus_says_surplus() -> void:
 		# T9 on #468: the page's head says the same, the bill's figure over today's, unsigned.
 		var side: String = "%s, a year" % ("Surplus" if will < 0.0 else "Deficit")
 		var said := "%s | %s | %s" % _head_says()
-		var head_want := "%s | %s\u00a0bn\u00a0€ | was %s · %s%% of GDP" % [side, Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0),
+		# R8 on #605: across zero, the figure before says which side it was on.
+		var before: String = "was" if (was < 0.0) == (will < 0.0) else ("surplus was" if was < 0.0 else "deficit was")
+		var head_want := "%s | %s\u00a0bn\u00a0€ | %s %s · %s%% of GDP" % [side, Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0), before,
 			Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(will), 1)]
 		if said != head_want:
 			_fail("%s: the head says '%s', want '%s'" % [words, said, head_want])
@@ -1056,6 +1068,11 @@ func _check_who_hovers_name_every_bloc() -> void:
 func _head_says() -> Array:
 	var column: Control = _panel._head.standing.deficit
 	return [column.get_child(0).text, column.get_child(1).get_meta("shown"), column.get_child(2).text]
+
+
+## What the deficit's plate asks for: the debt stands right after it.
+func _plate_width() -> float:
+	return (_panel._head.standing.deficit as Control).get_combined_minimum_size().x
 
 
 func _text_of(node: Node) -> String:

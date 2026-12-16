@@ -99,6 +99,8 @@ var _strip: FinanceStrip
 var _verdict: Label
 var _scroll: RowSnap
 var _listed: VBoxContainer
+## [what the middle asked for beside its scroll bar, the room it had] when the bar was last tried away.
+var _tried := Vector2.ZERO
 ## The verdict, the day of the vote and the verbs: one line in the fixed sheet where they fit, stacked elsewhere.
 var _foot_row: BoxContainer
 var _when: Label
@@ -308,21 +310,41 @@ func _process(_delta: float) -> void:
 
 ## The fixed sheet is as tall as what it holds, up to the workspace, where its middle scrolls; its last line takes the
 ## verdict, the day and the verbs side by side where they fit. The rail fills the height and stacks them.
+## Asked every frame: a property is written only when it changes, or the sheet would be laid out again on each.
 func _settle() -> void:
-	_scroll.custom_minimum_size.y = 0.0
-	_verbs.custom_minimum_size.x = 0.0
-	_foot_row.vertical = true
-	if not fixed.on():
-		return
-	var room := fixed.wide - _plate.get_theme_stylebox("panel").get_minimum_size().x - 2.0 * INSET
 	var verbs := -8.0
-	for verb in _verbs.get_children():
-		verbs += verb.get_combined_minimum_size().x + 8.0 if verb.visible else 0.0
-	if _short and (_verdict.get_parent() as Control).get_combined_minimum_size().x + 16.0 + verbs <= room:
-		_foot_row.vertical = false
-		_verbs.custom_minimum_size.x = verbs
-	var tall := (get_parent() as Control).size.y - get_combined_minimum_size().y
-	_scroll.custom_minimum_size.y = clampf(_listed.get_combined_minimum_size().y + 2.0 * RingScroll.ROOM, 0.0, maxf(tall, 0.0))
+	var beside := false
+	if fixed.on() and _short:
+		for verb in _verbs.get_children():
+			verbs += verb.get_combined_minimum_size().x + 8.0 if verb.visible else 0.0
+		var wide := fixed.wide - _plate.get_theme_stylebox("panel").get_minimum_size().x - 2.0 * INSET
+		beside = (_verdict.get_parent() as Control).get_combined_minimum_size().x + 16.0 + verbs <= wide
+	if _foot_row.vertical == beside:
+		_foot_row.vertical = not beside
+	_hold(_verbs, Vector2(verbs if beside else 0.0, 0.0))
+	var tall := 0.0
+	var bar := ScrollContainer.SCROLL_MODE_AUTO
+	if fixed.on():
+		# What the workspace leaves the middle once the rest of the sheet is counted, the middle's own floor with it.
+		var rest := get_combined_minimum_size().y - _scroll.get_combined_minimum_size().y + _scroll.get_minimum_size().y
+		var room := maxf((get_parent() as Control).size.y - rest, 0.0)
+		var need := _listed.get_combined_minimum_size().y + 2.0 * RingScroll.ROOM
+		tall = minf(need, room)
+		# Settled here, once a frame. On auto the bar narrows the text, which can wrap shorter and hide it, which widens the
+		# text again, in one frame and without end: the engine crashed on it (the income tax, pseudolocalized at 1080).
+		# So where it fits beside its bar, the bar goes once; back over the same middle and room, it stays.
+		var shown := _scroll.scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_RESERVE
+		var goes := need <= room and not (shown and _tried.is_equal_approx(Vector2(need, room)))
+		if shown and goes:
+			_tried = Vector2(need, room)
+		bar = ScrollContainer.SCROLL_MODE_SHOW_NEVER if goes else ScrollContainer.SCROLL_MODE_RESERVE
+	_scroll.scroll.vertical_scroll_mode = bar
+	_hold(_scroll, Vector2(0.0, tall))
+
+
+static func _hold(part: Control, least: Vector2) -> void:
+	if not part.custom_minimum_size.is_equal_approx(least):
+		part.custom_minimum_size = least
 
 
 ## Written from the draft and the books; called on every draft move and every redraw, so it reads only.
@@ -340,6 +362,7 @@ func refresh(state, loader, draft, price) -> void:
 	_verdict.visible = false
 	_when.visible = false
 	_short = false
+	_verdict.tooltip_text = ""  # the undecided seats are the short verdict's hover alone
 	_head.visible = not fixed.on()
 	_discard.text = Strings.t("Discard") if fixed.on() else Strings.t("Discard all")
 	_review.text = Strings.t("Review") if fixed.on() else Strings.t("Review the bill")
@@ -354,7 +377,7 @@ func refresh(state, loader, draft, price) -> void:
 	_vote_box.visible = false
 	_empty.visible = not drafted and moves == 0 and tabled == null and waiting.is_empty()
 	_date.visible = drafted or tabled != null or not waiting.is_empty()
-	_head.custom_minimum_size.y = maxf(_head.custom_minimum_size.y, _date.get_combined_minimum_size().y)  # the first change drops nothing under the hand
+	_head.custom_minimum_size.y = _date.get_combined_minimum_size().y  # kept while the tag is hidden: the first change drops nothing under the hand
 	if tabled != null:
 		due = Vector2i(int(ns.tabled_bill.get("vote_day", 1)), int(ns.tabled_bill.get("vote_month", 1)))
 	due = _head_for(state, waiting, due)

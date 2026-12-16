@@ -262,9 +262,11 @@ func _verb(dns, sectors: Array, why_of: Dictionary) -> void:
 	picks.add_child(amount)
 	var shown := PanelKit.plain_line(picks, "", PanelKit.Tone.PLAIN)
 	shown.autowrap_mode = TextServer.AUTOWRAP_OFF
-	# What is moved on one line; under it what that does, or why it cannot, and the verb at its right end.
-	var last := HBoxContainer.new()
-	last.add_theme_constant_override("separation", 2 * GAP)
+	# What is moved on one line; under it what that does, or why it cannot, and the verb at its right end, or under it
+	# where a longer language leaves no room.
+	var last := HFlowContainer.new()
+	last.add_theme_constant_override("h_separation", 2 * GAP)
+	last.add_theme_constant_override("v_separation", GAP)
 	add_child(last)
 	var said := VBoxContainer.new()
 	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -339,7 +339,8 @@ static func mark_picked(ctx: Dictionary, id: String) -> void:
 
 
 ## The one money scale, from the width the rows were given: taken once when the page opens and kept, so no bar moves but
-## the one a draft moves. A width of its own (a resize, the sheet come or gone) takes it again.
+## the one a draft moves. A width of its own (a resize, the sheet come or gone) takes it again, and so does another set of
+## rows (a tax newly in force may be the largest). The page never asks under a drag.
 static func rescale(ctx: Dictionary) -> void:
 	var rows := []
 	var width := 0.0
@@ -348,9 +349,12 @@ static func rescale(ctx: Dictionary) -> void:
 		var row: Dictionary = ctx["rows"][id]
 		rows.append([row["bn"], row["channel"] != ""])
 		width = maxf(width, (row["bar"] as Control).size.x)
-	if width < 1.0 or is_equal_approx(width, float(scale.get("width", 0.0))):
+	var known: Dictionary = scale.get("rows", {})
+	var same := known.size() == rows.size() and known.has_all(ctx.get("rows", {}).keys())
+	if width < 1.0 or (same and is_equal_approx(width, float(scale.get("width", 0.0)))):
 		return
 	scale["width"] = width
+	scale["rows"] = ctx["rows"]
 	scale["k"] = FinanceLook.px_per_bn(rows, width, grown(ctx))
 	for id in ctx.get("rows", {}):
 		(ctx["rows"][id]["bar"] as Control).queue_redraw()

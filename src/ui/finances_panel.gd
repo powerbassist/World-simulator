@@ -68,6 +68,8 @@ var _editor: FinanceEditor
 var _focus_wanted := false
 ## A structure change (a verb, the autumn sweep) rebuilds on the next frame even under a held lever.
 var _rebuild_now := false
+## The keyboard was in the picked row's editor at the last frame: hiding the sheet drops it before the page can look.
+var _hand_in_editor := false
 var _paint_due := true
 ## The autumn rows were taken out of the draft when the month ended: said on the deficit line until the player acts.
 var _autumn_dropped := false
@@ -160,6 +162,7 @@ func mark_dirty() -> void:
 
 func _process(_delta: float) -> void:
 	if _state == null or not is_visible_in_tree():
+		_hand_in_editor = false
 		return
 	if not is_equal_approx(UiTheme.text_scale(), _scale_built) or Strings.language() != _language_built:
 		_scale_built = UiTheme.text_scale()
@@ -168,6 +171,9 @@ func _process(_delta: float) -> void:
 		_dirty = true
 	if _arranged != [_foot.fixed.on(), _foot.fixed.roomy(), _foot.fixed.airy]:  # the workspace got or lost the room for the fixed sheet
 		_dirty = true
+		if not _dragging():
+			_move_the_editor()
+	_hand_in_editor = _focus_in_editor()
 	if not _holding():
 		FinanceList.rescale(_ctx)
 	if not _dirty and not _paint_due:
@@ -192,8 +198,25 @@ func _process(_delta: float) -> void:
 ## (a sweep at speed 3 would free the slider mid-drag and the box mid-typing).
 func _holding() -> bool:
 	var held: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
-	if held != null and ((is_instance_valid(_editor) and _editor.is_ancestor_of(held)) or (held is HSlider and _scroll.is_ancestor_of(held))):
-		return true
+	return _focus_in_editor() or (held is HSlider and _scroll.is_ancestor_of(held)) or _dragging()
+
+
+## Its lever is in it on the sheet, and the row's own bar in the list.
+func _focus_in_editor() -> bool:
+	var held: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	return held != null and is_instance_valid(_editor) and (held == _editor._slider or _editor.is_ancestor_of(held))
+
+
+## The picked row's editor goes to its other place (the sheet, or under its row) at once, under a focus too: the place it
+## stood in is gone. The keyboard follows it, unless another control has it by now.
+func _move_the_editor() -> void:
+	_rebuild_now = true
+	if _hand_in_editor and (_focus_in_editor() or get_viewport().gui_get_focus_owner() == null):
+		_open_id = String(_ctx["open"])  # the sheet's own pick was never pressed
+		_focus_wanted = true
+
+
+func _dragging() -> bool:
 	return (_ctx.get("rows", {}) as Dictionary).values().any(func(row) -> bool: return is_instance_valid(row["bar"]) and row["bar"].is_dragging())
 
 

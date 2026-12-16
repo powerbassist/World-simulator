@@ -8,7 +8,7 @@ extends SceneTree
 ## 40 m cost never reads "0.0 bn" on one screen and "-40 m" on another. Pinned: no file of src/ui/ but that one writes
 ## a money unit into a format string (a walk of the folder, no list of files), and each tier reads through a real row.
 ## Every sum carries the euro on its right (the author, 2026-11-30), figure, unit and euro held together by no-break
-## spaces, and a range is printed in one unit. The Books scale gives up its half mark when its end figure grows into it.
+## spaces, and a range is printed in one unit.
 ## The assembly poll's price (thousands) and the poll strip's neutral price are test_poll_card.gd's.
 
 const FigureUnit = preload("res://src/ui/figure_unit.gd")
