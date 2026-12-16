@@ -26,14 +26,17 @@ var _lines: Node
 var _add: Button
 var _held := 0
 var _origin := Vector2.ZERO
+var _hint_path := ""
 
 
 func _init() -> void:
 	# The no-route phase (Nice to Ajaccio) needs Corsica shut: test_line_draft.shut_corsica says
 	# why. The draft's grid is LineDraft's one cache, so this test's whole run sees it shut.
 	# A profile that has been told nothing: the sheet's how-tos are said once (HintOnce).
+	_hint_path = HintOnce.config_path
 	HintOnce.config_path = "user://test_line_mode_hints.cfg"
 	DirAccess.remove_absolute(HintOnce.config_path)
+	HintOnce.forget()
 	var errors: Array[String] = []
 	LineDraftTest.shut_corsica(LineDraft.load_grid(errors))
 	_main = load("res://src/ui/main.tscn").instantiate()
@@ -160,6 +163,12 @@ func _process(_delta: float) -> bool:
 			_mouse(move.position, false)
 			_check(_lines.is_open() and not _sheet_says(prompt), "Escape mid-drag keeps the draft and ends the drag")
 			_check(_lines.draft.points[1]["city"] == _city("FRA", "Grenoble").id, "and the point is back")
+			_check(HintOnce.seen("line_drag"), "Escape mid-drag is the gesture the drag hint teaches: it is spent")
+			_mouse(at, true)
+			_lines.layer._gui_input(move)
+			_check(_lines.sheet.dragging and not _sheet_says(prompt), "a second drag says nothing: the hint is told once")
+			_main._stack.cancel()
+			_mouse(move.position, false)
 		21:
 			var add := _button("add_to_bill", _lines.sheet)
 			add.pressed.emit()
@@ -555,6 +564,9 @@ func _fail(what: String) -> void:
 
 
 func _finish() -> void:
+	DirAccess.remove_absolute(HintOnce.config_path)
+	HintOnce.forget()
+	HintOnce.config_path = _hint_path
 	for f in _failures:
 		print("FAIL: ", f)
 	print("test_line_mode: %s" % ("ok" if _failures.is_empty() else "%d failures" % _failures.size()))

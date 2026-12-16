@@ -8,6 +8,9 @@ const Energy = preload("res://src/sim/energy.gd")
 const Num = preload("res://src/ui/num.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
 const MapRegions = preload("res://src/ui/map_regions.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
+
+const PLACE_HINT := "Click the map to place it."
 
 var _failures: Array[String] = []
 var _main
@@ -24,6 +27,10 @@ var _tint_draws := 0
 
 
 func _init() -> void:
+	# A profile that has been told nothing: the sheet's how-to is said once (HintOnce).
+	HintOnce.config_path = "user://test_station_sheet_hints.cfg"
+	DirAccess.remove_absolute(HintOnce.config_path)
+	HintOnce.forget()
 	_main = load("res://src/ui/main.tscn").instantiate()
 	root.add_child(_main)
 
@@ -43,6 +50,8 @@ func _process(_delta: float) -> bool:
 			_check(_main._map_view.is_placing(), "the map says it is placing")
 			_check(_main._windows.open_ids().is_empty() and not _main._hud.inbox.visible, "the map is clear, the sheet in the inbox's place")
 			_check(_order().disabled, "no order before a place is picked")
+			_check(_hint_shown(), "the sheet says how to place, before any place is picked")
+			_check(not HintOnce.seen("place_on_map"), "and the hint is not spent by being shown")
 			_check_the_tint()
 			_frame_on("Lyon")
 		8:
@@ -59,8 +68,10 @@ func _process(_delta: float) -> bool:
 			_check(_chip.ends_with("%") and String(tag[1]).contains(_chip), "the tag says the chip's figure: '%s' in '%s'" % [_chip, tag[1]])
 			_click("FRA", "Lyon")
 			_check(_station.pin != null, "a click at home sets the pin")
+			_check(HintOnce.seen("place_on_map"), "the first place is the gesture that ends the hint")
 			_check(_main._state.player().plants.size() == _plants, "the click orders nothing")
 		9:
+			_check(not _hint_shown(), "the hint is gone once a place is picked")
 			_check(not _order().disabled, "the button orders now")
 			_tag_stays_clear(_station.layer, _station.sheet, "the station's tag")
 			_check(_says("connection").contains(_chip), "the sheet says the chip's figure: '%s' in '%s'" % [_chip, _says("connection")])
@@ -469,7 +480,15 @@ func _fail(message: String) -> void:
 	_failures.append(message)
 
 
+func _hint_shown() -> bool:
+	for node in _station.sheet.find_children("*", "Label", true, false):  # i18n: ok a class name
+		if (node as Label).text == PLACE_HINT:
+			return true
+	return false
+
+
 func _finish() -> void:
+	DirAccess.remove_absolute(HintOnce.config_path)
 	for f in _failures:
 		printerr("FAIL: ", f)
 	print("test_station_sheet: %s" % ("ok" if _failures.is_empty() else "%d failures" % _failures.size()))

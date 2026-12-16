@@ -116,10 +116,10 @@ func _repeal_line() -> String:
 ## `compact` is the sheet's: the rows alone, signed and toned, without the sentence that names
 ## the offended blocs again (the sheet is under a word ceiling, tests/test_prose_budget.gd).
 func price(box: Control, compact := false) -> void:
-	var section := PanelKit.section(box, tr("The price"))
 	var price: Dictionary = _read().effects.get("bloc_offset", {}) if _law != null else _draft.get("price", {})
 	if price.is_empty():
-		return
+		return  # no section at all: a heading over nothing says nothing
+	var section := PanelKit.section(box, tr("The price"))
 
 	var offended: Array = []
 	for bloc in price:

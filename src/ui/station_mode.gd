@@ -6,6 +6,7 @@ extends Node
 ## While it holds it, the own regions are tinted by their connection price (station_tint.gd).
 
 const StationLayer = preload("res://src/ui/station_layer.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
 const StationSheet = preload("res://src/ui/station_sheet.gd")
 const StationTint = preload("res://src/ui/station_tint.gd")
 const MapRegions = preload("res://src/ui/map_regions.gd")
@@ -279,5 +280,6 @@ func _on_clicked(at: Vector2) -> void:
 	if place(lonlat).is_empty():
 		return
 	pin = lonlat
+	HintOnce.mark("place_on_map")
 	layer.set_pin(pin)
 	_refresh()

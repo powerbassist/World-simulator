@@ -50,6 +50,10 @@ func _process(_delta: float) -> bool:
 			for meta in ["place", "opening", "estimate", "range", "odds", "now", "after", "legend"]:
 				_check(_node(meta) != null, "the sheet shows %s" % meta)
 			_check(_node("in_bill") == null, "nothing in the bill yet, nothing said of it")
+			var key_line := _node("legend") as Control
+			_check(key_line != null and key_line.tooltip_text == NeedLens.legend_tip()
+				and key_line.tooltip_text.contains(Num.f(UK.UNIT_REGION_BAND * 100.0, 0)) and key_line.mouse_filter != Control.MOUSE_FILTER_IGNORE,
+				"the legend's threshold rides its hover, and the hover can be reached: '%s'" % (key_line.tooltip_text if key_line != null else "-"))
 			_check_tint()
 			# One money unit, the smallest sum's: a single hospital reads in millions throughout.
 			var money := _words(_mode.sheet).replace("\u00a0", " ")

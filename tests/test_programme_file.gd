@@ -126,6 +126,16 @@ func _check_the_term_start_pause_fires(state, ns, loader) -> void:
 			body = String(card["body"])
 	if not body.contains(Strings.t("The Folder holds the offer.")):
 		_fail("the programme card does not say the Folder holds the offer: '%s'" % body)
+	# How a programme is judged is the file title's hover, never a standing line on the page.
+	_folder().select(ProgrammeFile.KEY)
+	var title_tip := ""
+	for n in _walk(_folder()._page):
+		if n is Label and (n as Label).text == Strings.t("The term's programme"):
+			title_tip = String(n.tooltip_text)
+	if not title_tip.contains(Strings.t("Delivery is judged when it lands or its deadline passes.")):
+		_fail("the file's title does not say how a programme is judged: '%s'" % title_tip)
+	if _text(_folder()._page).contains(Strings.t("Delivery is judged when it lands or its deadline passes.")):
+		_fail("the how-it-is-judged sentence stands on the page again")
 
 
 func _files() -> Array:

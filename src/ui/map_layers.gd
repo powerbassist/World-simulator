@@ -504,9 +504,11 @@ static func production_even_share(state) -> float:
 ## promise a scale the colours do not use -- trade_stops()'s rule, one layer over.
 static func production_stops(even: float) -> Array:
 	return [
-		{"at": 0.0, "text": Strings.t("0.0  nothing made")},
-		{"at": even, "text": Strings.t("%s  an even share") % Num.f(even, 3)},
-		{"at": PRODUCTION_MAX_SHOWN, "text": Strings.t("%s  industrial core") % Num.f(PRODUCTION_MAX_SHOWN, 2)},
+		# Shares as percents, the unit of the hover readout and of trade_stops(): the layer's
+		# caption is a tooltip now, so the stops are what names the unit.
+		{"at": 0.0, "text": Strings.t("0%  nothing made")},
+		{"at": even, "text": Strings.t("%s%%  an even share") % Num.f(100.0 * even, 1)},
+		{"at": PRODUCTION_MAX_SHOWN, "text": Strings.t("%s%%  industrial core") % Num.f(100.0 * PRODUCTION_MAX_SHOWN, 0)},
 	]
 
 

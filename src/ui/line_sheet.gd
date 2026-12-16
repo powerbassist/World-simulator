@@ -48,8 +48,6 @@ var draft  # LineDraft
 var refusal := ""
 ## Whether a point is being dragged (words P5).
 var dragging := false
-## The drag how-to was on screen: released, it is told for good (HintOnce).
-var _drag_hinted := false
 
 var _loader
 var _state
@@ -218,21 +216,16 @@ func _header() -> void:
 
 
 ## The two how-tos a profile is told once (HintOnce): the first line it ever draws. The
-## first point ends the first, a released drag the second; after that the sheet says nothing.
+## player's click ends the first and a released drag the second (line_mode.gd marks them
+## where the gesture is made, never here: a restored draft must not burn a hint it never
+## showed); after that the sheet says nothing.
 func _prompt() -> void:
 	var text := ""
-	if not draft.points.is_empty():
-		HintOnce.mark("line_first_point")
 	if dragging:
-		_drag_hinted = true
 		if not HintOnce.seen("line_drag"):
 			text = tr("Escape puts the point back.")
-	else:
-		if _drag_hinted:
-			HintOnce.mark("line_drag")
-			_drag_hinted = false
-		if draft.points.is_empty() and not HintOnce.seen("line_first_point"):
-			text = tr("Click a city to start. Click along the way to steer.")
+	elif draft.points.is_empty() and not HintOnce.seen("line_first_point"):
+		text = tr("Click a city to start. Click along the way to steer.")
 	if text != "":
 		PanelKit.plain_line(_body, text, PanelKit.Tone.PLAIN)
 

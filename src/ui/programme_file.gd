@@ -20,6 +20,7 @@ const ProgrammePicker = preload("res://src/ui/programme_picker.gd")
 const FileView = preload("res://src/ui/file_view.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const TermReads = preload("res://src/ui/term_reads.gd")
 const StripReadings = preload("res://src/ui/strip_readings.gd")
@@ -87,6 +88,10 @@ static func build(main, page: Control, picker) -> void:
 	FileView.build(page, {"id": "", "kind": "other", "micro": "", "title": Strings.t("The term's programme"),
 		"situation": "",
 		"by_text": "", "by_month": -1, "who": {}, "choices": []}, func(_i: int) -> void: pass)
+	# The one line of how a programme is judged is the title's hover, not a standing sentence.
+	for node in page.find_children("*", "Label", true, false):  # i18n: ok a class name
+		if (node as Label).text == Strings.t("The term's programme"):
+			TipOn.put(node, Strings.t("Delivery is judged when it lands or its deadline passes."))
 	_record(page, ns, main._loader)
 	picker.fill(main._state, offer(main))
 	picker.show()

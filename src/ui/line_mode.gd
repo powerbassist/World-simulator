@@ -7,6 +7,7 @@ extends Node
 
 const LineDraft = preload("res://src/ui/line_draft.gd")
 const LineLayer = preload("res://src/ui/line_layer.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
 const LineSheet = preload("res://src/ui/line_sheet.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const ConfirmCard = preload("res://src/ui/confirm_card.gd")
@@ -104,6 +105,7 @@ func close() -> void:
 ## Escape: a drag goes back first; two points or more are worth asking about (words E7).
 func escape() -> void:
 	if layer.drop_grab():
+		HintOnce.mark("line_drag")  # the player knows Escape puts the point back
 		_let_go()
 		return
 	if draft.points.size() < 2:
@@ -307,6 +309,7 @@ func _on_clicked(at: Vector2) -> void:
 		draft.add_city(_next["city"])
 	else:
 		draft.add_point(_next["lonlat"])
+	HintOnce.mark("line_first_point")
 	_look([])
 	_next = {}
 
@@ -338,6 +341,7 @@ func _on_dragged(index: int, at: Vector2) -> void:
 func _on_dropped(index: int, at: Vector2) -> void:
 	_grabbed = -1
 	sheet.dragging = false
+	HintOnce.mark("line_drag")
 	var under := _under(at)
 	if not draft.preview.is_empty():
 		draft.move(index, under[1], under[0])

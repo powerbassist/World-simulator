@@ -66,12 +66,19 @@ func _check_tip() -> void:
 func _check_hint() -> void:
 	HintOnce.config_path = CONFIG
 	DirAccess.remove_absolute(CONFIG)
+	HintOnce.forget()
 	if HintOnce.seen("a"):
 		_failures.append("a fresh profile has seen a hint")
 	HintOnce.mark("a")
 	if not HintOnce.seen("a") or HintOnce.seen("b"):
 		_failures.append("a mark did not stay on its own key")
+	HintOnce.forget()
+	if not HintOnce.seen("a"):
+		_failures.append("a mark was not written through to its file")
 	DirAccess.remove_absolute(CONFIG)
+	if not HintOnce.seen("a"):
+		_failures.append("a flag read once was read again from the file")  # the cache: sheets ask on every refresh
+	HintOnce.forget()
 	if HintOnce.seen("a"):
 		_failures.append("the flag outlived its file")
 

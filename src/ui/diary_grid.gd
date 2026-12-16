@@ -551,9 +551,8 @@ func _render_list(entries: Array, offered: Array) -> void:
 			row.add_child(ActsOn.tag(call, [String(e["subject"])]))
 
 
-## The armed person's window in words, for the line over the grid: "" when nobody is armed or
-## no day of it is free (a refused day says why on its own hover).
-## The armed person's window in words, on the hover of a bookable day.
+## The armed person's window in words, on the hover of a bookable day: "" when nobody is
+## armed or no day of it is free (a refused day says why on its own hover).
 func armed_line() -> String:
 	if armed.is_empty() or not _armed_dates.any(func(d: Dictionary) -> bool: return bool(d.get("free", false))):
 		return ""
