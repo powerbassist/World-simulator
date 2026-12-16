@@ -593,9 +593,34 @@ func _check_a_month_turns_under_a_left_focus() -> void:
 			_fail("the rebuild never came after %s" % hand)
 		lever = _panel._editor._slider
 		box = _panel._editor._box
-	_state.month = month
+	# A press is a hand at work too: rebuilt between press and release, the button never hears its click.
+	await _at(1920, 1080)  # a press lands only inside the window's own 1080
+	var up := _part("StepUp") as Button
+	var at := up.get_global_rect().get_center()
+	var before: float = _panel._draft.value(FinanceDraft.TAX, "vat")
+	_press(at, true)
+	if not up.is_pressed():
+		_fail("premise: the press does not reach the button")
 	_panel.mark_dirty()
 	await _frames(4)
+	_press(at, false)
+	await _frames(4)
+	if is_equal_approx(_panel._draft.value(FinanceDraft.TAX, "vat"), before):
+		_fail("a press held over a rebuild is lost")
+	_panel._on_discard()
+	root.gui_release_focus()
+	_state.month = month
+	_panel.mark_dirty()
+	await _at(2560, 1440)
+
+
+func _press(at: Vector2, down: bool) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = down
+	press.position = at
+	press.global_position = at
+	root.push_input(press, true)
 
 
 ## The editor's control by its member, else by its node name or the mark it wears.

@@ -55,5 +55,5 @@ static func find(page: Control, place: Variant) -> void:
 	if is_instance_valid(to):
 		to.grab_focus()
 		to.set_meta(&"clicked", place.get("clicked", false))
-	elif is_instance_valid(editor):
+	elif is_instance_valid(editor) and editor._slider != null:  # without one, focus_lever() takes a verb
 		editor.focus_lever()
