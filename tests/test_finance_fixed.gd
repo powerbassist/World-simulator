@@ -7,6 +7,7 @@ extends SceneTree
 
 const Click = preload("res://tests/click.gd")
 const LedgerBox = preload("res://src/ui/ledger_box.gd")
+const RowSnap = preload("res://src/ui/row_snap.gd")
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
@@ -63,6 +64,7 @@ func _run() -> void:
 	await _check_a_still_sheet_lays_nothing()
 	await _check_the_narrowest()
 	await _check_the_bar_goes()
+	await _check_a_passing_overflow()
 	await _check_the_go()
 	await _check_enter_lets_go()
 	await _check_a_month_turns_under_a_left_focus()
@@ -271,6 +273,33 @@ func _check_the_bar_goes() -> void:
 	if seen[true] == 0 or seen[false] == 0:
 		_fail("premise: the sheet scrolled in %d states and fitted in %d" % [seen[true], seen[false]])
 	_panel._on_discard()
+	_panel._open_id = ""
+	_panel.mark_dirty()
+	await _at(2560, 1440)
+
+
+## An overflow that passes (a lower window, a rebuild) leaves no bar behind: back over the same middle and room, the bar is
+## tried away again.
+func _check_a_passing_overflow() -> void:
+	var scroll: ScrollContainer = _panel.rail()._scroll.scroll
+	var kept := []
+	_panel._on_open("tax_rates_pct:income")
+	for tall in [700, 1080, 700, 1080]:
+		await _at(1920, tall)
+		kept.append(scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_RESERVE)
+	if not kept[0] or kept[1] or not kept[2]:
+		_fail("premise: at 700 the sheet scrolls and at 1080 it fits, read %s" % [kept])
+	if kept[3]:
+		_fail("the sheet keeps its scroll bar after a passing overflow")
+	# A wrap that lands a frame after the try still finds it remembered: fed by hand, no layout here is late.
+	var area := RowSnap.new()
+	area.scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	for need in [500, 390, 390, 420, 390]:  # too tall, tried, not wrapped yet, wrapped longer, back beside the bar
+		area.settle_bar(need, 400)
+	if area.scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_RESERVE:
+		_fail("a wrap a frame late sends the bar round again")
+	area.scroll.free()
+	area.free()
 	_panel._open_id = ""
 	_panel.mark_dirty()
 	await _at(2560, 1440)
