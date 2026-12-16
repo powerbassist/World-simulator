@@ -261,6 +261,10 @@ func _verb(dns, sectors: Array, why_of: Dictionary) -> void:
 	amount.set_meta("amount", "amount")
 	amount.drag_started.connect(func() -> void: amount.set_meta(&"dragging", true))
 	amount.drag_ended.connect(func(_moved: bool) -> void: amount.set_meta(&"dragging", false))
+	# A bar hidden under the hand never says its drag ended (fine_slider.gd drops its own the same way).
+	amount.visibility_changed.connect(func() -> void:
+		if not amount.is_visible_in_tree():
+			amount.set_meta(&"dragging", false))
 	picks.add_child(amount)
 	var shown := PanelKit.plain_line(picks, "", PanelKit.Tone.PLAIN)
 	shown.autowrap_mode = TextServer.AUTOWRAP_OFF

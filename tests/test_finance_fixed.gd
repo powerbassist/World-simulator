@@ -70,6 +70,7 @@ func _run() -> void:
 	await _check_enter_lets_go()
 	await _check_a_month_turns_under_a_left_focus()
 	await _check_no_other_figure_takes_the_keyboard()
+	await _check_the_share_drag_ends()
 	await _check_the_autumn()
 	await _check_no_room()
 	await _check_the_inbox_keeps_the_hand()
@@ -701,6 +702,49 @@ func _check_no_other_figure_takes_the_keyboard() -> void:
 			FinancePlace.find.call_deferred(page, {"row": vat})
 		page.free()
 		await _frames(4)
+
+
+## The share's drag ends with the release, and with the page's sight: drag_ended alone left a page hidden under a held
+## button busy for good, and the books never rebuilt. And a verb that holds the keyboard is no place to give back.
+func _check_the_share_drag_ends() -> void:
+	var month: int = _state.month
+	await _at(1920, 1080)  # a press lands only inside the window's own 1080
+	for way: String in ["released on it", "hidden under the hand"]:
+		_panel._on_open("spending_pct_gdp:health")
+		_panel.mark_dirty()
+		await _frames(8)
+		var bar := _part("amount") as HSlider
+		var at_scroll: Node = bar
+		while not at_scroll is ScrollContainer:
+			at_scroll = at_scroll.get_parent()
+		(at_scroll as ScrollContainer).ensure_control_visible(bar)
+		await _frames(4)
+		var at := bar.get_global_rect().get_center()
+		_press(at, true)
+		if not _panel._editor.busy():
+			_fail("premise: a press on the share's bar is no hand at work")
+		if way == "hidden under the hand":
+			_manager.close_all()
+			await _frames(4)
+			_manager.open("finances")
+			await _frames(4)
+			_press(Vector2(5, 5), false)
+		else:
+			_press(at, false)
+		if _panel._editor.busy():
+			_fail("the share's drag %s still holds the page" % way)
+		_state.month = month % 12 + 1
+		_panel.mark_dirty()
+		await _frames(8)
+		if _panel._stamp.get_slice("|", 1) != str(_state.month) or (is_instance_valid(bar) and bar.is_inside_tree()):
+			_fail("the share's drag %s: the books stay on the old month" % way)
+		_state.month = month
+		root.gui_release_focus()
+	var moving: Button = _panel._editor._tile.find_children("*", "Button", true, false).filter(func(b) -> bool: return b.has_meta(&"move"))[0]
+	if FinancePlace.of(_panel._ctx, moving, _panel._editor) != null:
+		_fail("a verb that holds the keyboard is given a place")
+	_panel.mark_dirty()
+	await _at(2560, 1440)
 
 
 ## The autumn's verbs: put in force, taken back, abolished and kept, all on the sheet.

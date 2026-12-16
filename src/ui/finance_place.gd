@@ -28,7 +28,7 @@ static func of(ctx: Dictionary, held: Control, editor) -> Variant:
 	for mark in MARKS:
 		if held.has_meta(mark):
 			return out.merged({"mark": mark})
-	return out.merged({"name": held.name}) if held.name in STEPPERS else null
+	return out.merged({"stepper": held.name}) if held.name in STEPPERS else null
 
 
 ## `place` is of()'s answer. Once the rebuilt page is laid out, and only if nothing took the keyboard meanwhile. The page
@@ -54,7 +54,7 @@ static func find(page, place: Variant) -> void:
 		to = editor.get(place["part"])
 	else:
 		var same: Array = editor.find_children("*", "", true, false).filter(func(node) -> bool:
-			return node.has_meta(place["mark"]) if place.has("mark") else node.name == place["name"])
+			return node.has_meta(place["mark"]) if place.has("mark") else node.name == place["stepper"])
 		to = null if same.is_empty() else same[0]
 	if is_instance_valid(to):
 		to.grab_focus()
