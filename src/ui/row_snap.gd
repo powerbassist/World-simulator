@@ -48,6 +48,6 @@ func _snap() -> void:
 		var top := row.global_position.y - _content.global_position.y
 		# Only while a row's height is left: a shorter view is better clipped than given up (it would show nothing).
 		# A tall one (a row's open lever) is clipped too: given up whole, what the player just opened would vanish.
-		if row.visible and top < foot and top + row.size.y > foot and top - scroll.scroll_vertical >= row.size.y and row.size.y <= size.y * TALLEST:
-			cut = foot - top
+		if row.visible and top < foot + RingScroll.ROOM and top + row.size.y > foot and top - scroll.scroll_vertical >= row.size.y and row.size.y <= size.y * TALLEST:
+			cut = foot + RingScroll.ROOM - top  # the ring's room too: the next row's first pixels would show in it
 	add_theme_constant_override("margin_bottom", ceili(cut))

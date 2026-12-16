@@ -309,7 +309,7 @@ func _check_every_tax() -> void:
 	for part in [0.0, 0.3, 0.62, 1.0]:
 		_panel._scroll.scroll_vertical = int(part * (bar.max_value - bar.page))
 		await _frames(4)
-		var foot: float = _panel._scroll.get_global_rect().end.y - 2.0
+		var foot: float = _panel._scroll.get_global_rect().end.y
 		for id in _panel._ctx["rows"]:
 			var rect: Rect2 = _bar(id).get_global_rect()
 			if rect.position.y < foot - 0.5 and rect.end.y > foot + 0.5:

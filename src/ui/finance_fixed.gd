@@ -64,7 +64,7 @@ func _init() -> void:
 	_deficit = _figure(figures)
 	_debt = _figure(figures)
 	add_child(balance)
-	add_child(_rule())
+	add_child(FinanceLook.rule())
 	_picked.name = "Picked"  # i18n: ok a node name, found by tests
 	_picked.add_theme_constant_override("separation", 8)
 	add_child(_picked)
@@ -85,17 +85,9 @@ func _init() -> void:
 		var figure := _line(row, "", ControlStyle.STRONG)
 		figure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_ahead[measure[1]] = {"row": row, "name": name, "range": range_mark, "figure": figure}
-	_tail = _rule()
+	_tail = FinanceLook.rule()
 	add_child(_tail)
 	hide()
-
-
-func _rule() -> Control:
-	var line := ColorRect.new()
-	line.color = UiTheme.SHEET_RIM
-	line.custom_minimum_size.y = 1.0
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return line
 
 
 ## A head figure's column: its name, the figure, what stands under it.
@@ -267,7 +259,7 @@ func show_picked(glyph: String, hue: Color, name: String, content: Control) -> v
 	if content.has_method("take_head"):
 		content.take_head(head)
 	_picked.add_child(content)
-	_picked.add_child(_rule())
+	_picked.add_child(FinanceLook.rule())
 
 
 func clear() -> void:

@@ -27,7 +27,7 @@ func setup(ns, groups: Array, draft, tabled: Dictionary, price, on_create: Calla
 		if open.is_empty():
 			continue
 		if get_child_count() > 0:
-			add_child(HSeparator.new())
+			add_child(FinanceLook.rule())
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 8)
 		add_child(head)

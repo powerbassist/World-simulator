@@ -97,7 +97,7 @@ func _draw() -> void:
 	elif _under_a_word(fill):
 		# No end may cross a word: the last stretch fades out.
 		var dense := 0.15 if still else 0.34
-		var from := maxf(fill - FADE, 0.0)
+		var from := fill - minf(FADE, fill * 0.5)
 		_piece(0.0, from, Color(_color, dense), Color(_color, dense), true, false)
 		draw_polygon(PackedVector2Array([Vector2(from, 0.0), Vector2(fill, 0.0), Vector2(fill, size.y), Vector2(from, size.y)]),
 			PackedColorArray([Color(_color, dense), Color(_color, 0.0), Color(_color, 0.0), Color(_color, dense)]))

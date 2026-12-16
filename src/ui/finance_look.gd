@@ -59,3 +59,13 @@ static func px_per_bn(rows: Array, width: float, grown: float) -> float:
 		if float(row[0]) > 0.0:
 			most = minf(most, maxf(width - figures_width(row[1], grown), 1.0) / (float(row[0]) * (ROOM if row[1] else 1.0)))
 	return most if is_finite(most) else 1.0
+
+
+## The line between two groups of the sheet. Drawn with no width, a hairline of one screen pixel: a width of 1 vanishes
+## at the small interface size (chart_today.gd).
+static func rule() -> Control:
+	var line := Control.new()
+	line.custom_minimum_size.y = 1.0
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.draw.connect(func() -> void: line.draw_line(Vector2(0.0, 0.5), Vector2(line.size.x, 0.5), UiTheme.SHEET_RIM))
+	return line
