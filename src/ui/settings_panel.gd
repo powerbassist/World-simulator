@@ -27,6 +27,7 @@ signal closed
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Labels = preload("res://src/ui/labels.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const MessageSettings = preload("res://src/ui/message_settings.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const WindowMode = preload("res://src/ui/window_mode.gd")
@@ -347,6 +348,7 @@ func _build() -> void:
 	for entry in Strings.languages():
 		language_names.append(String(entry["name"]))  # i18n: row-ok a language's own name
 	_language_button = _add_row(grid, tr("Language"), language_names)
+	TipOn.put(_language_button, tr("The language applies in full to windows opened after the change; load a game again to apply it to every window."))
 	_fullscreen_button = _add_row(grid, tr("Window (F11)"), [tr("Windowed"), tr("Fullscreen")])
 	_resolution_button = _add_row(grid, tr("Resolution"), _resolution_labels())
 	_text_button = _add_row(grid, tr("Text size"), _percent_labels(TEXT_SCALES))
@@ -358,8 +360,6 @@ func _build() -> void:
 	_motion_button = _add_row(grid, tr("Motion"), [tr("Off"), tr("On")])
 	_glass_button = _add_row(grid, tr("Glass"), [tr("Off"), tr("On")])
 	_foreign_news_button = _add_row(grid, tr("News of other countries"), [tr("Off"), tr("On")])
-
-	PanelKit.line(root, tr("The language applies in full to windows opened after the change; load a game again to apply it to every window."))
 
 	_build_messages(root)
 
@@ -406,8 +406,8 @@ func _add_row(grid: GridContainer, label_text: String, options: Array) -> Option
 ## a table read across -- a category's four switches side by side -- and the
 ## two-column grid would stack them into thirty-six rows.
 func _build_messages(root: VBoxContainer) -> void:
-	PanelKit.line(root, tr("MESSAGES"), PanelKit.Tone.PLAIN)
-	PanelKit.line(root, tr("For each kind of event, the least severe one each switch fires for. Pause off still stops the clock in a decision's last month."))
+	TipOn.put(PanelKit.line(root, tr("MESSAGES"), PanelKit.Tone.PLAIN),
+		tr("For each kind of event, the least severe one each switch fires for. Pause off still stops the clock in a decision's last month."))
 
 	var grid := GridContainer.new()
 	grid.columns = 1 + MessageSettings.SWITCHES.size()

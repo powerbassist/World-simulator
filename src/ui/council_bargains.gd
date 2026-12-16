@@ -77,13 +77,6 @@ static func build_table(body: VBoxContainer, panel, state, loader, ns, org, pend
 		return ma < mb
 	)
 
-	match vote:
-		Orgs.VOTE_FOR:
-			PanelKit.line(inner, Strings.t("Ask a member to vote for. One bargain per member per division."))
-		Orgs.VOTE_AGAINST:
-			PanelKit.line(inner, Strings.t("Ask a member to vote against. One bargain per member per division."))
-		_:
-			PanelKit.line(inner, Strings.t("Ask a member to abstain. One bargain per member per division."))
 	# Someone already bargained with can sort out of the visible rows (a FOR ask on a
 	# member who leans FOR moves it away from the threshold), so name them here.
 	var struck: Dictionary = pending.get("bargains", {})
@@ -102,7 +95,6 @@ static func build_table(body: VBoxContainer, panel, state, loader, ns, org, pend
 		PanelKit.line(inner, Strings.t("… and %d more, already settled.") % (rows.size() - MAX_ROWS))
 	if not sponsor_row.is_empty():
 		_member_row(inner, panel, state, loader, ns, org, pending, vote, sponsor_row)
-	PanelKit.line(inner, Strings.t("A vote trade is an IOU: when the member you trade with next sponsors a proposal you must back it — abstaining counts as breaking it (%d goodwill). On a treaty it only counts as kept if your assembly ratifies.") % roundi(CouncilK.IOU_BETRAYAL))
 
 
 static func _member_row(inner: VBoxContainer, panel, state, loader, ns, org, pending: Dictionary, ask: String, row: Dictionary) -> void:
@@ -154,6 +146,8 @@ static func _member_row(inner: VBoxContainer, panel, state, loader, ns, org, pen
 			button.disabled = true
 			button.tooltip_text = reason
 		else:
+			if currency == CouncilK.CURRENCY_VOTE_TRADE:
+				button.tooltip_text = Strings.t("A vote trade is an IOU: when the member you trade with next sponsors a proposal you must back it — abstaining counts as breaking it (%d goodwill). On a treaty it only counts as kept if your assembly ratifies.") % roundi(CouncilK.IOU_BETRAYAL)
 			button.pressed.connect(panel._on_bargain.bind(org.id, id, currency, ask))
 			# No offer_primary: these sit in a collapsed fold, and the panel's
 			# primary_action must be a control the player can see.
@@ -207,7 +201,7 @@ static func build_agenda(body: VBoxContainer, panel, state, loader, ns, org, cha
 	var inner := _fold(body, panel, "agenda:" + org.id, title)
 	if chairing:
 		var open_idx: int = state.year * 12 + (state.month - 1) + Council.months_to_opening(state, org.id)
-		PanelKit.line(inner, Strings.t("You chair the council from %s %d: choose what opens first.") % [DateText.month_long(open_idx % 12 + 1), open_idx / 12])
+		PanelKit.line(inner, Strings.t("You chair the council from %s %d.") % [DateText.month_long(open_idx % 12 + 1), open_idx / 12])
 	var listed := 0
 	for p in loader.org_proposals.get(org.id, []):
 		# _eligible is the sim's one opening rule; reading it here keeps the list

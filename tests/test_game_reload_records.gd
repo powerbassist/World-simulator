@@ -33,6 +33,8 @@ const NOT_PER_GAME := {
 	"glossary.gd:_by_id": "the glossary index over those rows",
 	"glossary.gd:_loaded": "whether the glossary has been read",
 	"glossary_hint.gd:config_path": "where the settings file is (a test points it elsewhere)",
+	"hint_once.gd:config_path": "where the settings file is (a test points it elsewhere)",
+	"hint_once.gd:_flags": "the settings file's hint flags read once, per file (a profile's, not a game's)",
 	"grade.gd:_material": "the shared photograph grade material",
 	"region_hatch.gd:_material": "the shared stripe material of the map overlay",
 	"headlines.gd:_tables": "headline tables read from data/headlines/, a cache",

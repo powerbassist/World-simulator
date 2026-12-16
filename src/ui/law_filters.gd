@@ -61,7 +61,6 @@ func _init(on_change: Callable) -> void:
 		b.pressed.connect(_on_shelf.bind(String(key)))
 		_shelves.add_child(b)
 		_buttons[key] = b
-	PanelKit.line(self, tr("Budget lines, tax rates and the finance bill are in Finances."))
 
 
 ## The shelf buttons, in SHELVES order (the drafts shelf is not among them).

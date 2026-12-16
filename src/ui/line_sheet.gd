@@ -26,6 +26,8 @@ const Projects = preload("res://src/sim/projects.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
 const DoorRefusal = preload("res://src/ui/door_refusal.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 
 signal mode_picked(id: String)
 signal remove_point(index: int)
@@ -202,6 +204,7 @@ func _header() -> void:
 	var line := HBoxContainer.new()
 	_body.add_child(line)
 	var title := PanelKit.heading(line, tr("New line"))
+	TipOn.put(title, _rule())
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var cross := PanelKit.icon_button("close", tr("Cancel"))  # i18n: ok an icon name
 	cross.pressed.connect(func() -> void: cancel_pressed.emit())
@@ -212,20 +215,26 @@ func _header() -> void:
 	PanelKit.segmented(_body, options, draft.mode, func(id: String) -> void: mode_picked.emit(id))
 
 
+## The two how-tos a profile is told once (HintOnce): the first line it ever draws. The
+## player's click ends the first and a released drag the second (line_mode.gd marks them
+## where the gesture is made, never here: a restored draft must not burn a hint it never
+## showed); after that the sheet says nothing.
 func _prompt() -> void:
-	var text := tr("Click a ringed city to add a stop, or anywhere else to steer the line.")
+	var text := ""
 	if dragging:
-		text = tr("Release to move the point. Escape puts it back.")
-	elif draft.points.is_empty():
-		text = tr("Click the city where the line starts.")
-	elif draft.ends_in_city():
-		text = tr("The line can end here. Keep clicking to extend it, or add it to the finance bill.")
-	PanelKit.plain_line(_body, text, PanelKit.Tone.PLAIN)
-	if draft.points.is_empty():
-		var rule := tr("A railway starts and ends in a city. Between the two, click a ringed city to add a stop, or anywhere else to steer the line. The game finds the way: round water, along valleys, under mountains.")
-		if draft.mode == "high_speed":
-			rule = tr("A high-speed line starts and ends in a city. Between the two, click a ringed city to add a stop, or anywhere else to steer the line. The game finds the way: round water, along valleys, under mountains.")
-		PanelKit.plain_line(_body, rule, PanelKit.Tone.DIM)
+		if not HintOnce.seen("line_drag"):
+			text = tr("Escape puts the point back.")
+	elif draft.points.is_empty() and not HintOnce.seen("line_first_point"):
+		text = tr("Click a city to start. Click along the way to steer.")
+	if text != "":
+		PanelKit.plain_line(_body, text, PanelKit.Tone.PLAIN)
+
+
+## What a line is, on the sheet's title: where it starts and ends, and how the game finds the way.
+func _rule() -> String:
+	if draft.mode == "high_speed":
+		return tr("A high-speed line starts and ends in a city. Between the two, click a ringed city to add a stop, or anywhere else to steer the line. The game finds the way: round water, along valleys, under mountains.")
+	return tr("A railway starts and ends in a city. Between the two, click a ringed city to add a stop, or anywhere else to steer the line. The game finds the way: round water, along valleys, under mountains.")
 
 
 ## `scrolled` is where the rows were; a point just added is shown instead.

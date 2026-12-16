@@ -48,7 +48,6 @@ var credits: MapCredits
 var _details: Button
 var _count: Label
 var _stops: VBoxContainer
-var _caption: Label
 var _readout: Label
 var _layer := MapLayers.POLITICAL
 
@@ -83,6 +82,8 @@ func _ready() -> void:
 		button.theme_type_variation = ControlStyle.LAYER_ROW
 		button.toggle_mode = true
 		button.text = MapLayers.label(id)
+		# What the layer shows, on its own name: no standing caption under the stops.
+		button.tooltip_text = MapLayers.caption(String(id))
 		button.custom_minimum_size.y = ROW_H * UiTheme.text_scale()
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var layer_id := String(id)
@@ -93,11 +94,6 @@ func _ready() -> void:
 	_stops = VBoxContainer.new()
 	_stops.add_theme_constant_override("separation", 2)
 	column.add_child(_stops)
-
-	_caption = Label.new()
-	_caption.theme_type_variation = UiTheme.CAPTION
-	_caption.autowrap_mode = TextServer.AUTOWRAP_WORD
-	column.add_child(_caption)
 
 	_readout = Label.new()
 	_readout.theme_type_variation = UiTheme.FIGURE_LABEL
@@ -173,7 +169,6 @@ func show_layer(layer_id: String, state = null, viewer_id := "", viewer_name := 
 	if MapLayers.is_pair_layer(_layer) and _last_viewer != "":
 		_stops.add_child(_you_row(_last_viewer_name if _last_viewer_name != "" else _last_viewer))
 
-	_caption.text = MapLayers.caption(_layer)
 	show_hover("", null, "")
 
 

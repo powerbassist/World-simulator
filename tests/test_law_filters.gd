@@ -134,8 +134,6 @@ func _check_the_shelves() -> void:
 			_fail("shelf %d reads '%s', not %s" % [i, b.text, key])
 		if not String(b.text).ends_with(str(_on_shelf(key).size())):
 			_fail("shelf %s says '%s', its count is %d" % [key, b.text, _on_shelf(key).size()])
-	if not _texts(_filters()).contains("Finances"):
-		_fail("the shelves do not point budget lines and tax rates to Finances")
 	if LawFilters.SHELVES.size() < 12:
 		_fail("only %d shelves" % LawFilters.SHELVES.size())
 
@@ -524,7 +522,9 @@ func _check_the_rule_is_said_as_the_division_applies_it() -> void:
 	else:
 		_list().select(String(simple.id))
 		var text := _texts(_list()._detail)
-		if not text.contains("more for than against") or text.contains("to pass"):
+		var tipped: bool = _list()._detail.find_children("*", "Control", true, false).any(
+			func(c: Control) -> bool: return c.tooltip_text.contains("more for than against") and c.mouse_filter != Control.MOUSE_FILTER_IGNORE)
+		if not tipped or text.contains("to pass"):
 			_fail("a simple-majority law does not say its rule: %s" % text.left(300))
 	for key in ["simple", "absolute", "two_thirds"]:
 		if Labels.majority(key).contains("_"):

@@ -14,6 +14,7 @@ const ApprovalReading = preload("res://src/ui/approval_reading.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const Num = preload("res://src/ui/num.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
 const RingScroll = preload("res://src/ui/ring_scroll.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
@@ -326,8 +327,8 @@ func _causes(read: Dictionary) -> void:
 				_row(below, row, read["months"], domain, true)
 	if not is_nan(read["change"]):
 		_divider(_body)
-		_wrapped(_body, tr("The poll moved %s this month. Each poll can be off by %d points; the causes above are exact.")
-			% [ApprovalReading.points_text(read["change"]), roundi(PollNoise.NOISE_MAX_PCT)], "")
+		TipOn.put(_wrapped(_body, tr("The poll moved %s this month.") % ApprovalReading.points_text(read["change"]), ""),
+			tr("Each poll can be off by %d points; the causes above are exact.") % roundi(PollNoise.NOISE_MAX_PCT))
 
 
 ## A column inside its own scroll area, sized by _place() to the room under the pin. The bar stands

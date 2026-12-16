@@ -8,6 +8,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const Num = preload("res://src/ui/num.gd")
 const StationTint = preload("res://src/ui/station_tint.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
 
 ## The orders on offer, the one picked and its energy source; station_mode.gd sets them.
 var offered: Array = []
@@ -36,10 +37,9 @@ func refresh() -> void:
 			var kind = _loader.energy_sources[String(offer.effects["energy"]["source_id"])]
 			kinds.append({"id": String(offer.id), "name": Strings.row_name("energy-sources", kind)})
 		_kinds(kinds, String(action.id))
-		var prompt := tr("Click the map in %s to place the station.") % _loader.nation_name(_state.player_nation_id)
-		if not place.is_empty():
-			prompt = tr("Click elsewhere to move it. The price follows the place.")
-		PanelKit.plain_line(_body, prompt, PanelKit.Tone.PLAIN)
+		# Told once, until the first place is picked (station_mode.gd marks it).
+		if place.is_empty() and not HintOnce.seen("place_on_map"):
+			PanelKit.plain_line(_body, tr("Click the map to place it."), PanelKit.Tone.PLAIN)
 		if not prices.is_empty():
 			StationTint.legend(_body, prices)
 		_cost(middle)

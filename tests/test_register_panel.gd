@@ -339,7 +339,20 @@ func _check_by_population_and_back() -> void:
 		_fail("with nothing placed 'Place at least one unit.' is said %d times" % said)
 	_check_the_ceiling()
 	_panel._placed = held
+	_panel._refresh()
+	_check_the_before_after_hover()
 	_panel.mark_dirty()
+
+
+## QA on #604: the other regions' give-back left the page for the before/after line's hover.
+func _check_the_before_after_hover() -> void:
+	var lines: Array = _panel.find_children("*", "Label", true, false).filter(
+		func(l): return (l as Label).is_visible_in_tree() and (l as Label).text.contains(" → "))
+	var tipped := lines.filter(func(l): return (l as Label).tooltip_text.begins_with(_panel.tr("The other regions give back up to %s: the nation's figure moves only with the money on its line.").split("%s")[0]))
+	if tipped.size() != 1:
+		_fail("the before/after line carries the other regions' give-back on its hover: %d of %d lines" % [tipped.size(), lines.size()])
+	elif (tipped[0] as Label).mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		_fail("and the hover can be reached")
 
 
 ## Diane's R4 on #443: the running cost lands on a spending line and wears that line's hue, never the accent.

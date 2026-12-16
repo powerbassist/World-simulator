@@ -13,14 +13,23 @@ const CountryBox = preload("res://src/ui/country_box.gd")
 const ForeignReading = preload("res://src/ui/foreign_reading.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
+
+const HINT := "Right-click the country for what you can do."
 
 var _failures: Array[String] = []
 var _main
 var _frame := 0
 var _box
+var _hint_path := ""
 
 
 func _init() -> void:
+	# A profile that has been told nothing: the box's one how-to is said once (HintOnce).
+	_hint_path = HintOnce.config_path
+	HintOnce.config_path = "user://test_country_box_hints.cfg"
+	DirAccess.remove_absolute(HintOnce.config_path)
+	HintOnce.forget()
 	_main = load("res://src/ui/main.tscn").instantiate()
 	root.add_child(_main)
 
@@ -42,6 +51,7 @@ func _process(_delta: float) -> bool:
 		_check_the_box()
 		_check_the_file_reads_the_fog()
 	elif _frame == 5:
+		_check_the_hint()
 		_check_the_verbs()
 		_check_review_pass_1()
 	elif _frame == 7:
@@ -149,6 +159,36 @@ func _check_the_file_reads_the_fog() -> void:
 	_main._windows.close_all()
 
 
+## The one how-to on a foreign box: told on an unseen profile, spent by the first right click on a nation.
+func _check_the_hint() -> void:
+	_main._map_view.nation_clicked.emit("DEU")
+	if not _text_of(_box).contains(HINT):
+		_fail("an unseen profile's box on Germany does not say how to open the verbs")
+	_main._map_view.nation_clicked.emit(_main._state.player_nation_id)
+	if _text_of(_box).contains(HINT):
+		_fail("the player's own box says how to open the verbs on another nation")
+	var map = _main._map_view
+	var on_germany := Vector2(-1, -1)
+	for y in range(0, int(map.size.y), 8):
+		for x in range(0, int(map.size.x), 8):
+			if on_germany.x < 0 and map.nation_at_screen_point(Vector2(x, y)) == "DEU":
+				on_germany = Vector2(x, y)
+	if on_germany.x < 0:
+		_fail("no point of the map hit-tests as Germany: the hint's gesture cannot be tried")
+		return
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_RIGHT
+	press.pressed = true
+	press.position = on_germany
+	_box._on_map_input(press)
+	if not HintOnce.seen("country_right_click"):
+		_fail("a right click on a nation did not spend the hint")
+	_main._map_view.nation_clicked.emit("DEU")
+	if _text_of(_box).contains(HINT):
+		_fail("the hint comes back after the first right click")
+	_box.hide()
+
+
 ## The right click: the file's verbs, each a press down the row's path.
 func _check_the_verbs() -> void:
 	_box.show_verbs("DEU")
@@ -229,6 +269,9 @@ func _fail(message: String) -> void:
 
 
 func _finish() -> void:
+	DirAccess.remove_absolute(HintOnce.config_path)
+	HintOnce.forget()
+	HintOnce.config_path = _hint_path
 	if _failures.is_empty():
 		print("test_country_box: all checks passed")
 		quit(0)

@@ -183,7 +183,8 @@
    "tests/test_world_month.gd",
    "tests/test_month_runner.gd",
    "tests/test_dev_console.gd",
-   "tests/test_os_cursor.gd"
+   "tests/test_os_cursor.gd",
+   "tests/test_explainers.gd"
   ],
   [
    "tests/test_clock.gd",

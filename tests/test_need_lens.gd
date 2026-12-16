@@ -201,6 +201,11 @@ func _check_tint() -> void:
 ## Worst first; Build here on a marked row and on no unmarked, unopened one.
 func _check_list() -> void:
 	var ns = _main._state.player()
+	var key_line: Array = _panel.find_children("*", "Label", true, false).filter(
+		func(l): return (l as Label).text == NeedLens.legend_words() and not l.is_queued_for_deletion())
+	if key_line.size() != 1 or (key_line[0] as Label).tooltip_text != NeedLens.legend_tip() \
+			or (key_line[0] as Label).mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		_fail("the list's key line carries the threshold on a hover that can be reached (%d lines)" % key_line.size())
 	var rows: Array = _panel.find_children("*", "Button", true, false).filter(func(b): return b.has_meta("lens_region"))
 	if rows.size() < 2:
 		_fail("the lens list has %d rows" % rows.size())

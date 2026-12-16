@@ -9,6 +9,7 @@ extends VBoxContainer
 const ApprovalRecord = preload("res://src/ui/approval_record.gd")
 const PollsChart = preload("res://src/ui/approval_polls_chart.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
@@ -106,7 +107,7 @@ func show_month(month: Dictionary, blocks: Array, looks: Dictionary, today: bool
 	var total := _row_box(_foot, PanelKit.BTN_H_ROW)
 	_cell(total, Strings.t("The causes pull toward") if today else Strings.t("The causes pulled toward"), ControlStyle.STRONG, true)
 	_cell(total, "%.0f%%" % month["pull"], UiTheme.LEAD)
-	PanelKit.plain_line(_foot, Strings.t("Opinion closes %.0f%% of the gap a month.") % (K.INERTIA_RATE * 100.0))
+	TipOn.put(total, Strings.t("Opinion closes %.0f%% of the gap a month.") % (K.INERTIA_RATE * 100.0))
 	# A month can turn under the keyboard: the door of the same cause takes the focus back.
 	for door in _doors:
 		if door.get_meta("cause") == held:

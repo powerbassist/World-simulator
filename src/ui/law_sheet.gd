@@ -12,6 +12,7 @@ extends RefCounted
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const LawGrade = preload("res://src/ui/law_grade.gd")
 const LawAddress = preload("res://src/ui/law_address.gd")
 const Sections = preload("res://src/ui/briefing_sections.gd")
@@ -111,7 +112,7 @@ static func _assembly(list, box: VBoxContainer, ns, law, c: Dictionary) -> void:
 	var seats := int(c["yes"]) + int(c["no"]) + int(c["undecided"])
 	# The rule as the division applies it: more for than against, or a number of seats.
 	if String(law.majority) == "simple":
-		PanelKit.line(box, Strings.t("It carries with more for than against: the line is half the votes cast."))
+		TipOn.put(chart, Strings.t("It carries with more for than against: the line is half the votes cast."))
 	else:
 		PanelKit.line(box, Strings.t("The line: %d seats to pass.") % LawPath.seats_to_pass(list.majority_share(ns, law), seats))
 	# A threshold other than more yes than no is said in words (a 3/5, a referendum after).

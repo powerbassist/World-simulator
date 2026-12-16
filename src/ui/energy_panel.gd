@@ -146,8 +146,6 @@ func _refresh() -> void:
 func _build_order(ns) -> void:
 	var group := PanelKit.section(_body, tr("Order"))
 
-	PanelKit.plain_line(group, tr("Pick one, then choose its place on the map."), PanelKit.Tone.PLAIN)
-
 	# V5.2-0b: the technologies as one table (Gameplay's cut: six sixteen-word
 	# captions, the same numbers as columns), the verbs in one row under it.
 	var rows: Array = [["", tr("kind"), tr("build time"), tr("to build, % GDP/yr"), tr("to run, % GDP/yr")]]

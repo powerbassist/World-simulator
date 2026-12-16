@@ -9,6 +9,7 @@ extends RefCounted
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const DateText = preload("res://src/ui/date_text.gd")
@@ -65,7 +66,8 @@ static func build(parent: Control, taken: Dictionary, door: Callable, close: Cal
 	var by := DateText.month_long(month) if year == int(taken["year"]) else DateText.month_long_year(month, year)
 	next.add_child(HSeparator.new())
 	_dated(next, Strings.t("By %s") % by,
-		[Strings.t("More than half of it has reached what the groups think of you; the rest follows more slowly. It does not wear off.")])
+		[Strings.t("More than half of it has reached what the groups think of you.")], Callable(),
+		Strings.t("The rest follows more slowly. It does not wear off."))
 	next.add_child(HSeparator.new())
 	_dated(next, Strings.t("Money, sectors"), _money_rows(effect, chosen["rest"]))
 	PanelKit.heading(next, Strings.t("Not chosen"))
@@ -90,7 +92,7 @@ static func _booked(effect: Dictionary) -> String:
 	moved.sort_custom(func(a, b) -> bool: return absf(float(blocs[a])) > absf(float(blocs[b])))
 	var named := moved.slice(0, NAMED).map(func(b) -> String:
 		return "%s %s" % [Labels.bloc(String(b)), EventChart.signed(float(blocs[b]))])
-	return Strings.t("Booked on what each group thinks of you: %s. Across all voters %s pt. Opinion’s Events line shows it from the month’s close.") \
+	return Strings.t("Booked on what each group thinks of you: %s. Across all voters %s pt.") \
 		% [", ".join(named), EventChart.signed(float(effect["total"]))]
 
 
@@ -113,13 +115,12 @@ static func _money_rows(effect: Dictionary, tags: Array) -> Array:
 						else Strings.t("Books: %s down, revenue %s a year, from this month, with no vote.")) % [Labels.tax(String(lever)), sum])
 				_:
 					out.append(Strings.t("Books: other revenue %s a year, from this month, with no vote.") % sum)
-	var line := GrowthCauses.line_name("regulation")
 	for sector in effect["sectors"]:
 		var moved := float(effect["sectors"][sector])
 		if is_zero_approx(moved):
 			continue
-		out.append((Strings.t("%s’s burden grew: it costs growth, shown on Economy’s line ‘%s’.") if moved > 0.0
-			else Strings.t("%s’s burden eased: it helps growth, shown on Economy’s line ‘%s’.")) % [Labels.sector(String(sector)), line])
+		out.append((Strings.t("%s’s burden grew: it costs growth.") if moved > 0.0
+			else Strings.t("%s’s burden eased: it helps growth.")) % Labels.sector(String(sector)))
 	for tag in tags:
 		if bool(tag.get("society", false)):
 			out.append(String(tag["text"]))
@@ -137,7 +138,7 @@ static func _group(parent: Control, title: String) -> VBoxContainer:
 
 
 ## One dated row: its date, its sentences, and on the first row the door to Opinion.
-static func _dated(parent: Control, date: String, sentences: Array, door := Callable()) -> void:
+static func _dated(parent: Control, date: String, sentences: Array, door := Callable(), tip := "") -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	parent.add_child(row)
@@ -147,6 +148,8 @@ static func _dated(parent: Control, date: String, sentences: Array, door := Call
 	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	said.custom_maximum_size.x = PROSE * UiTheme.text_scale()
 	row.add_child(said)
+	if tip != "":
+		TipOn.put(said, tip)
 	for sentence in sentences:
 		_text(said, String(sentence), &"").size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if door.is_valid():

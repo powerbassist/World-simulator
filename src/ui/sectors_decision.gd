@@ -151,7 +151,6 @@ static func _answers(panel, body: Control, state, loader, ns, row: Dictionary, c
 		"programme":
 			# What the programme does, in its data's words; its stop is changed in the finance bill.
 			PanelKit.plain_line(body, Strings.row_summary("investment-actions", source["action"]))
-			PanelKit.plain_line(body, Strings.t("It runs until you change it in the finance bill, on the sector's tab."))
 
 
 ## A firm verb as an answer row (a bid's Block / Allow, a rescue window's package): the verb's
