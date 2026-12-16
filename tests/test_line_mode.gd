@@ -10,6 +10,7 @@ const Region = preload("res://src/core/region.gd")
 const LineWhatIf = preload("res://src/sim/line_whatif.gd")
 const LK = preload("res://src/sim/lines_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
+const FinanceAtVote = preload("res://src/ui/finance_at_vote.gd")
 const LineDraft = preload("res://src/ui/line_draft.gd")
 const LineDraftTest = preload("res://tests/test_line_draft.gd")
 const HintOnce = preload("res://src/ui/hint_once.gd")
@@ -341,6 +342,11 @@ func _process(_delta: float) -> bool:
 		71:
 			var held: int = _bill_rows()
 			_check(held == 1, "premise: the first line is in the bill: %d" % held)
+			# The bill's own document names the line with its money (the play's path: draw, then "Open the bill").
+			var at_vote := FinanceAtVote.new()
+			at_vote.setup(_main._state, _main._loader)
+			var drawn: Array = at_vote.rows()
+			_check(drawn.size() == 1 and String(drawn[0]["name"]) != "" and float(drawn[0]["bn"]) < -0.0005, "the bill reads the line as %s" % [drawn])
 			var same := "This line is already in the finance bill."
 			_check(_lines.sheet.gate() == same and _button("add_to_bill", _lines.sheet).disabled,
 				"the same line again is said before the press, Add shut: %s" % _lines.sheet.gate())

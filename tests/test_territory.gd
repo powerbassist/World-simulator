@@ -111,6 +111,10 @@ func _check_the_words_beside_go(at: String) -> void:
 	if rows.is_empty():
 		_fail("%s: no site row" % at)
 		return
+	# Pseudolocalized, the regions' table itself is wider than the panel and cut (not this row's doing).
+	var seen: Node = rows[0]
+	while seen != null and not seen is ScrollContainer:
+		seen = seen.get_parent()
 	for row: Control in rows:
 		var words := row.get_child(0) as Label
 		var go := row.get_child(1) as Button
@@ -118,6 +122,8 @@ func _check_the_words_beside_go(at: String) -> void:
 		var room := row.size.x - go.size.x - row.get_theme_constant("separation")
 		if words.size.x < minf(wide, room) - 1.0:
 			_fail("%s: '%s' is %.0f px wide, its words take %.0f of a room of %.0f" % [at, words.text, words.size.x, wide, room])
+		if at != "pseudolocalized" and go.get_global_rect().end.x > (seen as Control).get_global_rect().end.x:
+			_fail("%s: Go at %s is past the panel's edge" % [at, go.get_global_rect()])
 		if words.get_global_rect().intersects(go.get_global_rect()) or go.get_global_rect().end.x < row.get_global_rect().end.x - 1.0:
 			_fail("%s: Go at %s is not at the right of the words at %s" % [at, go.get_global_rect(), words.get_global_rect()])
 

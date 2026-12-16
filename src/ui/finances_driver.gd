@@ -34,7 +34,15 @@ static func register(main) -> void:
 	at_vote.close_pressed.connect(at_vote.hide)
 	at_vote.withdraw_pressed.connect(func() -> void:
 		at_vote.hide()
-		panel.rail().withdraw_pressed.emit())  # the page's one withdrawal: its card, its baseline
+		panel.rail().withdraw_pressed.emit()  # the page's one withdrawal: its card, its baseline
+		# A keyboard's player is back on the rail's "Open the bill", which the next paint hides: on to the books.
+		var held: Control = main.get_viewport().gui_get_focus_owner()
+		if held == null or not panel.rail().is_ancestor_of(held):
+			return
+		held.release_focus()
+		for frame in 2:
+			await main.get_tree().process_frame
+		panel._focus_the_books())
 	var open_bill := _open_at_vote.bind(main, at_vote)
 	main._law_panel.finance_bill_opened.connect(open_bill)
 	# A queued bill has no vote yet: its door stays the order paper.

@@ -449,8 +449,11 @@ func _check_a_tabled_programme_is_priced_in_the_whole_bill() -> void:
 func _check_the_bill_at_vote_is_read_whole() -> void:
 	_panel._on_withdraw()
 	_panel.shared_draft().revert()
-	FinanceBill.table(_state, _loader, {"tax_rates_pct": {"vat": 2.0}, "spending_pct_gdp": {"defence": 0.5}, "programmes": {"industry": "industrial_renewal"},
-		"units": [{"type": "hospital", "op": "build", "rows": [{"region": String(_loader.regions["FRA"][0].id), "units": 2}]}]})
+	var text := {"tax_rates_pct": {"vat": 2.0}, "spending_pct_gdp": {"defence": 0.5}, "programmes": {"industry": "industrial_renewal"},
+		"units": [{"type": "hospital", "op": "build", "rows": [{"region": String(_loader.regions["FRA"][0].id), "units": 2}]}]}
+	# The division the draft's own document announced, before the same text was tabled.
+	var vote: Dictionary = FinanceRead.draft(_state, _loader, text)["vote"]
+	FinanceBill.table(_state, _loader, text)
 	if _state.player().tabled_bill.is_empty():
 		_fail("premise: the bill with a programme and a hospital was not tabled")
 		return
@@ -481,7 +484,6 @@ func _check_the_bill_at_vote_is_read_whole() -> void:
 	for project: Dictionary in rows.filter(func(r: Dictionary) -> bool: return r.has("name")):
 		if float(project["bn"]) >= 0.0 or not _text_of(doc).contains(String(project["name"])):
 			_fail("a project the bill carries is not named with its cost: %s" % project)
-	var vote: Dictionary = FinanceBill.resolve(_state.player(), _loader.parties["FRA"], FinanceBillLaw.tabled(_state.player()))
 	if not _text_of(doc).contains(Strings.t("%d for · %d against") % [vote["yes_seats"], vote["no_seats"]]):
 		_fail("the document does not say the division of the bill at vote")
 	for gone in ["SheetTable", "Force", "SheetAmendment", "SheetDiscard", "SheetCarried", "SheetMissed"]:
