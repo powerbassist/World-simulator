@@ -302,6 +302,18 @@ func _lever(parent: Control, step: float, lo: float, hi: float, decimals: int, b
 	return [slider, box]
 
 
+## A hand at work in the editor, which the page must not rebuild under: a drag, a figure half typed, a share being
+## dragged or its sector menu open. A focus left behind is none of these.
+func busy() -> bool:
+	for box: LineEdit in [_box, _brackets_box]:
+		if is_instance_valid(box) and box.has_focus() and box.text != String(box.get_meta(LedgerBox.SHOWN_META, "")):
+			return true
+	for bar: HSlider in [_slider, _brackets]:
+		if is_instance_valid(bar) and bar.has_method("is_dragging") and bar.is_dragging():
+			return true
+	return is_instance_valid(_tile) and _tile.busy()
+
+
 ## Enter has written the figure (LedgerBox, connected first), so the field lets the keyboard go: to nothing when a
 ## click put it there (a mouse hand is done), to its lever when the keyboard did, or Tab would have no place to start.
 func _let_go_on_enter(box: LineEdit, lever: Control) -> void:

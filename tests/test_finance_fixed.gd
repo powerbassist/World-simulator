@@ -6,6 +6,7 @@ extends SceneTree
 ## Run: godot --headless --path . --script res://tests/test_finance_fixed.gd
 
 const Click = preload("res://tests/click.gd")
+const LedgerBox = preload("res://src/ui/ledger_box.gd")
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
@@ -64,6 +65,7 @@ func _run() -> void:
 	await _check_the_bar_goes()
 	await _check_the_go()
 	await _check_enter_lets_go()
+	await _check_a_month_turns_under_a_left_focus()
 	await _check_the_autumn()
 	await _check_no_room()
 	await _check_the_inbox_keeps_the_hand()
@@ -501,6 +503,65 @@ func _check_enter_lets_go() -> void:
 		_panel._on_discard()
 		await _frames(4)
 	await _at(2560, 1440)
+
+
+## The mouse play before 0.5.4-gate.1: paused on 1 October, the page still showed September, because a lever had
+## kept the keyboard. A focus left behind holds nothing back, and it is found again on the rebuilt page. A drag and a
+## figure half typed still hold.
+func _check_a_month_turns_under_a_left_focus() -> void:
+	var autumn := int(_loader.nations["FRA"].finance_autumn_month)
+	var month: int = _state.month
+	for place: String in ["_slider", "_box"]:
+		_state.month = autumn - 1
+		_panel._on_open(FinanceRows.row_id(FinanceDraft.TAX, "vat"))
+		_panel.mark_dirty()
+		await _frames(6)
+		if _named("AbolishTax") != null:
+			_fail("premise: September offers to abolish a tax")
+		(_panel._editor.get(place) as Control).grab_focus()
+		_state.month = autumn
+		_panel.mark_dirty()
+		await _frames(6)
+		var put := _panel._table.find_child("NewTax", true, false) as BaseButton
+		if _named("AbolishTax") == null or put == null or put.disabled:
+			_fail("with %s left focused the page stays on September" % place)
+		if root.gui_get_focus_owner() != _panel._editor._slider:
+			_fail("the keyboard's place (%s) is not found again: %s" % [place, root.gui_get_focus_owner()])
+		root.gui_release_focus()
+	var lever = _panel._editor._slider
+	var box: LineEdit = _panel._editor._box
+	for hand: String in ["a drag", "a figure half typed"]:
+		if hand == "a drag":
+			_mouse(lever, true)
+		else:
+			box.grab_focus()
+			box.text = "1"
+		_panel.mark_dirty()
+		await _frames(4)
+		if _panel._editor._slider != lever or _panel._editor._box != box:
+			_fail("the page rebuilt under %s" % hand)
+		if hand == "a drag":
+			_mouse(lever, false)
+		else:
+			box.text = box.get_meta(LedgerBox.SHOWN_META)
+		root.gui_release_focus()
+		await _frames(4)
+		if _panel._editor._slider == lever:
+			_fail("the rebuild never came after %s" % hand)
+		lever = _panel._editor._slider
+		box = _panel._editor._box
+	_state.month = month
+	_panel.mark_dirty()
+	await _frames(4)
+
+
+func _mouse(on: Control, down: bool) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = down
+	press.position = on.size * 0.5
+	press.global_position = on.global_position + press.position
+	on._gui_input(press)
 
 
 func _key(code: int) -> void:
