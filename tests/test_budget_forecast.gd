@@ -197,8 +197,8 @@ func _check_proposed_lands_while_months_keep_closing(forecast) -> void:
 
 
 ## G9 (the V5.3 closing gate's pain 2): +9 bn a year to infrastructure left the month-24 growth range where it was.
-## The head says what the draft does against no change (the author's pick A): three differences, a chart a measure.
-## With nothing drafted it shows the ranges; a draft the differences; a cut flips their signs and tones.
+## The head's three lines say where things stand in two years with the draft, and on their hover what it does against no
+## change (the author's picture of 2026-12-15, the strip laid out of the sheet's own pieces).
 func _check_the_effect_of_the_draft(forecast) -> void:
 	# A fresh game: the commit check above left a bill before the Assembly, and the page prices the whole bill.
 	_state = GameState.new_game(_loader, "FRA")
@@ -206,18 +206,20 @@ func _check_the_effect_of_the_draft(forecast) -> void:
 	_redraw()
 	forecast.drain()
 	_redraw()
-	var head = _panel._head
+	var head = _panel._head.standing
 	if not forecast.effect().is_empty():
 		_fail("with nothing drafted the forecast holds an effect: %s" % [forecast.effect()])
 	if head.title.text != "In 2 years, if nothing changes":
 		_fail("with nothing drafted the head is titled '%s'" % head.title.text)
-	var share_today: String = head.deficit_share.get_parsed_text()
-	if share_today.contains("→"):
-		_fail("with nothing drafted the deficit tile reads '%s'" % share_today)
+	var under: Label = head.deficit.get_child(2)
+	if under.text.contains("was"):
+		_fail("with nothing drafted the deficit's line reads '%s'" % under.text)
+	var reserved: float = head.deficit.custom_minimum_size.x
+	var plain := {}
 	for id in ["growth", "unemployment", "debt"]:
-		var tile: Dictionary = head.tiles[id]
-		if not tile["today"].visible or tile["months"].visible or not String(tile["figure"].text).contains(" to "):
-			_fail("with nothing drafted the %s tile shows '%s', not a range on its bar" % [id, tile["figure"].text])
+		plain[id] = head.lines[id]["figure"].text
+		if not String(plain[id]).contains(" to ") or String(head.lines[id]["row"].tooltip_text).contains("no change"):
+			_fail("with nothing drafted the %s line reads '%s' (hover '%s'), not a range alone" % [id, plain[id], head.lines[id]["row"].tooltip_text])
 	var by: float = 9.0 / float(_state.player().gdp_eur_bn) * 100.0
 	for sign in [1.0, -1.0]:
 		_panel._on_discard()
@@ -238,63 +240,48 @@ func _check_the_effect_of_the_draft(forecast) -> void:
 		if absf(growth) < 0.05 or signf(growth) != sign or signf(gdp) != sign:
 			_fail("9 bn on infrastructure (%s) measures %s pt, GDP %s%% -- the check has nothing to read" % [sign, growth, gdp])
 		_redraw()
-		if head.title.text != "Your change, against no change":
+		if head.title.text != "In 2 years, with your change":
 			_fail("one drafted change titles the head '%s'" % head.title.text)
-		if not head.deficit_share.get_parsed_text().contains("→"):
-			_fail("a draft leaves the deficit tile at '%s'" % head.deficit_share.get_parsed_text())
-		for case in [["growth", growth, true, "in year 1"], ["unemployment", peak, false, "at most"], ["debt", debt, false, "in 2 years"]]:
-			var tile: Dictionary = head.tiles[case[0]]
+		if not under.text.begins_with("was "):
+			_fail("a draft leaves the deficit's line at '%s'" % under.text)
+		if not is_equal_approx(head.deficit.custom_minimum_size.x, reserved):
+			_fail("a draft moves the debt aside: the deficit keeps %s px, then %s" % [reserved, head.deficit.custom_minimum_size.x])
+		for case in [["growth", growth, "in year 1"], ["unemployment", peak, "at most"], ["debt", debt, "in 2 years"]]:
+			var parts: Dictionary = head.lines[case[0]]
 			var value: float = case[1]
-			var want := "no visible effect"
-			var tone := UiTheme.CAPTION
-			if absf(value) >= 0.05:
-				want = "%s pp" % Num.fs(value, 1)
-				tone = UiTheme.FIGURE_GOOD if (value > 0.0) == bool(case[2]) else UiTheme.FIGURE_ALERT
-			if tile["figure"].text != want or String(tile["figure"].theme_type_variation) != tone or tile["sub"].text != case[3]:
-				_fail("%s drafted %s reads '%s' (%s) '%s', want '%s' (%s) '%s'" % [case[0], sign, tile["figure"].text,
-					tile["figure"].theme_type_variation, tile["sub"].text, want, tone, case[3]])
-			var chart = tile["months"]
-			if tile["today"].visible or not chart.visible or chart.values.size() != FinancesPanel.PROJECTION_MONTHS:
-				_fail("%s drafted shows no chart of the %d months" % [case[0], FinancesPanel.PROJECTION_MONTHS])
-			var up: bool = case[2]
-			if chart.colour_of(1.0) != (UiTheme.GOOD if up else UiTheme.BAD) or chart.colour_of(-1.0) != (UiTheme.BAD if up else UiTheme.GOOD):
-				_fail("%s's months wear the wrong tones for the way it should move" % case[0])
-		var hover: String = head.tiles["growth"]["months"].note
-		if hover != "GDP in 2 years: %s%% against no change" % Num.fs(gdp, 1):
-			_fail("the growth chart's hover says '%s' for GDP %s%%" % [hover, gdp])
-	# One reserved width plain and drafted, a tile's words and its shown chart, and the deficit's share: else the head
-	# wraps in one state only and the rows under it jump (the head is a flow; _check_the_head_holds runs themeless,
-	# where both states wrap).
-	var reserved := []
-	for drafted in [0, 1]:
-		head.refresh(_state.player(), _panel._book, drafted, {"deficit_after_pct": 6.0} if drafted == 1 else {}, forecast, "")
-		var widths := [head.deficit_share.custom_minimum_size.x]
-		for id in head.tiles:
-			var tile: Dictionary = head.tiles[id]
-			widths.append(tile["text"].custom_minimum_size.x + tile["months" if drafted == 1 else "today"].custom_minimum_size.x)
-		reserved.append(widths)
-	for i in reserved[0].size():
-		if not is_equal_approx(reserved[0][i], reserved[1][i]):
-			_fail("the head reserves %s plain and %s drafted" % [reserved[0], reserved[1]])
-			break
+			var want := "no visible effect" if absf(value) < 0.05 else "%s pp %s" % [Num.fs(value, 1), case[2]]
+			if not String(parts["row"].tooltip_text).contains("Against no change: " + want):
+				_fail("%s drafted %s: the hover reads '%s', want '%s'" % [case[0], sign, parts["row"].tooltip_text, want])
+			var key: String = "proj_" + case[0]
+			var bounds: Array = forecast.bounds(_state.player())[key]
+			var last: float = forecast.effect()["series"][case[0]][-1]
+			if not is_equal_approx(parts["range"]._low, bounds[0] + last) or not is_equal_approx(parts["range"]._high, bounds[1] + last):
+				_fail("%s drafted %s: the band stands at %s to %s, not moved by %s" % [case[0], sign, parts["range"]._low, parts["range"]._high, last])
+			var places := 0 if case[0] == "debt" else 1
+			var told := ("%s to %s%%" % [Num.f(bounds[0] + last, places), Num.f(bounds[1] + last, places)]).replace("-", "\u2212")
+			if parts["figure"].text != told:
+				_fail("%s drafted %s reads '%s', its band '%s'" % [case[0], sign, parts["figure"].text, told])
+		var hover: String = head.lines["growth"]["row"].tooltip_text
+		if not hover.ends_with("GDP in 2 years: %s%% against no change" % Num.fs(gdp, 1)):
+			_fail("the growth line's hover says '%s' for GDP %s%%" % [hover, gdp])
 	# The effect on screen is marked while its paired recompute waits behind the new "now" (pass 1 on #502).
 	forecast._paired = RefCounted.new()
 	if not forecast.updating():
 		_fail("an old effect is shown unmarked while its paired projection waits")
+	_panel._paint(_state.player())
+	if not head.title.text.ends_with(Forecast.UPDATING):
+		_fail("the head does not say its lines are being updated: '%s'" % head.title.text)
 	forecast._paired = null
-	# A new tax is not in the forecast (pass 1 on #502): alone it shows no difference, never "no visible effect".
-	head.refresh(_state.player(), _panel._book, 1, {}, forecast, "", 1)
-	if head.tiles["debt"]["sub"].text != "not forecast" or not head.title.tooltip_text.contains("not in this forecast"):
-		_fail("a drafted new tax alone reads '%s' / '%s'" % [head.tiles["debt"]["sub"].text, head.title.tooltip_text])
-	head.refresh(_state.player(), _panel._book, 2, {}, forecast, "", 1)
-	if head.tiles["debt"]["sub"].text == "not forecast" or not head.title.tooltip_text.contains("not in this forecast"):
-		_fail("a new tax beside a rate reads '%s' / '%s'" % [head.tiles["debt"]["sub"].text, head.title.tooltip_text])
+	# A new tax is not in the forecast (pass 1 on #502): alone it leaves "if nothing changes", and the hover says why.
+	head.refresh(_state.player(), _panel._book, 1, {}, forecast, "", 1, {}, false)
+	if not head.title.text.begins_with("In 2 years, if nothing changes") or not head.title.tooltip_text.contains("not in this forecast"):
+		_fail("a drafted new tax alone reads '%s' / '%s'" % [head.title.text, head.title.tooltip_text])
+	head.refresh(_state.player(), _panel._book, 2, {}, forecast, "", 1, {}, false)
+	if not head.title.text.begins_with("In 2 years, with your 2 changes") or not head.title.tooltip_text.contains("not in this forecast"):
+		_fail("a new tax beside a rate reads '%s' / '%s'" % [head.title.text, head.title.tooltip_text])
 	_panel._on_discard()
 	_redraw()
-	var said: String = head.tiles["growth"]["today"]._get_tooltip(Vector2.ZERO)
-	if not said.begins_with("Today %s%%, in 2 years " % Num.f(_state.player().growth_annual_pct, 1)):
-		_fail("the range bar's hover reads '%s', not as its tile does" % said)
-	if head.title.text != "In 2 years, if nothing changes" or head.tiles["debt"]["months"].visible:
+	if head.title.text != "In 2 years, if nothing changes" or String(head.lines["debt"]["row"].tooltip_text).contains("no change"):
 		_fail("a discarded draft left its effect in the head")
 
 
@@ -380,12 +367,12 @@ func _check_a_short_path_has_no_effect(forecast) -> void:
 func _check_an_amendment_says_whose_figures(forecast) -> void:
 	_panel._on_discard()
 	_draft_line("health", 0.7)
-	if _panel._head.title.tooltip_text.contains("whole bill"):
+	if _panel._head.standing.title.tooltip_text.contains("whole bill"):
 		_fail("a first bill's title says its figures are the whole bill's")
 	_panel._on_table()
 	_draft_line("education", 0.5)
-	if not _panel._head.title.tooltip_text.contains("the figures are the whole bill's"):
-		_fail("an amendment's title hover reads '%s'" % _panel._head.title.tooltip_text)
+	if not _panel._head.standing.title.tooltip_text.contains("the figures are the whole bill's"):
+		_fail("an amendment's title hover reads '%s'" % _panel._head.standing.title.tooltip_text)
 	_panel._on_discard()
 	_redraw()
 

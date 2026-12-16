@@ -171,7 +171,7 @@ func _ready() -> void:
 	_count = _changes.count
 	_groups = _changes.groups
 	scroll.between(_groups)
-	scroll.between(fixed.rows_ahead)
+	scroll.between(fixed.standing.ahead)
 	_landing = FinanceLanding.new()
 	listed.add_child(_landing)
 

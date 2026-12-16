@@ -168,7 +168,7 @@ func _check_the_head_holds(state: String) -> void:
 	var head: Control = _panel._head
 	if absf(head.size.y - _head_tall) > 0.5:
 		_fail("%s the head is %s px, it was %s" % [state, head.size.y, _head_tall])
-	for label: Control in [_panel._head.deficit, _panel._head.debt, _panel._head.tiles["debt"]["figure"], _panel._head.tiles["debt"]["sub"]]:
+	for label: Control in [_panel._head.standing.deficit, _panel._head.standing.debt, _panel._head.standing.lines["debt"]["figure"]]:
 		if not head.get_global_rect().grow(0.5).encloses(label.get_global_rect()):
 			_fail("%s a head figure at %s runs out of the head at %s" % [state, label.get_global_rect(), head.get_global_rect()])
 

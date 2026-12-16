@@ -242,6 +242,6 @@ func _dashed(rect: Rect2, color: Color) -> void:
 	if rect.size.x < 1.0:
 		return
 	var far := rect.end.x - 0.5
-	draw_dashed_line(rect.position, Vector2(far, rect.position.y), color, 1.0, 3.0)
-	draw_dashed_line(Vector2(far, rect.position.y), Vector2(far, rect.end.y), color, 1.0, 3.0)
-	draw_dashed_line(Vector2(far, rect.end.y), Vector2(rect.position.x, rect.end.y), color, 1.0, 3.0)
+	draw_dashed_line(rect.position, Vector2(far, rect.position.y), color, -1.0, 3.0)  # a hairline: a width of 1 vanishes at the small interface size
+	draw_dashed_line(Vector2(far, rect.position.y), Vector2(far, rect.end.y), color, -1.0, 3.0)
+	draw_dashed_line(Vector2(far, rect.end.y), Vector2(rect.position.x, rect.end.y), color, -1.0, 3.0)

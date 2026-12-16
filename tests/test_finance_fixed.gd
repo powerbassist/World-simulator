@@ -12,6 +12,8 @@ const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const FinanceFixed = preload("res://src/ui/finance_fixed.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
+const FinanceStrip = preload("res://src/ui/finance_strip.gd")
+const PanelKit = preload("res://src/ui/panel_kit.gd")
 const FinanceSectors = preload("res://src/ui/finance_sectors.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
@@ -106,7 +108,7 @@ func _check_the_shape() -> void:
 	if _panel._head_sheet.visible or _panel.rail()._head.visible or _panel.rail()._fall.visible:
 		_fail("the page's head, the rail's title or its chart stands beside the sheet that says the same")
 	# The books, the picked row, the two years, the changes: the order they read in.
-	var order := [_fixed._deficit, _fixed.balance, _fixed._picked, _fixed._ahead_title, _panel.rail()._changes]
+	var order := [_fixed.standing.deficit, _fixed.standing.balance, _fixed._picked, _fixed.standing.title, _panel.rail()._changes]
 	for i in order.size() - 2:
 		if (order[i] as Control).global_position.y >= (order[i + 1] as Control).global_position.y:
 			_fail("the sheet's part %d stands after the next" % i)
@@ -115,9 +117,9 @@ func _check_the_shape() -> void:
 		_fail("with nothing drafted the sheet lists changes")
 	if _named("PickedName") == null or _named("Box") == null or _panel._ctx["open"] != "tax_rates_pct:income":
 		_fail("the sheet opens on '%s'" % _panel._ctx["open"])
-	if not _fixed.roomy() or _fixed._ahead_title.get_theme_font_size("font_size") <= UiTheme.SIZE_SMALL or _panel._table.theme == null:
-		_fail("at 2K the sheet's caption is %d px, the list's text its usual size" % _fixed._ahead_title.get_theme_font_size("font_size"))
-	if _fixed._ahead_title.get_theme_color("font_color") != _panel.get_theme_color("font_color", UiTheme.CAPTION):
+	if not _fixed.roomy() or _fixed.standing.title.get_theme_font_size("font_size") <= UiTheme.SIZE_SMALL or _panel._table.theme == null:
+		_fail("at 2K the sheet's caption is %d px, the list's text its usual size" % _fixed.standing.title.get_theme_font_size("font_size"))
+	if _fixed.standing.title.get_theme_color("font_color") != _panel.get_theme_color("font_color", UiTheme.CAPTION):
 		_fail("the larger type changed the sheet's colours")
 
 
@@ -342,13 +344,51 @@ func _check_no_room() -> void:
 	await _at(1500, 1080)
 	if _fixed.on() or _fixed.visible or not _panel._head_sheet.visible:
 		_fail("with no room the sheet stays (%.0f) or the head does not come back" % _fixed.wide)
-	if _panel._editor == null or not _panel._table.is_ancestor_of(_panel._editor) or not _panel._head.deficit.visible:
+	if _panel._editor == null or not _panel._table.is_ancestor_of(_panel._editor) or not _panel._head.standing.deficit.is_visible_in_tree():
 		_fail("with no room the lever is not in its row")
+	await _check_the_low_sheet()
 	await _at(1920, 1080)
 	if not _fixed.on() or not _fixed.is_ancestor_of(_panel._editor):
 		_fail("with the room back the lever is not on the sheet")
-	if _fixed.roomy() or _panel._table.theme != null or _fixed._ahead_title.get_theme_font_size("font_size") != UiTheme.SIZE_SMALL:
-		_fail("a 1080 screen's sheet is not at the usual sizes: its caption %d px" % _fixed._ahead_title.get_theme_font_size("font_size"))
+	if _fixed.roomy() or _panel._table.theme != null or _fixed.standing.title.get_theme_font_size("font_size") != UiTheme.SIZE_SMALL:
+		_fail("a 1080 screen's sheet is not at the usual sizes: its caption %d px" % _fixed.standing.title.get_theme_font_size("font_size"))
+
+
+## The page's head is the sheet's own pieces in one row: no tile, no capitals (the author, 2026-12-15), and a first
+## change moves nothing under it.
+func _check_the_low_sheet() -> void:
+	var low = _panel._head.standing
+	for piece: Control in [low.deficit, low.debt, low.balance, low.ahead]:
+		if not piece.is_visible_in_tree() or not _panel._head.get_global_rect().grow(0.5).encloses(piece.get_global_rect()):
+			_fail("the low sheet at %s does not hold its piece at %s" % [_panel._head.get_global_rect(), piece.get_global_rect()])
+	if not _panel._head.find_children("*", "PanelContainer", true, false).is_empty():
+		_fail("a box stands in the low sheet")
+	for label: Label in _panel._head.find_children("*", "Label", true, false):
+		if label.uppercase or label.theme_type_variation == UiTheme.MICRO:
+			_fail("the low sheet says '%s' in capitals" % label.text)
+	_panel._on_discard()
+	_panel._paint(_state.player())
+	var strip := FinanceStrip.new()
+	_host.add_child(strip)
+	strip.size.x = 1200.0
+	var verb := PanelKit.sized(Button.new())
+	_host.add_child(verb)
+	verb.text = "Table the bill"
+	verb.hide()
+	strip.dock([verb])
+	strip.say("Finance bill", "No change yet.", "", false, false)
+	await _frames(2)
+	var tall := [[_panel._head.size.y, strip.get_combined_minimum_size().y]]
+	_panel.shared_draft().set_value(FinanceDraft.TAX, "vat", 21.0)
+	_panel._paint(_state.player())
+	verb.show()
+	strip.say("Finance bill", "1 change", "It carries: 296 for, 213 against.", true, false)
+	await _frames(2)
+	tall.append([_panel._head.size.y, strip.get_combined_minimum_size().y])
+	if tall[0] != tall[1]:
+		_fail("the first change moves the list: the head and the bill's line were %s px tall, then %s" % tall)
+	strip.queue_free()
+	_panel._on_discard()
 
 
 func _fail(message: String) -> void:

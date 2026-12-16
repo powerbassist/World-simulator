@@ -841,12 +841,13 @@ func _check_a_surplus_says_surplus() -> void:
 		var want := [
 			"%s → %s\u00a0bn\u00a0€" % [Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0)], words + ", a year",
 			"%s → %s%%" % [Num.f(absf(was), 2), Num.f(absf(will), 2)], words + ", of GDP"]
-		# T9 on #468: the page's head says the same of today's books, with an unsigned figure.
-		var side: String = "%s, a year" % ("Surplus" if was < 0.0 else "Deficit")
-		var said := "%s | %s | %s" % [_panel._head.deficit_cap.text, _panel._head.deficit.text, _panel._head.deficit_share.get_parsed_text()]
-		var figure := "%s\u00a0bn\u00a0€" % Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0)
-		if _panel._head.deficit_cap.text != side or _panel._head.deficit.text != figure or not _panel._head.deficit_share.get_parsed_text().begins_with(Num.f(absf(was), 2)):
-			_fail("%s: the head says '%s', want '%s | %s | %s%%'" % [words, said, side, figure, Num.f(absf(was), 2)])
+		# T9 on #468: the page's head says the same, the bill's figure over today's, unsigned.
+		var side: String = "%s, a year" % ("Surplus" if will < 0.0 else "Deficit")
+		var said := "%s | %s | %s" % _head_says()
+		var head_want := "%s | %s\u00a0bn\u00a0€ | was %s · %s%% of GDP" % [side, Num.f(absf(will * float(after["gdp_eur_bn"]) / 100.0), 0),
+			Num.f(absf(was * float(now["gdp_eur_bn"]) / 100.0), 0), Num.f(absf(will), 1)]
+		if said != head_want:
+			_fail("%s: the head says '%s', want '%s'" % [words, said, head_want])
 		# Pass 2 T7 on #468: the rail's line and its folded line say the same word, with the same sizes, and read
 		# one way, today to the bill, as the caption's arrow does.
 		var rail_line := ("%s, a year: %s; %s of GDP." % [words, want[0], want[2]]).replace("\u00a0", " ")
@@ -1021,9 +1022,9 @@ func _check_a_whole_never_reads_zero() -> void:
 	var book: Dictionary = _panel._book.duplicate()
 	for case in [[0.3, "0.3\u00a0bn\u00a0€"], [-0.0000004, "400\u00a0€"], [147.2, "147\u00a0bn\u00a0€"]]:
 		_panel._book["deficit_bn"] = case[0]
-		_panel._head._books(_panel._book, {})
-		if _panel._head.deficit.text != case[1]:
-			_fail("%s bn: the head says '%s'" % [case[0], _panel._head.deficit.text])
+		_panel._head.refresh(_state.player(), _panel._book, 0, {}, _panel._forecast, "", 0, {}, false)
+		if _head_says()[1] != case[1]:
+			_fail("%s bn: the head says '%s'" % [case[0], _head_says()[1]])
 	_panel._book = book
 
 
@@ -1051,6 +1052,12 @@ func _check_who_hovers_name_every_bloc() -> void:
 
 
 ## Every label and button text under a node, one string.
+## The deficit in the page's head: [its name, the figure, the line under it].
+func _head_says() -> Array:
+	var column: Control = _panel._head.standing.deficit
+	return [column.get_child(0).text, column.get_child(1).get_meta("shown"), column.get_child(2).text]
+
+
 func _text_of(node: Node) -> String:
 	var out := PackedStringArray()
 	for child in node.find_children("*", "", true, false):

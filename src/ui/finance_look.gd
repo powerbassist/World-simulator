@@ -62,7 +62,7 @@ static func px_per_bn(rows: Array, width: float, grown: float) -> float:
 
 
 ## The line between two groups of the sheet. Drawn with no width, a hairline of one screen pixel: a width of 1 vanishes
-## at the small interface size (chart_today.gd).
+## at the small interface size.
 static func rule() -> Control:
 	var line := Control.new()
 	line.custom_minimum_size.y = 1.0

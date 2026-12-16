@@ -249,7 +249,7 @@ func _check_the_picture() -> void:
 	var v: float = rows["tax_rates_pct:vat"]["bar"].ring_x()
 	if absf(h / v - health_bn / vat_bn) > 0.01:
 		_fail("health's bar and VAT's stand %.3f to 1, their money %.3f to 1" % [h / v, health_bn / vat_bn])
-	var head := [_panel._head.deficit.text, _panel._head.debt.text]
+	var head := [_panel._head.standing.deficit, _panel._head.standing.debt].map(func(column) -> String: return column.get_child(1).get_meta("shown"))
 	var want := [str(int(round(float(book["deficit_bn"])))), str(int(round(float(book["debt_pct"]))))]
 	for i in 2:
 		if not String(head[i]).begins_with(want[i]):

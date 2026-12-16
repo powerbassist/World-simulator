@@ -277,11 +277,8 @@ func _paint(ns) -> void:
 	var whole: Dictionary = asked["priced"]
 	var note := Strings.t("The autumn month is over: its creations and abolitions were taken out of the draft.") if _autumn_dropped else ""
 	var changes: int = _draft.count() if _draft.count() > 0 else _draft.moves().size()
-	if _foot.fixed.on():
-		_foot.fixed.refresh(ns, _book, changes, whole, _forecast, note, _draft.births().size(), moved)
-		return
 	var amendment: bool = not _draft.is_empty() and not bool(asked["refused"]) and FinanceBillLaw.tabled(ns) != null  # the bill document's own test
-	_head.refresh(ns, _book, changes, whole, _forecast, note, _draft.births().size(), amendment)
+	(_foot.fixed if _foot.fixed.on() else _head).refresh(ns, _book, changes, whole, _forecast, note, _draft.births().size(), moved, amendment)
 
 
 ## Asks the page's ONE forecast for what is drafted: {priced (FinancePrice.whole, {} with no rate drafted), refused}.
