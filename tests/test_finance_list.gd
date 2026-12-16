@@ -59,6 +59,8 @@ func _run() -> void:
 		_check_one_scale("%d wide" % size.x)
 	await _at(Vector2i(1920, 1080))
 	await _check_a_drag()
+	await _check_the_end_is_the_amount()
+	await _check_a_raise_under_words()
 	await _check_the_hint()
 	await _check_a_press_picks()
 	await _check_what_is_cut()
@@ -156,8 +158,8 @@ func _check_one_scale(at: String) -> void:
 	for id in _panel._ctx["rows"]:
 		var bar = _bar(id)
 		var bn := float(_row(id)["bn"])
-		if absf(bar.x_of(bar._at()) - bn * k) > 0.6 or bar.is_cut():
-			_fail("%s: %s's %.1f bn draw %.1f px, the scale says %.1f" % [at, id, bn, bar.x_of(bar._at()), bn * k])
+		if absf(bar.end_x() - bn * k) > 0.6 or bar.is_cut():
+			_fail("%s: %s's %.1f bn draw %.1f px, the scale says %.1f" % [at, id, bn, bar.end_x(), bn * k])
 		if _row(id)["channel"] != "" and bn > most:
 			most = bn
 			widest = id
@@ -175,19 +177,19 @@ func _check_a_drag() -> void:
 	var k: float = _panel._scale["k"]
 	var others := {}
 	for id in _panel._ctx["rows"]:
-		others[id] = _bar(id).x_of(_bar(id)._at())
+		others[id] = _bar(id).end_x()
 	var bar = _bar(VAT)
 	_press(bar, 90.0)
 	await _frames(3)
 	if not _panel._draft.is_moved(FinanceDraft.TAX, "vat"):
 		_fail("the grip dragged 90 px drafted nothing")
-	if not _bar(VAT).x_of(_bar(VAT)._at()) > others[VAT] + 1.0:
+	if not _bar(VAT).end_x() > others[VAT] + 1.0:
 		_fail("a raise of VAT did not lengthen its row")
 	for rebuilt in [false, true]:
 		if rebuilt:
 			await _rebuild()
 		for id in others:
-			if id != VAT and absf(_bar(id).x_of(_bar(id)._at()) - others[id]) > 0.1:
+			if id != VAT and absf(_bar(id).end_x() - others[id]) > 0.1:
 				_fail("a raise of VAT moved %s (rebuilt %s)" % [id, rebuilt])
 		if not is_equal_approx(_panel._scale["k"], k):
 			_fail("the scale went from %s to %s under a draft (rebuilt %s)" % [k, _panel._scale["k"], rebuilt])
@@ -201,19 +203,104 @@ func _check_a_drag() -> void:
 	await _frames(6)
 
 
-## What a drag does is said on the picked row until the first drag, and on no row after it (hint_once.gd).
+## A drafted row ends where its amount says, by every family and both ways: what the tax brings at the new rate, with
+## what people do about it, and never the rate at today's yield (Design's D1, 2026-12-16).
+func _check_the_end_is_the_amount() -> void:
+	var apart := false
+	for drafted in [["income", 2.0], ["corporate", 2.0], ["vat", -2.0], ["health", 1.5], ["education", -0.5]]:
+		var key := String(drafted[0])
+		var channel := FinanceDraft.TAX if _state.player().tax_rates_pct.has(key) else FinanceDraft.SPENDING
+		var id := FinanceRows.row_id(channel, key)
+		_panel._draft.set_value(channel, key, _panel._draft.live(channel, key) + float(drafted[1]))
+		_panel._on_moved()
+		await _frames(4)
+		var bar = _bar(id)
+		var k: float = _panel._scale["k"]
+		var moved: float = FinanceList.moved_bn(_row(id), _panel._ctx, {id: _panel._draft.rows().filter(func(r) -> bool: return r["key"] == key)[0]})
+		if absf(bar.end_x() - bar.ring_x() - moved * k) > 0.6 or signf(moved) != signf(float(drafted[1])):
+			_fail("%s by %s: the piece is %.1f px, its change of %.1f bn is %.1f" % [key, drafted[1], bar.end_x() - bar.ring_x(), moved, moved * k])
+		if absf(bar.end_x() / k - float(_row(id)["amount"].text)) > 0.6:
+			_fail("%s by %s ends at %.1f bn, its amount says %s" % [key, drafted[1], bar.end_x() / k, _row(id)["amount"].text])
+		apart = apart or absf(bar.shown * bar._per_unit - bar.amount_bn) > 5.0
+		_panel._on_discard()
+		await _frames(6)
+	if not apart:
+		_fail("premise: no drafted rate books another sum than today's yield on it, so the check above proves nothing")
+
+
+## A raise drawn under the name or who pays leaves them at 4.5 to 1 or more, on every family's hue; clear of them it is
+## the bright piece (Design's D2). The short rows are the ones it happens on.
+func _check_a_raise_under_words() -> void:
+	await _at(Vector2i(2560, 1440))  # the list's widest: Corporate tax ends under "Business" there
+	await _rebuild()
+	for pair in [["corporate", 2.0], ["fuel_duty", 0.2]]:
+		var id := FinanceRows.row_id(FinanceDraft.TAX, pair[0])
+		_panel._draft.set_value(FinanceDraft.TAX, pair[0], _panel._draft.live(FinanceDraft.TAX, pair[0]) + float(pair[1]))
+		_panel._on_moved()
+		await _frames(4)
+		var bar = _bar(id)
+		if not bar.end_x() > bar.ring_x() + 0.5:
+			_fail("premise: %s raised draws no piece" % id)
+		var under: Array = bar.words.filter(func(word) -> bool: return bar.ring_x() < bar._span(word).y and bar.end_x() > bar._span(word).x)
+		if under.is_empty():
+			_fail("premise: %s raised runs under no word" % id)
+		for word: Control in under:
+			for family in FinanceLook.FAMILY:
+				var ground := UiTheme.SHEET.blend(FinanceBar.GROUND_OVER).blend(Color(FinanceLook.FAMILY[family], bar.added_alpha()))
+				var ratio := _contrast(word.get_theme_color("font_color"), ground)
+				if ratio < 4.5:
+					_fail("%s raised: '%s' on %s's piece reads %.1f to 1" % [id, word.text, family, ratio])
+		_panel._on_discard()
+		await _frames(6)
+	_panel._draft.set_value(FinanceDraft.TAX, "vat", _panel._draft.live(FinanceDraft.TAX, "vat") + 1.0)
+	_panel._on_moved()
+	await _frames(4)
+	if _bar(VAT).added_alpha() != FinanceBar.ADDED:
+		_fail("VAT's raise runs under no word and is drawn dim")
+	_panel._on_discard()
+	await _at(Vector2i(1920, 1080))
+	await _rebuild()
+
+
+func _contrast(a: Color, b: Color) -> float:
+	var la := _luminance(a)
+	var lb := _luminance(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+func _luminance(c: Color) -> float:
+	var l := c.srgb_to_linear()
+	return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
+
+
+## What a drag does is said on the picked row until a rate first moves, by any means, and on no row after it
+## (hint_once.gd); a row with a change never says it.
 func _check_the_hint() -> void:
 	DirAccess.remove_absolute(HintOnce.config_path)
 	HintOnce.forget()
 	_panel._on_open(VAT)
 	await _rebuild()
-	if _bar(VAT).hint == "" or _bar(HEALTH).hint != "":
-		_fail("before a drag the picked row says '%s', another '%s'" % [_bar(VAT).hint, _bar(HEALTH).hint])
+	if _bar(VAT).hint == "" or not _bar(VAT).picked:
+		_fail("before a drag the picked row says nothing")
+	_panel._draft.set_value(FinanceDraft.TAX, "vat", 21.0)
+	_panel._paint_due = true
+	await _frames(3)
+	if _bar(VAT).hint != "":
+		_fail("a row that carries a change still says '%s'" % _bar(VAT).hint)
+	_panel._on_discard()
+	await _frames(6)
+	(_panel.rail().fixed.find_child("StepUp", true, false) as Button).pressed.emit()
+	if not HintOnce.seen(FinanceList.DRAG_HINT):
+		_fail("the sheet's + moved the rate and the drag's hint stays")
+	_panel._on_discard()
+	DirAccess.remove_absolute(HintOnce.config_path)
+	HintOnce.forget()
+	await _rebuild()
 	_press(_bar(VAT), 0.0)
-	if HintOnce.seen(FinanceBar.HINT):
+	if HintOnce.seen(FinanceList.DRAG_HINT):
 		_fail("a press with no travel ended the drag's hint")
 	_press(_bar(VAT), 60.0)
-	if not HintOnce.seen(FinanceBar.HINT):
+	if not HintOnce.seen(FinanceList.DRAG_HINT):
 		_fail("a drag did not end its hint")
 	await _rebuild()
 	if _bar(VAT).hint != "":
@@ -240,10 +327,10 @@ func _check_what_is_cut() -> void:
 			widest = id
 	var key := widest.get_slice(":", 1)
 	var bar = _bar(widest)
-	bar.shown = bar.shown * 2.0
+	bar.amount_bn *= 2.0
 	var change: Control = _row(widest)["change"]
-	if not bar.is_cut() or bar.x_of(bar._at()) > change.global_position.x - bar.global_position.x + 0.5:
-		_fail("%s doubled ends at %.0f px (cut %s), its change column at %.0f" % [key, bar.x_of(bar._at()), bar.is_cut(), change.global_position.x - bar.global_position.x])
+	if not bar.is_cut() or bar.end_x() > change.global_position.x - bar.global_position.x + 0.5:
+		_fail("%s doubled ends at %.0f px (cut %s), its change column at %.0f" % [key, bar.end_x(), bar.is_cut(), change.global_position.x - bar.global_position.x])
 	await _rebuild()
 
 
@@ -363,7 +450,7 @@ func _press(bar, px: float) -> void:
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
-	press.position = Vector2(bar.x_of(bar._at()), bar.size.y * 0.5)
+	press.position = Vector2(bar.end_x(), bar.size.y * 0.5)
 	press.global_position = bar.global_position + press.position
 	bar._gui_input(press)
 	var motion := InputEventMouseMotion.new()

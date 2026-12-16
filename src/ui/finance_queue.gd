@@ -82,7 +82,7 @@ static func card(tabling: Dictionary) -> Array:
 	if bool(tabling.get("withdrawn", false)):
 		return [Strings.t("Finance bill withdrawn"), String(tabling.get("lost", ""))]
 	if bool(tabling.get("tabled", false)):
-		return [Strings.t("Finance bill tabled"), ""]
+		return [Strings.t("Finance bill tabled"), Strings.t("vote %s") % DateText.day_long(int(tabling["vote_day"]), int(tabling["vote_month"]))]
 	var applied := " " + Strings.tn("%d share move was applied all the same.", "%d share moves were applied all the same.", moves) % moves if moves > 0 else ""
 	if bool(tabling.get("queued", false)):
 		return [Strings.t("Finance bill queued"),

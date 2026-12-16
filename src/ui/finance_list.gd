@@ -33,6 +33,8 @@ const DEBT_SERVICE := "unset:debt_service"
 const OTHER_SPENDING := "unset:other_spending"
 const OTHER_REVENUE := "unset:other_revenue"
 const NEW_TAX := "new_tax"
+## The drag's hint (hint_once.gd): seen at the first change of any rate, by any means (finances_panel.gd _on_moved).
+const DRAG_HINT := "finance_drag"
 
 
 static func grown(ctx: Dictionary) -> float:
@@ -137,6 +139,8 @@ static func _row(box: Control, spec: Dictionary, ctx: Dictionary) -> Control:
 	bar.change_from = bar.figures
 	bar.change_to = bar.figures - float(FinanceLook.COLUMNS["change"]) * size
 	bar.still = not settable
+	bar.today_bn = float(spec["bn"])
+	bar.amount_bn = bar.today_bn
 	box.add_child(bar)
 	if settable:
 		var reach: Dictionary = (ctx["span"] as Callable).call(channel, key)
@@ -160,8 +164,6 @@ static func _row(box: Control, spec: Dictionary, ctx: Dictionary) -> Control:
 		bar.lock()
 	bar.clicked.connect(func() -> void: (ctx["on_open"] as Callable).call(id))
 	bar.picked = String(ctx["open"]) == id
-	if bar.picked and bar.can_drag() and not HintOnce.seen(FinanceBar.HINT):
-		bar.hint = Strings.t("Drag to change the rate")
 	var cells := HBoxContainer.new()
 	cells.add_theme_constant_override("separation", 0)
 	cells.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -406,6 +408,9 @@ static func paint(ctx: Dictionary) -> Dictionary:
 		bar.value = target
 		bar.set_block_signals(false)
 		bar.shown = target
+		bar.amount_bn = float(parts["bn"]) + moved
+		# Never on a row that carries a change: it has been told.
+		bar.hint = "" if HintOnce.seen(DRAG_HINT) or bar.is_moved() or out.has(id) else Strings.t("Drag to change the rate")
 		bar.queue_redraw()
 	for head in ctx.get("heads", []):
 		var moved := float(sums[head["spending"]])

@@ -40,6 +40,7 @@ const FinanceAutumn = preload("res://src/ui/finance_autumn.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const FinanceList = preload("res://src/ui/finance_list.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
 const FinanceNewTax = preload("res://src/ui/finance_new_tax.gd")
 const FinancePick = preload("res://src/ui/finance_pick.gd")
 const FinanceColumns = preload("res://src/ui/finance_columns.gd")
@@ -444,8 +445,10 @@ func _on_discard() -> void:
 	_on_structure_changed()  # the note goes with the draft, and the rows are built again
 
 
-## A draft move: the figures repaint in place, the rows stay where they are.
+## A draft move, by a drag, the sheet's slider, its - and +, a key or the box: the figures repaint in place, the rows stay
+## where they are, and nobody needs the drag's hint again.
 func _on_moved() -> void:
+	HintOnce.mark(FinanceList.DRAG_HINT)
 	_autumn_dropped = false
 	_paint_due = true
 

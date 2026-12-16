@@ -2,13 +2,14 @@ extends "res://src/ui/finance_lever.gd"
 
 ## A row of the Finances list: the row IS the bar (the author's pick, 2026-12-15). It fills from the row's left edge, its
 ## length the row's money a year on the one scale the whole list shares (`scale`, finance_look.gd px_per_bn), under the
-## words the row carries. A draft adds a brighter piece after it or leaves the part it cuts dashed; the picked row wears a
-## light outline and a white grip at its fill's end. A press picks the row; once picked, a drag moves its rate in small
-## steps, as the sheet's slider does (fine_slider.gd). An HSlider still, so the arrows are the engine's.
+## words the row carries. A draft adds a brighter piece after it or leaves the part it cuts dashed, ending where the row's
+## own amount says: what a tax brings at a new rate, never the rate at today's yield. The picked row wears a light outline
+## and a white grip at that end. A press picks the row; once picked, a drag moves its rate in small steps of the pointer's
+## travel, as the sheet's slider does (fine_slider.gd), and the grip follows the money. An HSlider still, so the arrows
+## are the engine's.
 
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const FinanceLook = preload("res://src/ui/finance_look.gd")
-const HintOnce = preload("res://src/ui/hint_once.gd")
 
 const GRIP := Vector2(6.0, 6.0)  # its width, and what the row keeps over and under it
 const GROUND := Color(1, 1, 1, 0.022)
@@ -16,10 +17,15 @@ const GROUND_OVER := Color(1, 1, 1, 0.05)
 const OUTLINE := Color(1, 1, 1, 0.55)
 const LEAST := 3.0
 const FADE := 48.0
-const HINT := "finance_drag"  # i18n: ok a hint's key
+## The piece a raise adds, and under the row's words, where the brighter one would leave them under 4.5 to 1.
+const ADDED := 0.8
+const ADDED_UNDER := 0.55
 
 ## {"k": px for a billion a year}: one dictionary for the list, written when the list is laid out.
 var scale_shared := {"k": 1.0}
+## The row's money a year: today's, and with the draft, as its figures write it (finance_list.gd paint()).
+var today_bn := 0.0
+var amount_bn := 0.0
 var picked := false:
 	set(value):
 		picked = value
@@ -37,7 +43,7 @@ var figures := 0.0
 var change_tip := ""
 var change_from := 0.0
 var change_to := 0.0
-## What a drag does, beside the grip, until the player's first one (hint_once.gd); "" says nothing.
+## What a drag does, beside the grip of the picked row, until the first change of any rate (finance_list.gd); "" says nothing.
 var hint := ""
 var _over := false
 var _pressed := false
@@ -64,23 +70,37 @@ func _get_tooltip(at: Vector2) -> String:
 	return change_tip if change_tip != "" and at.x >= size.x - change_from and at.x < size.x - change_to else super(at)
 
 
-func x_of(rate: float) -> float:
-	return clampf(rate * _per_unit * float(scale_shared["k"]), 0.0, size.x - figures)
+func x_bn(bn: float) -> float:
+	return clampf(bn * float(scale_shared["k"]), 0.0, size.x - figures)
+
+
+func ring_x() -> float:
+	return x_bn(today_bn)
+
+
+## Where the row ends: its amount.
+func end_x() -> float:
+	return x_bn(amount_bn)
 
 
 ## The row holds more than it can draw: its figures say the rest.
 func is_cut() -> bool:
-	return _at() * _per_unit * float(scale_shared["k"]) > size.x - figures + 0.5
+	return amount_bn * float(scale_shared["k"]) > size.x - figures + 0.5
+
+
+## How dense the piece a raise adds is drawn: the words it runs under stay readable.
+func added_alpha() -> float:
+	for word: Control in words:
+		var span := _span(word)
+		if span.y > span.x and ring_x() < span.y and end_x() > span.x:
+			return ADDED_UNDER
+	return ADDED
 
 
 ## The first press picks the row and moves nothing; a picked row's press is the slider's own.
 func _gui_input(event: InputEvent) -> void:
 	if picked and can_drag():
-		var before := value
 		super(event)
-		if event is InputEventMouseMotion and value != before:
-			HintOnce.mark(HINT)
-			hint = ""
 		return
 	var button := event as InputEventMouseButton
 	if button != null and button.button_index == MOUSE_BUTTON_LEFT:
@@ -95,27 +115,26 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	_piece(0.0, size.x, GROUND_OVER if picked or _over else GROUND, GROUND_OVER if picked or _over else GROUND, true)
-	var live := x_of(_live)
-	var at := x_of(_at())
+	var live := ring_x()
+	var at := end_x()
 	var fill := maxf(minf(live, at), LEAST)
 	var base := maxf(live, LEAST)
 	if fill < name_start:
 		# Under the glyph's own width it fades out: an end there would read as an empty box (Design, 2026-12-16).
 		_piece(0.0, fill, Color(_color, 0.2 if still else 0.5), Color(_color, 0.06), true)
 	elif _under_a_word(fill):
-		# No end may cross a word: the last stretch fades out.
-		var dense := 0.15 if still else 0.34
-		var from := fill - minf(FADE, fill * 0.5)
-		_piece(0.0, from, Color(_color, dense), Color(_color, dense), true, false)
-		draw_polygon(PackedVector2Array([Vector2(from, 0.0), Vector2(fill, 0.0), Vector2(fill, size.y), Vector2(from, size.y)]),
-			PackedColorArray([Color(_color, dense), Color(_color, 0.0), Color(_color, 0.0), Color(_color, dense)]))
+		_faded(0.0, fill, 0.15 if still else 0.34)
 	elif still:
 		_piece(0.0, fill, Color(_color, 0.15), Color(_color, 0.15), true)
 	else:
 		_piece(0.0, fill, Color(_color, 0.16), Color(_color, 0.46), true)
-		_edge(fill)
+		draw_rect(Rect2(fill - 2.0, FinanceLook.RADIUS, 2.0, size.y - 2.0 * FinanceLook.RADIUS), _color)
 	if at > live + 0.5:
-		_piece(base, at, Color(_color, 0.8), Color(_color, 0.8), false)
+		var dense := Color(_color, added_alpha())
+		if _under_a_word(at):
+			_faded(base, at, dense.a)
+		else:
+			_piece(base, at, dense, dense, false)
 		if is_cut():
 			_cut(at)
 	elif at < live - 0.5:
@@ -165,14 +184,12 @@ func _under_a_word(x: float) -> bool:
 	return false
 
 
-## The fill's end: a line down its right side, round its two corners.
-func _edge(x: float) -> void:
-	var r := FinanceLook.RADIUS - 1.0
-	var points := PackedVector2Array()
-	for corner in [[Vector2(x - 1.0 - r, r + 1.0), -PI * 0.5], [Vector2(x - 1.0 - r, size.y - r - 1.0), 0.0]]:
-		for i in 5:
-			points.append(corner[0] + Vector2.from_angle(float(corner[1]) + PI * 0.125 * i) * r)
-	draw_polyline(points, _color, 2.0, true)
+## A piece that ends under a word: no end may cross it, so the last stretch fades out.
+func _faded(from: float, to: float, dense: float) -> void:
+	var turn := to - minf(FADE, (to - from) * 0.5)
+	_piece(from, turn, Color(_color, dense), Color(_color, dense), from <= 0.0, false)
+	draw_polygon(PackedVector2Array([Vector2(turn, 0.0), Vector2(to, 0.0), Vector2(to, size.y), Vector2(turn, size.y)]),
+		PackedColorArray([Color(_color, dense), Color(_color, 0.0), Color(_color, 0.0), Color(_color, dense)]))
 
 
 ## Two slanted gaps through a fill's end: the bar goes on past what is drawn.
