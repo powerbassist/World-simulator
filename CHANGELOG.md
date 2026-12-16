@@ -14,6 +14,151 @@ with its measurements, is docs/history.md.
 The lines waiting for the next cut are the files in changelog.d/ (AGENTS.md, "Versions and
 changelog"). `python tools/changelog.py notes` prints them as the cut will.
 
+## [0.5.4-gate.1] - 2026-12-16 (V5.4 closing kit)
+
+### Added
+
+- The Economy screen now shows what drives growth, month by month, and which part is yours.
+- Economy now shows the European median beside your inequality (Gini) figure.
+- While you draw a line, the sheet shows what it changes: the growth your lines will pay a year, when each section opens and whether that is before the election, and the trips that get shorter.
+- While you place a power station, the map tints each of your regions by what its grid connection adds to the build cost, with the figure on the region.
+- "Map details" opens a sheet beside the plate with a switch for each road, railway, waterway, river, lake, port and airport, and a new "Land cover" switch that tints the ground by forest, farmland, towns and bare rock.
+- A line at the foot of the map credits the sources of the layers you have on.
+- "New line" on a region's sheet: draw a railway or a high-speed line on the map. Click a city to start, add stops or steer the route, drag any point, and the game finds the way round water and under mountains.
+- The line's sheet shows its length, what it crosses, its cost and when each section opens, and adds it to the finance bill.
+- The Economy screen's header carries the button that starts or opens a finance bill, and each forecast says under its vote mark that it shows what happens if nothing changes.
+- Each of the three charts continues into the future as a fan from today to the vote, with its two ends printed and the vote marked; a dashed line shows the trend growth is pulled toward and the structural rate unemployment is pulled toward.
+- With a finance bill drafted or before the Assembly, each Economy chart draws where the bill moves its forecast by the vote, and says in words whether that is better or worse.
+- Each tax and spending line in Finances says in a few words what it is.
+- A New tax button in Finances lists every tax you could create, with what it is and what it would bring. It opens in the month of the finance bill.
+- The Regions tab has a map lens for each need your nation tracks (hospital beds, pupils per teacher): the regions furthest behind are marked on the map, listed worst first with a Build here, and striped while a build there is under way.
+- Zooming into the map now shows real relief, ridges and valleys, all the way down instead of a smear past zoom 8.
+- Ordering a power station now opens a "New power station" sheet: a click on the map places it and shows the grid connection cost and local opposition there, and the sheet's button orders it.
+- The map legend has a Network section with a switch for each kind of line, and a credit line for its sources.
+- A finance bill that passes is listed under what your decisions did, with its largest changes.
+- A bill that regulates a sector now says how much growth a year it costs, or gives back, next to the burden it sets.
+- A section of a line you build now carries traffic once its works end: the trips it shortens between regions bring them closer to their markets, and from the following month a region it reaches grows a little faster.
+- A line you build now adds to your country's growth for good once its sections open, more for the hours it saves between large cities; the regions it serves gain the most.
+- The credits screen lists the photographs the portraits were made from, with their authors and licences.
+
+### Changed
+
+- On the Economy page the month's deficit stands on a plate with its change and its curve, and each figure about people and prices is read against what came before, a threshold or nothing at all, with its unit set smaller.
+- A line that changes no trip between regions now says so, and the High-Speed Rail Spine's share is explained when it already pays for the growth.
+- Building a hospital or a school now says how far the region will stand from the nation once it opens, counting the units already in the finance bill, on the sheet and under the pointer.
+- If nothing can be ordered any more while a station is being placed, the pointer now says so.
+- Negative figures on the power station sheet and its pointer now use a proper minus sign.
+- National borders and coasts are drawn smoother when the map is zoomed out.
+- The map's legend is a small plate again: just the layers, one line about the one you picked, and a "Map details" button.
+- Rivers are drawn to scale: a river too narrow to see is a faint thin line, and a wide one is a solid stroke.
+- Rivers too thin to draw to scale stay readable from afar.
+- A project or regional fund that cannot be put in the finance bill now says why in full-size text beside the button, and how to free the slot.
+- The top of the budget screen now shows the deficit and debt as figures, and what your changes do over two years as small charts.
+- The two-year growth forecast range is shown to one decimal.
+- The clock now says who stopped it and what starts it again, under the date: "Paused by you" with "Space to resume", or "Paused by the game" with what to answer or close first, which you can click to go to it.
+- Answering or closing a decision no longer starts the clock again; it stays paused until you press play.
+- Space and the speed keys also work while you are choosing a spot on the map.
+- An event now opens its file, which shows who gains and who loses from each answer and what happens next.
+- The inbox card of an event no longer answers it: it says what happens if you say nothing, and opens the file.
+- The pause button only pauses now; a speed button or Space starts the clock again.
+- Taking a queued finance bill out of the queue now says so, and names any projects that went with it.
+- Build here on a region now opens a build sheet beside the map for a hospital or a school, with its price, its opening date, where the region stands against the nation and the figure it makes there, then sends it to the finance bill.
+- The Economy screen is rebuilt on sheets: growth, unemployment and debt each draw their last year with today's figure on the line, then the growth causes open on one sentence saying where growth stands against its trend, then public finances, people and prices, and output by sector, with a door to the screen where each figure is moved.
+- The forecast's range now narrows as the vote comes closer, and is the same as the Finances page's at two years.
+- The Economy screen is lighter: a chart carries its title and its line, and today's figure stands on each line.
+- From the first day the charts keep room for the past twelve months, so today stays in one place while the line grows towards it.
+- The button on the Economy screen says whether it starts a finance bill or opens the one you have.
+- On a wide enough screen, the line or tax you pick in Finances opens in a sheet beside the list, with the deficit, the debt, the balance and the two-year forecast; the list no longer moves.
+- On a large screen the Finances sheet uses larger text.
+- In Finances each line and tax is now its own bar, drawn to one scale across spending and revenue. Press a row to pick it, then drag its end to change its rate.
+- While the inbox is open on a smaller screen, Finances shows the deficit, the debt, the balance and the two-year forecast in one low sheet over the list instead of five boxes.
+- The card for a bill you table now says the day of the vote.
+- While you choose where to build a hospital or a school, the map now shows which regions are furthest behind, and the pointer says where each one stands and when a build under way opens.
+- The building sheet says how many units the finance bill already holds for the region and that a new order adds to them, and shows its sums in one money unit.
+- The warning card about a region behind on a need now opens the Regions tab on that need, with the region selected; Build here on its row opens the register.
+- Drawing a line, and right-clicking a country, now show a short how-to the first time only.
+- Placing a power station says once to click the map; the production layer's key reads in percentages.
+- The figures along the top bar no longer sit pressed against their captions.
+- On the paper map, lakes are drawn in the same full strength as the rivers that enter them, instead of a half wash.
+- Zoomed in close, wide rivers and estuaries show their true banks and islands.
+- A click on the map no longer orders a power station at once, and a click outside your country no longer drops the order.
+- While you place a station or draw a line, the sidebar answers: its tabs open over the sheet, and Inbox puts the sheet away.
+- The map now draws the real roads, railways, rivers, lakes and waterways of Europe instead of straight lines between cities, with ports and airports from the nation zoom.
+- The map zooms four times deeper, and the shaded relief fades to plain paper past the old limit.
+- A law that regulates a sector costs much less growth than before: about half a point a year at most, where one rule on services could cost more than a point.
+- A law you pass can be proposed again only after its waiting period.
+- Distances between regions now follow the real roads, railways and ferries, so a region on a fast line counts as closer to its markets.
+- State visits and campaign stops take fewer days: a journey takes one day for every eight hours by rail or road, so Rome is two days from Paris instead of four.
+- Neighbouring countries whose trips a new line shortens gain a little growth too.
+- In a saved game that holds the High-Speed Rail Spine, your lines pay only what they are worth above what the Spine pays, never both.
+- A line's price now comes from published figures for each mode, so ordinary rail and motorways cost about half what they did, and tunnels are priced per kilometre of tunnel.
+- Ordinary rail and motorways now go round steep ground instead of climbing it, so some routes are longer.
+- Motorway tunnels cost more than before, and crossing the sea now always costs at least as much as a tunnel, so lines go round the sea more often.
+- A line through mountains now reads its tunnels as the long tunnels they would be, not a string of short ones, so a mountain crossing costs more and takes longer to build, closer to the real ones.
+- Region borders on the map follow a finer survey of Europe's coasts and frontiers, and a few regions that only met across a lake no longer count as neighbours.
+- The Cyprus outline covers the whole island, as its region does, and Northern Cyprus is no longer outlined on its own.
+- Rivers are drawn to their real width where it is known.
+- The map's roads, railways, rivers, ports and airports are redrawn from rebuilt data, and the Rhone and the Dnipro now count as navigable water.
+- The region panel counts the Oresund bridge, the Great Belt link and the Channel Tunnel as links by land, not by sea.
+
+### Removed
+
+- The Economy screen no longer opens on the GDP and growth tiles (the top strip shows both) or the term-long revenue and spending chart (the month's two bars and their gap replace it).
+- The Economy screen no longer shows the structural unemployment floor line, the market-reach line for the regions, the named city beside a concentration of unrest, or the "points over its trend" figure in the growth sentence.
+- The explanatory sentences on the finance bill's cards.
+- Standing sentences that explained a screen are gone from the nation file, People, Energy, the council, bills, stations, units, the diary and elsewhere; the rules they carried now sit in a tooltip.
+- The high-speed rail national work; draw high-speed lines instead.
+
+### Fixed
+
+- The term's programme now gives each goal its unit and its yearly cost.
+- Under the chief of staff's line, the file that is pressing is now named.
+- A subsidised firm's line says what the state pays a year, not a bare percentage.
+- The wealth tax and the capital gains tax no longer list every group as paying them.
+- Budget sliders move in small steps; type a figure for a big change.
+- At small interface sizes, charts no longer lose grid lines, marker lines or an edge of an outline.
+- On the Finances page, pressing Enter in a rate box now sets the rate and leaves the box.
+- A click is no longer lost while a hint is showing under the pointer, on the Inbox and on every other button that has one.
+- The Finances page now moves on to the new month even when the keyboard was left on one of its controls.
+- The sheet on the Finances page no longer keeps a scroll bar it does not need.
+- A line you are drawing is no longer dropped without asking when you press Build here or order a power station.
+- While you place a building or a power station, the tag at the pointer now follows the new month, your clicks and the unit count without the mouse having to move.
+- Ordering the same buildings again for a region now adds to the order already in the finance bill; the sheet says what the bill holds there and prices the whole order.
+- Your country's outline stays visible where it follows a river or a canal.
+- When the budget is voted down, its notice says which projects fell with it. Withdrawing it names them too.
+- You now hear when your finance bill passes or fails.
+- "Build here" on a region warning is greyed while a bill holds the month's slot, instead of doing nothing when pressed.
+- A decision card stays in the inbox after you open it, until you have answered it or closed it yourself.
+- The clock no longer starts by itself after a choice, an audience or the save screen.
+- The clock pauses and resumes the same way everywhere.
+- A speed you pick after a request arrives is no longer replaced by your old one.
+- The diary no longer says a law in force will be available again.
+- The diary calls a bill you drafted by its name, not by an internal code.
+- An event's choices now say what they cost.
+- Loading a game now warns when the current one has unsaved changes.
+- Pause stops the clock even just after news arrives.
+- On the Economy charts, the words "trend" and "structural" now stand at the far end of their dashed line from today's dot, so today's figure is not read as theirs.
+- At small interface sizes, "if nothing changes" no longer runs its first two words together.
+- Escape works while a hint is showing under the pointer; before, the first press only hid the hint and did nothing else.
+- When your draft turns a deficit into a surplus, or the other way round, Finances says which of the two the earlier figure was.
+- "Open the bill" in Finances, and a click on the finance bill in Parliament's order paper, open the bill itself: every change and project it holds, the Assembly's count, its vote date and Withdraw. Closing it returns to the tab you came from.
+- In a region's sheet, the names of your sites are readable, with Go beside them.
+- Drawing a line on a zoomed-out map, a click on a big city picks that city and not one of its suburbs.
+- "New line" on a region's sheet now brings back a line you were drawing that waited behind a tab, with its stops kept.
+- Backspace and Ctrl+Z while drawing a line now redraw the line and the price under the pointer at once, instead of showing a stop you had removed until the mouse moved.
+- Drawing a line that is already in the finance bill is now said on the sheet, and its button stays shut, instead of the sheet closing as if it had been added.
+- "New line" now counts the programmes in the finance bill as well as those building, so it is shut when no more can run at once, and the sheet says why as soon as a line is drawn past the most.
+- What drives growth no longer lists a law's rules on business as your aid to firms; they have their own line, "Your rules on firms".
+- The budget screen stutters less when a month closes.
+- Loading a save brings back your inbox as it was.
+- After a load, a decision you have not answered stops the clock before it runs out, as it did before the save.
+- A line between two cities too close together to have any track between them is refused, where it used to cost nothing and take up a programme for thirty months.
+- A line drawn back along the very track of one already in the finance bill is the same line, and is no longer paid for twice.
+- A nation's outline on the map, the home mark included, now runs exactly along the edge of its regions instead of beside it.
+- The island of Borkum is drawn as part of Germany, not the Netherlands.
+- The credits screen in a downloaded build shows the full credits, not a two-line stand-in.
+- Long titles and web links on the credits screen are no longer cut off at the right edge.
+
 ## [0.5.3-gate.5] - 2026-11-30 (V5.3 closing kit)
 
 ### Added
