@@ -87,7 +87,7 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 	channel = row_channel
 	key = row_key
 	var ns = state.player()
-	add_theme_constant_override("separation", 6)
+	add_theme_constant_override("separation", 9 if in_sheet() else 6)
 	var about := Strings.row_about("taxes", key, ns.tax_library[key]) if channel == FinanceDraft.TAX else Strings.row_about("domains", key, loader.domains.get(key, {}))
 	if about != "":
 		PanelKit.plain_line(self, about, PanelKit.Tone.PLAIN).name = "About"  # i18n: ok a node name, found by tests

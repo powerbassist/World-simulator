@@ -204,6 +204,7 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 			(parts["range"] as FinanceRange).setup(bounds[key][0] + by, bounds[key][1] + by, today)
 			var places := 0 if measure[1] == "debt" else 1
 			(parts["figure"] as Label).text = Strings.t("%s to %s%%") % [Num.f(bounds[key][0] + by, places), Num.f(bounds[key][1] + by, places)]
+			(parts["figure"] as Label).text = (parts["figure"] as Label).text.replace("-", "\u2212")
 			(parts["row"] as Control).tooltip_text = Strings.t("Today %s") % (Strings.t("%s%%") % Num.f(today, 1)) + _difference(measure[1], effect)
 		for i in 2:
 			var label: Label = parts[["name", "figure"][i]]

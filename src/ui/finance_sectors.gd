@@ -105,6 +105,7 @@ func refresh() -> void:
 	var why_of := SectorWarningView.warned(dns, _loader, _line)
 	for sector in sectors:
 		_sector_row(dns, sector, float(shares[String(sector["id"])]), why_of.has(String(sector["id"])))
+	_align_names()
 	if not why_of.is_empty():
 		_reasons(sectors, dns, why_of)
 	# The parent's ruling on #290: the move stays whenever any sector can pay, a warned one included (paying from one
@@ -126,6 +127,17 @@ static func drafted(state, loader, draft):
 	return dns
 
 
+## One name column, as wide as this line's longest name: what it leaves is the quantity's, which is the long part.
+func _align_names() -> void:
+	var names := []
+	for row in get_children():
+		if row is HBoxContainer and row.get_child(0).has_meta("sector"):
+			names.append(row.get_child(0))
+	var widest: float = names.reduce(func(most: float, name) -> float: return maxf(most, name.get_combined_minimum_size().x), 0.0)
+	for name: Control in names:
+		name.custom_minimum_size.x = widest
+
+
 ## The sector's mark, name, bar, share, quantity and trend.
 func _sector_row(dns, sector: Dictionary, share: float, warned: bool) -> void:
 	var id := String(sector["id"])
@@ -137,11 +149,12 @@ func _sector_row(dns, sector: Dictionary, share: float, warned: bool) -> void:
 	var name := PanelKit.plain_line(row, Strings.t("%s (!)") % SectorWarningView.sector_name(sector) if warned else SectorWarningView.sector_name(sector), PanelKit.Tone.PLAIN)
 	if warned:
 		ResultTone.tint(name, ResultTone.RISKY)
-	name.custom_minimum_size.x = FinanceRows.NAME_WIDTH * UiTheme.text_scale()
 	name.autowrap_mode = TextServer.AUTOWRAP_OFF
 	name.set_meta("sector", id)
 	var figure := PanelKit.plain_line(row, quantity_text(Sectors.quantity(dns, _loader, _line, id)) + FinanceUnits.after(unit_text(sector)), PanelKit.Tone.DIM)
 	figure.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	figure.size_flags_stretch_ratio = 4.0
+	figure.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	figure.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # a second line where the sheet is a column, never cut
 	figure.custom_minimum_size.x = FinanceRows.CAPTION_MIN * UiTheme.text_scale()  # wrapped, never a word a line
 	figure.tooltip_text = figure.text

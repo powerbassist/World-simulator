@@ -241,6 +241,8 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-sheet
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-autumn
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-autumn --books-sheet
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-all-taxes --inbox-away   (every tax in force, each on its row: the list scrolls)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-new-tax --inbox-away   (the autumn month, "+ New tax" pressed)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-sheet --books-force   (the document with the forced passage ticked)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-tabled --books-draft --books-move --books-document   (an amendment with a share move)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-refused --books-draft --books-document   (another bill holds the slot: the draft can queue)
@@ -735,6 +737,8 @@ var _tax := false
 ## --books ROW: the Books page with that row's editor open ("tax_rates_pct:income", "spending_pct_gdp:health");
 ## --books-draft: a draft on it; --books-tabled: a finance bill before the Assembly; --books-refused: another bill holds the slot.
 var _books_row := ""
+var _books_all_taxes := false
+var _books_new_tax := false
 var _books_draft := false
 ## --books-units: --books-draft plus a fuel duty (EUR/l) and the brackets: the tray's three unit kinds, five rows.
 var _books_units := false
@@ -1455,6 +1459,10 @@ func _init() -> void:
 			_books_row = args[i + 1]
 		elif args[i] == "--books-autumn":
 			_books_autumn = true
+		elif args[i] == "--books-all-taxes":
+			_books_all_taxes = true
+		elif args[i] == "--books-new-tax":
+			_books_new_tax = true
 		elif args[i] == "--books-sheet":
 			_books_sheet = true
 		elif args[i] == "--books-document":
@@ -2034,7 +2042,7 @@ func _apply_view() -> void:
 		_fail_a_major()
 	if _tax:
 		_open_the_tax_code()
-	if _books_row != "" or _books_draft or _books_tabled or _books_refused or _books_queued or _books_sheet or _books_autumn or _books_move or _books_document or _books_range or _books_long or _books_surplus or _books_unfold or _books_ring:
+	if _books_row != "" or _books_all_taxes or _books_new_tax or _books_draft or _books_tabled or _books_refused or _books_queued or _books_sheet or _books_autumn or _books_move or _books_document or _books_range or _books_long or _books_surplus or _books_unfold or _books_ring:
 		_stage_the_books()
 	if _moved:
 		_move_the_levers()
@@ -2975,7 +2983,7 @@ func _open_the_tax_code() -> void:
 func _stage_the_books() -> void:
 	var FinanceBill = preload("res://src/sim/finance_bill.gd")
 	var ns = _main._state.player()
-	if _books_autumn:
+	if _books_autumn or _books_new_tax:
 		_main._state.month = int(_main._loader.nations[ns.id].finance_autumn_month)
 	_main._windows.open("finances")
 	var page = _main._windows.frame("finances")._content
@@ -2991,6 +2999,15 @@ func _stage_the_books() -> void:
 	if _books_queued:
 		ns.tabled_bill = {"law_id": "workplace_safety_act", "vote_year": _main._state.year, "vote_month": _main._state.month, "vote_day": 28}
 		preload("res://src/sim/bill_queue.gd").add(_main._state, {"finance": {"tax_rates_pct": {"vat": 1.0}}, "force": false})
+	if _books_all_taxes:
+		for kind in ns.tax_library:
+			if not ns.tax_rates_pct.has(kind):
+				ns.tax_rates_pct[kind] = preload("res://src/ui/finance_autumn.gd").default_rate(ns, String(kind))
+		for group in preload("res://src/ui/finance_rows.gd").GROUP_NAME:
+			page._open_groups[group] = true
+		_main._state.day += 1  # the books are read once a day
+	if _books_new_tax:
+		page._open_id = preload("res://src/ui/finance_list.gd").NEW_TAX
 	if _books_row != "":
 		page.open_row(_books_row.get_slice(":", 0), _books_row.get_slice(":", 1))
 	if _books_draft or _books_refused:

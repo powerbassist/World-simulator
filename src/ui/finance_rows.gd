@@ -21,7 +21,6 @@ const GROUP_NAME := {
 	"wealth_property": "Wealth and property", "energy_environment": "Energy and environment",  # i18n: msgid
 }
 ## A sector row's columns at text 100 (finance_sectors.gd).
-const NAME_WIDTH := 215.0
 const CAPTION_MIN := 120.0
 const PCT_WIDTH := 44.0
 const BAR_MIN := 160.0

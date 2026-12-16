@@ -26,6 +26,8 @@ func setup(ns, groups: Array, draft, tabled: Dictionary, price, on_create: Calla
 		var open: Array = (group["not_in_force"] as Array).filter(func(kind) -> bool: return not draft.is_created(String(kind)) and not tabled.has(FinanceRows.row_id(FinanceDraft.TAX, String(kind))))
 		if open.is_empty():
 			continue
+		if get_child_count() > 0:
+			add_child(HSeparator.new())
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 8)
 		add_child(head)

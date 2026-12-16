@@ -14,6 +14,7 @@ const GROUND := Color(1, 1, 1, 0.022)
 const GROUND_OVER := Color(1, 1, 1, 0.05)
 const OUTLINE := Color(1, 1, 1, 0.55)
 const LEAST := 3.0
+const FADE := 48.0
 
 ## {"k": px for a billion a year}: one dictionary for the list, written when the list is laid out.
 var scale_shared := {"k": 1.0}
@@ -90,12 +91,18 @@ func _draw() -> void:
 	var at := x_of(_at())
 	var fill := maxf(minf(live, at), LEAST)
 	var base := maxf(live, LEAST)
-	if still:
-		_piece(0.0, fill, Color(_color, 0.15), Color(_color, 0.15), true)
-	elif fill < name_start or _under_a_word(fill):
+	if fill < name_start:
 		# Under the glyph's own width it fades out: an end there would read as an empty box (Design, 2026-12-16).
-		var short := fill < name_start
-		_piece(0.0, fill, Color(_color, 0.5 if short else 0.34), Color(_color, 0.06 if short else 0.22), true)
+		_piece(0.0, fill, Color(_color, 0.2 if still else 0.5), Color(_color, 0.06), true)
+	elif _under_a_word(fill):
+		# No end may cross a word: the last stretch fades out.
+		var dense := 0.15 if still else 0.34
+		var from := maxf(fill - FADE, 0.0)
+		_piece(0.0, from, Color(_color, dense), Color(_color, dense), true, false)
+		draw_polygon(PackedVector2Array([Vector2(from, 0.0), Vector2(fill, 0.0), Vector2(fill, size.y), Vector2(from, size.y)]),
+			PackedColorArray([Color(_color, dense), Color(_color, 0.0), Color(_color, 0.0), Color(_color, dense)]))
+	elif still:
+		_piece(0.0, fill, Color(_color, 0.15), Color(_color, 0.15), true)
 	else:
 		_piece(0.0, fill, Color(_color, 0.16), Color(_color, 0.46), true)
 		_edge(fill)
@@ -150,9 +157,9 @@ func _rounded(rect: Rect2, color: Color, radius: int) -> void:
 	draw_style_box(box, rect)
 
 
-## A piece of the row from `from` to `to`, one colour running into the other; rounded at its right, at its left too when
-## it starts the row.
-func _piece(from: float, to: float, left: Color, right: Color, starts: bool) -> void:
+## A piece of the row from `from` to `to`, one colour running into the other; rounded at its right unless it goes on
+## (`ends`), at its left too when it starts the row.
+func _piece(from: float, to: float, left: Color, right: Color, starts: bool, ends := true) -> void:
 	if to - from < 1.0:
 		return
 	if to - from < 4.0:  # too thin to round
@@ -160,7 +167,9 @@ func _piece(from: float, to: float, left: Color, right: Color, starts: bool) -> 
 		return
 	var r := minf(FinanceLook.RADIUS, (to - from) * 0.5 - 0.5)
 	var points := PackedVector2Array()
-	var corners := [[Vector2(to - r, r), -PI * 0.5], [Vector2(to - r, size.y - r), 0.0]]
+	var corners := [[Vector2(to - r, r), -PI * 0.5], [Vector2(to - r, size.y - r), 0.0]] if ends else []
+	if not ends:
+		points.append_array([Vector2(to, 0.0), Vector2(to, size.y)])
 	if starts:
 		corners.append_array([[Vector2(from + r, size.y - r), PI * 0.5], [Vector2(from + r, r), PI]])
 	for corner in corners:

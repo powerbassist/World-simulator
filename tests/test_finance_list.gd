@@ -305,6 +305,17 @@ func _check_every_tax() -> void:
 	var bar: VScrollBar = _panel._scroll.get_v_scroll_bar()
 	if bar.max_value <= bar.page:
 		_fail("every tax in force and the list has nothing to scroll (%s of %s)" % [bar.max_value, bar.page])
+	# The list ends between two rows wherever it stands (row_snap.gd), revenue's rows as spending's.
+	for part in [0.0, 0.3, 0.62, 1.0]:
+		_panel._scroll.scroll_vertical = int(part * (bar.max_value - bar.page))
+		await _frames(4)
+		var foot: float = _panel._scroll.get_global_rect().end.y - 2.0
+		for id in _panel._ctx["rows"]:
+			var rect: Rect2 = _bar(id).get_global_rect()
+			if rect.position.y < foot - 0.5 and rect.end.y > foot + 0.5:
+				_fail("at %.2f the list's foot %s cuts %s %s" % [part, foot, id, rect])
+	_panel._scroll.scroll_vertical = 0
+	await _frames(4)
 	if rail.get_global_rect() != before:
 		_fail("every tax in force moved the sheet from %s to %s" % [before, rail.get_global_rect()])
 	var verb := _panel._table.find_child("NewTax", true, false) as Button
