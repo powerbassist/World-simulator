@@ -21,7 +21,6 @@ const ChartRange = preload("res://src/ui/chart_range.gd")
 const CompanyVerb = preload("res://src/ui/company_verb.gd")
 const EconomyPanel = preload("res://src/ui/economy_panel.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
-const FinanceLever = preload("res://src/ui/finance_lever.gd")
 const FinanceOfWhich = preload("res://src/ui/finance_of_which.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const LeverWords = preload("res://src/ui/lever_words.gd")
@@ -51,7 +50,6 @@ var _loader
 var _state
 var _panel
 var _finances
-var _head: Label
 var _frame := 0
 
 
@@ -78,10 +76,6 @@ func _process(_delta: float) -> bool:
 			_panel.setup(_state, _loader)
 			_finances.show()
 			_finances.setup(_state, _loader)
-			_head = Label.new()
-			root.add_child(_head)
-			_head.size = Vector2(240.0, 40.0)
-			FinanceLever.axis(_head, ["0", "279", "558"])
 		3:
 			_check_the_lint_catches()
 			_check_no_unit_by_hand()
@@ -98,12 +92,6 @@ func _process(_delta: float) -> bool:
 			_check_a_total_rounds()
 			_check_a_books_row_keeps_its_unit()
 			_check_the_euro_stays_with_its_figure()
-			if not (_head.get_child(1) as Label).visible:
-				_fail("premise: a short scale on a 240 px head hides its half mark")
-			(_head.get_child(2) as Label).text = "558 000 000 000 bn €"
-		6:
-			if (_head.get_child(1) as Label).visible or _head.size.x != 240.0:
-				_fail("an end figure grown under a still head leaves the half mark beside it (head %s)" % _head.size)
 			_finish()
 	return false
 
@@ -233,7 +221,7 @@ func _check_small_parts_of_the_books() -> void:
 	var box := VBoxContainer.new()
 	root.add_child(box)
 	FinanceOfWhich.build(box, [{"part": "tariffs", "bn": 0.04}, {"part": "plant rescues", "bn": 0.0000004},
-		{"part": "the Union", "bn": -14.52}], "x", {"open_groups": {"x": true}, "toggle": func(_id: String) -> void: pass})
+		{"part": "the Union", "bn": -14.52}])
 	var words := _words_of(box)
 	for figure in ["+40 m €", "+400 €", "-14.5 bn €"]:
 		if not words.contains(_nb(figure)):
@@ -313,12 +301,15 @@ func _check_a_total_rounds() -> void:
 ## Every row of the Books prints its money with its own unit and the euro, never a bare figure under a header's unit
 ## (QA's lead 7 on #489).
 func _check_a_books_row_keeps_its_unit() -> void:
-	var unit := RegEx.create_from_string("^-?[0-9.]+\\x{a0}(bn|m|k)\\x{a0}€$")
+	var bare := RegEx.create_from_string("^-?[0-9.]+$")
 	var levers: Array = _finances.find_children("Lever_*", "", true, false)
 	for lever in levers:
-		var cell := (lever as Node).get_parent().get_child((lever as Node).get_index() + 1) as Label
-		if cell == null or unit.search(cell.text) == null:
+		var cell := (lever as Node).find_child("Amount", true, false) as Label
+		if cell == null or bare.search(cell.text) == null:
 			_fail("%s reads '%s' for its money" % [(lever as Node).name, "no cell" if cell == null else cell.text])
+	for head in _finances._ctx["heads"]:
+		if not String(head["total"].get_meta("shown", "")).ends_with("€"):
+			_fail("a section's head, the one place its unit is written, reads '%s'" % head["total"].get_meta("shown", ""))
 	if levers.size() < 10:
 		_fail("premise: only %d rows on the Books" % levers.size())
 

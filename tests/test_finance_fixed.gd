@@ -9,6 +9,7 @@ const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
 const FinanceFixed = preload("res://src/ui/finance_fixed.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const FinanceSectors = preload("res://src/ui/finance_sectors.gd")
@@ -102,21 +103,21 @@ func _check_the_shape() -> void:
 	if not _fixed.on() or not _fixed.is_visible_in_tree() or _panel.rail().is_folded():
 		_fail("no fixed sheet at 2K (wide %.0f, folded %s)" % [_fixed.wide, _panel.rail().is_folded()])
 		return
-	if _panel._head_sheet.visible or not _fixed.is_ancestor_of(_panel._head.deficit) or not _fixed.ahead.is_ancestor_of(_panel._head.title):
-		_fail("the books and the forecast did not move into the sheet")
-	# Picked row, books, balance, forecast, bill: the order they read in.
-	var parts: Array = [_fixed, _panel.rail()._fall, _fixed.ahead, _panel.rail()._changes]
-	for i in parts.size() - 1:
-		if (parts[i] as Control).get_index() >= (parts[i + 1] as Control).get_index():
+	if _panel._head_sheet.visible or _panel.rail()._head.visible or _panel.rail()._fall.visible:
+		_fail("the page's head, the rail's title or its chart stands beside the sheet that says the same")
+	# The books, the picked row, the two years, the changes: the order they read in.
+	var order := [_fixed._deficit, _fixed.balance, _fixed._picked, _fixed._ahead_title, _panel.rail()._changes]
+	for i in order.size() - 2:
+		if (order[i] as Control).global_position.y >= (order[i + 1] as Control).global_position.y:
 			_fail("the sheet's part %d stands after the next" % i)
-	if not _panel.rail()._fall.visible or not _panel.rail()._empty.visible:
-		_fail("with nothing drafted the sheet shows balance %s, 'No change yet.' %s" % [_panel.rail()._fall.visible, _panel.rail()._empty.visible])
-	if _named("Box") != null:
-		_fail("a lever is on the sheet with no row picked")
-	var title: Label = _panel.rail()._title
-	if title.get_theme_font_size("font_size") != UiTheme.SIZE_FIGURE or _panel.rail()._empty.get_theme_font_size("font_size") <= UiTheme.SIZE_SMALL:
-		_fail("at 2K the sheet's title is %d px, its caption %d" % [title.get_theme_font_size("font_size"), _panel.rail()._empty.get_theme_font_size("font_size")])
-	if title.get_theme_color("font_color") != _panel._table.get_theme_color("font_color", UiTheme.LEAD):
+	# With nothing drafted: no change list, and the sheet opens on a row (the income tax, the picture's).
+	if _panel.rail()._changes.visible or _fixed._tail.visible:
+		_fail("with nothing drafted the sheet lists changes")
+	if _named("PickedName") == null or _named("Box") == null or _panel._ctx["open"] != "tax_rates_pct:income":
+		_fail("the sheet opens on '%s'" % _panel._ctx["open"])
+	if not _fixed.roomy() or _fixed._ahead_title.get_theme_font_size("font_size") <= UiTheme.SIZE_SMALL or _panel._table.theme == null:
+		_fail("at 2K the sheet's caption is %d px, the list's text its usual size" % _fixed._ahead_title.get_theme_font_size("font_size"))
+	if _fixed._ahead_title.get_theme_color("font_color") != _panel.get_theme_color("font_color", UiTheme.CAPTION):
 		_fail("the larger type changed the sheet's colours")
 
 
@@ -131,11 +132,12 @@ func _named(node_name: String) -> Control:
 	return _fixed.find_child(node_name, true, false) as Control
 
 
+## The rows a rate sets.
 func _ids() -> Array:
-	return _names().map(func(n) -> String: return String(n.get_meta("row")))
+	return _panel._ctx["rows"].keys().filter(func(id) -> bool: return _panel._ctx["rows"][id]["channel"] != "")
 
 
-## Every row of the list picked in turn: the same nodes stand at the same place, only the picked name is held down.
+## Every row of the list picked in turn: the same nodes stand at the same place, only the picked row is outlined.
 func _check_no_row_moves() -> void:
 	var names := _names()
 	if names.size() < 10:
@@ -144,7 +146,6 @@ func _check_no_row_moves() -> void:
 	var table := (_panel._table as Control).get_global_rect()
 	for name: Button in names:
 		var id := String(name.get_meta("row"))
-		name.button_pressed = not name.button_pressed
 		name.pressed.emit()
 		await _frames(3)
 		var now := _names()
@@ -157,17 +158,17 @@ func _check_no_row_moves() -> void:
 				return
 		if (_panel._table as Control).get_global_rect() != table:
 			_fail("picking %s moved the list itself" % id)
-		var down := names.filter(func(n) -> bool: return n.button_pressed)
-		if down != [name]:
-			_fail("with %s picked, %d names are held down" % [id, down.size()])
+		var down: Array = _panel._ctx["rows"].keys().filter(func(row) -> bool: return _panel._ctx["rows"][row]["bar"].picked)
+		if down != [id] or name.theme_type_variation != ControlStyle.ROW_NAME_ON:
+			_fail("with %s picked, %s are outlined" % [id, down])
 		if _panel._table.find_child("Box", true, false) != null:
 			_fail("picking %s opened a lever inside the list" % id)
 	# Pressed again it stays picked: the sheet never goes blank under the player.
-	var last: Button = names[-1]
-	last.button_pressed = false
-	last.pressed.emit()
-	await _frames(2)
-	if not last.button_pressed or _named("Box") == null:
+	var last: Button = names[0]
+	for _i in 2:
+		last.pressed.emit()
+		await _frames(2)
+	if _panel._ctx["open"] != String(last.get_meta("row")) or _named("Box") == null:
 		_fail("a second press on the picked row let it go")
 	# A new day builds the rows again: the same places, the lever still the sheet's alone.
 	_panel.mark_dirty()
@@ -256,7 +257,7 @@ func _check_one_draft() -> void:
 	_panel._on_open(id)
 	await _frames(3)
 	var names := _names()
-	var bar: HSlider = _panel._ctx["levers"][id][0]
+	var bar: HSlider = _panel._ctx["rows"][id]["bar"]
 	var lever_at: float = _panel._editor._slider.global_position.y
 	bar.value += 2.0
 	await _frames(3)
@@ -266,13 +267,20 @@ func _check_one_draft() -> void:
 	_panel._editor._slider.value -= 1.0
 	await _frames(3)
 	if not is_equal_approx(bar.shown, _panel._draft.value(FinanceDraft.TAX, "vat")):
-		_fail("the sheet's lever is at %s, the list's dot at %s" % [_panel._draft.value(FinanceDraft.TAX, "vat"), bar.shown])
+		_fail("the sheet's lever is at %s, the list's grip at %s" % [_panel._draft.value(FinanceDraft.TAX, "vat"), bar.shown])
 	if _names() != names:
 		_fail("a drag rebuilt the list")
 	if not is_equal_approx(_panel._editor._slider.global_position.y, lever_at):
 		_fail("the first change moved the sheet's lever from %s to %s under the hand" % [lever_at, _panel._editor._slider.global_position.y])
 	if not _panel.rail()._changes.visible or not _panel.rail()._table.is_visible_in_tree():
 		_fail("with a change drafted the bill is not under the books")
+	# The row's own money and the balance are one sum with two signs for a line, one sign for a tax.
+	_panel._draft.set_value(FinanceDraft.SPENDING, "health", _panel._draft.live(FinanceDraft.SPENDING, "health") + 0.5)
+	_panel._on_moved()
+	await _frames(3)
+	var line: Dictionary = _panel._ctx["rows"]["spending_pct_gdp:health"]
+	if not (line["change"] as Label).text.begins_with("+") or not String(line["bar"].change_tip).begins_with("This line: +"):
+		_fail("half a point more on health reads '%s', its hover '%s'" % [line["change"].text, line["bar"].change_tip])
 	_panel._on_discard()
 	await _frames(4)
 
@@ -302,7 +310,9 @@ func _check_the_autumn() -> void:
 	_state.month = int(_loader.nations["FRA"].finance_autumn_month)
 	_panel.mark_dirty()
 	await _frames(4)
-	var put: Array = _panel._table.find_children("PutInForce_*", "Button", true, false)
+	(_panel._table.find_child("NewTax", true, false) as Button).pressed.emit()
+	await _frames(4)
+	var put: Array = _fixed.find_children("PutInForce_*", "Button", true, false)
 	if put.is_empty():
 		_fail("premise: no tax can be put in force in the autumn")
 		return
@@ -330,15 +340,15 @@ func _check_the_autumn() -> void:
 func _check_no_room() -> void:
 	_panel._on_open(FinanceRows.row_id(FinanceDraft.TAX, "vat"))
 	await _at(1500, 1080)
-	if _fixed.on() or _fixed.visible or not _panel._head_sheet.visible or not _panel._head.is_ancestor_of(_panel._head.deficit):
+	if _fixed.on() or _fixed.visible or not _panel._head_sheet.visible:
 		_fail("with no room the sheet stays (%.0f) or the head does not come back" % _fixed.wide)
 	if _panel._editor == null or not _panel._table.is_ancestor_of(_panel._editor) or not _panel._head.deficit.visible:
 		_fail("with no room the lever is not in its row")
 	await _at(1920, 1080)
 	if not _fixed.on() or not _fixed.is_ancestor_of(_panel._editor):
 		_fail("with the room back the lever is not on the sheet")
-	if _panel.rail()._title.get_theme_font_size("font_size") != UiTheme.SIZE_LEAD:
-		_fail("a 1080 screen's sheet is not at today's sizes: its title %d px" % _panel.rail()._title.get_theme_font_size("font_size"))
+	if _fixed.roomy() or _panel._table.theme != null or _fixed._ahead_title.get_theme_font_size("font_size") != UiTheme.SIZE_SMALL:
+		_fail("a 1080 screen's sheet is not at the usual sizes: its caption %d px" % _fixed._ahead_title.get_theme_font_size("font_size"))
 
 
 func _fail(message: String) -> void:

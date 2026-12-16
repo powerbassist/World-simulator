@@ -30,6 +30,10 @@ var name_start := 0.0
 var words: Array = []
 ## What the row's figures take at its right: a fill that would run under them stops there, its end cut.
 var figures := 0.0
+## What the row's change column says on hover, "" with no change: from `change_from` px off the right edge to `change_to`.
+var change_tip := ""
+var change_from := 0.0
+var change_to := 0.0
 var _over := false
 var _pressed := false
 
@@ -49,6 +53,10 @@ func setup(per_unit: float, scale_bn: float, live: float, color: Color) -> void:
 func lock() -> void:
 	super()
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+func _get_tooltip(at: Vector2) -> String:
+	return change_tip if change_tip != "" and at.x >= size.x - change_from and at.x < size.x - change_to else super(at)
 
 
 func x_of(rate: float) -> float:

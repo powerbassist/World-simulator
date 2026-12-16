@@ -22,7 +22,9 @@ const FinanceLever = preload("res://src/ui/finance_lever.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const FinancePrice = preload("res://src/ui/finance_price.gd")
 const Budget = preload("res://src/sim/budget.gd")
+const FinanceList = preload("res://src/ui/finance_list.gd")
 const LedgerBox = preload("res://src/ui/ledger_box.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
 const TaxLibrary = preload("res://src/core/tax_library.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const BillVerbs = preload("res://src/ui/bill_verbs.gd")
@@ -134,16 +136,15 @@ func _process(_delta: float) -> bool:
 			# The Go puts the cursor on that row's own lever, once the editor is laid out (two frames after the build: G3 S4).
 			if _panel._editor == null or root.gui_get_focus_owner() != _panel._editor._slider:
 				_fail("a Go did not put the cursor on the row's slider")
-			# QA's TAKE on #443 (pass 2 T1's sibling): a tax in force at 0 % (the wealth tax) has no bar to drag, so its open
-			# row keeps the editor's own slider; the wheel over it scrolls the books, never the rate.
+			# QA's TAKE on #443 (pass 2 T1's sibling): a tax in force at 0 % (the wealth tax); the wheel over it scrolls the books, never the rate.
 			_panel._draft.revert()
 			root.gui_release_focus()  # the Go's focus on VAT's lever holds the rebuild off
 			_panel.open_row(FinanceDraft.TAX, "wealth")
 			_panel._process(0.0)
 		15:
 			var slider: HSlider = _panel._editor._slider if _panel._editor != null else null
-			if slider == null or slider is FinanceLever or not slider.is_visible_in_tree():
-				_fail("premise: the wealth tax's open row shows no slider of its own")
+			if slider == null or not slider.is_visible_in_tree():
+				_fail("premise: the wealth tax's open row shows no slider")
 			else:
 				for down in [true, false]:
 					var wheel := InputEventMouseButton.new()
@@ -187,18 +188,28 @@ func _editor():
 	return _panel._editor
 
 
+## The rows a rate sets, by id (the others hold no lever).
+func _rate_rows() -> Array:
+	return _panel._ctx["rows"].keys().filter(func(id) -> bool: return _panel._ctx["rows"][id]["channel"] != "")
+
+
+## The row's rate wears the draft's blue: it is the new rate.
+func _drafted(id: String) -> bool:
+	return (_panel._ctx["rows"][id]["rate"] as Label).theme_type_variation == ControlStyle.DRAFTED
+
+
 func _check_opening_every_row_drafts_nothing(nation: String) -> void:
 	var state = GameState.new_game(_loader, nation)
 	_panel.setup(state, _loader)
 	_panel._process(0.0)
-	var ids: Array = _panel._ctx["cells"].keys()
+	var ids: Array = _rate_rows()
 	# A folded kind has no row until its group opens: open them all so every kind is a row.
 	for gid in FinanceRows.GROUP_NAME:
 		_panel._open_groups[gid] = true
 	_panel._stamp = ""
 	_panel._dirty = true
 	_panel._process(0.0)
-	ids = _panel._ctx["cells"].keys()
+	ids = _rate_rows()
 	if ids.size() < 6:
 		_fail("%s: only %d editable rows" % [nation, ids.size()])
 	for id in ids:
@@ -256,7 +267,7 @@ func _check_a_short_drag_is_a_small_move() -> void:
 	var id := FinanceRows.row_id(FinanceDraft.SPENDING, "infrastructure")
 	_open(id)
 	var live := float(ns.spending_pct_gdp["infrastructure"])
-	var bar: FinanceLever = _panel._ctx["levers"][id][0]
+	var bar: FinanceLever = _panel._ctx["rows"][id]["bar"]
 	_drag(bar, 10.0)
 	var moved: float = _panel._draft.value(FinanceDraft.SPENDING, "infrastructure") - live
 	if moved <= 0.0 or moved > 0.2 + 1e-6:
@@ -264,7 +275,7 @@ func _check_a_short_drag_is_a_small_move() -> void:
 	_panel._draft.revert()
 	_panel._on_structure_changed()
 	_panel._process(0.0)
-	bar = _panel._ctx["levers"][id][0]
+	bar = _panel._ctx["rows"][id]["bar"]
 	bar.grab_focus()
 	var key := InputEventKey.new()
 	key.keycode = KEY_RIGHT
@@ -286,7 +297,8 @@ func _check_a_short_drag_is_a_small_move() -> void:
 	# The same rule on every row with money: no pixel is worth more than 0.02 % of GDP, nor more than a fifth of a step.
 	# VAT's own step is 2 points, over 1 % of GDP: dragged and arrowed it is a fine one.
 	var vat := FinanceRows.row_id(FinanceDraft.TAX, "vat")
-	var vat_bar: FinanceLever = _panel._ctx["levers"][vat][0]
+	_open(vat)
+	var vat_bar: FinanceLever = _panel._ctx["rows"][vat]["bar"]
 	_drag(vat_bar, 10.0)
 	var vat_moved: float = (_panel._draft.value(FinanceDraft.TAX, "vat") - float(ns.tax_rates_pct["vat"])) * vat_bar._per_unit / ns.gdp_eur_bn
 	if vat_moved <= 0.0 or vat_moved > 0.0025:
@@ -316,8 +328,8 @@ func _check_a_short_drag_is_a_small_move() -> void:
 	root.gui_release_focus()
 	var most: float = ns.gdp_eur_bn * 0.0002
 	var rows := 0
-	for row_id in _panel._ctx["levers"]:
-		var lever: FinanceLever = _panel._ctx["levers"][row_id][0]
+	for row_id in _rate_rows():
+		var lever: FinanceLever = _panel._ctx["rows"][row_id]["bar"]
 		if not lever.can_drag():
 			continue
 		rows += 1
@@ -331,26 +343,27 @@ func _check_a_short_drag_is_a_small_move() -> void:
 	_panel._process(0.0)
 
 
-## Design gate on #507: a press that does not travel opens that row, never shuts it; a drag opens nothing.
+## Design gate on #507: a press opens that row, never shuts it; on a row not yet picked it moves nothing, however far it
+## travels.
 func _check_a_click_opens_the_row() -> void:
 	var health := FinanceRows.row_id(FinanceDraft.SPENDING, "health")
 	var education := FinanceRows.row_id(FinanceDraft.SPENDING, "education")
 	_panel._open_id = ""
 	_panel._on_structure_changed()
 	_panel._process(0.0)
-	_drag(_panel._ctx["levers"][health][0], 20.0)
+	_drag(_panel._ctx["rows"][health]["bar"], 20.0)
 	_panel._process(0.0)
-	if _panel._open_id != "":
-		_fail("a drag opened %s" % _panel._open_id)
+	if not _panel._draft.is_empty():
+		_fail("a drag on a row not picked drafted %s" % _panel._draft.bill())
 	_panel._draft.revert()
 	_panel._on_structure_changed()
 	_panel._process(0.0)
 	for _i in 2:
-		_drag(_panel._ctx["levers"][health][0], 0.0)
+		_drag(_panel._ctx["rows"][health]["bar"], 0.0)
 		_panel._process(0.0)
 		if _panel._open_id != health or _editor() == null:
 			_fail("click %d on health's bar left '%s' open" % [_i + 1, _panel._open_id])
-	_drag(_panel._ctx["levers"][education][0], 1.0)  # a touch too small to move it is a click
+	_drag(_panel._ctx["rows"][education]["bar"], 1.0)  # a touch too small to move it is a click
 	_panel._process(0.0)
 	if _panel._open_id != education or not _panel._draft.is_empty():
 		_fail("a touch on education's bar left '%s' open, drafting %s" % [_panel._open_id, _panel._draft.bill()])
@@ -372,8 +385,8 @@ func _check_a_tax_with_no_bar_drags_as_finely() -> void:
 		var yields: Dictionary = FinanceRead.step_yields(ns)["wealth"]
 		var per_unit := float(yields["up_bn"]) / float(yields["step"])
 		var slider: HSlider = _editor()._slider
-		if slider is FinanceLever or not is_zero_approx(slider.value):
-			_fail("%s premise: the wealth tax is not on the editor's own slider at 0" % nation)
+		if not is_zero_approx(slider.value):
+			_fail("%s premise: the wealth tax is not at 0" % nation)
 			continue
 		_drag(slider, 10.0)
 		var moved := float(_panel._draft.value(FinanceDraft.TAX, "wealth")) * per_unit / float(ns.gdp_eur_bn)
@@ -385,6 +398,8 @@ func _check_a_tax_with_no_bar_drags_as_finely() -> void:
 
 ## A press on the bar, `px` of travel, a release: straight to the slider, wherever the page has scrolled it.
 func _drag(bar: HSlider, px: float) -> void:
+	if bar.size.x < 100.0:  # a row rebuilt within this frame has no place yet
+		bar.size = Vector2(800.0, 34.0)
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
@@ -417,8 +432,8 @@ func _check_a_drag_repaints_in_place() -> void:
 		_fail("a drag rebuilt the slider that is being held")
 	if not is_equal_approx(_panel._draft.value(FinanceDraft.TAX, "vat"), live + 2.0 * slider.step):
 		_fail("the drag did not reach the draft")
-	var cell: Label = _panel._ctx["cells"][id][0]
-	if not cell.text.contains(" to "):
+	var cell: Label = _panel._ctx["rows"][id]["rate"]
+	if not _drafted(id) or not cell.text.contains(LedgerBox.text(live + 2.0 * slider.step, TaxLibrary.step_decimals(_state.player(), "vat"))):
 		_fail("the row's figure does not show the move: '%s'" % cell.text)
 	if not _panel._foot.visible or not _panel._foot.find_child("Table", true, false).visible:
 		_fail("a drafted row did not bring up the footer's one button")
@@ -701,7 +716,7 @@ func _check_table_locks_the_rows_and_withdraw_frees_them() -> void:
 			button_found = true
 	if button_found:
 		_fail("a row at vote still opens an editor")
-	if not (_panel._ctx["cells"][id][0] as Label).text.contains(" to "):
+	if not _drafted(id):
 		_fail("a row at vote does not show where it is going")
 	if not _panel._foot.find_child("OpenBill", true, false).visible or not _panel._foot.find_child("Withdraw", true, false).visible:
 		_fail("the footer does not offer the bill's sheet and its withdrawal")
@@ -721,7 +736,7 @@ func _check_another_row_and_a_reopen_keep_the_draft() -> void:
 	var live := float(_state.player().tax_rates_pct["vat"])
 	slider.value = live + slider.step
 	_open(FinanceRows.row_id(FinanceDraft.TAX, "income"))
-	if _panel._draft.count() != 1 or not (_panel._ctx["cells"][vat][0] as Label).text.contains(" to "):
+	if _panel._draft.count() != 1 or not _drafted(vat):
 		_fail("opening another row lost the draft or its figure: %d rows" % _panel._draft.count())
 	_open(vat)
 	if not is_equal_approx(_editor()._slider.value, live + slider.step):
@@ -809,8 +824,8 @@ func _check_a_state_move_reaches_an_open_editor() -> void:
 	var places := TaxLibrary.step_decimals(ns, "vat")
 	if not _editor().get_node("Now").text.contains(LedgerBox.text(live + 2.0, places)):
 		_fail("after a same-day move the editor still says '%s'" % _editor().get_node("Now").text)
-	if not (_panel._ctx["cells"][vat][0] as Label).text.contains(LedgerBox.text(live + 2.0, places)):
-		_fail("after a same-day move the row still says '%s'" % (_panel._ctx["cells"][vat][0] as Label).text)
+	if not (_panel._ctx["rows"][vat]["rate"] as Label).text.contains(LedgerBox.text(live + 2.0, places)):
+		_fail("after a same-day move the row still says '%s'" % (_panel._ctx["rows"][vat]["rate"] as Label).text)
 	ns.tax_rates_pct["vat"] = live
 	_panel.mark_dirty()
 	_panel._process(0.0)
@@ -946,18 +961,12 @@ func _check_a_sweep_waits_for_the_hand() -> void:
 		_fail("the rebuild never came once the hand left")
 
 
-## The two unset lines say what the model keeps in them, in the sim's own parts.
+## A part no rate sets says why on its hover, and never in the list.
 func _check_the_unset_lines_say_what_they_hold() -> void:
-	var tips := []
-	for node in _panel._spending_box.find_children("*", "HBoxContainer", true, false) + _panel._revenue_box.find_children("*", "HBoxContainer", true, false):
-		if (node as Control).tooltip_text != "":
-			tips.append((node as Control).tooltip_text)
-	var said := 0
-	for tip in tips:
-		if String(tip).contains("not split"):
-			said += 1
-	if said != 2:
-		_fail("the two unset lines do not both say what is not split: %s" % [tips])
+	for id in [FinanceList.DEBT_SERVICE, FinanceList.OTHER_SPENDING, FinanceList.OTHER_REVENUE]:
+		var bar: Control = _panel._ctx["rows"][id]["bar"]
+		if bar.tooltip_text != FinanceList.unset_why(id) or bar.can_drag():
+			_fail("%s hovers '%s', dragged %s" % [id, bar.tooltip_text, bar.can_drag()])
 
 
 ## A text-size change in Settings rebuilds the page by itself (QA's B2 on #363), and back at 100 % it

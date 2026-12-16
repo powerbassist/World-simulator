@@ -194,7 +194,7 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 	for measure in MEASURES:
 		var parts: Dictionary = _ahead[measure[1]]
 		var key := String(measure[0])
-		(parts["name"] as Label).text = {"growth": Strings.t("Growth"), "unemployment": Strings.t("Unemployment"), "debt": Strings.t("Debt")}[measure[1]]
+		(parts["name"] as Label).text = {"growth": Strings.t("Growth"), "unemployment": Strings.t("Unemployment"), "debt": Strings.t("Debt")}[measure[1]]  # i18n: row-ok the sheet's own label
 		(parts["figure"] as Label).text = String((rows[key] as Array)[1 if changes > 0 and known else 0])
 		(parts["row"] as Control).tooltip_text = ""
 		if bounds.has(key):
@@ -210,7 +210,7 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 			label.custom_minimum_size.x = 0.0
 			widest[i] = maxf(widest[i], label.get_combined_minimum_size().x)
 	for id in _ahead:
-		(_ahead[id]["name"] as Control).custom_minimum_size.x = widest[0]
+		(_ahead[id]["name"] as Control).custom_minimum_size.x = widest[0]  # i18n: row-ok the sheet's own label
 		(_ahead[id]["figure"] as Control).custom_minimum_size.x = widest[1]
 
 
@@ -244,7 +244,8 @@ func _bars(book: Dictionary, moved: Dictionary) -> void:
 	taken.append(part.call(Strings.t("Other revenue"), float(book["other_revenue_bn"]), Color(FinanceLook.UNSET, 0.6), 1))
 	var short := float(sums[0]) - float(sums[1])
 	if absf(short) > 0.5:
-		var gap := {"bn": absf(short), "gap": true, "tip": Strings.t("%s: %s") % [Strings.t("Borrowed") if short > 0.0 else Strings.t("Left over"), EffectsStrip.level_text(absf(short))]}
+		var named: String = Strings.t("Borrowed") if short > 0.0 else Strings.t("Left over")
+		var gap := {"bn": absf(short), "gap": true, "tip": Strings.t("%s: %s") % [named, EffectsStrip.level_text(absf(short))]}
 		(taken if short > 0.0 else out).append(gap)
 	balance.show_parts(out, taken, [Strings.t("Spending"), Strings.t("Revenue")])
 

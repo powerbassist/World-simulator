@@ -14,7 +14,6 @@ const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const ChartMonths = preload("res://src/ui/chart_months.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
-const ControlStyle = preload("res://src/ui/control_style.gd")
 
 ## A measure: the forecast's key, what the effect calls it, whether rising is good, and the widest range it shows
 ## (value, decimals).
@@ -25,9 +24,6 @@ const MEASURES := [
 ]
 const WAITING := "…"
 const GAP := 8
-## A forecast figure in the sheet is a list figure, not a head one: its tones a class under the head's.
-const IN_LIST := {UiTheme.FIGURE: UiTheme.LEAD, UiTheme.FIGURE_GOOD: ControlStyle.VERDICT_GOOD, UiTheme.FIGURE_ALERT: ControlStyle.VERDICT_BAD}
-
 ## The right group's title; the autumn's note takes its line, cut, the rest on its hover.
 var title: Label
 var deficit_cap: Label
@@ -39,20 +35,12 @@ var _debt_cap: Label
 var _of_gdp: Label
 ## Measure id -> {"cap", "figure", "sub", "text", "today", "months", "row", "plate"}.
 var tiles := {}
-## The two groups and the rows their tiles stand in: place() lends them to the fixed sheet and takes them back.
-var _books_group: VBoxContainer
-var _books_tiles: BoxContainer
-var _ahead_group: VBoxContainer
-var _ahead_tiles: BoxContainer
-var _placed := false
 
 
 func _ready() -> void:
 	add_theme_constant_override("h_separation", 12)
 	add_theme_constant_override("v_separation", GAP)
 	var books := _group(self, false)
-	_books_group = books[0].get_parent()
-	_books_tiles = books[1]
 	_books_title = _micro(books[0])
 	var left: VBoxContainer = _book_tile(books[1])
 	deficit_cap = _micro(left)
@@ -70,8 +58,6 @@ func _ready() -> void:
 	debt = _line(right, UiTheme.FIGURE)
 	_of_gdp = _line(right, UiTheme.CAPTION)
 	var ahead := _group(self, true)
-	_ahead_group = ahead[0].get_parent()
-	_ahead_tiles = ahead[1]
 	title = _micro(ahead[0])
 	title.clip_text = true
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -95,65 +81,9 @@ func _ready() -> void:
 		tiles[id] = parts
 
 
-## Lends the two groups to the fixed sheet (finance_fixed.gd): the books in `books`, side by side and as wide, the
-## forecast in `ahead`, one line a measure -- its name, its chart, its figure. Null takes them back into the head.
-func place(books: Control, ahead: Control) -> void:
-	_placed = books != null
-	_books_group.reparent(books if _placed else self, false)
-	_ahead_group.reparent(ahead if _placed else self, false)
-	_books_title.visible = not _placed
-	for tile: Control in _books_tiles.get_children():
-		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _placed else Control.SIZE_FILL
-	for label in [deficit, debt]:
-		label.visible = true
-		if label.has_meta("dressed"):
-			(label.get_meta("dressed") as Node).free()
-			label.remove_meta("dressed")
-	_ahead_tiles.vertical = _placed
-	_ahead_tiles.add_theme_constant_override("separation", 2 if _placed else GAP)
-	for id in tiles:
-		var parts: Dictionary = tiles[id]
-		var row: Container = parts["row"]
-		var words: Container = parts["text"]
-		(parts["plate"] as Control).theme_type_variation = UiTheme.BARE if _placed else UiTheme.TILE_PANEL
-		for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-			PanelKit.tile_body(parts["plate"]).add_theme_constant_override(side, 0 if _placed else PanelKit.TILE_PAD)
-		words.size_flags_vertical = Control.SIZE_SHRINK_CENTER if _placed else Control.SIZE_FILL
-		(parts["cap"] as Control).reparent(row if _placed else words, false)
-		row.move_child(words, -1 if _placed else 0)
-		if _placed:
-			row.move_child(parts["cap"], 0)
-		else:
-			words.move_child(parts["cap"], 0)
-		(parts["cap"] as Label).theme_type_variation = "" if _placed else UiTheme.MICRO
-		(parts["cap"] as Label).uppercase = not _placed
-		(parts["cap"] as Control).custom_minimum_size.x = 0.0
-		for label: Label in [parts["figure"], parts["sub"]]:
-			label.visible = true
-			label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _placed else HORIZONTAL_ALIGNMENT_LEFT
-
-
-func placed() -> bool:
-	return _placed
-
-
-## A head figure in the sheet wears the kit's dress, its unit a class down (figure_unit.gd, which is built for one
-## text): the label keeps the words, unshown.
-func _dress(label: Label) -> void:
-	if label.has_meta("dressed"):
-		var old: Control = label.get_meta("dressed")
-		if String(old.get_meta("shown", "")) == label.text:
-			return
-		old.free()
-	var dressed := PanelKit.figure_unit(label.get_parent(), label.text, true)
-	label.get_parent().move_child(dressed, label.get_index() + 1)
-	label.set_meta("dressed", dressed)
-	label.hide()
-
-
 ## `book` is finance_books.gd's read; `changes` how many are drafted, as the bill's bar counts them (0 none); `priced` the whole bill's price
 ## (finance_price.gd whole()), empty with no rate drafted; `note` the line the autumn left, "" none; `births` how many
-## of the changes put a new tax in force, which the forecast cannot take (finance_price.gd whole()): the title says so,
+## of the changes put a new tax in force, which the forecast cannot take (finance_price.gd whole()): the title's hover says so,
 ## and a draft of nothing else shows no difference rather than "no visible effect". `amendment`: the figures are the
 ## whole bill's while `changes` counts the new rows, and the title's hover says so in the bill document's sentence.
 func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: Forecast, note: String, births := 0,
@@ -164,11 +94,11 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 		title.text = note
 	elif changes == 0:
 		title.text = Strings.t("In 2 years, if nothing changes")
-	elif births > 0:
-		title.text = Strings.t("Against no change. A new tax is not in this forecast.")
 	else:
 		title.text = Strings.tn("Your change, against no change", "Your %d changes, against no change", changes).replace("%d", str(changes))
 	title.tooltip_text = title.text
+	if births > 0 and note == "":
+		title.tooltip_text += "\n" + Strings.t("A new tax is not in this forecast.")
 	if amendment and note == "" and changes > 0:
 		title.tooltip_text += "\n" + Strings.t("An amendment to the bill before the Assembly: the figures are the whole bill's.")
 	var rows: Dictionary = forecast.rows(ns)
@@ -177,23 +107,6 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 	var updating := forecast.updating()
 	for measure in MEASURES:
 		_measure(ns, measure, changes > 0, rows, bounds, effect, updating, births > 0 and births >= changes)
-	if _placed:
-		_align()  # after every word is written
-		_dress(deficit)
-		_dress(debt)
-
-
-## In the sheet the three lines share one name column and one figure column, so their charts start and end together.
-func _align() -> void:
-	for part in ["cap", "text"]:
-		var widest := 0.0
-		for id in tiles:
-			var cell: Control = tiles[id][part]
-			cell.custom_minimum_size.x = 0.0
-			(tiles[id]["figure"] as Control).custom_minimum_size.y = 0.0
-			widest = maxf(widest, cell.get_combined_minimum_size().x)
-		for id in tiles:
-			(tiles[id][part] as Control).custom_minimum_size.x = widest
 
 
 ## Today's books, and the deficit's share with the whole bill: a surplus is never a negative deficit (the author,
@@ -284,8 +197,7 @@ func _measure(ns, measure: Dictionary, drafted: bool, rows: Dictionary, bounds: 
 			tone = UiTheme.FIGURE_GOOD if (value > 0.0) == bool(measure["up"]) else UiTheme.FIGURE_ALERT
 		sub.text = qualifier
 		months.setup(effect["series"][id], measure["up"], hover)
-	sub.visible = not _placed or sub.text != " "  # the head keeps the line's height, the sheet's row does not need it
-	figure.theme_type_variation = IN_LIST.get(tone, tone) if _placed else tone
+	figure.theme_type_variation = tone
 	cap.text = _name(id, drafted) + (Forecast.UPDATING if updating else "")
 	for chart: Control in [today, months]:
 		chart.custom_minimum_size.x = ChartMonths.MIN_W * UiTheme.text_scale() + widest - column
@@ -324,7 +236,7 @@ func _group(parent: Control, wide: bool) -> Array:
 	parent.add_child(column)
 	var head := VBoxContainer.new()
 	column.add_child(head)
-	var row := BoxContainer.new()  # the fixed sheet stands it up (place)
+	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", GAP)
 	column.add_child(row)
 	return [head, row]

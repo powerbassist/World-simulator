@@ -908,12 +908,13 @@ func _check_a_small_change_reads_in_millions() -> void:
 		_fail("premise: a 0.1 point of capital gains moves %s, not millions" % said)
 	var rail := _panel._foot.find_child("Money_tax_rates_pct_capital_gains", true, false) as Label
 	var listed := _sheet().find_child("SheetRow_tax_rates_pct_capital_gains", true, false).find_child("Money", true, false) as Label
-	# T10 on #468: the Books page's balance column too, never "0.0 bn" for a sum that moved.
-	var books: Array = _panel._ctx.get("balances", {}).get("tax_rates_pct:capital_gains", [])
-	var column: String = (books[0] as Label).text if not books.is_empty() else "<no cell>"
-	var got := [column, rail.text, listed.text, _panel._foot._chart.figure(1), _document_chart().figure(1)]
-	if got != [said, said, said, said, said]:
-		_fail("a small change reads %s on the Books column, the rail's list, the document's list and the two charts, want %s" % [got, said])
+	# T10 on #468: the list's change too, never "+0.0" for a sum that moved (its unit is the section head's).
+	var column := (_panel._ctx["rows"]["tax_rates_pct:capital_gains"]["change"] as Label).text
+	if column != Num.fs(price.row_balance_bn(draft.rows()[0]), 2):
+		_fail("a small change reads '%s' on its row" % column)
+	var got := [rail.text, listed.text, _panel._foot._chart.figure(1), _document_chart().figure(1)]
+	if got != [said, said, said, said]:
+		_fail("a small change reads %s on the rail's list, the document's list and the two charts, want %s" % [got, said])
 	# The same on the document's sums (parent ruling on #468): revenue moved reads in millions; spending, with no
 	# change, has no sum and no bar.
 	var moved: Dictionary = price.moves(draft.pending())

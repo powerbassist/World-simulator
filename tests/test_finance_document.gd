@@ -858,7 +858,8 @@ func _check_the_focus_rings_are_whole() -> void:
 func _check_the_rings_of(leg: String, host: Node) -> void:
 	var links: Array = host.find_children("*", "BaseButton", true, false).filter(
 		func(b) -> bool: return b.is_visible_in_tree() and (b.name == &"FoldRow" or b.has_meta("drop")))
-	if links.size() < 2 or not links.any(func(b) -> bool: return b.name == &"FoldRow"):
+	# The rail's chart is put away in the fixed sheet (finance_fixed.gd's two bars say it): its marks alone stand there.
+	if links.size() < 2 or (host == _doc() and not links.any(func(b) -> bool: return b.name == &"FoldRow")):
 		_fail("premise: %s has %d marks and folds and no folded row among them" % [leg, links.size()])
 		return
 	var back: Array = links.duplicate()

@@ -21,6 +21,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const LedgerBox = preload("res://src/ui/ledger_box.gd")
 const ActsOn = preload("res://src/ui/acts_on.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const Num = preload("res://src/ui/num.gd")
@@ -132,6 +133,8 @@ static func _row(box: Control, spec: Dictionary, ctx: Dictionary) -> Control:
 	bar.scale_shared = ctx.get_or_add("scale", {"k": 1.0})
 	bar.name_start = (FinanceLook.PAD + float(FinanceLook.COLUMNS["icon"])) * size
 	bar.figures = FinanceLook.figures_width(settable, size)
+	bar.change_from = bar.figures
+	bar.change_to = bar.figures - float(FinanceLook.COLUMNS["change"]) * size
 	bar.still = not settable
 	box.add_child(bar)
 	if settable:
@@ -195,13 +198,13 @@ static func _name(cells: Control, bar: FinanceBar, spec: Dictionary, size: float
 	var id := String(spec["id"])
 	var name := Button.new()
 	name.name = "RowName"  # i18n: ok a node name, found by tests
-	name.text = String(spec["name"])
+	name.text = String(spec["name"])  # i18n: row-ok already shown through Strings or Labels
 	name.set_meta("row", id)
 	name.theme_type_variation = ControlStyle.ROW_NAME_ON if bar.picked else ControlStyle.ROW_NAME
 	name.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	name.clip_text = true
 	name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	name.custom_minimum_size.x = float(FinanceLook.COLUMNS["name"]) * size
+	name.custom_minimum_size.x = float(FinanceLook.COLUMNS["name"]) * size  # i18n: row-ok a column's width
 	name.mouse_filter = Control.MOUSE_FILTER_IGNORE  # the pointer is the bar's: a press on the name may become a drag
 	name.focus_mode = Control.FOCUS_NONE if bar.can_drag() else Control.FOCUS_ALL
 	name.pressed.connect((ctx["on_open"] as Callable).bind(id))
@@ -213,7 +216,7 @@ static func _name(cells: Control, bar: FinanceBar, spec: Dictionary, size: float
 static func _tip(spec: Dictionary, at_vote: bool) -> String:
 	if String(spec["channel"]) == "":
 		return unset_why(String(spec["id"]))
-	var said := String(spec["name"])
+	var said := String(spec["name"])  # i18n: row-ok already shown through Strings or Labels
 	if String(spec["who"]) != "":
 		said += "\n" + Strings.t("Paid by: %s") % String(spec["who"])
 	if at_vote:
@@ -277,7 +280,7 @@ static func _new_tax_button(head: Control, book: Dictionary, ctx: Dictionary) ->
 	button.name = "NewTax"  # i18n: ok a node name, found by tests
 	button.text = Strings.t("+ New tax")
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var none: bool = (book["groups"] as Array).all(func(g) -> bool: return (g["not_in_force"] as Array).is_empty())
+	var none: bool = (book["groups"] as Array).all(func(g) -> bool: return (g["not_in_force"] as Array).all(func(kind) -> bool: return _born(ctx, String(kind))))
 	button.disabled = none or not bool(ctx["autumn"])
 	if none:
 		button.tooltip_text = Strings.t("Every tax is already in force.")
@@ -382,8 +385,10 @@ static func paint(ctx: Dictionary) -> Dictionary:
 		if absf(moved) > 1e-6:
 			out[id] = moved
 		sums[channel == FinanceDraft.SPENDING] += moved
-		var said := absf(moved) >= 0.05
-		(parts["change"] as Label).text = _signed(moved) if said else ""
+		(parts["change"] as Label).text = _signed(moved)
+		# The same sum with the other sign than the sheet's for a line: this is the row's own money, not the balance.
+		var own: String = Strings.t("This line: %s a year.") if channel == FinanceDraft.SPENDING else Strings.t("This tax: %s a year.")
+		bar.change_tip = own % EffectsStrip.sum_text(moved) if (parts["change"] as Label).text != "" else ""
 		(parts["amount"] as Label).text = amount_text(float(parts["bn"]) + moved)
 		if channel == "":
 			continue
@@ -402,7 +407,7 @@ static func paint(ctx: Dictionary) -> Dictionary:
 	for head in ctx.get("heads", []):
 		var moved := float(sums[head["spending"]])
 		var total: Control = head["total"]
-		var text := Strings.t("%s bn €") % Num.f(float(head["bn"]) + moved, 0)
+		var text := EffectsStrip.whole_text(float(head["bn"]) + moved)
 		if String(total.get_meta("shown", "")) != text:
 			total.set_meta("shown", text)
 			for old in total.get_children():
@@ -418,5 +423,6 @@ static func rate_text(spec: Dictionary, rate: float) -> String:
 	return FinanceUnits.rate(LedgerBox.text(rate, int(spec["decimals"])), String(spec["unit"]))
 
 
+## The line's own change: two decimals where one would say nothing moved, nothing under five million.
 static func _signed(bn: float) -> String:
-	return Num.fs(bn, 1).replace("-", "\u2212")
+	return "" if absf(bn) < 0.005 else Num.fs(bn, 1 if absf(bn) >= 0.095 else 2).replace("-", "\u2212")

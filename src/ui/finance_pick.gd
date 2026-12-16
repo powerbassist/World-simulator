@@ -51,7 +51,7 @@ static func show(fixed, ns, book: Dictionary, ctx: Dictionary, editor: Callable,
 		content = editor.call(channel, key)
 	if channel == FinanceDraft.TAX:
 		glyph = String(ns.tax_library[key]["group"])
-	fixed.show_picked(glyph, spec["hue"], String(spec["name"]), content)
+	fixed.show_picked(glyph, spec["hue"], String(spec["name"]), content)  # i18n: row-ok already shown through Strings or Labels
 
 
 ## A part no rate sets: why, and what it is made of.

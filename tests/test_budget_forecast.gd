@@ -284,11 +284,11 @@ func _check_the_effect_of_the_draft(forecast) -> void:
 	forecast._paired = null
 	# A new tax is not in the forecast (pass 1 on #502): alone it shows no difference, never "no visible effect".
 	head.refresh(_state.player(), _panel._book, 1, {}, forecast, "", 1)
-	if head.tiles["debt"]["sub"].text != "not forecast" or not head.title.text.contains("not in this forecast"):
-		_fail("a drafted new tax alone reads '%s' / '%s'" % [head.tiles["debt"]["sub"].text, head.title.text])
+	if head.tiles["debt"]["sub"].text != "not forecast" or not head.title.tooltip_text.contains("not in this forecast"):
+		_fail("a drafted new tax alone reads '%s' / '%s'" % [head.tiles["debt"]["sub"].text, head.title.tooltip_text])
 	head.refresh(_state.player(), _panel._book, 2, {}, forecast, "", 1)
-	if head.tiles["debt"]["sub"].text == "not forecast" or not head.title.text.contains("not in this forecast"):
-		_fail("a new tax beside a rate reads '%s' / '%s'" % [head.tiles["debt"]["sub"].text, head.title.text])
+	if head.tiles["debt"]["sub"].text == "not forecast" or not head.title.tooltip_text.contains("not in this forecast"):
+		_fail("a new tax beside a rate reads '%s' / '%s'" % [head.tiles["debt"]["sub"].text, head.title.tooltip_text])
 	_panel._on_discard()
 	_redraw()
 	var said: String = head.tiles["growth"]["today"]._get_tooltip(Vector2.ZERO)

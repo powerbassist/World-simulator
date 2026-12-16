@@ -80,10 +80,9 @@ static func card(tabling: Dictionary) -> Array:
 	if not bool(tabling.get("rows", true)):
 		return [Strings.tn("Share move applied", "Share moves applied", moves), Strings.t("The shares moved at once; no vote was needed.")]
 	if bool(tabling.get("withdrawn", false)):
-		var stand := Strings.t("Nothing is voted on it; the books stand as they were.")
-		return [Strings.t("Finance bill withdrawn"), ("%s %s" % [stand, tabling.get("lost", "")]).strip_edges()]
+		return [Strings.t("Finance bill withdrawn"), String(tabling.get("lost", ""))]
 	if bool(tabling.get("tabled", false)):
-		return [Strings.t("Finance bill tabled"), Strings.t("The Assembly votes on it at the month's end; it applies if carried.")]
+		return [Strings.t("Finance bill tabled"), ""]
 	var applied := " " + Strings.tn("%d share move was applied all the same.", "%d share moves were applied all the same.", moves) % moves if moves > 0 else ""
 	if bool(tabling.get("queued", false)):
 		return [Strings.t("Finance bill queued"),

@@ -5,6 +5,7 @@ extends VBoxContainer
 
 const FinanceLook = preload("res://src/ui/finance_look.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
+const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const FinanceAutumn = preload("res://src/ui/finance_autumn.gd")
 const FinanceUnits = preload("res://src/ui/finance_units.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
@@ -17,12 +18,12 @@ const ControlStyle = preload("res://src/ui/control_style.gd")
 const Strings = preload("res://src/ui/strings.gd")
 
 
-func setup(ns, groups: Array, draft, price, on_create: Callable) -> void:
+func setup(ns, groups: Array, draft, tabled: Dictionary, price, on_create: Callable) -> void:
 	name = "NewTaxes"  # i18n: ok a node name, found by tests
 	add_theme_constant_override("separation", 10)
 	for group in groups:
 		var gid := String(group["id"])
-		var open: Array = (group["not_in_force"] as Array).filter(func(kind) -> bool: return not draft.is_created(String(kind)))
+		var open: Array = (group["not_in_force"] as Array).filter(func(kind) -> bool: return not draft.is_created(String(kind)) and not tabled.has(FinanceRows.row_id(FinanceDraft.TAX, String(kind))))
 		if open.is_empty():
 			continue
 		var head := HBoxContainer.new()

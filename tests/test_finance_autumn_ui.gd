@@ -11,6 +11,9 @@ extends SceneTree
 
 const GameState = preload("res://src/core/game_state.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
+const DateText = preload("res://src/ui/date_text.gd")
+const ControlStyle = preload("res://src/ui/control_style.gd")
+const FinanceList = preload("res://src/ui/finance_list.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Budget = preload("res://src/sim/budget.gd")
@@ -208,8 +211,9 @@ func _text_of(node: Node) -> String:
 func _check_no_verbs_outside_the_autumn() -> void:
 	if not _panel.find_children("PutInForce_*", "", true, false).is_empty():
 		_fail("a kind can be put in force outside the autumn month")
-	if not _text_of(_panel._revenue_box).contains("creatable in"):
-		_fail("outside the autumn the page does not say when a kind can be created")
+	var verb := _node("NewTax") as Button
+	if not verb.disabled or not verb.tooltip_text.contains(DateText.month_long(int(_loader.nations["FRA"].finance_autumn_month))):
+		_fail("outside the autumn New tax is %s and its hover says '%s'" % ["off" if verb.disabled else "on", verb.tooltip_text])
 	_panel._on_open("tax_rates_pct:vat")
 	_rebuild()
 	if _node("Now") == null or not (_node("Now") as Label).text.begins_with("Now "):
@@ -221,6 +225,11 @@ func _check_no_verbs_outside_the_autumn() -> void:
 
 
 func _check_the_verbs_in_the_autumn() -> void:
+	var verb := _node("NewTax") as Button
+	if verb.disabled:
+		_fail("in the autumn New tax is off")
+	verb.pressed.emit()
+	_rebuild()
 	var buttons: Array = _panel.find_children("PutInForce_*", "", true, false)
 	var absent := []
 	for kind in _state.player().tax_library:
@@ -273,6 +282,8 @@ func _check_taking_a_birth_back() -> void:
 	_rebuild()
 	if draft.is_created(_absent) or not draft.is_empty():
 		_fail("Take it back left the birth in the draft")
+	_panel._on_open(FinanceList.NEW_TAX)
+	_rebuild()
 	if _node("PutInForce_" + _absent) == null:
 		_fail("the kind has no Put in force verb after it was taken back")
 	# No editor came back to send the keyboard to: the request dies with the rebuild, or the next row the mouse opens
@@ -298,7 +309,7 @@ func _check_an_abolition() -> void:
 	# An abolished kind's editor holds no slider: a refresh and a focus request on it must be harmless.
 	_panel._editor.focus_lever()
 	_panel._editor._sync()
-	var cell := _panel._ctx["cells"]["tax_rates_pct:tobacco_duty"][0] as Label
+	var cell := _panel._ctx["rows"]["tax_rates_pct:tobacco_duty"]["rate"] as Label
 	_panel._paint(_state.player())
 	if cell.text != "abolish":
 		_fail("the abolished row's figure reads '%s'" % cell.text)
@@ -487,10 +498,11 @@ func _check_a_raise_from_zero_at_vote_is_no_birth(ns) -> void:
 		_fail("setup: the raise does not table: %s" % [tabled])
 		return
 	_rebuild()
-	var cell := _panel._ctx["cells"]["tax_rates_pct:" + kind][0] as Label
+	var cell := _panel._ctx["rows"]["tax_rates_pct:" + kind]["rate"] as Label
 	_panel._paint(ns)
-	if cell.text.begins_with("new"):
-		_fail("a raise of %s, in force at 0 %%, reads '%s' as if the kind were new" % [kind, cell.text])
+	var said := (cell.get_parent().get_node("Who") as Label).text
+	if said != "At vote" or cell.theme_type_variation != ControlStyle.DRAFTED:
+		_fail("a raise of %s, in force at 0 %%, reads '%s', '%s'" % [kind, said, cell.text])
 	_panel._on_withdraw()
 
 
@@ -500,15 +512,17 @@ func _check_a_bill_at_vote_locks_its_births() -> void:
 	if not bool(tabled.get("tabled", false)):
 		_fail("setup: the birth does not table: %s" % [tabled])
 		return
+	_panel._on_open(FinanceList.NEW_TAX)
 	_rebuild()
 	if _node("PutInForce_" + _absent) != null:
 		_fail("a kind at vote can be put in force again")
 	if not (_panel._ctx["tabled"] as Dictionary).has("tax_rates_pct:" + _absent):
 		_fail("a birth at vote is not a locked row")
-	var birth_cell := _panel._ctx["cells"]["tax_rates_pct:" + _absent][0] as Label
+	var birth_cell := _panel._ctx["rows"]["tax_rates_pct:" + _absent]["rate"] as Label
 	_panel._paint(ns)
-	if not birth_cell.text.begins_with("new, at"):
-		_fail("a birth at vote reads '%s', not 'new, at ...'" % birth_cell.text)
+	var born := FinanceUnits.rate(LedgerBox.text(float(ns.tax_library[_absent]["rate_range_pct"][1]) / 2.0, TaxLibrary.step_decimals(ns, _absent)), String(ns.tax_library[_absent]["unit"]))
+	if birth_cell.text != born or (birth_cell.get_parent().get_node("Who") as Label).text != "At vote":
+		_fail("a birth at vote reads '%s', not '%s' at vote" % [birth_cell.text, born])
 	_panel._on_withdraw()
 	_check_a_raise_from_zero_at_vote_is_no_birth(ns)
 	# An abolition at vote is a locked row too: its editor never opens and its figure reads from the rate to nothing.
@@ -520,11 +534,9 @@ func _check_a_bill_at_vote_locks_its_births() -> void:
 	_rebuild()
 	if _panel._open_id != "":
 		_fail("an abolition at vote opened its editor")
-	var abolish_cell := _panel._ctx["cells"]["tax_rates_pct:tobacco_duty"][0] as Label
+	var abolish_cell := _panel._ctx["rows"]["tax_rates_pct:tobacco_duty"]["rate"] as Label
 	_panel._paint(ns)
-	var rate_now := float(ns.tax_rates_pct["tobacco_duty"])
-	var places := TaxLibrary.step_decimals(ns, "tobacco_duty")
-	var want_cell: String = FinanceUnits.moving(LedgerBox.text(rate_now, places), LedgerBox.text(0.0, places), String(ns.tax_library["tobacco_duty"]["unit"]))
+	var want_cell: String = FinanceUnits.rate(LedgerBox.text(0.0, TaxLibrary.step_decimals(ns, "tobacco_duty")), String(ns.tax_library["tobacco_duty"]["unit"]))
 	if abolish_cell.text != want_cell:
 		_fail("an abolition at vote reads '%s', wanted '%s'" % [abolish_cell.text, want_cell])
 	_panel._on_withdraw()

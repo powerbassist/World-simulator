@@ -252,7 +252,7 @@ func _show_picked(ns) -> void:
 
 func _new_taxes() -> Control:
 	var out := FinanceNewTax.new()
-	out.setup(_state.player(), _book["groups"], _draft, _price, _on_create)
+	out.setup(_state.player(), _book["groups"], _draft, _ctx["tabled"], _price, _on_create)
 	return out
 
 
@@ -488,8 +488,7 @@ func _on_structure_changed(focus := false) -> void:
 	_dirty = true
 
 
-## A row pressed. Beside the fixed sheet it is picked, nothing in the list rebuilt; elsewhere its editor opens under it,
-## or closes if it was the open one.
+## A row pressed. Beside the fixed sheet it is picked, nothing in the list rebuilt; elsewhere its editor opens under it.
 func _on_open(id: String) -> void:
 	if _foot.fixed.on():
 		if String(_ctx["open"]) == id and id != FinanceList.NEW_TAX:
@@ -500,6 +499,8 @@ func _on_open(id: String) -> void:
 		_editor = null
 		_show_picked(_state.player())
 		return
+	if _open_id == id and id != FinanceList.NEW_TAX:
+		return  # a press never shuts a row (Design on #507); another row's does
 	_open_id = "" if _open_id == id else id
 	_dirty = true
 

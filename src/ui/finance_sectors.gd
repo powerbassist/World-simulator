@@ -146,7 +146,10 @@ func _sector_row(dns, sector: Dictionary, share: float, warned: bool) -> void:
 	figure.custom_minimum_size.x = FinanceRows.CAPTION_MIN * UiTheme.text_scale()  # wrapped, never a word a line
 	figure.tooltip_text = figure.text
 	figure.mouse_filter = Control.MOUSE_FILTER_PASS
-	var pct := PanelKit.plain_line(row, Strings.t("%s%% of the line") % Num.f(100.0 * share, 0), PanelKit.Tone.PLAIN)
+	var pct := PanelKit.plain_line(row, Strings.t("%s%%") % Num.f(100.0 * share, 0), PanelKit.Tone.PLAIN)
+	pct.name = "Share"  # i18n: ok a node name, found by tests
+	pct.tooltip_text = Strings.t("%s%% of the line") % Num.f(100.0 * share, 0)
+	pct.mouse_filter = Control.MOUSE_FILTER_PASS
 	pct.autowrap_mode = TextServer.AUTOWRAP_OFF
 	pct.custom_minimum_size.x = FinanceRows.PCT_WIDTH * UiTheme.text_scale()
 	# The share as a bar in the line's own colour (decision 5: never the accent), on a 0-100 % scale: a locked lever.

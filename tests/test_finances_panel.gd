@@ -13,13 +13,12 @@ extends SceneTree
 
 const FinanceBooks = preload("res://src/ui/finance_books.gd")
 const GameState = preload("res://src/core/game_state.gd")
+const FinanceLook = preload("res://src/ui/finance_look.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const FinanceEditor = preload("res://src/ui/finance_editor.gd")
-const TaxesLoader = preload("res://src/core/loaders/taxes_loader.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
-const ChartStyle = preload("res://src/ui/chart_style.gd")
 const FinanceLever = preload("res://src/ui/finance_lever.gd")
 const Strings = preload("res://src/ui/strings.gd")
 
@@ -53,8 +52,6 @@ func _process(_delta: float) -> bool:
 			# Wider than its minimum, as the docked page is: the bars share the slack (pass 2 T5 on #443).
 			_panel.size = Vector2(1500, 900)
 		3:
-			# First, while the rows built at setup are laid out (a later check rebuilds them within the frame).
-			_check_header_bars_on_the_row_scale()
 			_check_the_books()
 			_check_the_picture()
 			_check_the_rows()
@@ -87,8 +84,6 @@ func _process(_delta: float) -> bool:
 			_check_no_name_is_clipped()
 			_check_names_at_one_x()
 			_check_the_withdraw_is_a_ghost()
-			# QA's RECORD on #443: the caption floor keeps the bars on one scale on the narrowest page, rail open.
-			_check_header_bars_on_the_row_scale()
 			_check_no_sheet_on_a_hidden_page()
 			_state.player().tabled_bill = {}
 			_panel._stamp = ""
@@ -233,16 +228,13 @@ func _text_of(node: Node) -> String:
 ## ratio of their money a year (the stacks' "one scale" rule, carried to the rows); the head still says the deficit and the debt.
 func _check_the_picture() -> void:
 	var book := FinanceBooks.read(_state)
-	# Each box on its own wrapper (W2): one parent over both, spending's first.
-	var spending: Node = _panel._spending_box.get_parent()
-	var revenue: Node = _panel._revenue_box.get_parent()
+	var spending: Node = _panel._spending_box
+	var revenue: Node = _panel._revenue_box
 	if spending.get_index() > revenue.get_index() or spending.get_parent() != revenue.get_parent():
 		_fail("the table is not one column with spending first")
-	var levers: Dictionary = _panel._ctx["levers"]
-	var health: Array = levers.get("spending_pct_gdp:health", [])
-	var vat: Array = levers.get("tax_rates_pct:vat", [])
-	if health.is_empty() or vat.is_empty():
-		_fail("health or VAT has no lever")
+	var rows: Dictionary = _panel._ctx["rows"]
+	if not rows.has("spending_pct_gdp:health") or not rows.has("tax_rates_pct:vat"):
+		_fail("health or VAT has no row")
 		return
 	var health_bn := 0.0
 	for line in book["lines"]:
@@ -253,8 +245,8 @@ func _check_the_picture() -> void:
 		for kind in group["kinds"]:
 			if String(kind["id"]) == "vat":
 				vat_bn = float(kind["yield_bn"])
-	var h: float = health[0].ring_x() - health[0].PAD
-	var v: float = vat[0].ring_x() - vat[0].PAD
+	var h: float = rows["spending_pct_gdp:health"]["bar"].ring_x()
+	var v: float = rows["tax_rates_pct:vat"]["bar"].ring_x()
 	if absf(h / v - health_bn / vat_bn) > 0.01:
 		_fail("health's bar and VAT's stand %.3f to 1, their money %.3f to 1" % [h / v, health_bn / vat_bn])
 	var head := [_panel._head.deficit.text, _panel._head.debt.text]
@@ -268,8 +260,8 @@ func _check_the_rows() -> void:
 	var text := _text_of(_panel._revenue_box) + _text_of(_panel._spending_box)
 	if text.contains("not set here"):
 		_fail("a part no row sets says so in the list: the author's rule of 2026-12-15 keeps it to the hover")
-	if not text.contains("Not in force, creatable in"):
-		_fail("the kinds not in force are not named with the month they can be created")
+	if text.contains("creatable in"):
+		_fail("a family still says what it could hold: + New tax replaced every one of those lines")
 	if not text.contains("0.67"):
 		_fail("fuel duty's 0.67 does not print as it is")
 
@@ -293,23 +285,22 @@ func _check_the_foot() -> void:
 ## draft moved from elsewhere (the editor's box, a Go) moves the bar's dot.
 func _check_a_bar_is_a_lever() -> void:
 	var draft = _panel.shared_draft()
-	var levers: Dictionary = _panel._ctx["levers"]
-	var vat = levers["tax_rates_pct:vat"][0]
+	var vat = _panel._ctx["rows"]["tax_rates_pct:vat"]["bar"]
 	var live: float = draft.live(FinanceDraft.TAX, "vat")
 	vat.value = live + vat.step * 2.0
 	_panel._process(0.0)
 	if not draft.is_moved(FinanceDraft.TAX, "vat") or not is_equal_approx(draft.value(FinanceDraft.TAX, "vat"), live + vat.step * 2.0):
 		_fail("moving VAT's bar did not reach the draft: %s" % draft.value(FinanceDraft.TAX, "vat"))
-	if _panel._ctx["levers"]["tax_rates_pct:vat"][0] != vat:
+	if _panel._ctx["rows"]["tax_rates_pct:vat"]["bar"] != vat:
 		_fail("a bar's move rebuilt the rows under the hand")
-	var balance: Label = _panel._ctx["balances"]["tax_rates_pct:vat"][0]
+	var balance: Label = _panel._ctx["rows"]["tax_rates_pct:vat"]["change"]
 	if balance.text == "":
 		_fail("a moved row shows no balance")
 	if not _panel._foot._count.text.to_lower().contains("1 change"):
 		_fail("the rail does not count the bar's move: '%s'" % _panel._foot._count.text)
 	# Past the row's reach: clamped as the box clamps. A spending line's track runs 0 to 30 % of GDP, its reach 5 points
 	# either side of today, so a bar dragged to its end must stop at the reach.
-	var health = levers["spending_pct_gdp:health"][0]
+	var health = _panel._ctx["rows"]["spending_pct_gdp:health"]["bar"]
 	health.value = health.max_value
 	var hi: float = float(FinanceEditor.span(_state.player(), draft, FinanceDraft.SPENDING, "health")["hi"])
 	if draft.value(FinanceDraft.SPENDING, "health") > hi + 1e-6 or hi >= health.max_value:
@@ -322,32 +313,22 @@ func _check_a_bar_is_a_lever() -> void:
 	draft.revert()
 	_panel._on_structure_changed()
 	_panel._process(0.0)
-	if _panel._ctx["balances"]["tax_rates_pct:vat"][0].text != "":
+	if _panel._ctx["rows"]["tax_rates_pct:vat"]["change"].text != "":
 		_fail("a reverted row keeps its balance")
 
 
 func _check_the_colours_and_order() -> void:
 	var book := FinanceBooks.read(_state)
-	var levers: Dictionary = _panel._ctx["levers"]
+	var rows: Dictionary = _panel._ctx["rows"]
 	for line in book["lines"]:
-		var lever: Array = levers.get("spending_pct_gdp:" + String(line["key"]), [])
-		if lever.is_empty() or lever[0]._color != FinanceRows.line_color(String(line["key"])):
-			_fail("line %s is not drawn in its own colour" % line["key"])
+		var row: Dictionary = rows.get("spending_pct_gdp:" + String(line["key"]), {})
+		if row.is_empty() or row["bar"]._color != FinanceLook.SPENDING:
+			_fail("line %s is not drawn in spending's colour" % line["key"])
 	for group in book["groups"]:
 		for kind in group["kinds"]:
-			var lever: Array = levers.get("tax_rates_pct:" + String(kind["id"]), [])
-			if lever.is_empty() or lever[0]._color != FinanceRows.group_color(String(group["id"])):
-				_fail("kind %s is not drawn in its group's colour" % kind["id"])
-	if FinanceRows.group_color(TaxesLoader.GROUPS[0]) == FinanceRows.group_color(TaxesLoader.GROUPS[1]):
-		_fail("two groups share a colour")
-	# Decision 5 (gate T2 on #443): no bar wears the hue nearest the accent -- France's blue is skipped.
-	var skipped: Color = ChartStyle.CATEGORICAL[0]
-	for cell in levers.values():
-		if cell[0]._color == skipped:
-			_fail("a bar wears the accent's own hue under France")
-			break
-	if _panel._ctx["balances"].is_empty():
-		_fail("premise: no balance cells")
+			var row: Dictionary = rows.get("tax_rates_pct:" + String(kind["id"]), {})
+			if row.is_empty() or row["bar"]._color != FinanceLook.hue(String(group["id"])):
+				_fail("kind %s is not drawn in its family's colour" % kind["id"])
 
 
 ## A press on a group's fold line shows its folded kinds at once (no wait for the day to turn).
@@ -366,7 +347,7 @@ func _check_a_fold_opens_and_redraws() -> void:
 		_fail("premise: a folded kind is already shown: %s" % name_of)
 	var fold: Button = null
 	for b in _panel._revenue_box.find_children("*", "Button", true, false):
-		if (b as Button).text.contains("other kind"):
+		if String(b.name).begins_with("Fold_"):
 			fold = b
 			break
 	if fold == null:
@@ -422,9 +403,9 @@ func _check_no_name_is_clipped() -> void:
 				continue
 			# A who-pays caption is a note that may be tighter than the names, and then it is the row's
 			# hover (picked by its role, never by what its text looks like).
-			if label.has_meta("who_pays"):
-				var row: Control = label.get_parent()
-				if not String(row.tooltip_text).begins_with("Paid by:"):
+			if label.name == "Who":
+				var row: Control = label.get_parent().get_parent()
+				if not String(row.tooltip_text).contains("Paid by:"):
 					_fail("a who-pays caption on a row with no 'Paid by' hover: %s" % label.text)
 				continue
 			# The label's own measure of its text, as it would draw it (variation fonts and tracking included).
@@ -443,13 +424,13 @@ func _check_no_name_is_clipped() -> void:
 ## alike; the caption ("At vote") and the locked bar carry the state. Taxes: the rows share their indent.
 func _check_names_at_one_x() -> void:
 	var names: Array = _panel._revenue_box.find_children("RowName", "", true, false)
-	var locked: Array = names.filter(func(n) -> bool: return n is Label)
-	var open: Array = names.filter(func(n) -> bool: return n is Button)
+	var locked: Array = names.filter(func(n) -> bool: return String(n.get_meta("row")) == "tax_rates_pct:vat")
+	var open: Array = names.filter(func(n) -> bool: return _panel._ctx["rows"][String(n.get_meta("row"))]["bar"].can_drag())
 	if locked.is_empty() or open.is_empty():
 		_fail("premise: %d locked and %d openable tax names with VAT at vote" % [locked.size(), open.size()])
 		return
 	var first: Control = open[0]
-	for node in names:
+	for node in locked + open:
 		var name: Control = node
 		var text_x := name.global_position.x + name.get_theme_stylebox("normal").get_margin(SIDE_LEFT)
 		var first_x := first.global_position.x + first.get_theme_stylebox("normal").get_margin(SIDE_LEFT)
@@ -459,8 +440,9 @@ func _check_names_at_one_x() -> void:
 			_fail("'%s' is drawn in %s, not TEXT" % [name.text, name.get_theme_color("font_color").to_html(false)])
 	# Pass 2 T3 on #447: a tax at vote says why it does not open when hovered, never just its own name.
 	for node in locked:
-		if (node as Control).tooltip_text != Strings.t("At vote: withdraw the bill to change it.") or (node as Control).mouse_filter == Control.MOUSE_FILTER_IGNORE:
-			_fail("the locked '%s' hovers '%s'" % [node.text, (node as Control).tooltip_text])
+		var bar: Control = _panel._ctx["rows"][String(node.get_meta("row"))]["bar"]
+		if not bar.tooltip_text.contains(Strings.t("At vote: withdraw the bill to change it.")) or bar.can_drag():
+			_fail("the locked '%s' hovers '%s'" % [node.text, bar.tooltip_text])
 
 
 ## Gate-443 T12: "Withdraw the bill" is a ghost like its neighbours, never bare bold text.
@@ -618,38 +600,6 @@ func _press_open_the_bill_through_main() -> void:
 	button.pressed.emit()
 
 
-## Pass 2 T5 on #443: a part no rate sets (Debt service, Other spending) draws its bar like a line's, on the one money
-## scale: the same left x and the same length, so the same billions draw the same pixels.
-func _check_header_bars_on_the_row_scale() -> void:
-	var row_bar: Control = _panel._ctx["levers"]["spending_pct_gdp:health"][0]
-	var headers := []
-	for bar in _panel._spending_box.find_children("*", "HSlider", true, false):  # i18n: ok a class name
-		if not _is_row_lever(bar):
-			headers.append(bar)
-	if headers.size() < 2:
-		_fail("premise: %d header bars under spending, wanted Debt service and Other spending" % headers.size())
-		return
-	var a := row_bar.get_global_rect()
-	# A tax's row is indented under its group, its bar is not: the one scale holds across the two sections too.
-	headers.append(_panel._ctx["levers"]["tax_rates_pct:vat"][0])
-	# The column head over the bars ("DRAG") stands where they start.
-	for label in _panel._spending_box.find_children("*", "Label", true, false):  # i18n: ok a class name
-		if (label as Label).text == Strings.t("Drag").to_upper():
-			if absf((label as Control).global_position.x - row_bar.global_position.x) > 0.5:
-				_fail("the bars' column head starts at %s, the bars at %s" % [(label as Control).global_position.x, row_bar.global_position.x])
-	for bar in headers:
-		var b := (bar as Control).get_global_rect()
-		if absf(b.position.x - a.position.x) > 0.5 or absf(b.size.x - a.size.x) > 0.5:
-			_fail("a bar spans %s, a line's %s: not one money scale" % [b, a])
-
-
-func _is_row_lever(bar: Node) -> bool:
-	for cell in (_panel._ctx["levers"] as Dictionary).values():
-		if cell[0] == bar:
-			return true
-	return false
-
-
 ## Pass 2 T7 on #443 (as #429 pass 2 T2): a drag with eight rows drafted prices the dragged row once a step, never the
 ## seven others again (a 12-entry FIFO evicted them on the drag's own entries: a stutter at eight rows).
 func _check_a_drag_prices_its_own_row() -> void:
@@ -670,7 +620,7 @@ func _check_a_drag_prices_its_own_row() -> void:
 	_panel._on_structure_changed()
 	_panel._process(0.0)
 	_panel._process(0.0)
-	var vat = _panel._ctx["levers"]["tax_rates_pct:vat"][0]
+	var vat = _panel._ctx["rows"]["tax_rates_pct:vat"]["bar"]
 	var live: float = draft.live(FinanceDraft.TAX, "vat")
 	vat.value = live + vat.step
 	_panel._process(0.0)
@@ -701,7 +651,7 @@ func _check_back_to_today_off_the_grid() -> void:
 	ns.spending_pct_gdp["health"] = was + 0.03
 	_panel.mark_dirty()
 	_panel._process(0.0)
-	var health = _panel._ctx["levers"]["spending_pct_gdp:health"][0]
+	var health = _panel._ctx["rows"]["spending_pct_gdp:health"]["bar"]
 	var home: float = snappedf(was + 0.03 - health.min_value, health.step) + health.min_value
 	health.value = home + health.step  # a press a step away, then the drag back to the grid point by today
 	health.value = home
@@ -826,16 +776,11 @@ func _check_the_kind_captions() -> void:
 
 
 func _expect_caption(id: String, word: String) -> void:
-	var cells: Dictionary = _panel._ctx["cells"]
-	if not cells.has(id):
+	if not _panel._ctx["rows"].has(id):
 		_fail("premise: no kind row for %s" % id)
 		return
-	var row: Control = (cells[id][0] as Control).get_parent()
-	if not String(row.tooltip_text).begins_with("Paid by:"):
+	var row: Control = _panel._ctx["rows"][id]["bar"]
+	if not String(row.tooltip_text).contains("Paid by:"):
 		_fail("%s: the row has no 'Paid by' hover: '%s'" % [id, row.tooltip_text])
-	var said := false
-	for node in row.get_children():
-		if node is Label and (node as Label).text == word:
-			said = true
-	if not said:
+	if (row.find_child("Who", true, false) as Label).text != word:
 		_fail("%s: the caption does not read '%s'" % [id, word])

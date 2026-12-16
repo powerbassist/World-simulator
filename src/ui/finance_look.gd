@@ -45,9 +45,10 @@ static func glyph(key: String, color: Color, px: float) -> TextureRect:
 	return picture
 
 
-## Where a row's figures start, from its right edge: its amount, and its change and rate where a rate sets it.
+## Where a row's figures start, from its right edge: its amount, and its change and rate where a rate sets it; 3 px for
+## the columns' own rounding.
 static func figures_width(settable: bool, grown: float) -> float:
-	return (float(COLUMNS["amount"]) + (float(COLUMNS["rate"]) + float(COLUMNS["change"]) if settable else 0.0) + PAD) * grown
+	return (float(COLUMNS["amount"]) + (float(COLUMNS["rate"]) + float(COLUMNS["change"]) if settable else 0.0) + PAD) * grown + 3.0
 
 
 ## Pixels for a billion a year, one for the whole list: every row's fill ends clear of its own figures, a row a rate sets
