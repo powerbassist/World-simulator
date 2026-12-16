@@ -69,7 +69,8 @@ func refresh(state, loader, draft, price, flat: bool, verb: Control) -> void:
 		if flat:
 			# A sum too small for the head's billions keeps its own unit.
 			var bare := FinanceList.signed(bn)
-			money.text = bare if bare != "" else money.text
+			if bare != "":
+				money.text = bare
 			(line.get_child(1) as Label).text = FinanceRows.change_figures(ns, rows[i]).replace(Strings.t("% of GDP"), Strings.t("%s%%") % "")
 			widest = maxf(widest, (line.get_child(0) as Control).get_combined_minimum_size().x)
 	for line in groups.get_children() if flat else []:

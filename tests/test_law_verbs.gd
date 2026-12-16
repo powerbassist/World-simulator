@@ -412,6 +412,8 @@ func _check_the_grade_reached_the_sim() -> void:
 
 
 func _check_the_address_stands_beside_a_tabled_bill() -> void:
+	if _strip_node(LawGrade.STRIP_META) == null:
+		_fail("a tabled bill with a size says no money")
 	if not _propose().disabled:
 		_fail("premise: Propose is down on a tabled bill")
 	if _air().disabled:

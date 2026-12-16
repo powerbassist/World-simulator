@@ -1,4 +1,4 @@
-Fixed: Negative amounts carry a true minus sign everywhere, the finance bill and its vote included.
+Fixed: Negative figures on the finance bill, at its vote and on most other screens carry a true minus sign.
 Fixed: The finance bill's spending list no longer says "% of GDP" over amounts that are all in euros.
 Changed: A station's local opposition reads in plain words, in approval points.
 Changed: A briefing's line about a bloc reads "Support from" that bloc.
