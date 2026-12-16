@@ -27,6 +27,7 @@ const Cabinet = preload("res://src/sim/cabinet.gd")
 const Diplomacy = preload("res://src/sim/diplomacy.gd")
 const Orgs = preload("res://src/sim/orgs.gd")
 const Defence = preload("res://src/sim/defence.gd")
+const Energy = preload("res://src/sim/energy.gd")
 const Companies = preload("res://src/sim/companies.gd")
 const Investment = preload("res://src/sim/investment.gd")
 const Projects = preload("res://src/sim/projects.gd")
@@ -1092,15 +1093,7 @@ static func _build_nation(n, is_player: bool, party_list: Array, company_list: A
 
 	TaxLibrary.attach(ns, n, taxes)
 
-	# V2.8. The measured energy baseline, captured before anything can move it -- the
-	# same start/start pair every quantity above keeps, and the reason the deviation
-	# reads exactly 0.0 at new game rather than approximately.
-	ns.start_energy_mix = n.energy_mix.duplicate(true)
-	ns.start_import_dependency_pct = n.energy_import_dependency_pct
-	ns.energy_kwh_per_capita = n.energy_kwh_per_capita
-	# V3.5. The measured emissions baseline, captured with the other starts.
-	ns.start_co2e_per_capita_t = n.co2e_per_capita_t
-	ns.co2e_per_capita_t = n.co2e_per_capita_t
+	Energy.init_nation(ns, n)
 	# V1.6d. From a model constant rather than from the nation file, and that is a
 	# deliberate refusal rather than a shortcut: nothing on tools/import_data.py's
 	# licence-clean loop measures how progressive a bracket structure is, and ten

@@ -30,6 +30,19 @@ const Siting = preload("res://src/sim/siting.gd")
 const LK = preload("res://src/sim/legislature_constants.gd")
 
 
+## A new game's energy figures, from the measured content, before anything can move them:
+## each start beside its live reading, so the screens are right before the first tick (the
+## import figure read 0 until February). The other two tick_month() writes, the bill and the
+## growth impulse, start at a true 0: no plant, no move of the mix.
+static func init_nation(ns, n) -> void:
+	ns.start_energy_mix = n.energy_mix.duplicate(true)
+	ns.start_import_dependency_pct = n.energy_import_dependency_pct
+	ns.import_dependency_pct = n.energy_import_dependency_pct
+	ns.energy_kwh_per_capita = n.energy_kwh_per_capita
+	ns.start_co2e_per_capita_t = n.co2e_per_capita_t
+	ns.co2e_per_capita_t = n.co2e_per_capita_t
+
+
 ## The nation's electricity consumption in TWh a year: the measured per-capita
 ## figure against the LIVE population.
 ##

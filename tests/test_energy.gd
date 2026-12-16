@@ -21,6 +21,7 @@ func _init() -> void:
 	_check_leaf()
 	_check_partition(loader)
 	_check_inert_at_start(loader)
+	_check_the_first_day_reads_the_ticks_figures(loader)
 	_check_place_prices(loader)
 	_check_build_price_here(loader)
 	_check_partition_after_build(loader)
@@ -77,6 +78,29 @@ func _check_inert_at_start(loader) -> void:
 		for branch in ns.start_energy_mix.keys():
 			if live[branch] != ns.start_energy_mix[branch]:
 				_fail("%s mix[%s] moved with no plants" % [nation_id, branch])
+
+
+## The screens read the stored figures before any month has passed, so a new game holds what
+## the first tick will compute: 0 % of energy imported on 1 January, then 47 % in February,
+## was the missing seed. Within 1e-9 and not exact: the mix of a few nations (Poland's) is a
+## float's last bits off its own start.
+func _check_the_first_day_reads_the_ticks_figures(loader) -> void:
+	var state = GameState.new_game(loader, "FRA")
+	if state.nations.size() != 41:
+		_fail("premise: %d nations, not 41" % state.nations.size())
+	if state.player().import_dependency_pct <= 0.0:
+		_fail("France imports %.1f %% of its energy on the first day" % state.player().import_dependency_pct)
+	for nation_id in state.nations:
+		var ns = state.nations[nation_id]
+		var pairs := {
+			"import_dependency_pct": Energy.import_dependency_pct(ns, loader),
+			"energy_bill_pct_gdp": Energy.bill_pct_gdp(ns, loader),
+			"energy_impulse_pct": Energy.growth_impulse_pct(ns, loader),
+			"co2e_per_capita_t": Energy.co2e_per_capita_t(ns, loader),
+		}
+		for field in pairs:
+			if absf(float(ns.get(field)) - float(pairs[field])) > 1.0e-9:
+				_fail("%s starts with %s %f, and the first tick reads %f" % [nation_id, field, float(ns.get(field)), float(pairs[field])])
 
 
 func _fail(msg: String) -> void:

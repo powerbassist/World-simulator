@@ -1228,8 +1228,9 @@ var co2e_per_capita_t: float = 0.0
 ## project_bill_pct_gdp's case exactly.
 var energy_bill_pct_gdp: float = 0.0
 
-## Written every tick from the register, for the readouts. Not read back by
-## src/sim/.
+## Written every tick from the register, for the readouts, and seeded at new game so they
+## are right on the first day. src/sim/ reads it back in one place: an energy action's
+## precondition may name it (Energy._read_field), though no shipped action does.
 var import_dependency_pct: float = 0.0
 var energy_impulse_pct: float = 0.0
 
