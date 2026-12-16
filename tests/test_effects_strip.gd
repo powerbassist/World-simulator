@@ -235,8 +235,9 @@ func _check_booked(editor, what: String) -> void:
 		_fail("%s: the fixture moved nothing on the books; pick a bigger step" % what)
 	if absf(shown - booked) > CENT_BN:
 		_fail("%s: shown %.4f bn, booked %.4f bn" % [what, shown, booked])
-	if not text.contains(EffectsStrip.sum_text(booked)):
-		_fail("%s: the row reads '%s', the booked change prints '%s'" % [what, text, EffectsStrip.sum_text(booked)])
+	var told := EffectsStrip.sum_text(booked).replace("-", "\u2212")  # the page's figures wear the true minus
+	if not text.contains(told):
+		_fail("%s: the row reads '%s', the booked change prints '%s'" % [what, text, told])
 	_check_tone(editor.get_node("Effect"), booked, what)
 	_panel.mark_dirty()
 	_panel._process(0.0)
