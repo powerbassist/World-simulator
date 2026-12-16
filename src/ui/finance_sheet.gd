@@ -11,6 +11,9 @@ extends PanelContainer
 ## It computes nothing of its own: the balance and each row's money are FinancePrice's (the rail's figures), the
 ## division is FinanceRead.draft's.
 ##
+## Handed the bill before the Assembly (finance_at_vote.gd) instead of a draft, it shows that bill: no mark takes a row
+## out, nothing is tabled or forced, and Withdraw and Close are its verbs.
+##
 ## It is read-only over the game. A press is a signal: the page owns the commands.
 
 signal table_pressed(force: bool)
@@ -25,6 +28,7 @@ const FinanceQueue = preload("res://src/ui/finance_queue.gd")
 const FinanceRead = preload("res://src/sim/finance_read.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
+const FinanceAtVote = preload("res://src/ui/finance_at_vote.gd")
 const FinanceSteps = preload("res://src/ui/finance_steps.gd")
 const FinanceChangeList = preload("res://src/ui/finance_change_list.gd")
 const FinanceSheetFoot = preload("res://src/ui/finance_sheet_foot.gd")
@@ -139,16 +143,17 @@ func _build() -> void:
 		_body.remove_child(child)
 		child.queue_free()
 	var ns = _state.player()
-	var read: Dictionary = FinanceRead.draft(_state, _loader, _draft.bill())
+	var at_vote := _draft is FinanceAtVote
+	var read: Dictionary = _draft.read() if at_vote else FinanceRead.draft(_state, _loader, _draft.bill())
 	var refused := String(read["refusal"]) != ""
 	_head(ns, FinanceQueue.verb(_state, _loader, String(read["refusal"]), _draft.bill()))
 	var whole: Dictionary = _price.whole(_loader, _draft, refused)
 	var drafted: Array = _draft.rows()
 	var sides := [true, false].map(func(spending: bool) -> Dictionary:
 		var rows: Array = drafted.filter(func(r: Dictionary) -> bool: return (String(r["channel"]) == FinanceDraft.SPENDING) == spending)
-		return {"spending": spending, "rows": rows, "gains": rows.map(func(r: Dictionary) -> float: return _price.row_balance_bn(r)),
+		return {"spending": spending, "rows": rows, "gains": rows.map(func(r: Dictionary) -> float: return float(r["bn"]) if r.has("bn") else _price.row_balance_bn(r)),
 			"bn": -float(whole["spending_bn"]) if spending else float(whole["revenue_bn"])})
-	var amendment: bool = FinanceBillLaw.tabled(ns) != null and not refused
+	var amendment: bool = FinanceBillLaw.tabled(ns) != null and not refused and not at_vote
 	_balance(ns, sides, whole, amendment)
 	# The bill already before the Assembly, priced alone: its part of each side is a line of that side's list.
 	var alone: Dictionary = _price.tabled(_loader) if amendment else {"spending_bn": 0.0, "revenue_bn": 0.0}
@@ -164,6 +169,7 @@ func _build() -> void:
 		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		list.unfolded = i < open.size() and open[i]
 		list.top_inset = PanelKit.TILE_PAD
+		list.marks = not at_vote
 		_columns.add_child(list)
 		list.build(_state, _loader, _who, Strings.t("Spending") if spending else Strings.t("Revenue"),
 			Strings.t(", % of GDP") if spending else "", side["rows"], side["gains"], side["bn"],
@@ -286,7 +292,7 @@ func _head(ns, queue: Dictionary) -> void:
 	if moves > 0:
 		PanelKit.plain_line(_body, Strings.tn("%d share move applies now; the rest is voted on %s.", "%d share moves apply now; the rest is voted on %s.", moves) % [
 			moves, DateText.day_long(day, month)]).name = "SheetMoves"  # i18n: ok a node name
-	if tabled:
+	if tabled and not _draft is FinanceAtVote:
 		PanelKit.plain_line(_body, Strings.t("An amendment to the bill before the Assembly: the figures are the whole bill's.")).name = "SheetAmendment"  # i18n: ok a node name
 
 

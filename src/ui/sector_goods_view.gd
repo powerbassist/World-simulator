@@ -67,6 +67,7 @@ static func _good_row(grid: GridContainer, row: Dictionary) -> void:
 	if bool(row["short"]):
 		var short := PanelKit.plain_line(name_box, Strings.t("short"), PanelKit.Tone.PLAIN)
 		short.theme_type_variation = UiTheme.WARN_TEXT
+		short.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var change := float(row["change"])
 	var price := Label.new()
 	price.text = PanelKit.MISSING if is_nan(change) else Strings.t("%s%%") % Num.fs(change, 1)

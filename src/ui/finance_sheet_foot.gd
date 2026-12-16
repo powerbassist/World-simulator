@@ -20,6 +20,7 @@ signal refilled
 
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const FinanceBillLaw = preload("res://src/sim/finance_bill_law.gd")
+const FinanceAtVote = preload("res://src/ui/finance_at_vote.gd")
 const FinanceQueue = preload("res://src/ui/finance_queue.gd")
 const FinanceRefusal = preload("res://src/ui/finance_refusal.gd")
 const Government = preload("res://src/sim/government.gd")
@@ -51,8 +52,10 @@ func build(state, loader, draft, read: Dictionary, ticked: bool) -> void:
 	_lines = VBoxContainer.new()
 	_lines.add_theme_constant_override("separation", 4)
 	add_child(_lines)
+	# A bill at vote was forced or not when it was tabled; only a draft still chooses.
+	var at_vote := draft is FinanceAtVote
 	# The very rule tabling meets: a refusal for another reason says so, and a system with no forced passage says "forced".
-	var can_force: bool = String(read["refusal"]) == "" and not FinanceBill.refusal(state, loader, draft.bill(), true).has("forced")
+	var can_force: bool = not at_vote and String(read["refusal"]) == "" and not FinanceBill.refusal(state, loader, draft.bill(), true).has("forced")
 	if can_force:
 		_force = CheckBox.new()
 		_force.name = "Force"  # i18n: ok a node name, found by tests
@@ -68,7 +71,7 @@ func build(state, loader, draft, read: Dictionary, ticked: bool) -> void:
 	_verbs = VBoxContainer.new()
 	_verbs.add_theme_constant_override("separation", PanelKit.BUTTON_SEPARATION)
 	add_child(_verbs)
-	_fill(ticked and can_force)
+	_fill(draft.forced() if at_vote else ticked and can_force)
 
 
 func force_ticked() -> bool:
@@ -175,6 +178,20 @@ func _assembly(vote: Dictionary) -> void:
 
 func _fill_verbs(refusal: String, forced: bool, queue: Dictionary, live: bool) -> void:
 	var tabled := FinanceBillLaw.tabled(_state.player()) != null
+	if not _draft is FinanceAtVote:
+		_fill_table(refusal, forced, queue, live, tabled)
+	var under := HBoxContainer.new()
+	under.add_theme_constant_override("separation", PanelKit.BUTTON_SEPARATION)
+	under.alignment = BoxContainer.ALIGNMENT_CENTER
+	_verbs.add_child(under)
+	if tabled:
+		_ghost(under, "SheetWithdraw", Strings.t("Withdraw the bill"), withdraw_pressed)
+	else:
+		_ghost(under, "SheetDiscard", Strings.t("Discard all"), discard_pressed)
+	_ghost(under, "SheetClose", Strings.t("Close"), close_pressed)
+
+
+func _fill_table(refusal: String, forced: bool, queue: Dictionary, live: bool, tabled: bool) -> void:
 	var label := Strings.t("Table and force it") if forced else (Strings.t("Add to the bill") if tabled else Strings.t("Table the bill"))
 	if String(queue.get("text", "")) != "":
 		label = String(queue["text"])
@@ -185,15 +202,6 @@ func _fill_verbs(refusal: String, forced: bool, queue: Dictionary, live: bool) -
 	table.disabled = refusal != "" and not live
 	table.pressed.connect(func() -> void: table_pressed.emit(forced))
 	_verbs.add_child(table)
-	var under := HBoxContainer.new()
-	under.add_theme_constant_override("separation", PanelKit.BUTTON_SEPARATION)
-	under.alignment = BoxContainer.ALIGNMENT_CENTER
-	_verbs.add_child(under)
-	if tabled:
-		_ghost(under, "SheetWithdraw", Strings.t("Withdraw the bill"), withdraw_pressed)
-	else:
-		_ghost(under, "SheetDiscard", Strings.t("Discard all"), discard_pressed)
-	_ghost(under, "SheetClose", Strings.t("Close"), close_pressed)
 
 
 func _ghost(box: Control, node_name: String, label: String, signal_out: Signal) -> void:

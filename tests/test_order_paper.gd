@@ -18,6 +18,7 @@ extends SceneTree
 ##     sheet, on the row's own button.
 
 const BillQueue = preload("res://src/sim/bill_queue.gd")
+const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const BillVerbs = preload("res://src/ui/bill_verbs.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
 const Bills = preload("res://src/sim/bills.gd")
@@ -103,10 +104,51 @@ func _process(_delta: float) -> bool:
 			VerbBlock.light(_tall)
 		31:
 			_check_the_tall_scroll()
-		33:
+			_table_the_finance_bill()
+		34:
+			Click.half(root, _paper().places[0], true)
+		35:
+			Click.half(root, _paper().places[0], false)
+		38:
+			_check_the_slot_opens_the_bill()
+			_press_withdraw()
+		41:
 			_finish()
 			return true
 	return false
+
+
+## The mouse play of gate 1: the order paper named the finance bill and a click on it did nothing.
+func _table_the_finance_bill() -> void:
+	_ns().tabled_bill = {}
+	_ns().bill_queue = []
+	var result: Dictionary = FinanceBill.table(_main._state, _main._loader, {"tax_rates_pct": {"vat": 1.0}})
+	if not result.get("tabled", false):
+		_fail("premise: the finance bill was not tabled: %s" % result)
+	_main._windows.open("legislature")
+	_refresh()
+
+
+func _at_vote() -> Control:
+	return _main._stack.find_child("SheetAtVote", true, false)
+
+
+func _check_the_slot_opens_the_bill() -> void:
+	if not _at_vote().is_visible_in_tree() or not _main._clock.paused:
+		_fail("a click on the order paper's finance bill did not open it with the clock held")
+		return
+	_key(KEY_ESCAPE)
+	if _at_vote().visible or not _main._windows.is_open("legislature"):
+		_fail("Escape on the bill did not return to Parliament")
+	_paper().places[0].opened.emit()
+
+
+func _press_withdraw() -> void:
+	(_at_vote().find_child("SheetWithdraw", true, false) as Button).pressed.emit()
+	if _at_vote().visible or not _ns().tabled_bill.is_empty():
+		_fail("Withdraw on the bill left it open or at vote: %s" % _ns().tabled_bill)
+	if not _main._windows.is_open("legislature"):
+		_fail("Withdraw left Parliament")
 
 
 ## Pass 2 BLOCKERS 1+2 on #430: a right click lights a row's verbs and scrolls them in, it never focuses one --

@@ -400,10 +400,17 @@ func _opened(ns, regions: Array, region, access: Dictionary, sites: Array) -> Co
 	if not sites.is_empty():
 		PanelKit.heading(box, tr("Your sites here"))
 		for site in sites:
-			var row := PanelKit.buttons(box)
-			PanelKit.plain_line(row, String(site["label"]), PanelKit.Tone.PLAIN)  # i18n: row-ok built through Strings in territory_sites.gd
-			var go := PanelKit.sized(Button.new())
-			go.text = tr("Go")
+			var row := HBoxContainer.new()
+			row.name = "Site_%d" % box.get_child_count()  # i18n: ok a node name, found by tests
+			row.add_theme_constant_override("separation", PanelKit.BUTTON_SEPARATION)
+			box.add_child(row)
+			# The words take the row and wrap there. In a buttons() flow a wrapping label is a letter wide, and the
+			# button was drawn over it.
+			var words := PanelKit.plain_line(row, String(site["label"]), PanelKit.Tone.PLAIN)  # i18n: row-ok built through Strings in territory_sites.gd
+			words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			var go := PanelKit.button(tr("Go"), PanelKit.Size.S)
+			go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			go.disabled = _windows == null
 			go.pressed.connect(func() -> void: _windows.open(String(site["tab"])))
 			row.add_child(go)

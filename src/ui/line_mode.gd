@@ -254,10 +254,9 @@ func _wire() -> void:
 	layer.dropped.connect(_on_dropped)
 
 
-## The city under the pointer ("" for none) and the lon/lat there. The map's own hit test
-## (words section 2): no second rule, no snap radius of its own.
+## The city under the pointer ("" for none) and the lon/lat there: one answer for the tag, the click and the drag.
 func _under(at: Vector2) -> Array:
-	return [String(_main._map_view._city_at_screen_point(at)), _main._map_view._screen_to_lonlat(at)]
+	return [layer.city_under(at), _main._map_view._screen_to_lonlat(at)]
 
 
 ## The point a click at `at` would make, and the refusal when it would make none.

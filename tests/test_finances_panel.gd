@@ -154,8 +154,13 @@ func _process(_delta: float) -> bool:
 		62:
 			_press_open_the_bill_through_main()
 		64:
-			if not _main._windows.is_open("legislature"):
-				_fail("Open the bill, pressed on the Finances tab, did not open the Bills tab")
+			# The mouse play of gate 1: it landed on the Bills tab, on the list's first law and not on the bill.
+			var bill: Control = _main._stack.find_child("SheetAtVote", true, false)
+			if not bill.is_visible_in_tree() or not _main._windows.is_open("finances"):
+				_fail("Open the bill, pressed on the Finances tab, did not open the bill over it")
+			_main._stack.cancel()
+			if bill.visible or not _main._windows.is_open("finances"):
+				_fail("Escape on the bill did not return to the Finances tab")
 			# R1, the parent's ruling on #443: the folded line's chevron puts the inbox away, which shows the whole rail.
 			_main._windows.open("finances")
 			_main._hud.inbox.slide_in()

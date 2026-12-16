@@ -273,6 +273,9 @@ func _check_shortage() -> void:
 		_fail("a short good sorts at %s, not first" % after[0]["good_id"])
 	if not _text_of(_panel).contains(_main.tr("short")):
 		_fail("a good under the shortage line does not say 'short' on its row")
+	for label: Label in _panel.find_children("*", "Label", true, false):
+		if label.text == _main.tr("short") and label.autowrap_mode != TextServer.AUTOWRAP_OFF:
+			_fail("the 'short' mark wraps in its flow row, a letter a line")
 	var reading: Dictionary = StripReadings._commodities(ns, _main._loader)
 	if String(reading.get("alert_window", "")) != "sector_industry":
 		_fail("the supplies reading's Go aims at '%s'" % reading.get("alert_window", ""))
