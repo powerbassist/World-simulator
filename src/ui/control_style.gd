@@ -68,6 +68,7 @@ const DRAFTED := "Drafted"  # i18n: ok a variation name
 const DRAFTED_SMALL := "DraftedSmall"  # i18n: ok a variation name
 const ROW_NAME := "RowNameButton"  # i18n: ok a variation name
 const ROW_NAME_ON := "RowNameOn"  # i18n: ok a variation name
+const ROW_FOLD := "RowFold"  # i18n: ok a variation name
 const RATE_BOX := "RateBox"  # i18n: ok a variation name
 const DRAFT_TONE := Color("#8CC2FF")
 const SIZE_DISPLAY := 44
@@ -330,7 +331,7 @@ static func _finances(theme: Theme, t: Dictionary, small_px: int, medium: Font) 
 		theme.set_font("font", figure[0], t["figures"])
 		theme.set_font_size("font_size", figure[0], roundi(figure[1]))
 		theme.set_color("font_color", figure[0], figure[2])
-	for row in [[ROW_NAME, medium], [ROW_NAME_ON, t["bold"]]]:
+	for row in [[ROW_NAME, medium], [ROW_NAME_ON, t["bold"]], [ROW_FOLD, null]]:
 		theme.set_type_variation(row[0], "Button")  # i18n: ok
 		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
 			theme.set_stylebox(state, row[0], StyleBoxEmpty.new())
@@ -339,6 +340,8 @@ static func _finances(theme: Theme, t: Dictionary, small_px: int, medium: Font) 
 		theme.set_color("font_disabled_color", row[0], t["dim"])
 		if row[1] != null:
 			theme.set_font("font", row[0], row[1])
+	theme.set_font_size("font_size", ROW_FOLD, small_px)
+	theme.set_color("font_color", ROW_FOLD, t["dim"])
 	theme.set_type_variation(RATE_BOX, "LineEdit")  # i18n: ok
 	theme.set_font("font", RATE_BOX, t["figures"])
 	theme.set_font_size("font_size", RATE_BOX, roundi(SIZE_RATE * scale))
@@ -348,3 +351,4 @@ static func _finances(theme: Theme, t: Dictionary, small_px: int, medium: Font) 
 	ground.content_margin_left = 8
 	ground.content_margin_right = 8
 	theme.set_stylebox("normal", RATE_BOX, ground)
+	theme.set_constant("minimum_character_width", RATE_BOX, 1)

@@ -47,6 +47,8 @@ func setup(text: String, big := false, variation := "") -> void:
 		_unit.theme_type_variation = UiTheme.CAPTION
 		_unit.text = String(parts[2])
 		_inset.size_flags_vertical = Control.SIZE_SHRINK_END
+		if variation != "":  # a display figure stands clear of its unit
+			_inset.add_theme_constant_override("margin_left", 6)
 		_inset.add_child(_unit)
 		add_child(_inset)
 	set_meta("shown", text)  # the caller's own text, its hyphen minus included, for a reader that compares

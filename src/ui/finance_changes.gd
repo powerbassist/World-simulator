@@ -43,6 +43,7 @@ func refresh(state, loader, draft, price, flat: bool, verb: Control) -> void:
 	var shape := [rows.map(func(row) -> String: return FinanceRows.row_id(String(row["channel"]), String(row["key"]))), UiTheme.text_scale(), flat, Strings.language()]
 	if shape != _built:
 		_built = shape
+		groups.add_theme_constant_override("separation", 8 if flat else 2)
 		for child in groups.get_children():
 			groups.remove_child(child)
 			child.queue_free()

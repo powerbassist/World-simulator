@@ -26,7 +26,7 @@ func _row_h() -> float:
 
 
 func _label_w() -> float:
-	var font := get_theme_font("font", UiTheme.CAPTION)
+	var font := get_theme_default_font()
 	var px := get_theme_font_size("font_size", UiTheme.CAPTION)
 	var most := 0.0
 	for label in labels:
@@ -51,7 +51,7 @@ func parts(row: int) -> Array:
 
 
 func _draw() -> void:
-	var font := get_theme_font("font", UiTheme.CAPTION)
+	var font := get_theme_default_font()
 	var px := get_theme_font_size("font_size", UiTheme.CAPTION)
 	for row in 2:
 		var mid := (row + 0.5) * _row_h()

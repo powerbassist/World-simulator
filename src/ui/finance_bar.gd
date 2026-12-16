@@ -24,9 +24,10 @@ var picked := false:
 		queue_redraw()
 ## A row no rate sets: dimmer, with no edge and no grip.
 var still := false
-## Where the row's name starts and ends: a fill that stops under it loses its edge, so no line runs through a word.
+## Where the row's name starts; its words (the name, who pays): a fill that stops under one loses its edge, so no line
+## runs through a word.
 var name_start := 0.0
-var name_end := 0.0
+var words: Array = []
 ## What the row's figures take at its right: a fill that would run under them stops there, its end cut.
 var figures := 0.0
 var _over := false
@@ -83,15 +84,15 @@ func _draw() -> void:
 	var base := maxf(live, LEAST)
 	if still:
 		_piece(0.0, fill, Color(_color, 0.15), Color(_color, 0.15), true)
-	elif fill < name_end:
+	elif fill < name_start or _under_a_word(fill):
 		# Under the glyph's own width it fades out: an end there would read as an empty box (Design, 2026-12-16).
 		var short := fill < name_start
 		_piece(0.0, fill, Color(_color, 0.5 if short else 0.34), Color(_color, 0.06 if short else 0.22), true)
 	else:
 		_piece(0.0, fill, Color(_color, 0.16), Color(_color, 0.46), true)
-		draw_rect(Rect2(fill - 2.0, 0.0, 2.0, size.y), _color)
+		_edge(fill)
 	if at > live + 0.5:
-		_piece(base, at, _color, _color, false)
+		_piece(base, at, Color(_color, 0.8), Color(_color, 0.8), false)
 		if is_cut():
 			_cut(at)
 	elif at < live - 0.5:
@@ -107,6 +108,25 @@ func _draw() -> void:
 		var grip := Rect2(clampf(at - GRIP.x * 0.5 - 1.0, 0.0, size.x - GRIP.x), GRIP.y, GRIP.x, size.y - 2.0 * GRIP.y)
 		_rounded(grip.grow(4.0), Color(0, 0, 0, 0.35), 5)
 		_rounded(grip, UiTheme.TEXT, 3)
+
+
+func _under_a_word(x: float) -> bool:
+	for word: Control in words:
+		var from := word.global_position.x - global_position.x
+		var wide := word.get_theme_font("font").get_string_size(String(word.get("text")), HORIZONTAL_ALIGNMENT_LEFT, -1, word.get_theme_font_size("font_size")).x
+		if x > from - 3.0 and x < from + minf(wide, word.size.x) + 3.0:
+			return true
+	return false
+
+
+## The fill's end: a line down its right side, round its two corners.
+func _edge(x: float) -> void:
+	var r := FinanceLook.RADIUS - 1.0
+	var points := PackedVector2Array()
+	for corner in [[Vector2(x - 1.0 - r, r + 1.0), -PI * 0.5], [Vector2(x - 1.0 - r, size.y - r - 1.0), 0.0]]:
+		for i in 5:
+			points.append(corner[0] + Vector2.from_angle(float(corner[1]) + PI * 0.125 * i) * r)
+	draw_polyline(points, _color, 2.0, true)
 
 
 ## Two slanted gaps through a fill's end: the bar goes on past what is drawn.

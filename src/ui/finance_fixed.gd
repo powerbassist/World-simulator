@@ -49,6 +49,7 @@ var balance := FinanceBalance.new()
 var _deficit: VBoxContainer
 var _debt: VBoxContainer
 var _picked := VBoxContainer.new()
+var _tail: Control
 var _ahead_title: Label
 ## measure id -> {name, range, figure}.
 var _ahead := {}
@@ -56,7 +57,7 @@ var _roomy_at := 0.0
 
 
 func _init() -> void:
-	add_theme_constant_override("separation", 14)
+	add_theme_constant_override("separation", 12)
 	var figures := HBoxContainer.new()
 	figures.add_theme_constant_override("separation", 56)
 	add_child(figures)
@@ -65,7 +66,7 @@ func _init() -> void:
 	add_child(balance)
 	add_child(_rule())
 	_picked.name = "Picked"  # i18n: ok a node name, found by tests
-	_picked.add_theme_constant_override("separation", 14)
+	_picked.add_theme_constant_override("separation", 8)
 	add_child(_picked)
 	var ahead := VBoxContainer.new()
 	ahead.add_theme_constant_override("separation", 8)
@@ -84,6 +85,8 @@ func _init() -> void:
 		var figure := _line(row, "", ControlStyle.STRONG)
 		figure.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_ahead[measure[1]] = {"row": row, "name": name, "range": range_mark, "figure": figure}
+	_tail = _rule()
+	add_child(_tail)
 	hide()
 
 
@@ -155,6 +158,8 @@ func fit(body: float, dressed: Array) -> bool:
 	var roomy_at := UiTheme.text_scale() if wide >= ROOMY * UiTheme.text_scale() else 0.0
 	if not is_equal_approx(roomy_at, _roomy_at):
 		_roomy_at = roomy_at
+		add_theme_constant_override("separation", 18 if roomy_at > 0.0 else 12)
+		_picked.add_theme_constant_override("separation", 14 if roomy_at > 0.0 else 8)
 		var up: Theme = one_class_up() if roomy_at > 0.0 else null
 		for part: Control in dressed + ([list] if list != null else []):
 			part.theme = up
@@ -173,6 +178,7 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 	_write(_deficit, Strings.t("Surplus, a year") if after < 0.0 else Strings.t("Deficit, a year"), EffectsStrip.whole_text(after), under)
 	_write(_debt, Strings.t("Debt"), Strings.t("%s of GDP") % (Strings.t("%s%%") % Num.f(float(book["debt_pct"]), 0)), "")
 	_bars(book, moved)
+	_tail.visible = changes > 0
 	var known := births == 0 or births < changes
 	if note != "":
 		_ahead_title.text = note
@@ -196,6 +202,8 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 			var by := series[-1] if not series.is_empty() else 0.0
 			var today: float = {"growth": ns.growth_annual_pct, "unemployment": ns.unemployment_pct, "debt": ns.debt_to_gdp_pct()}[measure[1]]
 			(parts["range"] as FinanceRange).setup(bounds[key][0] + by, bounds[key][1] + by, today)
+			var places := 0 if measure[1] == "debt" else 1
+			(parts["figure"] as Label).text = Strings.t("%s to %s%%") % [Num.f(bounds[key][0] + by, places), Num.f(bounds[key][1] + by, places)]
 			(parts["row"] as Control).tooltip_text = Strings.t("Today %s") % (Strings.t("%s%%") % Num.f(today, 1)) + _difference(measure[1], effect)
 		for i in 2:
 			var label: Label = parts[["name", "figure"][i]]

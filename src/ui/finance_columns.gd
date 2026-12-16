@@ -17,8 +17,8 @@ var revenue := VBoxContainer.new()
 func _init() -> void:
 	theme_type_variation = UiTheme.PLATE
 	var inset := MarginContainer.new()
-	for side in ["margin_left", "margin_right"]:
-		inset.add_theme_constant_override(side, 8)
+	for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		inset.add_theme_constant_override(side, 16 if side.ends_with("t") else 6)
 	add_child(inset)
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

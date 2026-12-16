@@ -131,7 +131,6 @@ static func _row(box: Control, spec: Dictionary, ctx: Dictionary) -> Control:
 	bar.custom_minimum_size = Vector2(0.0, roundf(FinanceLook.ROW_H * size))
 	bar.scale_shared = ctx.get_or_add("scale", {"k": 1.0})
 	bar.name_start = (FinanceLook.PAD + float(FinanceLook.COLUMNS["icon"])) * size
-	bar.name_end = bar.name_start + float(FinanceLook.COLUMNS["name"]) * size
 	bar.figures = FinanceLook.figures_width(settable, size)
 	bar.still = not settable
 	box.add_child(bar)
@@ -177,6 +176,7 @@ static func _row(box: Control, spec: Dictionary, ctx: Dictionary) -> Control:
 	var who := _cell(cells, "Who", UiTheme.CHIP_TEXT, 0.0, HORIZONTAL_ALIGNMENT_LEFT)  # i18n: ok a node name
 	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	who.text = Strings.t("At vote") if at_vote else (Strings.t("Creation") if draft.is_created(key) else String(spec["who"]))
+	bar.words = [cells.get_child(1), who]
 	var parts := {"bar": bar, "channel": channel, "key": key, "bn": spec["bn"], "live": spec["rate"], "spec": spec,
 		"change": _cell(cells, "Change_" + id.replace(":", "_"), ControlStyle.DRAFTED, float(FinanceLook.COLUMNS["change"]) * size),  # i18n: ok a node name
 		"rate": _cell(cells, "RateCell", "", float(FinanceLook.COLUMNS["rate"]) * size),  # i18n: ok a node name
@@ -291,13 +291,14 @@ static func _fold(box: Control, ns, folded: Array, gid: String, ctx: Dictionary)
 	var line := HBoxContainer.new()
 	box.add_child(line)
 	var size := grown(ctx)
+	line.custom_minimum_size.y = roundf(24.0 * size)
 	var pad := Control.new()
-	pad.custom_minimum_size.x = FinanceLook.PAD * size + float(FinanceLook.COLUMNS["icon"]) * size - 12.0
+	pad.custom_minimum_size.x = FinanceLook.PAD * size + float(FinanceLook.COLUMNS["icon"]) * size
 	line.add_theme_constant_override("separation", 0)
 	line.add_child(pad)
-	var button := PanelKit.sized(Button.new())
+	var button := Button.new()
 	button.name = "Fold_" + gid  # i18n: ok a node name, found by tests
-	button.theme_type_variation = UiTheme.GHOST
+	button.theme_type_variation = ControlStyle.ROW_FOLD
 	button.text = Strings.tn("%d smaller", "%d smaller", folded.size()) % folded.size()
 	button.tooltip_text = ", ".join(folded.map(func(kind) -> String: return Strings.row_name("taxes", ns.tax_library[String(kind["id"])])))
 	button.pressed.connect((ctx["toggle"] as Callable).bind(gid))

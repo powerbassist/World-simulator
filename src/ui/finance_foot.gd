@@ -37,6 +37,7 @@ const ChartKit = preload("res://src/ui/chart_kit.gd")
 const ChartWaterfall = preload("res://src/ui/chart_waterfall.gd")
 const FinanceSteps = preload("res://src/ui/finance_steps.gd")
 const RowSnap = preload("res://src/ui/row_snap.gd")
+const RingScroll = preload("res://src/ui/ring_scroll.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
@@ -56,6 +57,8 @@ const HOURGLASS := "res://assets/icons/ui/hourglass.svg"
 ## The rail's width at text 100: the waterfall's name column (a change and its figures, "Health, 11.0 → 12.5"), a bar
 ## that still reads at its shortest step, and its figure; with the sheet's margins.
 const WIDTH := 470.0
+## The fixed sheet's own margin.
+const INSET := 20
 
 var _title: Label
 var _date: PanelContainer
@@ -88,6 +91,7 @@ var _open_seen: Array = []
 var _col: VBoxContainer
 ## The sheet the rail draws: as tall as the workspace, or in the fixed sheet as what it holds.
 var _plate := PanelContainer.new()
+var _pad := MarginContainer.new()
 var _head: HBoxContainer
 var _verbs: Container
 var _strip: FinanceStrip
@@ -114,7 +118,8 @@ func _ready() -> void:
 	custom_minimum_size.x = WIDTH * UiTheme.text_scale()
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
-	_plate.add_child(col)
+	_plate.add_child(_pad)
+	_pad.add_child(col)
 	_col = col
 	_strip = FinanceStrip.new()
 	_plate.add_child(_strip)
@@ -223,6 +228,11 @@ func set_folded(folded: bool) -> bool:
 	if refitted:
 		custom_minimum_size.x = _width()
 		_plate.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if fixed.on() else Control.SIZE_FILL
+		for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+			_pad.add_theme_constant_override(side, (INSET if side.ends_with("t") else 8) if fixed.on() else 0)
+		_verbs.alignment = FlowContainer.ALIGNMENT_END if fixed.on() else FlowContainer.ALIGNMENT_BEGIN
+		_order_verbs()
+		_discard.theme_type_variation = "" if fixed.on() else UiTheme.GHOST
 		_stamp = ""
 	if folded == _folded:
 		return false
@@ -235,6 +245,7 @@ func set_folded(folded: bool) -> bool:
 		_date.reparent(_head, false)
 		for verb in [_table, _open, _discard, _review, _withdraw]:
 			verb.reparent(_verbs, false)
+		_order_verbs()
 		var first := _verbs.get_children().filter(func(v) -> bool: return v.visible and not v.disabled)
 		if Engine.get_process_frames() - _unfold_frame <= 3 and not first.is_empty():
 			(first[0] as Control).call_deferred("grab_focus")
@@ -243,6 +254,12 @@ func set_folded(folded: bool) -> bool:
 	if _state != null and _state.player() != null:
 		refresh(_state, _loader, _draft, _price)
 	return true
+
+
+## The sheet's main verb is its last, at the right; the rail's is its first.
+func _order_verbs() -> void:
+	for verb in [_table, _open, _discard, _review, _withdraw]:
+		verb.get_parent().move_child(verb, 0 if fixed.on() else -1)
 
 
 func is_folded() -> bool:
@@ -292,7 +309,7 @@ func _settle() -> void:
 	_foot_row.vertical = true
 	if not fixed.on():
 		return
-	var room := fixed.wide - _plate.get_theme_stylebox("panel").get_minimum_size().x
+	var room := fixed.wide - _plate.get_theme_stylebox("panel").get_minimum_size().x - 2.0 * INSET
 	var verbs := -8.0
 	for verb in _verbs.get_children():
 		verbs += verb.get_combined_minimum_size().x + 8.0 if verb.visible else 0.0
@@ -300,7 +317,7 @@ func _settle() -> void:
 		_foot_row.vertical = false
 		_verbs.custom_minimum_size.x = verbs
 	var tall := (get_parent() as Control).size.y - get_combined_minimum_size().y
-	_scroll.custom_minimum_size.y = clampf(_listed.get_combined_minimum_size().y, 0.0, maxf(tall, 0.0))
+	_scroll.custom_minimum_size.y = clampf(_listed.get_combined_minimum_size().y + 2.0 * RingScroll.ROOM, 0.0, maxf(tall, 0.0))
 
 
 ## Written from the draft and the books; called on every draft move and every redraw, so it reads only.
