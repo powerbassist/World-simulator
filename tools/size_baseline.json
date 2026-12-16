@@ -1,7 +1,7 @@
 {
  "_note": "Code lines per src/ file over its folder's maximum (300, 400 under src/ui), the most each may hold. Lowered by `python tools/check_size.py --update` in the change that shrinks a file; delisted once it is back under its maximum; never raised (tools/check_size.py).",
  "code_lines": {
-  "src/core/game_state.gd": 379,
+  "src/core/game_state.gd": 376,
   "src/core/law.gd": 411,
   "src/core/nation.gd": 544,
   "src/sim/commodities.gd": 338,
