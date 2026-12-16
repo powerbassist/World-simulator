@@ -119,6 +119,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --play DEU --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --region-sheet --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --months 12 --region-sheet change --open region
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sites --open region   (a region with two of the player's plants, scrolled to "Your sites here")
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --lens-building --open region
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --region-sheet unit:hospital --lens-warning --open region
@@ -246,6 +247,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-new-tax --inbox-away   (the autumn month, "+ New tax" pressed)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-sheet --books-force   (the document with the forced passage ticked)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-tabled --books-draft --books-move --books-document   (an amendment with a share move)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-at-vote finances   (the bill before the Assembly, projects included, opened by "Open the bill"; "legislature": by the order paper; "forced": adopted without a vote)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-refused --books-draft --books-document   (another bill holds the slot: the draft can queue)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-autumn --books-refused --books-document   (a new tax cannot queue)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-refused --books-range --books-document   (a tabling check fails behind a held slot)
@@ -762,6 +764,8 @@ var _books_autumn := false
 ## small changes pressed open, on the rail's chart and in the document's list; --books-ring: the keyboard on that row,
 ## or on the first remove mark when there is none (in the document when it is open, on the rail otherwise).
 var _books_document := false
+## --books-at-vote DOOR: a bill with rates, a programme and two hospitals before the Assembly, its document open from that tab.
+var _books_at_vote := ""
 var _books_force := false
 var _books_range := false
 var _books_long := false
@@ -815,6 +819,7 @@ var _fund := false
 ## Screen 6 (the author's direction A): the worst region's sheet open beside the tinted map.
 ## --region-sheet [measure]: the measure the map's chips pick, "jobless" when none follows.
 var _region_sheet := ""
+var _region_sites := false
 ## --lens-building (with --region-sheet unit:<type>): a programme of that type building in the lens's
 ## worst region, so the frame shows the hatch and the opening year (V5.4 A1).
 var _lens_building := false
@@ -1470,6 +1475,8 @@ func _init() -> void:
 			_books_sheet = true
 		elif args[i] == "--books-document":
 			_books_document = true
+		elif args[i] == "--books-at-vote" and i + 1 < args.size():
+			_books_at_vote = args[i + 1]
 		elif args[i] == "--books-force":
 			_books_force = true
 		elif args[i] == "--books-range":
@@ -1642,6 +1649,8 @@ func _init() -> void:
 			_save_load = true
 		elif args[i] == "--region-about":
 			_region_about = true
+		elif args[i] == "--region-sites":
+			_region_sites = true
 		elif args[i] == "--region-sheet":
 			var next := String(args[i + 1]) if i + 1 < args.size() else ""
 			_region_sheet = next if not next.begins_with("--") and next != "" else "jobless"
@@ -2075,6 +2084,10 @@ func _apply_view() -> void:
 		_main._windows.mark_all_dirty()
 	if _fund:
 		_stage_a_fund()
+	if _books_at_vote != "":
+		_stage_the_bill_at_vote()
+	if _region_sites:
+		_stage_the_region_sites()
 	if _region_sheet != "":
 		_stage_the_region_sheet()
 	if _save_load:
@@ -3163,6 +3176,38 @@ func _hover_the_pick(person_id: String) -> void:
 		if node.has_meta("line") and String(node.get_meta("line")) == person_id:
 			panel._show_card(person_id, node)
 			return
+
+
+func _stage_the_bill_at_vote() -> void:
+	var region := String(_main._loader.regions[_main._state.player().id][0].id)
+	FinanceBill.table(_main._state, _main._loader, {"tax_rates_pct": {"vat": 1.0, "corporate": -1.5}, "spending_pct_gdp": {"defence": 0.4},
+		"programmes": {"industry": "industrial_renewal"}, "units": [{"type": "hospital", "op": "build", "rows": [{"region": region, "units": 2}]}]},
+		_books_at_vote == "forced")
+	if _main._state.player().tabled_bill.is_empty():
+		push_error("screenshot: --books-at-vote tabled nothing")
+	_main._windows.mark_all_dirty()
+	if _books_at_vote == "legislature":
+		_main._windows.open("legislature")
+		_main._law_panel.finance_bill_opened.emit()
+	else:
+		_main._windows.open("finances")
+		_main._windows.content("finances").go_requested.emit("legislature")
+
+
+func _stage_the_region_sites() -> void:
+	var ns = _main._state.player()
+	var panel = _main._windows.content("region")
+	var region = _main._loader.regions[ns.id][2]
+	for source in _main._loader.energy_sources.keys().slice(0, 2):
+		ns.plants["%s#1" % source] = {"source_id": source, "region_id": String(region.id), "lon": region.cities[0].lonlat.x, "lat": region.cities[0].lonlat.y}
+	panel.open_region(String(region.id))
+	await create_timer(0.5).timeout
+	var row: Control = panel._body.find_children("Site_*", "Container", true, false)[0]
+	var scroll := row.get_parent() as Control
+	while scroll != null and not scroll is ScrollContainer:
+		scroll = scroll.get_parent() as Control
+	if scroll != null:
+		(scroll as ScrollContainer).ensure_control_visible(row)
 
 
 func _stage_the_region_sheet() -> void:

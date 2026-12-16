@@ -33,6 +33,8 @@ const LIST_MIN := 40.0
 
 ## True once the reader opened the fold; a caller that rebuilds the list hands it on.
 var unfolded := false
+## A bill at vote is read only: its rows have no remove mark, nor the room for one. Set before build().
+var marks := true
 ## Room over the head, set before build(): the document's lists start as low as the vote tile's content.
 var top_inset := 0.0
 var scroll: ScrollContainer
@@ -139,7 +141,7 @@ static func side_text(bn: float) -> String:
 
 ## A row's room right of its money: the remove mark and the gap before it.
 func _mark_room() -> float:
-	return MARK * UiTheme.text_scale() + 8.0
+	return MARK * UiTheme.text_scale() + 8.0 if marks else 0.0
 
 
 func _space(line: Control, wide: float) -> Control:
@@ -227,13 +229,18 @@ func _change(parent: Control, row: Dictionary, gain: float) -> void:
 	money.name = "Money"  # i18n: ok a node name, found by tests
 	for said: Label in [name_label, money]:
 		said.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	# The kit's glyph button at a row's size: the cross stands in the middle of its square, level with the money.
-	var mark := PanelKit.icon_button("close", Strings.t("Take this change out of the draft"))  # i18n: ok a glyph name
-	mark.theme_type_variation = ControlStyle.ROW_ICON
-	mark.custom_minimum_size = Vector2(MARK, MARK) * UiTheme.text_scale()
-	mark.set_meta("drop", id)
-	mark.pressed.connect(func() -> void: drop_pressed.emit(channel, key, mark))
-	line.add_child(mark)
+	if marks:
+		# The kit's glyph button at a row's size: the cross stands in the middle of its square, level with the money.
+		var mark := PanelKit.icon_button("close", Strings.t("Take this change out of the draft"))  # i18n: ok a glyph name
+		mark.theme_type_variation = ControlStyle.ROW_ICON
+		mark.custom_minimum_size = Vector2(MARK, MARK) * UiTheme.text_scale()
+		mark.set_meta("drop", id)
+		mark.pressed.connect(func() -> void: drop_pressed.emit(channel, key, mark))
+		line.add_child(mark)
+	else:
+		line.custom_minimum_size.y = MARK * UiTheme.text_scale()  # the height the mark gave it
+	if row.has("name"):
+		return  # a project has no rate, and its blocs are not read here
 	var second := HFlowContainer.new()
 	second.add_theme_constant_override("h_separation", 10)
 	box.add_child(second)

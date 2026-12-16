@@ -154,12 +154,35 @@ func _process(_delta: float) -> bool:
 		62:
 			_press_open_the_bill_through_main()
 		64:
-			if not _main._windows.is_open("legislature"):
-				_fail("Open the bill, pressed on the Finances tab, did not open the Bills tab")
+			# The mouse play of gate 1: it landed on the Bills tab, on the list's first law and not on the bill.
+			var bill: Control = _main._stack.find_child("SheetAtVote", true, false)
+			if not bill.is_visible_in_tree() or not _main._windows.is_open("finances"):
+				_fail("Open the bill, pressed on the Finances tab, did not open the bill over it")
+			# Escape and Close give the keyboard back to the button that opened the document.
+			var door: Button = _main._windows.content("finances").primary_action()
+			for way in ["Escape", "Close"]:
+				bill.hide()
+				door.grab_focus()
+				door.pressed.emit()
+				if way == "Escape":
+					_main._stack.cancel()
+				else:
+					(bill.find_child("SheetClose", true, false) as Button).pressed.emit()
+				if bill.visible or not _main._windows.is_open("finances") or _main.get_viewport().gui_get_focus_owner() != door:
+					_fail("%s on the bill did not return to the Finances tab's button: %s" % [way, _main.get_viewport().gui_get_focus_owner()])
+			# Withdraw leaves it on a control of the page, never on nothing.
+			door.pressed.emit()
+			(bill.find_child("SheetWithdraw", true, false) as Button).pressed.emit()
+		69:
+			var lit: Control = _main.get_viewport().gui_get_focus_owner()
+			if not _main._state.player().tabled_bill.is_empty() or lit == null or not lit.is_visible_in_tree() or not _main._windows.content("finances").is_ancestor_of(lit):
+				_fail("after Withdraw from the keyboard the focus is on %s" % lit)
+			_main._state.player().tabled_bill = {"law_id": "finance:2026", "vote_year": 2026, "vote_month": 1, "vote_day": 31, "finance": {"tax_rates_pct": {"vat": 1.0}}}
+			_main._windows.mark_all_dirty()
 			# R1, the parent's ruling on #443: the folded line's chevron puts the inbox away, which shows the whole rail.
 			_main._windows.open("finances")
 			_main._hud.inbox.slide_in()
-		67:
+		72:
 			var rail: Control = _main._windows.content("finances").rail()
 			var unfold := rail.find_child("Unfold", true, false) as Button
 			if not rail.is_folded() or unfold == null or not unfold.is_visible_in_tree():
@@ -167,7 +190,7 @@ func _process(_delta: float) -> bool:
 			else:
 				unfold.grab_focus()
 				unfold.pressed.emit()
-		70:
+		75:
 			_check_the_chevron_put_the_inbox_away()
 			_finish()
 	return false

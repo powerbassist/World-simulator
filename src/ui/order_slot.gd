@@ -11,6 +11,8 @@ extends PanelContainer
 
 signal moved(from: int, to: int)
 signal menu_requested(index: int)
+## A left click on a place that opens its bill (`opens`).
+signal opened
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Icon = preload("res://src/ui/icon.gd")
@@ -25,6 +27,11 @@ var index := -1
 ## Where a bill dropped here goes: this place's own index, or the last queued one on a free
 ## place. -1 for the month's slot, which takes no drop (a bill reaches it by the close).
 var drop_to := -1
+## The bill in this place has a document of its own: the pointer says so and a click asks for it.
+var opens := false:
+	set(value):
+		opens = value
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if opens else Control.CURSOR_ARROW
 var _title: Label
 var _date: Label
 var _tag: HBoxContainer
@@ -124,6 +131,9 @@ func _gui_input(event: InputEvent) -> void:
 	var press := event as InputEventMouseButton
 	if press != null and press.pressed and press.button_index == MOUSE_BUTTON_RIGHT and index >= 0:
 		menu_requested.emit(index)
+		accept_event()
+	elif opens and press != null and not press.pressed and press.button_index == MOUSE_BUTTON_LEFT and Rect2(Vector2.ZERO, size).has_point(press.position):
+		opened.emit()
 		accept_event()
 
 

@@ -18,6 +18,7 @@ extends SceneTree
 ##     sheet, on the row's own button.
 
 const BillQueue = preload("res://src/sim/bill_queue.gd")
+const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const BillVerbs = preload("res://src/ui/bill_verbs.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
 const Bills = preload("res://src/sim/bills.gd")
@@ -103,10 +104,104 @@ func _process(_delta: float) -> bool:
 			VerbBlock.light(_tall)
 		31:
 			_check_the_tall_scroll()
-		33:
+			_table_the_finance_bill()
+		34:
+			Click.half(root, _paper().places[0], true)
+		35:
+			Click.half(root, _paper().places[0], false)
+		38:
+			_check_the_slot_opens_the_bill()
+			_press_withdraw()
+		43:
+			if _main.get_viewport().gui_get_focus_owner() != _law_row(_kept_row):
+				_fail("Withdraw took the keyboard off the law it was on: %s" % _main.get_viewport().gui_get_focus_owner())
+			_queue_behind_the_finance_bill()
+		46:
+			_click_a_queued_place("a law queued behind the finance bill")
+			_queue_the_finance_bill()
+		49:
+			_click_a_queued_place("a queued finance bill")
+			_main._windows.open("finances")
+		52:
+			(_main._windows.content("finances").rail().find_child("OpenBill", true, false) as Button).pressed.emit()
+			if not _main._windows.is_open("legislature") or _at_vote().visible:
+				_fail("a queued finance bill's Open the bill did not go to the order paper")
 			_finish()
 			return true
 	return false
+
+
+## The mouse play of gate 1: the order paper named the finance bill and a click on it did nothing.
+func _table_the_finance_bill() -> void:
+	_ns().tabled_bill = {}
+	_ns().bill_queue = []
+	var result: Dictionary = FinanceBill.table(_main._state, _main._loader, {"tax_rates_pct": {"vat": 1.0}})
+	if not result.get("tabled", false):
+		_fail("premise: the finance bill was not tabled: %s" % result)
+	_main._windows.open("legislature")
+	_refresh()
+
+
+func _at_vote() -> Control:
+	return _main._stack.find_child("SheetAtVote", true, false)
+
+
+func _check_the_slot_opens_the_bill() -> void:
+	if not _at_vote().is_visible_in_tree() or not _main._clock.paused:
+		_fail("a click on the order paper's finance bill did not open it with the clock held")
+		return
+	_key(KEY_ESCAPE)
+	if _at_vote().visible or not _main._windows.is_open("legislature"):
+		_fail("Escape on the bill did not return to Parliament")
+	for line in _panel()._laws._rows.get_children():
+		if line.has_meta("pick"):
+			_kept_row = String(line.get_meta("law_id"))
+			break
+	_law_row(_kept_row).grab_focus()
+	_paper().places[0].opened.emit()
+
+
+## QA's R3 and R4 on #606: only the month's slot opens the document. A bill still queued has no vote to show.
+func _queue_behind_the_finance_bill() -> void:
+	FinanceBill.table(_main._state, _main._loader, {"tax_rates_pct": {"vat": 1.0}})
+	_set_queue([_ids[1]])
+
+
+func _queue_the_finance_bill() -> void:
+	_ns().tabled_bill = {}
+	_ns().bill_queue = []
+	Legislature.propose(_main._state, _main._loader, Legislature.open_law(_main._state, _ns(), _main._loader, _ids[0]))
+	BillQueue.add(_main._state, {"finance": {"tax_rates_pct": {"vat": 1.0}}, "force": false})
+	_refresh()
+
+
+func _click_a_queued_place(what: String) -> void:
+	if _paper().places[1].place_name() == "":
+		_fail("premise: no bill in the queue's first place (%s)" % what)
+	for down in [true, false]:
+		Click.half(root, _paper().places[1], down)
+	if _at_vote().visible:
+		_fail("a click on %s opened the bill at vote" % what)
+		_at_vote().hide()
+
+
+## The law the keyboard is on when the bill opens.
+var _kept_row := ""
+
+
+func _law_row(id: String) -> Button:
+	for line in _panel()._laws._rows.get_children():
+		if String(line.get_meta("law_id", "")) == id:
+			return line.get_meta("pick")
+	return null
+
+
+func _press_withdraw() -> void:
+	(_at_vote().find_child("SheetWithdraw", true, false) as Button).pressed.emit()
+	if _at_vote().visible or not _ns().tabled_bill.is_empty():
+		_fail("Withdraw on the bill left it open or at vote: %s" % _ns().tabled_bill)
+	if not _main._windows.is_open("legislature"):
+		_fail("Withdraw left Parliament")
 
 
 ## Pass 2 BLOCKERS 1+2 on #430: a right click lights a row's verbs and scrolls them in, it never focuses one --
