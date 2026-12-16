@@ -14,7 +14,7 @@
     },
     {
       "id": "order_gas_ccgt",
-      "name": "Order a gas station",
+      "name": "Order a gas power station",
       "summary": "Quick, cheap and burns something bought abroad.",
       "preconditions": [{ "field": "deficit_pct_gdp", "op": "<=", "value": 8.0 }],
       "effects": {
@@ -24,7 +24,7 @@
     },
     {
       "id": "order_coal_plant",
-      "name": "Order a coal station",
+      "name": "Order a coal power station",
       "summary": "Cheap power, domestic jobs, and the dirtiest thing on the list.",
       "preconditions": [{ "field": "deficit_pct_gdp", "op": "<=", "value": 8.0 }],
       "effects": {
@@ -64,7 +64,7 @@
     },
     {
       "id": "decommission_plant",
-      "name": "Close a station",
+      "name": "Close a power station",
       "summary": "Stop paying to run it. Whatever it was making, the country now buys.",
       "preconditions": [{ "field": "plant_count", "op": ">=", "value": 1.0 }],
       "effects": {
