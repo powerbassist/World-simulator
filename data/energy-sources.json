@@ -19,7 +19,7 @@
     },
     {
       "id": "gas_ccgt",
-      "name": "Combined-cycle gas station",
+      "name": "Gas power station",
       "branch": "fossil",
       "output_twh": 5.0,
       "build_months": 30,
@@ -31,7 +31,7 @@
     },
     {
       "id": "coal_plant",
-      "name": "Coal-fired station",
+      "name": "Coal power station",
       "branch": "fossil",
       "output_twh": 6.0,
       "build_months": 42,

@@ -180,7 +180,7 @@ func _build_order(ns) -> void:
 	for plant_id in built:
 		pick.add_item(plant_label(ns, plant_id, _loader))
 	var close := Button.new()
-	close.text = tr("Close a station")
+	close.text = tr("Close a power station")
 	close.pressed.connect(func(): _on_decommission(ns, String(built[pick.get_selected_id()])))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
