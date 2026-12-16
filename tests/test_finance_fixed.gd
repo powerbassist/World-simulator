@@ -540,7 +540,8 @@ func _check_enter_lets_go() -> void:
 func _check_a_month_turns_under_a_left_focus() -> void:
 	var autumn := int(_loader.nations["FRA"].finance_autumn_month)
 	var month: int = _state.month
-	for at: Array in [["tax_rates_pct:vat", "_slider"], ["tax_rates_pct:vat", "_box"], ["tax_rates_pct:income", "_brackets"], ["spending_pct_gdp:health", "share"]]:
+	for at: Array in [["tax_rates_pct:vat", "_slider"], ["tax_rates_pct:vat", "_box"], ["tax_rates_pct:vat", "StepUp"],
+			["tax_rates_pct:income", "_brackets"], ["spending_pct_gdp:health", "amount"], ["spending_pct_gdp:health", "from"]]:
 		var place: String = at[1]
 		_state.month = autumn - 1
 		_panel._on_open(at[0])
@@ -553,7 +554,7 @@ func _check_a_month_turns_under_a_left_focus() -> void:
 		_panel.mark_dirty()
 		await _frames(6)
 		var put := _panel._table.find_child("NewTax", true, false) as BaseButton
-		if (place != "share" and _named("AbolishTax") == null) or put == null or put.disabled:
+		if (at[0].begins_with("tax") and _named("AbolishTax") == null) or put == null or put.disabled:
 			_fail("with %s left focused the page stays on September" % place)
 		# Back on the same control: on another one the next arrow or digit would change another figure.
 		if root.gui_get_focus_owner() != _part(place):
@@ -597,11 +598,11 @@ func _check_a_month_turns_under_a_left_focus() -> void:
 	await _frames(4)
 
 
-## The editor's control by its member, or the sectors' share slider under it.
+## The editor's control by its member, else by its node name or the mark it wears.
 func _part(part: String) -> Control:
-	if part != "share":
+	if part.begins_with("_"):
 		return _panel._editor.get(part)
-	return _panel._editor._tile.find_children("*", "HSlider", true, false).filter(func(bar) -> bool: return bar.has_meta(&"amount"))[0]
+	return _panel._editor.find_children("*", "", true, false).filter(func(node) -> bool: return node.name == part or node.has_meta(part))[0]
 
 
 func _type(figure: String) -> void:

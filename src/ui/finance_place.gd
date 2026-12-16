@@ -1,14 +1,18 @@
 extends RefCounted
 
 ## The keyboard's place on the Books across a rebuild: the page is rebuilt under a focus left on a lever or in a field
-## (finances_panel.gd _holding), and the arrows should still find it. A button's focus is not kept: code focus on a
-## verb would make the next Space press it.
+## (finances_panel.gd _holding), and the arrows should still find it. A verb's focus is not kept: code focus on it would
+## make the next Space press it. A rate's steppers and the move's pickers are not verbs, and are.
+
+## The sectors' move: its share and its two pickers, by the meta each wears.
+const MARKS := [&"amount", &"from", &"to"]
+const STEPPERS := [&"StepDown", &"StepUp"]
 
 
 ## null where there is no place to keep; else the row whose own bar it is, or the editor's part by name. The same one is
 ## given back: on another the next arrow or digit would change another figure.
 static func of(ctx: Dictionary, held: Control, editor) -> Variant:
-	if not (held is Slider or held is LineEdit):
+	if held == null:
 		return null
 	var rows: Dictionary = ctx.get("rows", {})
 	for id in rows:
@@ -19,7 +23,12 @@ static func of(ctx: Dictionary, held: Control, editor) -> Variant:
 	for part: String in ["_slider", "_box", "_brackets", "_brackets_box"]:
 		if editor.get(part) == held:
 			return {"part": part, "clicked": held.get_meta(&"clicked", false)}  # Enter still lets a clicked box go
-	return {"part": "share"} if held.has_meta(&"amount") and editor.is_ancestor_of(held) else null
+	if not editor.is_ancestor_of(held):
+		return null
+	for mark in MARKS:
+		if held.has_meta(mark):
+			return {"mark": mark}
+	return {"name": held.name} if held.name in STEPPERS else null
 
 
 ## `place` is of()'s answer. Once the rebuilt page is laid out, and only if nothing took the keyboard meanwhile. The page
@@ -37,12 +46,12 @@ static func find(page: Control, place: Variant) -> void:
 	var to: Control = null
 	if place.has("row"):
 		to = (page._ctx.get("rows", {}) as Dictionary).get(place["row"], {}).get("bar")
+	elif place.has("part") and is_instance_valid(editor):
+		to = editor.get(place["part"])
 	elif is_instance_valid(editor):
-		if place["part"] == "share":
-			var shares: Array = editor.find_children("*", "HSlider", true, false).filter(func(bar) -> bool: return bar.has_meta(&"amount"))
-			to = null if shares.is_empty() else shares[0]
-		else:
-			to = editor.get(place["part"])
+		var same: Array = editor.find_children("*", "", true, false).filter(func(node) -> bool:
+			return node.has_meta(place["mark"]) if place.has("mark") else node.name == place["name"])
+		to = null if same.is_empty() else same[0]
 	if is_instance_valid(to):
 		to.grab_focus()
 		to.set_meta(&"clicked", place.get("clicked", false))
