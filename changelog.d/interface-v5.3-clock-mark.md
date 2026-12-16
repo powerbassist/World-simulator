@@ -1,1 +1,0 @@
-Changed: The clock now says who stopped it and what starts it again, under the date: "Paused by you" with "Space to resume", or "Paused by the game" with what to answer or close first, which you can click to go to it.
