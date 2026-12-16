@@ -10,7 +10,9 @@ const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const FinanceList = preload("res://src/ui/finance_list.gd")
+const FinanceBar = preload("res://src/ui/finance_bar.gd")
 const FinanceLook = preload("res://src/ui/finance_look.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
 const FinanceBooks = preload("res://src/ui/finance_books.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const FinanceAutumn = preload("res://src/ui/finance_autumn.gd")
@@ -34,6 +36,7 @@ func _init() -> void:
 	_loader = DataLoader.new()
 	_loader.load_all()
 	_state = GameState.new_game(_loader, "FRA")
+	HintOnce.config_path = "user://test_finance_list_hints.cfg"  # a drag here marks no real profile
 	_run.call_deferred()
 
 
@@ -56,6 +59,7 @@ func _run() -> void:
 		_check_one_scale("%d wide" % size.x)
 	await _at(Vector2i(1920, 1080))
 	await _check_a_drag()
+	await _check_the_hint()
 	await _check_a_press_picks()
 	await _check_what_is_cut()
 	await _check_the_fold()
@@ -64,6 +68,7 @@ func _run() -> void:
 	for line in _failures:
 		printerr("FAIL: " + line)
 	print("test_finance_list: %s" % ("OK" if _failures.is_empty() else "%d failures" % _failures.size()))
+	DirAccess.remove_absolute(HintOnce.config_path)
 	quit(0 if _failures.is_empty() else 1)
 
 
@@ -192,6 +197,27 @@ func _check_a_drag() -> void:
 	var said: Array = _panel._ctx["heads"].map(func(h) -> String: return h["was"].text)
 	if said[0] != "" or not String(said[1]).begins_with("was "):
 		_fail("with a tax raised the two heads say %s" % [said])
+	_panel._on_discard()
+	await _frames(6)
+
+
+## What a drag does is said on the picked row until the first drag, and on no row after it (hint_once.gd).
+func _check_the_hint() -> void:
+	DirAccess.remove_absolute(HintOnce.config_path)
+	HintOnce.forget()
+	_panel._on_open(VAT)
+	await _rebuild()
+	if _bar(VAT).hint == "" or _bar(HEALTH).hint != "":
+		_fail("before a drag the picked row says '%s', another '%s'" % [_bar(VAT).hint, _bar(HEALTH).hint])
+	_press(_bar(VAT), 0.0)
+	if HintOnce.seen(FinanceBar.HINT):
+		_fail("a press with no travel ended the drag's hint")
+	_press(_bar(VAT), 60.0)
+	if not HintOnce.seen(FinanceBar.HINT):
+		_fail("a drag did not end its hint")
+	await _rebuild()
+	if _bar(VAT).hint != "":
+		_fail("after a drag the row still says '%s'" % _bar(VAT).hint)
 	_panel._on_discard()
 	await _frames(6)
 

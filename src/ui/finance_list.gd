@@ -11,6 +11,7 @@ extends RefCounted
 
 const FinanceBar = preload("res://src/ui/finance_bar.gd")
 const FinanceLook = preload("res://src/ui/finance_look.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const FinanceUnits = preload("res://src/ui/finance_units.gd")
@@ -159,6 +160,8 @@ static func _row(box: Control, spec: Dictionary, ctx: Dictionary) -> Control:
 		bar.lock()
 	bar.clicked.connect(func() -> void: (ctx["on_open"] as Callable).call(id))
 	bar.picked = String(ctx["open"]) == id
+	if bar.picked and bar.can_drag() and not HintOnce.seen(FinanceBar.HINT):
+		bar.hint = Strings.t("Drag to change the rate")
 	var cells := HBoxContainer.new()
 	cells.add_theme_constant_override("separation", 0)
 	cells.mouse_filter = Control.MOUSE_FILTER_IGNORE

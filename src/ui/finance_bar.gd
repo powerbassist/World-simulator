@@ -8,6 +8,7 @@ extends "res://src/ui/finance_lever.gd"
 
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const FinanceLook = preload("res://src/ui/finance_look.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
 
 const GRIP := Vector2(6.0, 6.0)  # its width, and what the row keeps over and under it
 const GROUND := Color(1, 1, 1, 0.022)
@@ -15,6 +16,7 @@ const GROUND_OVER := Color(1, 1, 1, 0.05)
 const OUTLINE := Color(1, 1, 1, 0.55)
 const LEAST := 3.0
 const FADE := 48.0
+const HINT := "finance_drag"  # i18n: ok a hint's key
 
 ## {"k": px for a billion a year}: one dictionary for the list, written when the list is laid out.
 var scale_shared := {"k": 1.0}
@@ -35,6 +37,8 @@ var figures := 0.0
 var change_tip := ""
 var change_from := 0.0
 var change_to := 0.0
+## What a drag does, beside the grip, until the player's first one (hint_once.gd); "" says nothing.
+var hint := ""
 var _over := false
 var _pressed := false
 
@@ -72,7 +76,11 @@ func is_cut() -> bool:
 ## The first press picks the row and moves nothing; a picked row's press is the slider's own.
 func _gui_input(event: InputEvent) -> void:
 	if picked and can_drag():
+		var before := value
 		super(event)
+		if event is InputEventMouseMotion and value != before:
+			HintOnce.mark(HINT)
+			hint = ""
 		return
 	var button := event as InputEventMouseButton
 	if button != null and button.button_index == MOUSE_BUTTON_LEFT:
@@ -123,13 +131,36 @@ func _draw() -> void:
 		var grip := Rect2(clampf(at - GRIP.x * 0.5 - 1.0, 0.0, size.x - GRIP.x), GRIP.y, GRIP.x, size.y - 2.0 * GRIP.y)
 		_rounded(grip.grow(4.0), Color(0, 0, 0, 0.35), 5)
 		_rounded(grip, UiTheme.TEXT, 3)
+		_say(grip.end.x)
+
+
+## The hint, after the grip and the row's words; left out where it would reach the figures.
+func _say(from: float) -> void:
+	if hint == "":
+		return
+	for word in words:
+		from = maxf(from, _span(word).y)
+	from += 2.0 * FinanceLook.PAD
+	# The face and size of the row's last word: a slider asking the theme for the caption's gets the engine's own face.
+	var like: Control = words[-1]
+	var font := like.get_theme_font("font")
+	var tall := like.get_theme_font_size("font_size")
+	if from + font.get_string_size(hint, HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x <= size.x - figures:
+		var base := (size.y + font.get_ascent(tall) - font.get_descent(tall)) * 0.5
+		draw_string(font, Vector2(from, base), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, get_theme_color("font_color", UiTheme.CAPTION))
+
+
+## Where a word's text starts and ends in the row.
+func _span(word: Control) -> Vector2:
+	var from := word.global_position.x - global_position.x
+	var wide := word.get_theme_font("font").get_string_size(String(word.get("text")), HORIZONTAL_ALIGNMENT_LEFT, -1, word.get_theme_font_size("font_size")).x
+	return Vector2(from, from + minf(wide, word.size.x))
 
 
 func _under_a_word(x: float) -> bool:
 	for word: Control in words:
-		var from := word.global_position.x - global_position.x
-		var wide := word.get_theme_font("font").get_string_size(String(word.get("text")), HORIZONTAL_ALIGNMENT_LEFT, -1, word.get_theme_font_size("font_size")).x
-		if x > from - 3.0 and x < from + minf(wide, word.size.x) + 3.0:
+		var span := _span(word)
+		if x > span.x - 3.0 and x < span.y + 3.0:
 			return true
 	return false
 
