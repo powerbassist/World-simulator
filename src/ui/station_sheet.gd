@@ -85,7 +85,7 @@ static func connection_words(multiplier: float) -> String:
 ## The local price, in whole approval points off each bloc the order names (the sim's charge is a bloc offset).
 static func opposition_words(points: float, order) -> String:
 	var approval := roundi(points * OpinionK.APPROVAL_SPAN)
-	if approval == 0:
+	if approval <= 0:
 		return Strings.t("Little local opposition.")
 	var blocs := PackedStringArray()
 	for bloc in order.effects.get("bloc_offset", {}):

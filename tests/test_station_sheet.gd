@@ -505,3 +505,5 @@ func _check_the_opposition_words() -> void:
 	_check(said == "Against it locally: Business, Students (\u221214 approval in each group).", "0.35 of offset reads as '%s'" % said)
 	var little := StationSheet.opposition_words(0.01, order)
 	_check(little == "Little local opposition.", "under half a point reads as '%s'" % little)
+	var welcome := StationSheet.opposition_words(-0.35, order)
+	_check(welcome == "Little local opposition.", "a negative price reads as opposition: '%s'" % welcome)
