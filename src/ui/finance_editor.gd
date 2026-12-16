@@ -435,7 +435,7 @@ func _sync() -> void:
 		return
 	# A kind put in force is priced as a bill of its one row: Budget.preview refuses a rate on a kind not in force.
 	var gain: float = _price.bill_balance_bn({FinanceBill.CREATE: {key: value}}) if born else _price.balance_bn(own)
-	_effect.text = (Strings.t("%s a year") if in_sheet() else Strings.t("Balance: %s a year.")) % EffectsStrip.sum_text(gain).replace("-", "\u2212")
+	_effect.text = (Strings.t("%s a year") if in_sheet() else Strings.t("Balance: %s a year.")) % EffectsStrip.sum_text(gain)
 	_effect.theme_type_variation = ControlStyle.DRAFTED if in_sheet() else EffectsStrip.cell_variation(EffectsStrip.money_tone(gain))
 
 

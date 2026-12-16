@@ -3,6 +3,7 @@ extends SceneTree
 ## V5.4 build model step 4: "Build here" for hospitals and schools opens the build sheet with
 ## the map free, and tables in the finance bill what the register would. Driven a frame at a time.
 
+const DateText = preload("res://src/ui/date_text.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const MapRegions = preload("res://src/ui/map_regions.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
@@ -258,7 +259,12 @@ func _process(_delta: float) -> bool:
 			_mode.open_units(_type_held(), _home)
 			_step(1)
 			_step(1)
+			var ordered: int = _mode.count
 			_order_button().pressed.emit()
+			var divides := "it divides on %s." % DateText.day_long(int(ns_kept.tabled_bill["vote_day"]), int(ns_kept.tabled_bill["vote_month"]))
+			var cards: Array = _main._hud.inbox._notes.values().map(func(c): return String(c["body"]))
+			_check(cards.any(func(b: String) -> bool: return b.begins_with("%d units of " % ordered) and b.ends_with(divides)),
+				"the sheet closed without a word on what went into the bill: %s" % [cards])
 			var rows: Array = ns_kept.tabled_bill["finance"][FinanceRows.UNITS]
 			_check(rows.size() == 1 and rows[0]["rows"] == [{"region": _home, "units": 5}] and not _mode.is_open(),
 				"a second order adds to the held row: %s" % [rows.map(func(r): return r["rows"])])

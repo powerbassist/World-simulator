@@ -161,8 +161,8 @@ func _check_no_unit_by_hand() -> void:
 
 ## A level in a table: whole billions from ten, one decimal under, then the smaller units; a minus kept, no "+".
 func _check_a_level() -> void:
-	for pair in [[1284.4, "1284 bn €"], [10.0, "10 bn €"], [-12.6, "-13 bn €"], [9.4, "9.4 bn €"], [-0.4, "-0.4 bn €"],
-			[0.04, "40 m €"], [0.0019, "1.9 m €"], [-0.004, "-4.0 m €"], [-0.00005, "-50 k €"], [0.0000004, "400 €"], [0.0, "0.0 bn €"],
+	for pair in [[1284.4, "1284 bn €"], [10.0, "10 bn €"], [-12.6, "\u221213 bn €"], [9.4, "9.4 bn €"], [-0.4, "\u22120.4 bn €"],
+			[0.04, "40 m €"], [0.0019, "1.9 m €"], [-0.004, "\u22124.0 m €"], [-0.00005, "\u221250 k €"], [0.0000004, "400 €"], [0.0, "0.0 bn €"],
 			# Neither tier ever prints "10.0".
 			[0.00994, "9.9 m €"], [0.00995, "10 m €"], [0.00996, "10 m €"], [9.94, "9.9 bn €"], [9.96, "10 bn €"]]:
 		var got := EffectsStrip.level_text(float(pair[0]))
@@ -223,7 +223,7 @@ func _check_small_parts_of_the_books() -> void:
 	FinanceOfWhich.build(box, [{"part": "tariffs", "bn": 0.04}, {"part": "plant rescues", "bn": 0.0000004},
 		{"part": "the Union", "bn": -14.52}])
 	var words := _words_of(box)
-	for figure in ["+40 m €", "+400 €", "-14.5 bn €"]:
+	for figure in ["+40 m €", "+400 €", "\u221214.5 bn €"]:
 		if not words.contains(_nb(figure)):
 			_fail("the books' parts do not read '%s': %s" % [figure, words])
 	box.free()
@@ -241,14 +241,14 @@ func _check_a_party_with_nothing() -> void:
 	if words.contains("0.0\u00a0bn") or not words.contains(_nb("| 0 m € |")):
 		_fail("an empty chest reads: %s" % words)
 	box.free()
-	if EffectsStrip.millions_text(-0.0019) != _nb("-1.9 m €") or EffectsStrip.millions_text(1e-12) != _nb("0 m €"):
+	if EffectsStrip.millions_text(-0.0019) != _nb("\u22121.9 m €") or EffectsStrip.millions_text(1e-12) != _nb("0 m €"):
 		_fail("millions_text reads '%s' and '%s'" % [EffectsStrip.millions_text(-0.0019), EffectsStrip.millions_text(1e-12)])
 
 
 ## A range with an end at nothing says "up to": never "0.0 bn to 40 m".
 func _check_a_price_range_from_nothing() -> void:
 	for case in [[0.0, 0.04, "Costs the treasury up to 40 m €."], [0.02, 0.04, "Costs the treasury 20 to 40 m €."],
-			[-1.0, 2.0, "Costs the treasury -1.0 to 2.0 bn €."], [-0.04, 0.0, "Raises up to 40 m € for the treasury."],
+			[-1.0, 2.0, "Costs the treasury \u22121.0 to 2.0 bn €."], [-0.04, 0.0, "Raises up to 40 m € for the treasury."],
 			[-0.04, -0.02, "Raises 20 to 40 m € for the treasury."]]:
 		var said := CompanyVerb.treasury_range(float(case[0]), float(case[1]))
 		if said != _nb(String(case[2])):
@@ -273,11 +273,11 @@ func _check_range_labels_stay_inside() -> void:
 ## One unit for both ends, the one the larger end needs; an end that is nothing in it reads "up to".
 func _check_a_range_takes_one_unit() -> void:
 	# lo, hi, places, signed, the words
-	for case in [[0.099, 0.13, 2, false, "0.10 to 0.13 bn €"], [-0.5, -0.04, 1, true, "-0.50 to -0.04 bn €"],
-			[-0.03, -0.02, 1, true, "-30 to -20 m €"], [-0.03, -0.0300001, 1, true, "-30 m €"],
-			[-2.0, -1.0, 1, true, "-2.0 to -1.0 bn €"], [-4.12, -4.08, 1, true, "-4.1 bn €"],
-			[0.0, 0.04, 1, false, "up to 40 m €"], [-0.04, 0.0, 1, true, "0 to -40 m €"],
-			[0.0, 0.04, 1, true, "0 to +40 m €"], [-0.04, 0.0, 1, false, "0 to -40 m €"], [0.0, -2.0, 1, true, "0 to -2.0 bn €"],
+	for case in [[0.099, 0.13, 2, false, "0.10 to 0.13 bn €"], [-0.5, -0.04, 1, true, "\u22120.50 to \u22120.04 bn €"],
+			[-0.03, -0.02, 1, true, "\u221230 to \u221220 m €"], [-0.03, -0.0300001, 1, true, "\u221230 m €"],
+			[-2.0, -1.0, 1, true, "\u22122.0 to \u22121.0 bn €"], [-4.12, -4.08, 1, true, "\u22124.1 bn €"],
+			[0.0, 0.04, 1, false, "up to 40 m €"], [-0.04, 0.0, 1, true, "0 to \u221240 m €"],
+			[0.0, 0.04, 1, true, "0 to +40 m €"], [-0.04, 0.0, 1, false, "0 to \u221240 m €"], [0.0, -2.0, 1, true, "0 to \u22122.0 bn €"],
 			[0.004, 2.0, 1, false, "up to 2.0 bn €"], [0.0004, 0.02, 1, false, "0.4 to 20.0 m €"],
 			[0.0, 0.0, 1, true, "0.0 bn €"], [0.1004, 0.099, 2, false, "0.10 bn €"]]:
 		var got := EffectsStrip.range_text(float(case[0]), float(case[1]), int(case[2]), bool(case[3]))

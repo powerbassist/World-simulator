@@ -356,7 +356,7 @@ func _price(dns, sectors: Array, strip, move: Button, refusal: Label) -> void:
 static func _percent(change: float) -> String:
 	if absf(change) < 0.005:
 		return "0"
-	return Num.fs(change, 1 if absf(change) >= 0.095 else 2).replace("-", "\u2212")
+	return Num.fs(change, 1 if absf(change) >= 0.095 else 2)
 
 
 ## A quantity as the tile prints it: two decimals under ten (5.34 beds), one at or above (100.9, an index), so the figure

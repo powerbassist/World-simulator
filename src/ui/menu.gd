@@ -207,6 +207,7 @@ func _add_entry(column: VBoxContainer, text: String, action: Callable) -> Button
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(260, 34)
+	button.theme_type_variation = UiTheme.MENU_ENTRY
 	button.pressed.connect(action)
 	column.add_child(button)
 	return button

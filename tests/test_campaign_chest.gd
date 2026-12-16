@@ -66,6 +66,12 @@ func _process(_delta: float) -> bool:
 			_check_payable()
 			_check_spent_offer()
 			_check_stopped_note()
+			_panel._site_region = ""
+			_panel.mark_dirty()
+		12:
+			_check_the_unpicked_site()
+		15:
+			_check_the_picked_site()
 			return _finish()
 	return false
 
@@ -133,7 +139,7 @@ func _check_unpayable() -> void:
 		var price := Campaign.price_eur_m(_ns, _main._loader, String(pair[1].effects["campaign"]["effort_id"]))
 		if not button.disabled:
 			_fail("'%s' is enabled with an empty chest" % button.text)
-		if not button.tooltip_text.begins_with("The party cannot pay for it: it costs %s a month, and the party has -1.0\u00a0m\u00a0€" % EffectsStrip.size_text(price / 1000.0)):
+		if not button.tooltip_text.begins_with("The party cannot pay for it: it costs %s a month, and the party has \u22121.0\u00a0m\u00a0€" % EffectsStrip.size_text(price / 1000.0)):
 			_fail("'%s' does not say why, with its price: '%s'" % [button.text, button.tooltip_text])
 
 
@@ -232,6 +238,30 @@ func _texts(node: Node) -> String:
 	for child in node.get_children():
 		out += _texts(child)
 	return out
+
+
+## No region yet: the box says what to do with it, and a pick still lands on the region it names.
+func _check_the_unpicked_site() -> void:
+	var picker := _site_picker()
+	if picker == null:
+		_fail("no site picker")
+		return
+	if picker.selected != -1 or picker.text != "Choose a region":
+		_fail("the unpicked picker reads '%s' at %d" % [picker.text, picker.selected])
+	picker.select(1)
+	picker.item_selected.emit(1)
+
+
+func _check_the_picked_site() -> void:
+	var picker := _site_picker()
+	var want := String(_main._loader.regions[_ns.id][1].id)
+	if _panel._site_region != want or picker == null or picker.selected != 1 or picker.text == "Choose a region":
+		_fail("the second item did not pick %s: '%s', %s" % [want, _panel._site_region, picker.text if picker != null else "gone"])
+
+
+func _site_picker() -> OptionButton:
+	var found: Array = _panel.find_children("*", "OptionButton", true, false)
+	return found[0] if not found.is_empty() else null
 
 
 func _fail(message: String) -> void:

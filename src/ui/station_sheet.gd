@@ -8,6 +8,7 @@ const Strings = preload("res://src/ui/strings.gd")
 const Labels = preload("res://src/ui/labels.gd")
 const Num = preload("res://src/ui/num.gd")
 const StationTint = preload("res://src/ui/station_tint.gd")
+const OpinionK = preload("res://src/sim/opinion_constants.gd")
 const HintOnce = preload("res://src/ui/hint_once.gd")
 
 ## The orders on offer, the one picked and its energy source; station_mode.gd sets them.
@@ -81,11 +82,12 @@ static func connection_words(multiplier: float) -> String:
 	return Strings.t("Grid connection: %s%% on the build cost.") % StationTint.signed(multiplier)
 
 
-## The local price, in the points the sim charges each bloc the order names.
+## The local price, in whole approval points off each bloc the order names (the sim's charge is a bloc offset).
 static func opposition_words(points: float, order) -> String:
-	if points < 0.005:
+	var approval := roundi(points * OpinionK.APPROVAL_SPAN)
+	if approval <= 0:
 		return Strings.t("Little local opposition.")
 	var blocs := PackedStringArray()
 	for bloc in order.effects.get("bloc_offset", {}):
 		blocs.append(Labels.bloc(String(bloc)))
-	return Strings.t("Local opposition: %s on the approval price of %s.") % [Num.fs(-points, 2).replace("-", StationTint.MINUS), ", ".join(blocs)]
+	return Strings.t("Against it locally: %s (%s approval in each group).") % [", ".join(blocs), Num.f(-approval, 0)]

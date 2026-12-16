@@ -70,6 +70,15 @@ static func tabs(domain_id: String, registered: Array) -> Array:
 	return out
 
 
+## The tab the sidebar's entry opens: the domain's first, except that Diplomacy's badge counts a vote
+## that is answered on Organisations. `waiting` is Pending.window_ids.
+static func landing(domain_id: String, registered: Array, waiting: Array) -> String:
+	var own := tabs(domain_id, registered)
+	if domain_id == "diplomacy" and waiting.has("orgs") and own.has("orgs"):
+		return "orgs"
+	return String(own[0])
+
+
 ## The English msgid of a domain's title, or "" for an unknown id.
 static func title(domain_id: String) -> String:
 	for row in TABLE:

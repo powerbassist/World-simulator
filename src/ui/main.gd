@@ -727,7 +727,7 @@ func _build_sidebar() -> void:
 			_station.close()  # one waiting behind a tab: the Inbox takes its place back
 			_hud.inbox.toggle_slide()
 		else:
-			_windows.open(String(Domains.tabs(domain_id, _windows.panel_ids())[0]))
+			_windows.open(Domains.landing(domain_id, _windows.panel_ids(), SectorsShell.Pending.window_ids(_state, _loader, _messages)))
 	)
 
 

@@ -272,7 +272,7 @@ static func effect_lines(effects: Dictionary, nation, include_bloc := false, loa
 		for bloc in effects.get("bloc_offset", {}):
 			var v := float(effects["bloc_offset"][bloc])
 			if v != 0.0:
-				out.append(Strings.t("Moves the %s bloc's approval price by %s.") % [
+				out.append(Strings.t("Support from %s: %s.") % [
 					Labels.bloc(String(bloc)), Num.fs(v, 2)])
 	return out
 

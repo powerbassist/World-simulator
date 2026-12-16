@@ -17,6 +17,7 @@ extends SceneTree
 ##   - the Overview printed "-0.00" in red: a service delivery that rounds to
 ##     nothing is not a line.
 
+const Num = preload("res://src/ui/num.gd")
 const LawVerdict = preload("res://src/ui/law_verdict.gd")
 const StripReadings = preload("res://src/ui/strip_readings.gd")
 const GlossaryLive = preload("res://src/ui/glossary_live.gd")
@@ -109,7 +110,7 @@ func _check_no_signed_zero_service() -> void:
 	_main._windows.open("overview")
 	panel.mark_dirty()
 	panel._process(0.0)
-	if _text_of(panel).contains("-0.00"):
+	if _text_of(panel).replace(Num.MINUS, "-").contains("-0.00"):
 		_fail("the Presidency page prints a signed zero: a delivery that rounds to nothing")
 	ns.service_quality[key] = float(ns.start_service_quality.get(key, 0.0))
 	_main._windows.close_all()

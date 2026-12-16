@@ -203,6 +203,8 @@ const PICKED_ROW := "PickedRow"           # i18n: ok
 ## A picked name on a ground of its own (a picked Bills row): no ground of its own while ON, so the
 ## row's ground is the one; hover and focus stay (Design's T1 on #451).
 const PICKED_NAME := "PickedName"         # i18n: ok
+## A main-menu entry: it stands on the map, so its disabled look is opaque (the place names showed through).
+const MENU_ENTRY := "MenuEntry"           # i18n: ok
 const SIDEBAR_ROW := "SidebarRow"         ## a domain's row in the sidebar pane (G3 spec section 2)
 const CHIEF_MARK := "ChiefMark"           ## the chief's mark beside it (G1): a raised plate, no tone of its own
 ## V5.3 c' (the bureau audit's items 1, 2, 5; control_style.gd says why each looks as it does).
@@ -573,15 +575,16 @@ static func _buttons(theme: Theme) -> void:
 		theme.set_stylebox("hover_pressed", type, _button_box(CONTROL_PRESSED))
 		theme.set_stylebox("focus", type, _ring())
 		theme.set_stylebox("disabled", type, _button_box(Color(0, 0, 0, 0), LINE_STRONG))
-		for state in ["font_hover_color", "font_focus_color"]:
-			theme.set_color(state, type, TEXT)
-		for state in ["font_pressed_color", "font_hover_pressed_color"]:
+		for state in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]:
 			theme.set_color(state, type, TEXT)
 		theme.set_color("font_disabled_color", type, TEXT_OFF)
 		if label != null:
 			theme.set_font("font", type, label)
 
 	# PICKED and PICKED_ROW, the toggles: control_style.gd.
+
+	theme.set_type_variation(MENU_ENTRY, "Button")  # i18n: ok
+	theme.set_stylebox("disabled", MENU_ENTRY, _button_box(SHEET, LINE_STRONG))
 
 	# A cluster is an icon with a name under it, not a slab. Flat until it is the open
 	# one, where the accent fills the bar under it -- "one accent says where you are".
@@ -607,9 +610,8 @@ static func _buttons(theme: Theme) -> void:
 	theme.set_stylebox("hover_pressed", SUBROW_BUTTON, _button_box(CONTROL_HOVER, _accent))
 	theme.set_stylebox("focus", SUBROW_BUTTON, _ring())
 	theme.set_color("font_color", SUBROW_BUTTON, TEXT_DIM)
-	theme.set_color("font_hover_color", SUBROW_BUTTON, TEXT)
-	theme.set_color("font_pressed_color", SUBROW_BUTTON, TEXT)
-	theme.set_color("font_hover_pressed_color", SUBROW_BUTTON, TEXT)
+	for state in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		theme.set_color(state, SUBROW_BUTTON, TEXT)
 	# A refused answer on a card (a spent call, a Book with every day taken): the outline of
 	# every disabled control and the text off, so it is not told from a live one by the hover
 	# alone (QA's pre-gate B RECORD 8; pass 2: TEXT_OFF alone was 1.55:1 from TEXT_DIM).

@@ -124,7 +124,7 @@ static func _budget(ns, loader, result: Dictionary, out: Array) -> void:
 			continue
 		# In the tax's own unit and decimals, as the bill's rail writes it; a percent's move is points.
 		var unit := String(ns.tax_library[tax]["unit"])
-		var figure := ("+" if d > 0.0 else "-") + LedgerBox.text(absf(d), TaxLibrary.step_decimals(ns, String(tax)))
+		var figure := ("+" if d > 0.0 else "\u2212") + LedgerBox.text(absf(d), TaxLibrary.step_decimals(ns, String(tax)))
 		var move := FinanceUnits.rate(figure, "pt" if unit == "%" else unit)
 		changes.append([absf(d), "%s %s" % [Strings.row_name("taxes", ns.tax_library[tax]), move]])
 	changes.sort_custom(func(a, b) -> bool: return a[0] > b[0])

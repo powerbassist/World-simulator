@@ -12,6 +12,7 @@ extends SceneTree
 ## (the palette's slots, the tail folded into "Others"), and a hover that names
 ## what is under the pointer.
 
+const SettingsPanel = preload("res://src/ui/settings_panel.gd")
 const ChartKit = preload("res://src/ui/chart_kit.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
 const ChartLine = preload("res://src/ui/chart_line.gd")
@@ -360,12 +361,12 @@ func _check_waterfall() -> void:
 		_fail("Germany's yellow keeps amber, or violet does not take its place: %s" % [germany])
 	if ChartStyle.series_for(Color("#20b070"))[2] != ChartStyle.CATEGORICAL[5]:
 		_fail("a green accent's order does not put violet third")
-	if chart.figure(1) != "+43.6" or chart.figure(2) != "-14.6" or chart.figure(0) != "147":
+	if chart.figure(1) != "+43.6" or chart.figure(2) != "\u221214.6" or chart.figure(0) != "147":
 		_fail("the waterfall's figures are %s, %s, %s" % [chart.figure(0), chart.figure(1), chart.figure(2)])
 	# A total may carry the caller's own words; a step that rounds to nothing is never "-0.0"; zero is a line.
 	var fall := ChartWaterfall.new()
 	fall.setup({"label": "a", "value": -3.0, "figure": "3 bn"}, [{"label": "b", "value": -0.01}], {"label": "c", "value": -3.01})
-	if fall.figure(0) != "3 bn" or fall.figure(1) != "0.0" or fall.figure(2) != "-3":
+	if fall.figure(0) != "3 bn" or fall.figure(1) != "0.0" or fall.figure(2) != "\u22123":
 		_fail("the waterfall's own figures are %s, %s, %s" % [fall.figure(0), fall.figure(1), fall.figure(2)])
 	if fall.zero_rect().size != Vector2(1.0, fall.row_height() * 3):
 		_fail("the zero line is %s" % fall.zero_rect())
@@ -386,14 +387,28 @@ func _check_waterfall() -> void:
 	var units := ChartWaterfall.new()
 	units.setup({"label": "a", "value": -147.0}, [{"label": "b", "value": -143.6}, {"label": "c", "value": 0.023}],
 		{"label": "d", "value": -290.6}, {"step_text": EffectsStrip.sum_text})
-	if units.figure(1) != "-143.6\u00a0bn\u00a0€" or units.figure(2) != "+23\u00a0m\u00a0€":
+	if units.figure(1) != "\u2212143.6\u00a0bn\u00a0€" or units.figure(2) != "+23\u00a0m\u00a0€":
 		_fail("the waterfall's steps read %s and %s, want their units" % [units.figure(1), units.figure(2)])
 	units.free()
 	var size := roundi(UiTheme.SIZE_SMALL * UiTheme.text_scale())
-	for longest in ["-888.8\u00a0bn\u00a0€", "+888\u00a0m\u00a0€", "+888\u00a0k\u00a0€"]:
+	for longest in ["\u2212888.8\u00a0bn\u00a0€", "+888\u00a0m\u00a0€", "+888\u00a0k\u00a0€"]:
 		var wide := 6.0 + font.get_string_size(longest, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		if wide > ChartWaterfall.FIGURE_W * UiTheme.text_scale():
 			_fail("'%s' needs %s px, the figure column is %s" % [longest, wide, ChartWaterfall.FIGURE_W * UiTheme.text_scale()])
+	# At every text size Settings offers, the column the chart reserves holds the longest figure after its bar.
+	var was := UiTheme.text_scale()
+	for scale in SettingsPanel.TEXT_SCALES:
+		UiTheme.set_text_scale(scale)
+		var tall := ChartWaterfall.new()
+		_box.add_child(tall)
+		tall.setup({"label": "a", "value": 0.0}, [{"label": "b", "value": -888.8}], {"label": "c", "value": -888.8}, {"step_text": EffectsStrip.sum_text})
+		tall.call("_measure")
+		var drawn := font.get_string_size(tall.figure(1), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(UiTheme.SIZE_SMALL * scale)).x
+		if float(tall.get("_reserve")) < 6.0 + drawn:
+			_fail("at text %s '%s' needs %s px, %s reserved" % [scale, tall.figure(1), 6.0 + drawn, tall.get("_reserve")])
+		print("waterfall figure column at text %s: %s px for '%s' (%s px drawn)" % [scale, tall.get("_reserve"), tall.figure(1), drawn])
+		tall.free()
+	UiTheme.set_text_scale(was)
 
 
 ## The author's rule (2026-11-28): two or more steps under the caller's fold_under are ONE step, their sum, which a
@@ -423,7 +438,7 @@ func _check_small_steps_fold() -> void:
 		_fail("the fold reads %s and the next step starts at %s, want its sum" % [chart.figure(2), chart.bar_rect(3).end.x])
 	fold.pressed.emit()
 	_expect_rows(chart, "unfolded", ["Today", "A", "▾ 3 small changes", "B", "C", "E", "D", "With the bill"])
-	if [chart.figure(2), chart.figure(3), chart.figure(4), chart.figure(5)] != ["+8.4\u00a0m\u00a0€", "+12\u00a0m\u00a0€", "-4.0\u00a0m\u00a0€", "+400\u00a0k\u00a0€"]:
+	if [chart.figure(2), chart.figure(3), chart.figure(4), chart.figure(5)] != ["+8.4\u00a0m\u00a0€", "+12\u00a0m\u00a0€", "\u22124.0\u00a0m\u00a0€", "+400\u00a0k\u00a0€"]:
 		_fail("unfolded, the figures read %s %s %s %s" % [chart.figure(2), chart.figure(3), chart.figure(4), chart.figure(5)])
 	# Under their fold, each walks from where the fold starts; the step after them starts where the fold ends.
 	if absf(chart.bar_rect(3).position.x - chart.x_of(190.6)) > 0.5 or absf(chart.bar_rect(6).end.x - chart.x_of(190.6084)) > 0.5:

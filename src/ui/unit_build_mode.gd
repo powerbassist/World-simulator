@@ -11,6 +11,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Num = preload("res://src/ui/num.gd")
 const RegisterPanel = preload("res://src/ui/register_panel.gd")
 const DoorRefusal = preload("res://src/ui/door_refusal.gd")
+const FinanceAdded = preload("res://src/ui/finance_added.gd")
 const Units = preload("res://src/sim/units.gd")
 const UnitPrice = preload("res://src/sim/unit_price.gd")
 const UK = preload("res://src/sim/units_constants.gd")
@@ -96,6 +97,7 @@ func order() -> void:
 		sheet.refusal = DoorRefusal.text(_main._state, _main._loader, answer)
 		sheet.refresh()
 		return
+	FinanceAdded.tell(_main, _programme())
 	close()
 	_main._windows.mark_all_dirty()
 

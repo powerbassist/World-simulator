@@ -9,6 +9,7 @@ extends SceneTree
 ##     folded to "End the audience", and what they owe in the Diary's list;
 ##   - Refuse is the decline priced once.
 
+const Num = preload("res://src/ui/num.gd")
 const Audiences = preload("res://src/sim/audiences.gd")
 const AudienceDriver = preload("res://src/ui/audience_driver.gd")
 const Bills = preload("res://src/sim/bills.gd")
@@ -258,7 +259,7 @@ func _check_a_firm_card() -> void:
 	if not String(card["bargain"]).contains(ClosureCard.money(buyer)[0]):
 		_fail("a firm's Bargain does not say what the buyer costs: '%s'" % card["bargain"])
 	for key in ["grant_cost", "bargain"]:
-		if String(card[key]).contains("-1") or String(card[key]).contains(tr("Your word")):
+		if String(card[key]).replace(Num.MINUS, "-").contains("-1") or String(card[key]).contains(tr("Your word")):
 			_fail("a firm's card reads as a dated word: '%s'" % card[key])
 
 

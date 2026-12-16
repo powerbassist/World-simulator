@@ -525,6 +525,15 @@ func _check_sidebar_routes_to_every_domain() -> void:
 	if _main._hud.inbox.visible:
 		_fail("the Inbox entry did not slide the inbox back")
 	_main._windows.close_all()
+	# A council vote waits: Diplomacy's badge counts it, so the entry opens the tab that answers it.
+	var held: Dictionary = _main._state.orgs["eu"].duplicate(true)
+	_main._state.orgs["eu"]["pending"] = {"proposal_id": "recovery_facility", "name": "x", "summary": "",
+		"months_left": 2, "player_vote": "abstain", "sponsor": "DEU", "opened_year": _main._state.year, "opened_month": _main._state.month}
+	sidebar.navigate.emit("diplomacy")
+	if not _main._windows.is_open("orgs"):
+		_fail("a waiting vote did not take Diplomacy to Organisations: %s" % str(_main._windows.open_ids()))
+	_main._state.orgs["eu"] = held
+	_main._windows.close_all()
 
 
 ## The author, 2026-11-29 (the #477 page): the "DOMAINS" label goes, a thin line

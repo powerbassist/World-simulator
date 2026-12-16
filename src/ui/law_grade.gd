@@ -4,7 +4,7 @@ extends RefCounted
 ## "forty lycees and four hundred must not divide alike". A row with a size (Law.magnitude)
 ## opens with a chip per grade and the picked one's strip: what it books a year, who it moves,
 ## and what the size does to the division against the bill at its own size. A row with no size
-## shows nothing.
+## says its money alone: no chip, and no bloc line, since the page charts the blocs.
 ##
 ## THE ROW GOES TO THE SIM, NEVER THE GRADED COPY. Legislature.propose takes the row and the
 ## scale and grades once, and Division.divide re-grades from the row at the tabled scale. The
@@ -58,12 +58,18 @@ static func pick(list, law, step: float) -> void:
 			chip.grab_focus()
 
 
-## The chips and the strip, for an open bill with a size; a tabled one says its size.
+## The chips and the strip, for an open bill with a size; a tabled one says its size. Either way the
+## money is said, where the bill moves any.
 static func build(list, box: Control, ns, law) -> void:
+	var tabled := String(ns.tabled_bill.get("law_id", "")) == String(law.id)
 	if law.magnitude.is_empty():
+		if tabled or list.why(law) == "":
+			_money_alone(list, box, law)
 		return
-	if String(ns.tabled_bill.get("law_id", "")) == String(law.id):
-		PanelKit.line(box, Strings.t("Before the Assembly at %s.") % size_text(law, float(ns.tabled_bill.get("scale", 1.0))), PanelKit.Tone.PLAIN)
+	if tabled:
+		var scale := float(ns.tabled_bill.get("scale", 1.0))
+		PanelKit.line(box, Strings.t("Before the Assembly at %s.") % size_text(law, scale), PanelKit.Tone.PLAIN)
+		_money_alone(list, box, LawMagnitude.scaled(law, scale))
 		return
 	var picked: float = list.grade(law)
 	var row := PanelKit.buttons(box)
@@ -86,6 +92,17 @@ static func build(list, box: Control, ns, law) -> void:
 	var bn := money_bn(list._panel._state, list._panel._loader, bill)
 	strip.show_lines(Strings.t("Balance a year, if it passes"), EffectsStrip.sum_text(bn), bn,
 		EffectsStrip.who_text(bill.effects.get("bloc_offset", {})), _against_own_size(list, ns, law, bill, picked))
+
+
+## The strip with the money line only. A bill that moves no money has none: "0 bn" is not a price.
+static func _money_alone(list, box: Control, bill) -> void:
+	var bn := money_bn(list._panel._state, list._panel._loader, bill)
+	if absf(bn) < EffectsStrip.SUM_ZERO_BN:
+		return
+	var strip := EffectsStrip.new()
+	strip.set_meta(STRIP_META, true)
+	box.add_child(strip)
+	strip.show_lines(Strings.t("Balance a year, if it passes"), EffectsStrip.sum_text(bn), bn)
 
 
 ## What the bill books a year at this grade, on a copy: the applier's own road, so the strip

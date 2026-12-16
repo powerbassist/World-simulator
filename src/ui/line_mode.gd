@@ -12,6 +12,7 @@ const LineSheet = preload("res://src/ui/line_sheet.gd")
 const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const ConfirmCard = preload("res://src/ui/confirm_card.gd")
 const DoorRefusal = preload("res://src/ui/door_refusal.gd")
+const FinanceAdded = preload("res://src/ui/finance_added.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const Inbox = preload("res://src/ui/inbox.gd")
 const Num = preload("res://src/ui/num.gd")
@@ -173,6 +174,7 @@ func commit() -> void:
 		sheet.refusal = DoorRefusal.text(_main._state, _main._loader, answer)
 		sheet.refresh()
 		return
+	FinanceAdded.tell(_main, row)
 	close()
 	_main._windows.mark_all_dirty()
 

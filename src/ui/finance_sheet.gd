@@ -164,6 +164,8 @@ func _build() -> void:
 	for i in sides.size():
 		var side: Dictionary = sides[i]
 		var spending: bool = side["spending"]
+		# Only a rate row reads in % of GDP; a project's row is euros alone.
+		var shares: bool = spending and side["rows"].any(func(r: Dictionary) -> bool: return not r.has("name"))
 		var list := FinanceChangeList.new()
 		list.name = "SheetSpending" if spending else "SheetRevenue"  # i18n: ok a node name, found by tests
 		list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -172,7 +174,7 @@ func _build() -> void:
 		list.marks = not at_vote
 		_columns.add_child(list)
 		list.build(_state, _loader, _who, Strings.t("Spending") if spending else Strings.t("Revenue"),
-			Strings.t(", % of GDP") if spending else "", side["rows"], side["gains"], side["bn"],
+			Strings.t(", % of GDP") if shares else "", side["rows"], side["gains"], side["bn"],
 			-float(alone["spending_bn"]) if spending else float(alone["revenue_bn"]))
 		list.drop_pressed.connect(_dropped)
 		_lists.append(list)
