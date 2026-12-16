@@ -5,6 +5,7 @@ extends SceneTree
 ## paragraph says its summary; no standing sentence explains the screen; and the sheet gives way where it has no room.
 ## Run: godot --headless --path . --script res://tests/test_finance_fixed.gd
 
+const Click = preload("res://tests/click.gd")
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
@@ -62,6 +63,7 @@ func _run() -> void:
 	await _check_the_narrowest()
 	await _check_the_bar_goes()
 	await _check_the_go()
+	await _check_enter_lets_go()
 	await _check_the_autumn()
 	await _check_no_room()
 	await _check_the_inbox_keeps_the_hand()
@@ -450,6 +452,64 @@ func _check_the_go() -> void:
 	if root.gui_get_focus_owner() != _panel._editor._slider or not _fixed.is_ancestor_of(_panel._editor):
 		_fail("the Go lands on %s" % root.gui_get_focus_owner())
 	root.gui_get_focus_owner().release_focus()
+
+
+## The mouse play before 0.5.4-gate.1: the rate's field kept the keyboard and its plate after Enter. Typed with the
+## mouse it lets go; reached by the keyboard it hands over to its lever. On the sheet and on the row's editor.
+func _check_enter_lets_go() -> void:
+	var id := FinanceRows.row_id(FinanceDraft.TAX, "vat")
+	for width in [2560, 1500]:
+		await _at(width, 1080 if width == 1500 else 1440)
+		_panel._on_open(id)
+		await _frames(6)
+		var box: LineEdit = _panel._editor._box
+		var rest := box.theme_type_variation
+		for down in [true, false]:
+			Click.half(root, box, down)
+		if root.gui_get_focus_owner() != box:
+			_fail("premise: a click at %d does not put the keyboard in the rate's field" % width)
+			continue
+		await _frames(2)
+		if width == 2560:
+			box.mouse_entered.emit()  # the hand that clicked is still on it, as in the mouse play
+			if box.theme_type_variation == rest:
+				_fail("premise: the pointer resting on the sheet's field draws no plate")
+		var want: float = _panel._draft.live(FinanceDraft.TAX, "vat") + 1.0
+		box.text = str(want)
+		_key(KEY_ENTER)
+		await _frames(3)
+		if not is_equal_approx(_panel._draft.value(FinanceDraft.TAX, "vat"), want):
+			_fail("Enter at %d drafts %s, typed %s" % [width, _panel._draft.value(FinanceDraft.TAX, "vat"), want])
+		if root.gui_get_focus_owner() != null:
+			_fail("Enter at %d leaves the keyboard on %s after a click in the field" % [width, root.gui_get_focus_owner()])
+		if _panel._editor._box.theme_type_variation != rest:
+			_fail("Enter at %d leaves the field's plate (%s)" % [width, _panel._editor._box.theme_type_variation])
+		# The keyboard's own way in: the field reached without the mouse.
+		box = _panel._editor._box
+		box.grab_focus()
+		box.text = str(want + 1.0)
+		_key(KEY_ENTER)
+		await _frames(3)
+		var lever: Control = _panel._editor._slider
+		if root.gui_get_focus_owner() != lever:
+			_fail("Enter from the keyboard at %d leaves it on %s, not the lever" % [width, root.gui_get_focus_owner()])
+		var before: float = _panel._draft.value(FinanceDraft.TAX, "vat")
+		_key(KEY_RIGHT)
+		if _panel._draft.value(FinanceDraft.TAX, "vat") <= before:
+			_fail("after Enter at %d an arrow does not move the rate" % width)
+		root.gui_release_focus()
+		_panel._on_discard()
+		await _frames(4)
+	await _at(2560, 1440)
+
+
+func _key(code: int) -> void:
+	for down in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.physical_keycode = code
+		key.pressed = down
+		root.push_input(key, true)
 
 
 ## The autumn's verbs: put in force, taken back, abolished and kept, all on the sheet.

@@ -130,6 +130,7 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 		field.expand_to_text_length = true
 		field.mouse_entered.connect(func() -> void: field.theme_type_variation = ControlStyle.RATE_BOX_OVER)
 		field.mouse_exited.connect(func() -> void: field.theme_type_variation = ControlStyle.RATE_BOX)
+		field.text_submitted.connect(func(_typed: String) -> void: field.theme_type_variation = ControlStyle.RATE_BOX)  # under a resting pointer too
 		for word in [Strings.t("index %s") % "" if code == "index" else "", unit]:
 			if String(word).strip_edges() != "":
 				var said := PanelKit.plain_line(_rate, String(word).strip_edges(), PanelKit.Tone.DIM)
@@ -257,6 +258,7 @@ func _lever(parent: Control, step: float, lo: float, hi: float, decimals: int, b
 				_tile.refresh())
 		var held := LedgerBox.attach(line, reach_lo, reach_hi, func(value: float) -> void: _write(lever_channel, lever_key, value))
 		held.name = box_name
+		_let_go_on_enter(held, row_lever)
 		_caption(line, reach_lo, reach_hi, decimals)
 		parent.add_child(line)
 		return [row_lever, held]
@@ -282,6 +284,7 @@ func _lever(parent: Control, step: float, lo: float, hi: float, decimals: int, b
 	line.add_child(slider)
 	var box := LedgerBox.attach(line, reach_lo, reach_hi, func(value: float) -> void: _write(lever_channel, lever_key, value))
 	box.name = box_name
+	_let_go_on_enter(box, slider)
 	parent.add_child(line)
 	if not in_sheet():
 		_caption(line, reach_lo, reach_hi, decimals)
@@ -297,6 +300,23 @@ func _lever(parent: Control, step: float, lo: float, hi: float, decimals: int, b
 	else:
 		slider.tooltip_text = _reach_text(reach_lo, reach_hi, decimals)
 	return [slider, box]
+
+
+## Enter has written the figure (LedgerBox, connected first), so the field lets the keyboard go: to nothing when a
+## click put it there (a mouse hand is done), to its lever when the keyboard did, or Tab would have no place to start.
+func _let_go_on_enter(box: LineEdit, lever: Control) -> void:
+	box.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton:
+			box.set_meta(&"clicked", true))
+	box.focus_exited.connect(func() -> void: box.set_meta(&"clicked", false))
+	box.text_submitted.connect(func(_typed: String) -> void:
+		if not box.has_focus():
+			return
+		box.text = String(box.get_meta(LedgerBox.SHOWN_META, ""))  # or leaving it would write it a second time
+		if box.get_meta(&"clicked", false):
+			box.release_focus()
+		else:
+			lever.grab_focus())
 
 
 ## A tax's money a year per unit of its rate, from what one sim step books: in force, FinanceRead's; a birth, priced
