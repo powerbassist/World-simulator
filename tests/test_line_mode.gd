@@ -10,6 +10,7 @@ const Region = preload("res://src/core/region.gd")
 const LineWhatIf = preload("res://src/sim/line_whatif.gd")
 const LK = preload("res://src/sim/lines_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
+const FinanceAtVote = preload("res://src/ui/finance_at_vote.gd")
 const LineDraft = preload("res://src/ui/line_draft.gd")
 const LineDraftTest = preload("res://tests/test_line_draft.gd")
 const HintOnce = preload("res://src/ui/hint_once.gd")
@@ -341,6 +342,11 @@ func _process(_delta: float) -> bool:
 		71:
 			var held: int = _bill_rows()
 			_check(held == 1, "premise: the first line is in the bill: %d" % held)
+			# The bill's own document names the line with its money (the play's path: draw, then "Open the bill").
+			var at_vote := FinanceAtVote.new()
+			at_vote.setup(_main._state, _main._loader)
+			var drawn: Array = at_vote.rows()
+			_check(drawn.size() == 1 and String(drawn[0]["name"]) != "" and float(drawn[0]["bn"]) < -0.0005, "the bill reads the line as %s" % [drawn])
 			var same := "This line is already in the finance bill."
 			_check(_lines.sheet.gate() == same and _button("add_to_bill", _lines.sheet).disabled,
 				"the same line again is said before the press, Add shut: %s" % _lines.sheet.gate())
@@ -368,8 +374,40 @@ func _process(_delta: float) -> bool:
 			_check(_lines.sheet.gate() == why and _button("add_to_bill", _lines.sheet).disabled and _labels("refusal") == [why],
 				"a line past the most is refused on the sheet as soon as it is drawn: %s, %s" % [_lines.sheet.gate(), _labels("refusal")])
 			_main._state.player().unit_programmes.resize(_held)
+			_check_a_cluster_takes_its_capital()
 			_finish()
 	return false
+
+
+## The mouse play of gate 1: a click on Paris began the line at Argenteuil, a suburb whose ring is drawn into Paris's
+## own. Rings that touch on screen are one place, its largest city, for the pointer's tag and the click alike; zoomed in
+## until they part, the suburb answers for itself.
+func _check_a_cluster_takes_its_capital() -> void:
+	_lines.close()
+	_lines.open()
+	_frame_on("Paris")
+	_check(_screen_of("FRA", "Argenteuil").distance_to(_screen_of("FRA", "Paris")) > 8.0,
+		"premise: the suburb's ring stands clear of the pointer aimed at Paris")
+	_click_city("FRA", "Argenteuil")
+	_check(_lines.draft.points.size() == 1 and String(_lines.draft.points[0].get("city", "")) == String(_city("FRA", "Paris").id),
+		"a click in the cluster begins the line at its largest city: %s" % [_lines.draft.points])
+	_lines.close()
+	_lines.open()
+	_hover("FRA", "Argenteuil")
+	_check(_lines.layer.tag_text() == ["Start at Paris"], "and the tag says it before the click: %s" % [_lines.layer.tag_text()])
+	_main._map_view.set_zoom_for_test(24.0)
+	_hover("FRA", "Argenteuil")
+	_check(_lines.layer.tag_text() == ["Start at Argenteuil"], "zoomed in, the suburb is its own: %s" % [_lines.layer.tag_text()])
+	# A click on an own ring's edge is that city's, though a foreign mark beside it, which wears no ring, is nearer.
+	var map = _main._map_view
+	var kept: Array = map._cities
+	var at := Vector2(600, 400)
+	map._cities = [{"city_id": "own", "lonlat": map._screen_to_lonlat(at), "population": 100000, "own": true},
+		{"city_id": "abroad", "lonlat": map._screen_to_lonlat(at + Vector2(12.0, 0.0)), "population": 100000, "own": false}]
+	_check(_lines.layer.city_under(at + Vector2(6.5, 0.0)) == "own", "an own ring's edge beside a foreign city reads '%s'" % _lines.layer.city_under(at + Vector2(6.5, 0.0)))
+	_check(_lines.layer.city_under(at + Vector2(11.0, 0.0)) == "abroad", "the foreign mark itself still answers: '%s'" % _lines.layer.city_under(at + Vector2(11.0, 0.0)))
+	map._cities = kept
+	_lines.close()
 
 
 ## A region's tunnels are one row; the rows still sum to the cost, and their km to the bar's.

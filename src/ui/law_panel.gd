@@ -60,6 +60,8 @@ signal brief_requested(law)
 signal polled(before: Dictionary, label: String)
 ## A queued bill was taken out from the order paper (its entry): main says what went with it.
 signal bill_taken_out(entry: Dictionary)
+## The order paper's finance bill was clicked (finances_driver.gd opens its document).
+signal finance_bill_opened
 
 var _state
 var _loader
@@ -101,6 +103,7 @@ func _ready() -> void:
 	paper_sheet.add_child(_title)
 	_paper.changed.connect(mark_dirty)
 	_paper.taken_out.connect(bill_taken_out.emit)
+	_paper.finance_bill_opened.connect(finance_bill_opened.emit)
 	paper_sheet.add_child(_paper)
 
 	# V5.2-0b: what is in flight (a referendum, a held bill, the assembly's own bills, the last

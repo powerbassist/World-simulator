@@ -22,18 +22,11 @@ const Referendum = preload("res://src/sim/referendum.gd")
 const Music = preload("res://src/ui/music.gd")
 const FinanceBillLaw = preload("res://src/sim/finance_bill_law.gd")
 const Budget = preload("res://src/sim/budget.gd")
+const BillProjects = preload("res://src/ui/bill_projects.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
-const FinanceRows = preload("res://src/sim/finance_rows.gd")
-const RegionFunds = preload("res://src/sim/region_funds.gd")
-const Units = preload("res://src/sim/units.gd")
-const Lines = preload("res://src/sim/lines.gd")
-const RegisterLines = preload("res://src/ui/register_lines.gd")
-const UnitsK = preload("res://src/sim/units_constants.gd")
 
 ## How many projects a list names before it counts the rest; one left over is named, never counted.
 const FELL_NAMED := 3
-## A programme names its regions up to this many, then says how many ("By population" can reach them all).
-const REGIONS_NAMED := 2
 
 ## main's instance id -> {law_id, card}: the card the tabling pushed, which the
 ## division's verdict is set on in place (one card follows the bill). A static
@@ -169,35 +162,7 @@ static func deficit_words(before: float, after: float) -> String:
 ## The projects a finance text takes with it when it is voted down or `withdrawn`, "" when it carried none. Their own
 ## cards left the inbox at tabling (#510), so this is the player's only word that the hospital did not happen.
 static func fell(state, loader, bill: Dictionary, withdrawn := false) -> String:
-	var ns = state.player()
-	var regions := {}
-	for region in loader.regions.get(ns.id, []):
-		regions[String(region.id)] = String(region.region_name)
-	var names := PackedStringArray()
-	for programme in bill.get(FinanceRows.UNITS, []):
-		if Lines.is_line(programme):
-			names.append(RegisterLines.drawn_name(loader, programme))
-			continue
-		var where := PackedStringArray()
-		for row in programme.get("rows", []):
-			where.append(String(regions.get(String(row["region"]), row["region"])))
-		var unit := Strings.row_name("units", Units.row(loader, String(programme["type"])))
-		var named := "%s, %s" % [unit, ", ".join(where)]
-		if where.size() > REGIONS_NAMED:
-			named = Strings.tn("%s, %d region", "%s, %d regions", where.size()) % [unit, where.size()]
-		names.append(Strings.t("Closure: %s") % named if String(programme.get("op", "")) == UnitsK.OP_DEMOLISH else named)
-	var programmes: Dictionary = bill.get(FinanceRows.PROGRAMMES, {})
-	for action in loader.investment_actions:
-		if programmes.values().has(String(action.id)):
-			names.append(Strings.row_name("investment-actions", action))
-	var funds: Dictionary = bill.get(FinanceRows.FUNDS, {})
-	for row in funds.get("start", []):
-		var id := String(row["region_id"])
-		names.append(Strings.t("Regional fund, %s") % regions.get(id, id))
-	for row in RegionFunds.open_funds(ns):
-		if (funds.get("stop", []) as Array).has(String(row["id"])):
-			var id := String(row["region_id"])
-			names.append(Strings.t("End of the regional fund, %s") % regions.get(id, id))
+	var names := PackedStringArray(BillProjects.rows(state, loader, bill).map(func(row: Dictionary) -> String: return row["name"]))  # i18n: row-ok built through Strings in bill_projects.gd
 	if names.is_empty():
 		return ""
 	var rest := names.size() - FELL_NAMED

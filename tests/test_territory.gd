@@ -9,6 +9,8 @@ extends SceneTree
 ##   - a real click (press and release frames apart) opens the region: its figures,
 ##     the player's sites each with a Go that opens the tab acting on it, its
 ##     largest cities;
+##   - the site's words keep their width and Go stands clear at their right, at 0.75 and 1.5 and
+##     under pseudolocalization;
 ##   - a city opens in place with a way back; the map's cross opens the same view;
 ##   - the tab closed on a city comes back on the regions, not on that city;
 ##   - the City tab is gone from the Territory domain.
@@ -73,9 +75,57 @@ func _process(_delta: float) -> bool:
 		36:
 			if _panel._back_button.visible or _text(_panel._body).to_upper().contains("NAMED EMPLOYERS"):
 				_fail("Territory, reopened, still shows the city the map opened last")
+			_open_the_site()
+		40:
+			_check_the_words_beside_go("1.0")
+			root.size = Vector2i(1920, 1080)
+			root.content_scale_factor = 0.75
+			_open_the_site()
+		44:
+			_check_the_words_beside_go("0.75")
+			root.content_scale_factor = 1.5
+			_open_the_site()
+		48:
+			_check_the_words_beside_go("1.5")
+			root.content_scale_factor = 1.0
+			ProjectSettings.set_setting("internationalization/pseudolocalization/expansion_ratio", 0.35)
+			TranslationServer.pseudolocalization_enabled = true
+			TranslationServer.reload_pseudolocalization()
+			_open_the_site()
+		52:
+			_check_the_words_beside_go("pseudolocalized")
+			TranslationServer.pseudolocalization_enabled = false
 			_finish()
 			return true
 	return false
+
+
+func _open_the_site() -> void:
+	_panel.open_region(_region_id)
+	_panel.mark_dirty()
+
+
+## The mouse play of gate 1: the site's words were a letter wide and Go was drawn over them.
+func _check_the_words_beside_go(at: String) -> void:
+	var rows: Array = _panel._body.find_children("Site_*", "Container", true, false)
+	if rows.is_empty():
+		_fail("%s: no site row" % at)
+		return
+	# Pseudolocalized, the regions' table itself is wider than the panel and cut (not this row's doing).
+	var seen: Node = rows[0]
+	while seen != null and not seen is ScrollContainer:
+		seen = seen.get_parent()
+	for row: Control in rows:
+		var words := row.get_child(0) as Label
+		var go := row.get_child(1) as Button
+		var wide := words.get_theme_font("font").get_string_size(words.text, HORIZONTAL_ALIGNMENT_LEFT, -1, words.get_theme_font_size("font_size")).x
+		var room := row.size.x - go.size.x - row.get_theme_constant("separation")
+		if words.size.x < minf(wide, room) - 1.0:
+			_fail("%s: '%s' is %.0f px wide, its words take %.0f of a room of %.0f" % [at, words.text, words.size.x, wide, room])
+		if at != "pseudolocalized" and go.get_global_rect().end.x > (seen as Control).get_global_rect().end.x:
+			_fail("%s: Go at %s is past the panel's edge" % [at, go.get_global_rect()])
+		if words.get_global_rect().intersects(go.get_global_rect()) or go.get_global_rect().end.x < row.get_global_rect().end.x - 1.0:
+			_fail("%s: Go at %s is not at the right of the words at %s" % [at, go.get_global_rect(), words.get_global_rect()])
 
 
 ## A plant of the player's in the third region: a site the row counts and the

@@ -31,6 +31,8 @@ const Tones = preload("res://src/ui/ui_theme.gd")
 const FinanceSteps = preload("res://src/ui/finance_steps.gd")
 const FinanceWho = preload("res://src/ui/finance_who.gd")
 const FinanceChangeList = preload("res://src/ui/finance_change_list.gd")
+const FinanceAtVote = preload("res://src/ui/finance_at_vote.gd")
+const FinanceSheet = preload("res://src/ui/finance_sheet.gd")
 const FinanceSheetFoot = preload("res://src/ui/finance_sheet_foot.gd")
 
 var _failures: Array[String] = []
@@ -87,6 +89,8 @@ func _process(_delta: float) -> bool:
 			_check_an_amendment_prices_the_whole_bill()
 			_check_an_amendments_parts_are_each_its_own()
 			_check_a_tabled_programme_is_priced_in_the_whole_bill()
+			_check_the_bill_at_vote_is_read_whole()
+			_check_a_closure_and_a_stopped_fund_are_savings()
 			_check_the_waterfall_is_mirrored()
 			_check_a_surplus_says_surplus()
 			_check_a_small_change_reads_in_millions()
@@ -437,6 +441,95 @@ func _check_a_tabled_programme_is_priced_in_the_whole_bill() -> void:
 	var want := price.moves(FinanceBill.absolute(_state.player(), merged))
 	want["spending_bn"] = float(want["spending_bn"]) + cost_bn
 	_check_scope(want, price, FinanceBill.absolute(_state.player(), merged), cost_bn)
+	_unamend()
+
+
+## The bill before the Assembly on its own document (the mouse play of gate 1): every row it holds and every project it
+## carries, adding up to the whole bill's sides; its division; Withdraw and Close and nothing that tables, forces or
+## takes a row out. A forced one says its censure. The draft beside it is neither read nor shown.
+func _check_the_bill_at_vote_is_read_whole() -> void:
+	_panel._on_withdraw()
+	_panel.shared_draft().revert()
+	var text := {"tax_rates_pct": {"vat": 2.0}, "spending_pct_gdp": {"defence": 0.5}, "programmes": {"industry": "industrial_renewal"},
+		"units": [{"type": "hospital", "op": "build", "rows": [{"region": String(_loader.regions["FRA"][0].id), "units": 2}]}]}
+	# The division the draft's own document announced, before the same text was tabled.
+	var vote: Dictionary = FinanceRead.draft(_state, _loader, text)["vote"]
+	FinanceBill.table(_state, _loader, text)
+	if _state.player().tabled_bill.is_empty():
+		_fail("premise: the bill with a programme and a hospital was not tabled")
+		return
+	_panel.shared_draft().set_value(FinanceDraft.SPENDING, "health", 9.0)
+	var bill := FinanceAtVote.new()
+	bill.setup(_state, _loader)
+	var price := FinancePrice.new()
+	price.setup(_state)
+	var doc := FinanceSheet.new()
+	root.add_child(doc)
+	doc.setup(_state, _loader, bill, price)
+	doc.show()
+	doc.refresh()
+	var rows: Array = bill.rows()
+	if rows.size() != 4:
+		_fail("a tabled bill of four changes reads as %d: %s" % [rows.size(), rows])
+	for row in rows:
+		var id := FinanceRows.row_id(String(row["channel"]), String(row["key"]))
+		if doc.find_child("SheetRow_%s" % id.replace(":", "_"), true, false) == null:
+			_fail("the document of the bill at vote misses %s" % id)
+	var whole: Dictionary = price.tabled(_loader)
+	var spent := 0.0
+	for row in rows:
+		if String(row["channel"]) == FinanceDraft.SPENDING:
+			spent -= float(row["bn"]) if row.has("bn") else price.row_balance_bn(row)
+	if absf(spent - float(whole["spending_bn"])) > 0.05:
+		_fail("the bill's spending rows sum to %.2f bn, the bill books %.2f" % [spent, whole["spending_bn"]])
+	for project: Dictionary in rows.filter(func(r: Dictionary) -> bool: return r.has("name")):
+		if float(project["bn"]) >= 0.0 or not _text_of(doc).contains(String(project["name"])):
+			_fail("a project the bill carries is not named with its cost: %s" % project)
+	if not _text_of(doc).contains(Strings.t("%d for · %d against") % [vote["yes_seats"], vote["no_seats"]]):
+		_fail("the document does not say the division of the bill at vote")
+	for gone in ["SheetTable", "Force", "SheetAmendment", "SheetDiscard", "SheetCarried", "SheetMissed"]:
+		if doc.find_child(gone, true, false) != null:
+			_fail("the bill at vote still offers or says %s" % gone)
+	if not doc.find_children("*", "BaseButton", true, false).filter(func(b: Node) -> bool: return b.has_meta("drop")).is_empty():
+		_fail("a row of the bill at vote can be taken out")
+	var asked := []
+	doc.withdraw_pressed.connect(func() -> void: asked.append(1))
+	(doc.find_child("SheetWithdraw", true, false) as Button).pressed.emit()
+	if asked.size() != 1:
+		_fail("Withdraw on the bill at vote asks for nothing")
+	_state.player().tabled_bill["forced"] = true
+	doc.refresh()
+	if doc.find_child("SheetVerdict", true, false) != null or not _text_of(doc).contains(Strings.t("Adopted without a vote.").trim_suffix(".")):
+		_fail("a forced bill says a division instead of its censure")
+	doc.free()
+	_unamend()
+
+
+## What a bill at vote closes or stops is money back: positive on its row, and the rows still sum to the bill (QA's R1
+## on #606).
+func _check_a_closure_and_a_stopped_fund_are_savings() -> void:
+	_panel._on_withdraw()
+	_panel.shared_draft().revert()
+	var ns = _state.player()
+	var region := String(_loader.regions["FRA"][0].id)
+	ns.region_funds.append({"id": "held_fund", "region_id": region, "status": "open", "eur_bn_per_year": 0.9})
+	var tabled: Dictionary = FinanceBill.table(_state, _loader, {"funds": {"stop": ["held_fund"]},
+		"units": [{"type": "hospital", "op": "demolish", "rows": [{"region": region, "capacity": 2000}]}]})
+	var bill := FinanceAtVote.new()
+	bill.setup(_state, _loader)
+	var price := FinancePrice.new()
+	price.setup(_state)
+	var rows: Array = bill.rows() if bool(tabled.get("tabled", false)) else []
+	if rows.size() != 2:
+		_fail("premise: a closure and a stopped fund at vote read as %s (%s)" % [rows, tabled])
+	else:
+		for row in rows:
+			if float(row["bn"]) <= 0.0:
+				_fail("%s at vote is no saving: %s bn" % [row["name"], row["bn"]])
+		var saved := float(rows[0]["bn"]) + float(rows[1]["bn"])
+		if absf(saved + float(price.tabled(_loader)["spending_bn"])) > 0.005:
+			_fail("the savings sum to %s bn, the bill books %s of spending" % [saved, price.tabled(_loader)["spending_bn"]])
+	ns.region_funds.pop_back()
 	_unamend()
 
 

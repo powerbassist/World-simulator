@@ -45,6 +45,8 @@ static func row_id(channel: String, key: String) -> String:
 ## A drafted change's name (finance_draft.gd's rows()): a line, a tax, a kind put in force or abolished, the brackets.
 ## The bill's sheet and the Books page's tray both say it.
 static func change_label(ns, row: Dictionary) -> String:
+	if row.has("name"):
+		return row["name"]  # i18n: row-ok a project of the bill at vote, built through Strings in bill_projects.gd
 	var key := String(row["key"])
 	match String(row["channel"]):
 		FinanceDraft.SPENDING:

@@ -10,6 +10,8 @@ extends VBoxContainer
 signal changed
 ## A queued bill left the queue by the player's hand: its entry, as it was (the projects a finance bill carried go with it).
 signal taken_out(entry: Dictionary)
+## The finance bill before the Assembly was clicked: it has no law sheet in the list under the paper.
+signal finance_bill_opened
 
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const BillQueue = preload("res://src/sim/bill_queue.gd")
@@ -96,6 +98,8 @@ func _place(i: int, title: String, date: String, name_text: String, handle: bool
 	place.show_place(title, date, name_text, _tip_of(i), handle, first_free)
 	place.moved.connect(_move)
 	place.menu_requested.connect(_menu)
+	place.opens = i < 0 and FinanceBillLaw.tabled(_state.player()) != null
+	place.opened.connect(finance_bill_opened.emit)
 	places.append(place)
 
 

@@ -13,6 +13,7 @@ extends Control
 ## through the map's own pan_by().
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const MapCities = preload("res://src/ui/map_cities.gd")
 
 signal hovered(at: Vector2)
 signal left
@@ -27,6 +28,9 @@ const CASING_WIDTH := 6.0
 const DASH := 6.0
 const MARK_R := 8.0
 const RING_R := 6.0
+const RING_CASING := 3.5
+## To the outside of a ring's casing: the whole ring answers a click.
+const RING_REACH := RING_R + RING_CASING * 0.5
 const GRAB_R := 11.0
 ## Between the tag and the sheet.
 const TAG_GAP := 8.0
@@ -106,6 +110,31 @@ func point_under(at: Vector2) -> int:
 	return -1
 
 
+## The city a click at `at` means, "" for none: the nearest mark under it, or the largest city whose ring touches
+## that one on screen. Zoomed out, a capital's suburbs are rings drawn into its own, and nobody aims at one of them;
+## zoomed in until the rings part, each answers for itself. Measured from the mark, not from the pointer, so a ring
+## has one answer wherever it is clicked. The map's own hit test (_city_at_screen_point) is for its crosses.
+func city_under(at: Vector2) -> String:
+	if _map._zoom < _map.CITY_MIN_ZOOM:
+		return ""
+	var hit := {}
+	var near := INF
+	for city in _map._cities:
+		var away := _screen(city["lonlat"]).distance_to(at)
+		# Another nation's city wears no ring: it answers for its own mark alone, never for a click on a ring beside it.
+		if away < near and away <= maxf(RING_REACH if bool(city["own"]) else 0.0, MapCities.radius_of(city) + _map.MARKER_HIT_PAD):
+			hit = city
+			near = away
+	if hit.is_empty() or not bool(hit["own"]):
+		return String(hit.get("city_id", ""))
+	var spot := _screen(hit["lonlat"])
+	for city in _map._cities:
+		if bool(city["own"]) and float(city["population"]) > float(hit["population"]) \
+				and _screen(city["lonlat"]).distance_to(spot) <= 2.0 * RING_REACH:
+			hit = city
+	return String(hit["city_id"])
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		accept_event()
@@ -171,7 +200,7 @@ func _draw() -> void:
 	# Below this zoom the map draws no city and its hit test finds none.
 	for lonlat in rings if _map._zoom >= _map.CITY_MIN_ZOOM else []:
 		var at := _screen(lonlat)
-		draw_arc(at, RING_R, 0.0, TAU, 24, CASING, 3.5)
+		draw_arc(at, RING_R, 0.0, TAU, 24, CASING, RING_CASING)
 		draw_arc(at, RING_R, 0.0, TAU, 24, UiTheme.TEXT, 1.5)
 	var points: Array = draft.points
 	# While a point is dragged or the pointer prices a click, the preview is what is drawn
