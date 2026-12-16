@@ -247,7 +247,7 @@ func _check_each_list_adds_up_to_its_head() -> void:
 	for leg in [["rows that miss", [1.0], 1.4, 0.0, ["<none>", "+0.4\u00a0bn\u00a0€"], false],
 			["a side moved with no row", [], 0.02, 0.0, ["<none>", "+20\u00a0m\u00a0€"], false],
 			["a side nothing moves", [], 0.0, 0.0, ["<none>", "<none>"], true],
-			["the tabled bill alone", [], -3.0, -3.0, ["-3.0\u00a0bn\u00a0€", "<none>"], false],
+			["the tabled bill alone", [], -3.0, -3.0, ["\u22123.0\u00a0bn\u00a0€", "<none>"], false],
 			["rows that add up", [1.0], 1.0, 0.0, ["<none>", "<none>"], false]]:
 		var rows: Array = (leg[1] as Array).map(func(_g: float) -> Dictionary:
 			return {"channel": FinanceDraft.TAX, "key": "vat", "live": 20.0, "draft": 21.0})
@@ -469,6 +469,8 @@ func _check_the_bill_at_vote_is_read_whole() -> void:
 	doc.show()
 	doc.refresh()
 	var rows: Array = bill.rows()
+	if doc.find_child("SheetSpending", true, false).find_child("SheetUnit", true, false) == null:
+		_fail("the spending head over a rate row in % of GDP says no unit")
 	if rows.size() != 4:
 		_fail("a tabled bill of four changes reads as %d: %s" % [rows.size(), rows])
 	for row in rows:
@@ -529,6 +531,15 @@ func _check_a_closure_and_a_stopped_fund_are_savings() -> void:
 		var saved := float(rows[0]["bn"]) + float(rows[1]["bn"])
 		if absf(saved + float(price.tabled(_loader)["spending_bn"])) > 0.005:
 			_fail("the savings sum to %s bn, the bill books %s of spending" % [saved, price.tabled(_loader)["spending_bn"]])
+		# Projects alone: every figure in the list is euros, so the head names no unit.
+		var doc := FinanceSheet.new()
+		root.add_child(doc)
+		doc.setup(_state, _loader, bill, price)
+		doc.show()
+		doc.refresh()
+		if doc.find_child("SheetSpending", true, false).find_child("SheetUnit", true, false) != null:
+			_fail("the spending head says %% of GDP over a list of euros alone")
+		doc.free()
 	ns.region_funds.pop_back()
 	_unamend()
 
@@ -883,7 +894,7 @@ func _check_the_waterfall_is_mirrored() -> void:
 			_fail("a widening step does not step left: %s after %s" % [health, today])
 		if absf(education.position.x - health.position.x) > 0.5 or education.end.x <= health.position.x + 0.5:
 			_fail("a narrowing step does not step right: %s after %s" % [education, health])
-		if not chart.figure(1).begins_with("-") or not chart.figure(2).begins_with("+") or chart.bar_color(1) != Tones.BAD or chart.bar_color(2) != Tones.GOOD:
+		if not chart.figure(1).begins_with("\u2212") or not chart.figure(2).begins_with("+") or chart.bar_color(1) != Tones.BAD or chart.bar_color(2) != Tones.GOOD:
 			_fail("the steps read %s and %s" % [chart.figure(1), chart.figure(2)])
 	# The document walks the same bill a side at a time: spending widens it, revenue narrows it.
 	var drawn := _document_chart()
@@ -891,7 +902,7 @@ func _check_the_waterfall_is_mirrored() -> void:
 	var said := range(drawn.row_count()).map(func(i: int) -> String: return drawn.label(i))
 	if said != ["Today", "More spending", "More revenue", "With the bill"]:
 		_fail("the document's balance is walked as %s" % [said])
-	elif not drawn.figure(1).begins_with("-") or not drawn.figure(2).begins_with("+") or drawn.bar_color(1) != Tones.BAD \
+	elif not drawn.figure(1).begins_with("\u2212") or not drawn.figure(2).begins_with("+") or drawn.bar_color(1) != Tones.BAD \
 			or drawn.bar_color(2) != Tones.GOOD or drawn.sub(1) != "2 changes" or drawn.sub(2) != "1 change":
 		_fail("the document's sides read %s '%s' and %s '%s'" % [drawn.figure(1), drawn.sub(1), drawn.figure(2), drawn.sub(2)])
 	elif drawn.bar_rect(0).end.x > drawn.zero_rect().position.x + 1.0 or not drawn.cut_rects(1).is_empty():
@@ -1097,7 +1108,7 @@ func _check_britain_has_no_forcing() -> void:
 func _check_a_total_shows_its_size() -> void:
 	var price := FinancePrice.new()
 	price.setup(_state)
-	for case in [[0.023, -0.0000004, ["More spending", "-23\u00a0m\u00a0€", "Less revenue", "-400\u00a0€"]],
+	for case in [[0.023, -0.0000004, ["More spending", "\u221223\u00a0m\u00a0€", "Less revenue", "\u2212400\u00a0€"]],
 			[-14.6, 5.7, ["Less spending", "+14.6\u00a0bn\u00a0€", "More revenue", "+5.7\u00a0bn\u00a0€"]],
 			[0.0, 0.0, ["Spending unchanged", "0\u00a0bn\u00a0€", "Revenue unchanged", "0\u00a0bn\u00a0€"]]]:
 		var box := VBoxContainer.new()

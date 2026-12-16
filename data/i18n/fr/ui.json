@@ -478,7 +478,7 @@
   "Forgoes %s%% of GDP in other revenue.": "Renonce à %s %% du PIB en autres recettes.",
   "Imposes a burden of %s on the %s sector.": "Impose une charge de %s au secteur %s.",
   "Lifts a burden of %s on the %s sector.": "Lève une charge de %s sur le secteur %s.",
-  "Moves the %s bloc's approval price by %s.": "Déplace le prix de la popularité du bloc %s de %s.",
+  "Support from %s: %s.": "Soutien, %s : %s.",
   "the income tax rate": "le taux de l'impôt sur le revenu",
   "the corporate tax rate": "le taux de l'impôt sur les sociétés",
   "the capital gains tax rate": "le taux de l'impôt sur les plus-values",

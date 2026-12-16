@@ -29,7 +29,7 @@ static func text(value: float, step_places: int) -> String:
 
 ## What the player typed as a number, with either decimal mark; NAN for anything else.
 static func parse(typed: String) -> float:
-	var clean := typed.strip_edges().replace(",", ".").replace(" ", "").replace(" ", "")
+	var clean := typed.strip_edges().replace(",", ".").replace(Num.MINUS, "-").replace(" ", "").replace(" ", "")
 	return clean.to_float() if clean.is_valid_float() else NAN
 
 

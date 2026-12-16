@@ -628,7 +628,7 @@ func _check_a_meter_want_reads_in_words() -> void:
 	ns.unrest_pct = 23.4
 	ns.press_freedom = 0.06
 	ns.judicial_independence = ns.start_judicial_independence - 0.12
-	for pair in [["grievance", "(now 23.4%)"], ["press_freedom", "(now +0.06)"], ["judicial_independence", "(now -0.12)"]]:
+	for pair in [["grievance", "(now 23.4%)"], ["press_freedom", "(now +0.06)"], ["judicial_independence", "(now \u22120.12)"]]:
 		var text: String = PersonCard.object_text(_loader, ns, "meter:%s" % pair[0], {}, true)
 		if not text.ends_with(" " + pair[1]):
 			_fail("%s asked for where it stands reads '%s', not '... %s'" % [pair[0], text, pair[1]])

@@ -16,6 +16,9 @@ const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const Inbox = preload("res://src/ui/inbox.gd")
 const Num = preload("res://src/ui/num.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const DateText = preload("res://src/ui/date_text.gd")
+const RegisterLines = preload("res://src/ui/register_lines.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
 
@@ -173,8 +176,18 @@ func commit() -> void:
 		sheet.refusal = DoorRefusal.text(_main._state, _main._loader, answer)
 		sheet.refresh()
 		return
+	_say_added(row, answer)
 	close()
 	_main._windows.mark_all_dirty()
+
+
+## The mode closes on a yes, so the inbox says what went in and when the bill divides.
+func _say_added(row: Dictionary, answer: Dictionary) -> void:
+	var said := Strings.t("%s: it divides on %s.")
+	if bool(_main._state.player().tabled_bill.get("forced", false)):
+		said = Strings.t("%s: adopted without a vote on %s.")
+	var when := DateText.day_long(int(answer["vote_day"]), int(answer["vote_month"]))
+	_main._hud.inbox.push(Strings.t("In the finance bill"), said % [RegisterLines.drawn_name(_main._loader, row), when])
 
 
 func _process(_delta: float) -> void:

@@ -9,6 +9,7 @@ const Num = preload("res://src/ui/num.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
 const MapRegions = preload("res://src/ui/map_regions.gd")
 const HintOnce = preload("res://src/ui/hint_once.gd")
+const StationSheet = preload("res://src/ui/station_sheet.gd")
 
 const PLACE_HINT := "Click the map to place it."
 
@@ -488,8 +489,19 @@ func _hint_shown() -> bool:
 
 
 func _finish() -> void:
+	_check_the_opposition_words()
 	DirAccess.remove_absolute(HintOnce.config_path)
 	for f in _failures:
 		printerr("FAIL: ", f)
 	print("test_station_sheet: %s" % ("ok" if _failures.is_empty() else "%d failures" % _failures.size()))
 	quit(0 if _failures.is_empty() else 1)
+
+
+## The local price is said as approval points (a bloc offset unit is APPROVAL_SPAN of them), and as little when it
+## rounds to none.
+func _check_the_opposition_words() -> void:
+	var order := {"effects": {"bloc_offset": {"business": -0.02, "students": -0.01}}}
+	var said := StationSheet.opposition_words(0.35, order)
+	_check(said == "Against it locally: Business, Students (\u221214 approval in each group).", "0.35 of offset reads as '%s'" % said)
+	var little := StationSheet.opposition_words(0.01, order)
+	_check(little == "Little local opposition.", "under half a point reads as '%s'" % little)

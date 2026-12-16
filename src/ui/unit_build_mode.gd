@@ -16,6 +16,7 @@ const UnitPrice = preload("res://src/sim/unit_price.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const FinanceRows = preload("res://src/sim/finance_rows.gd")
+const DateText = preload("res://src/ui/date_text.gd")
 
 var type_id := ""
 var region_id := ""
@@ -96,8 +97,18 @@ func order() -> void:
 		sheet.refusal = DoorRefusal.text(_main._state, _main._loader, answer)
 		sheet.refresh()
 		return
+	_say_added(answer)
 	close()
 	_main._windows.mark_all_dirty()
+
+
+## The sheet closes on a yes, so the inbox says what went in and when the bill divides.
+func _say_added(answer: Dictionary) -> void:
+	var said := Strings.tn("%d unit of %s: it divides on %s.", "%d units of %s: it divides on %s.", count)
+	if bool(_main._state.player().tabled_bill.get("forced", false)):
+		said = Strings.tn("%d unit of %s: adopted without a vote on %s.", "%d units of %s: adopted without a vote on %s.", count)
+	var name := Strings.row_name("units", Units.row(_main._loader, type_id))
+	_main._hud.inbox.push(Strings.t("In the finance bill"), said % [count, name, DateText.day_long(int(answer["vote_day"]), int(answer["vote_month"]))])
 
 
 func _refresh() -> void:

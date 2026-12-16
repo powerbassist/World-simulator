@@ -32,6 +32,7 @@ var _main
 var _frame := 0
 var _law  # the row tagged with a size
 var _plain  # a row with none
+var _money  # a row with none that spends
 var _click: Control
 var _click_at := -1
 var _before := {}
@@ -59,6 +60,11 @@ func _process(_delta: float) -> bool:
 			_main._windows.open("legislature")
 		6:
 			_stage()
+		7:
+			_list().select(String(_money.id))
+		8:
+			_check_a_row_with_no_size_still_says_its_money()
+			_list().select(String(_plain.id))
 		9:
 			_check_a_row_with_no_size_shows_nothing()
 			_check_the_address_rests_folded()
@@ -143,8 +149,9 @@ func _stage() -> void:
 	for law in _list()._shown.filter(func(l) -> bool: return _list().why(l) == ""):
 		if _law == null and not (law.effects.get("spending_pct_gdp", {}) as Dictionary).is_empty():
 			_law = law
-		elif _plain == null and (law.effects.get("spending_pct_gdp", {}) as Dictionary).is_empty():
+		elif _plain == null and (law.effects.get("spending_pct_gdp", {}) as Dictionary).is_empty() and absf(LawGrade.money_bn(_main._state, _main._loader, law)) < EffectsStrip.SUM_ZERO_BN:
 			_plain = law
+	_money = _main._law_panel._find_law("apprenticeship_guarantee_act")  # no size, 0.2% of GDP on education
 	_law.magnitude = {"value": 40.0, "reference": 40.0, "unit": "lycees"}
 	_list().select(String(_plain.id))
 
@@ -247,6 +254,23 @@ func _check_a_row_with_no_size_shows_nothing() -> void:
 		_fail("a row with no size offers %d chips" % _chips().size())
 	if _strip_node(LawGrade.STRIP_META) != null:
 		_fail("a row with no size draws a grade strip")
+
+
+## No size, but a price: the strip says the money, with no chip, no bloc line and no size to compare.
+func _check_a_row_with_no_size_still_says_its_money() -> void:
+	if _money == null:
+		_fail("premise: the law with no size and a price is gone")
+		return
+	if _list()._selected != String(_money.id) or _list().why(_money) != "" or not _money.magnitude.is_empty():
+		_fail("premise: %s is not an open row without a size" % _money.id)
+	if not _chips().is_empty():
+		_fail("a row with no size offers %d chips" % _chips().size())
+	var strip := _strip_of(LawGrade.STRIP_META)
+	var bn := LawGrade.money_bn(_main._state, _main._loader, _money)
+	if strip.is_empty() or String(strip["money"]) != EffectsStrip.sum_text(bn):
+		_fail("%s books %s bn and the page does not say it: %s" % [_money.id, bn, strip])
+	elif String(strip["who"]) != "" or String(strip["when"]) != "":
+		_fail("the money strip repeats the blocs or compares a size: %s" % strip)
 
 
 func _check_the_address_rests_folded() -> void:

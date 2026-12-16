@@ -28,6 +28,7 @@ const BlocVoice = preload("res://src/sim/bloc_voice.gd")
 const Domains = preload("res://src/ui/domains.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Num = preload("res://src/ui/num.gd")
 const DateText = preload("res://src/ui/date_text.gd")
 
@@ -150,6 +151,12 @@ func _check_voice(region_id: String) -> void:
 	if person == null:
 		_fail("premise: nobody in France wants a fund in %s" % region_id)
 		return
+	# A two-word caption under a narrow figure stands on one line.
+	var captions: Array = _panel.find_children("*", "Label", true, false).filter(func(l: Label) -> bool:
+		return l.theme_type_variation == UiTheme.FIGURE_LABEL and l.text == Strings.t("Per head") and l.is_visible_in_tree())
+	if captions.size() != 1 or (captions[0] as Label).get_line_count() != 1:
+		_fail("opened %s: 'Per head' is not one caption of one line (%s)" % [region_id,
+			captions.map(func(l: Label) -> int: return l.get_line_count())])
 	var points: float = -CK.SPEAK_SHARE * Characters.brief_magnitude(person, float(ns.person_standing.get(person.id, 0.0))) * OK.APPROVAL_SPAN
 	var line = _with_meta("voice")
 	if line == null:

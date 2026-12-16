@@ -136,7 +136,7 @@ func _run() -> void:
 			_fail("the draft briefing does not carry the drafting months")
 		if absf(quote) <= LK.BLOC_OFFSET_MAX:
 			_fail("the clamp leg's spec no longer quotes past the bound (urban %.2f) -- rewrite it, do not drop the pin" % quote)
-		elif not _live_text_has(briefing, "%+.2f" % clampf(quote, LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX)):
+		elif not _live_text_has(briefing, ("%+.2f" % clampf(quote, LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX)).replace("-", "\u2212")):
 			_fail("a clamped price is not shown at its landed value")
 		elif not _live_text_has(briefing, "lands clamped"):
 			_fail("a quote past the bound is not marked as clamped")
@@ -424,7 +424,7 @@ func _run() -> void:
 		{"bloc_offset": {"business": -0.15}}, ns, true)
 	var bloc_moved := false
 	for line in bloc_lines:
-		if line == "Moves the Business bloc's approval price by -0.15.":
+		if line == "Support from Business: \u22120.15.":
 			bloc_moved = true
 	if not bloc_moved:
 		_fail("a negated bloc delta produced no reversal line: %s" % [bloc_lines])

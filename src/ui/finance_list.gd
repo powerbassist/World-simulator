@@ -437,4 +437,4 @@ static func rate_text(spec: Dictionary, rate: float) -> String:
 
 ## The line's own change: two decimals where one would say nothing moved, nothing under five million.
 static func signed(bn: float) -> String:
-	return "" if absf(bn) < 0.005 else Num.fs(bn, 1 if absf(bn) >= 0.095 else 2).replace("-", "\u2212")
+	return "" if absf(bn) < 0.005 else Num.fs(bn, 1 if absf(bn) >= 0.095 else 2)

@@ -25,8 +25,6 @@ const RELIEF := Color(0.55, 0.54, 0.49)
 const SPAN_FLOOR := 10.0
 const STEPS := 5
 const SWATCH := Vector2(16, 12)
-## The true minus sign, for every negative the station prints.
-const MINUS := "\u2212"
 
 
 ## region id -> the connection multiplier of a station there.
@@ -40,7 +38,7 @@ static func read(regions: Array, access: Dictionary) -> Dictionary:
 ## The percent over the standard price as it is printed, without its unit: the chip, the tag, the sheet and
 ## the legend all print this one.
 static func signed(multiplier: float) -> String:
-	return "0" if is_standard(multiplier) else Num.fs((multiplier - 1.0) * 100.0, 1).replace("-", MINUS)
+	return "0" if is_standard(multiplier) else Num.fs((multiplier - 1.0) * 100.0, 1)
 
 
 ## Under half the last printed digit: no sign, and the words say "the standard price".

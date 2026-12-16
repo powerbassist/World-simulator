@@ -218,7 +218,7 @@ func _check_dated_order() -> void:
 ## Every line of src/ui that prints a figure (Num.f / Num.fs) and names one of the
 ## three registers fails, unless the figure goes to a tooltip.
 func _check_the_figure() -> void:
-	for row in [[1.0, "+100"], [-1.0, "-100"], [0.374, "+37"], [-0.376, "-38"], [0.004, "0"], [-0.004, "0"], [0.0, "0"]]:
+	for row in [[1.0, "+100"], [-1.0, "\u2212100"], [0.374, "+37"], [-0.376, "\u221238"], [0.004, "0"], [-0.004, "0"], [0.0, "0"]]:
 		if Feelings.figure(float(row[0])) != String(row[1]):
 			_fail("a relation of %s reads '%s', not '%s'" % [row[0], Feelings.figure(float(row[0])), row[1]])
 

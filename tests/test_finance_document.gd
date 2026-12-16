@@ -671,7 +671,7 @@ func _check_the_list_reads_as_designed() -> void:
 		var unit := list.find_child("SheetUnit", true, false) as Label
 		if unit != null and unit.get_theme_font_size("font_size") != head.get_theme_font_size("font_size"):
 			_fail("%s: the unit is %d px beside a %d px head" % [side, unit.get_theme_font_size("font_size"), head.get_theme_font_size("font_size")])
-	if not (small.has("+") and small.has("-")):
+	if not (small.has("+") and small.has("\u2212")):
 		_fail("premise: no gain and loss under a tenth of a billion on show (%s)" % [small.keys()])
 	var square := 30.0 * UiTheme.text_scale()
 	for mark: Button in _crosses():

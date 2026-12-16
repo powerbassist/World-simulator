@@ -295,6 +295,8 @@ func _build_site(ns) -> void:
 		region_ids.append(String(region.id))
 		picker.add_item("%s — %s" % [region.region_name, Campaign.site_city_name(_loader, ns, String(region.id))])
 	picker.select(region_ids.find(_site_region))
+	if _site_region == "":
+		picker.text = tr("Choose a region")  # after select(), which empties the box
 	picker.item_selected.connect(func(idx: int): _site_region = String(region_ids[idx]); _dirty = true)
 	picker.tooltip_text = tr("Travel and repeat visits cut the reach.")
 	# Final pre-gate TAKE 1: with no site picked, every effort is disabled, so the

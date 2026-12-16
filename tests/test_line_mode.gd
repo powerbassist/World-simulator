@@ -179,6 +179,9 @@ func _process(_delta: float) -> bool:
 			_check(rows.size() == 1 and String(rows[0].get("kind", "")) == LK.KIND_LINE, "the line is in the finance bill: %s" % [rows.size()])
 			_check(not _lines.is_open() and _main._stack.top() < ScreenStack.PLACEMENT, "and the mode closes")
 			_check(_main._hud.inbox.visible, "the inbox is back")
+			var cards: Array = _main._hud.inbox._notes.values().map(func(c): return String(c["body"]))
+			_check(cards.any(func(b: String) -> bool: return b.contains("Grenoble") and b.contains(": it divides on ")),
+				"the mode closed without a word on what went into the bill: %s" % [cards])
 			_lines.open()
 		25:
 			_frame_on("Nice")

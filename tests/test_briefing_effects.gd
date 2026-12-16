@@ -157,7 +157,7 @@ func _check_queued_finance_bill() -> void:
 			[{"tax_rates_pct": {"vat": -0.0}}, "Finance bill passed"],
 			# Each tax in its own unit and decimals, as the bill's rail writes it (QA on #494).
 			[{"tax_rates_pct": {"fuel_duty": 0.1}}, "Finance bill passed: Fuel duty +0.10 €/l"],
-			[{"tax_rates_pct": {"fuel_duty": -0.05}}, "Finance bill passed: Fuel duty -0.05 €/l"],
+			[{"tax_rates_pct": {"fuel_duty": -0.05}}, "Finance bill passed: Fuel duty \u22120.05 €/l"],
 			[{"tax_rates_pct": {"tobacco_duty": 10.0}}, "Finance bill passed: Tobacco duty index +10"],
 			[{"tax_rates_pct": {"no_such_tax": 1.0}}, "Finance bill passed"]]:
 		var odd := division.duplicate(true)

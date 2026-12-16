@@ -205,6 +205,10 @@ func _check_structure() -> void:
 		_fail("Continue disabled=%s with %d save(s) on disk" % [
 			_menu._continue_button.disabled, SaveManager.list_slots().size()
 		])
+	# The menu stands on the map: a button that is off must still hide the place names under it.
+	var off := _menu._continue_button.get_theme_stylebox("disabled") as StyleBoxFlat
+	if off == null or off.bg_color.a < 1.0:
+		_fail("a disabled menu entry lets the map show through")
 
 	# Every overlay's holder starts hidden. A visible full-rect holder swallows
 	# the clicks meant for the menu buttons under it, which looks like the menu
