@@ -90,6 +90,7 @@ func _process(_delta: float) -> bool:
 			_check_an_amendments_parts_are_each_its_own()
 			_check_a_tabled_programme_is_priced_in_the_whole_bill()
 			_check_the_bill_at_vote_is_read_whole()
+			_check_a_closure_and_a_stopped_fund_are_savings()
 			_check_the_waterfall_is_mirrored()
 			_check_a_surplus_says_surplus()
 			_check_a_small_change_reads_in_millions()
@@ -501,6 +502,34 @@ func _check_the_bill_at_vote_is_read_whole() -> void:
 	if doc.find_child("SheetVerdict", true, false) != null or not _text_of(doc).contains(Strings.t("Adopted without a vote.").trim_suffix(".")):
 		_fail("a forced bill says a division instead of its censure")
 	doc.free()
+	_unamend()
+
+
+## What a bill at vote closes or stops is money back: positive on its row, and the rows still sum to the bill (QA's R1
+## on #606).
+func _check_a_closure_and_a_stopped_fund_are_savings() -> void:
+	_panel._on_withdraw()
+	_panel.shared_draft().revert()
+	var ns = _state.player()
+	var region := String(_loader.regions["FRA"][0].id)
+	ns.region_funds.append({"id": "held_fund", "region_id": region, "status": "open", "eur_bn_per_year": 0.9})
+	var tabled: Dictionary = FinanceBill.table(_state, _loader, {"funds": {"stop": ["held_fund"]},
+		"units": [{"type": "hospital", "op": "demolish", "rows": [{"region": region, "capacity": 2000}]}]})
+	var bill := FinanceAtVote.new()
+	bill.setup(_state, _loader)
+	var price := FinancePrice.new()
+	price.setup(_state)
+	var rows: Array = bill.rows() if bool(tabled.get("tabled", false)) else []
+	if rows.size() != 2:
+		_fail("premise: a closure and a stopped fund at vote read as %s (%s)" % [rows, tabled])
+	else:
+		for row in rows:
+			if float(row["bn"]) <= 0.0:
+				_fail("%s at vote is no saving: %s bn" % [row["name"], row["bn"]])
+		var saved := float(rows[0]["bn"]) + float(rows[1]["bn"])
+		if absf(saved + float(price.tabled(_loader)["spending_bn"])) > 0.005:
+			_fail("the savings sum to %s bn, the bill books %s of spending" % [saved, price.tabled(_loader)["spending_bn"]])
+	ns.region_funds.pop_back()
 	_unamend()
 
 

@@ -115,7 +115,17 @@ func _process(_delta: float) -> bool:
 		43:
 			if _main.get_viewport().gui_get_focus_owner() != _law_row(_kept_row):
 				_fail("Withdraw took the keyboard off the law it was on: %s" % _main.get_viewport().gui_get_focus_owner())
-		44:
+			_queue_behind_the_finance_bill()
+		46:
+			_click_a_queued_place("a law queued behind the finance bill")
+			_queue_the_finance_bill()
+		49:
+			_click_a_queued_place("a queued finance bill")
+			_main._windows.open("finances")
+		52:
+			(_main._windows.content("finances").rail().find_child("OpenBill", true, false) as Button).pressed.emit()
+			if not _main._windows.is_open("legislature") or _at_vote().visible:
+				_fail("a queued finance bill's Open the bill did not go to the order paper")
 			_finish()
 			return true
 	return false
@@ -149,6 +159,30 @@ func _check_the_slot_opens_the_bill() -> void:
 			break
 	_law_row(_kept_row).grab_focus()
 	_paper().places[0].opened.emit()
+
+
+## QA's R3 and R4 on #606: only the month's slot opens the document. A bill still queued has no vote to show.
+func _queue_behind_the_finance_bill() -> void:
+	FinanceBill.table(_main._state, _main._loader, {"tax_rates_pct": {"vat": 1.0}})
+	_set_queue([_ids[1]])
+
+
+func _queue_the_finance_bill() -> void:
+	_ns().tabled_bill = {}
+	_ns().bill_queue = []
+	Legislature.propose(_main._state, _main._loader, Legislature.open_law(_main._state, _ns(), _main._loader, _ids[0]))
+	BillQueue.add(_main._state, {"finance": {"tax_rates_pct": {"vat": 1.0}}, "force": false})
+	_refresh()
+
+
+func _click_a_queued_place(what: String) -> void:
+	if _paper().places[1].place_name() == "":
+		_fail("premise: no bill in the queue's first place (%s)" % what)
+	for down in [true, false]:
+		Click.half(root, _paper().places[1], down)
+	if _at_vote().visible:
+		_fail("a click on %s opened the bill at vote" % what)
+		_at_vote().hide()
 
 
 ## The law the keyboard is on when the bill opens.
