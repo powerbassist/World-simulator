@@ -11,6 +11,9 @@ const TALLEST := 0.2
 var scroll := RingScroll.new()
 var _content: Control
 var _rows: Array[Container] = []
+## [what was asked for beside the scroll bar, the room there was] when the bar was last tried away.
+var _tried := Vector2.ZERO
+var _holds := 0  # frames it has fitted without its bar since that try
 
 
 ## `content` goes in the scroll area.
@@ -28,6 +31,25 @@ func hold(content: Control) -> void:
 func between(rows: Container) -> void:
 	_rows.append(rows)
 	rows.sort_children.connect(_ask)
+
+
+## Keeps the bar's room or gives it up, for a caller that asks once a frame. Never on auto: the bar narrows the text,
+## which can wrap shorter and hide it, which widens the text again, in one frame and without end: the engine crashed on it
+## (the income tax, pseudolocalized at 1080). So where it fits beside its bar, the bar goes once; back over the same need
+## and room, it stays.
+func settle_bar(need: float, room: float) -> void:
+	var shown := scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_RESERVE
+	var goes := need <= room and not (shown and _tried.is_equal_approx(Vector2(need, room)))
+	if shown and goes:
+		_tried = Vector2(need, room)
+		_holds = 0
+	elif goes:
+		# The try held (three frames, as the wrap can settle late): kept, it would leave the bar for good once a passing
+		# overflow came back over the same need and room.
+		_holds += 1
+		if _holds == 3:
+			_tried = Vector2.ZERO
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER if goes else ScrollContainer.SCROLL_MODE_RESERVE
 
 
 func _ask() -> void:

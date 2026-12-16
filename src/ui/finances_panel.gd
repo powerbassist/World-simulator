@@ -42,6 +42,7 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const FinanceList = preload("res://src/ui/finance_list.gd")
 const HintOnce = preload("res://src/ui/hint_once.gd")
 const FinanceNewTax = preload("res://src/ui/finance_new_tax.gd")
+const FinancePlace = preload("res://src/ui/finance_place.gd")
 const FinancePick = preload("res://src/ui/finance_pick.gd")
 const FinanceColumns = preload("res://src/ui/finance_columns.gd")
 const Strings = preload("res://src/ui/strings.gd")
@@ -194,17 +195,17 @@ func _process(_delta: float) -> void:
 	_refresh(ns)
 
 
-## A hand on a bar, the editor's slider or its box keeps its row: the books are rebuilt when it leaves, never under it
-## (a sweep at speed 3 would free the slider mid-drag and the box mid-typing).
+## A hand at work keeps its row: the books are rebuilt when it is done, never under it (a sweep at speed 3 would free
+## the slider mid-drag and the box mid-typing). A focus merely left behind holds nothing: the page stayed on September.
 func _holding() -> bool:
-	var held: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
-	return _focus_in_editor() or (held is HSlider and _scroll.is_ancestor_of(held)) or _dragging()
+	return _dragging() or (is_instance_valid(_editor) and _editor.busy())
 
 
 ## Its lever is in it on the sheet, and the row's own bar in the list.
 func _focus_in_editor() -> bool:
 	var held: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
-	return held != null and is_instance_valid(_editor) and (held == _editor._slider or _editor.is_ancestor_of(held))
+	# The sheet's rate box stands in the sheet's head, outside the editor.
+	return held != null and is_instance_valid(_editor) and (held == _editor._slider or held == _editor._box or _editor.is_ancestor_of(held))
 
 
 ## The picked row's editor goes to its other place (the sheet, or under its row) at once, under a focus too: the place it
@@ -221,6 +222,7 @@ func _dragging() -> bool:
 
 
 func _refresh(ns) -> void:
+	var place = null if _focus_wanted else FinancePlace.of(_ctx, get_viewport().gui_get_focus_owner() if is_inside_tree() else null, _editor)
 	for box in [_revenue_box, _spending_box]:
 		for child in box.get_children():
 			box.remove_child(child)
@@ -246,6 +248,7 @@ func _refresh(ns) -> void:
 	# by the mouse would take the keyboard unasked.
 	if _focus_wanted and _editor != null:
 		_focus_editor.call_deferred(_editor)
+	FinancePlace.find.call_deferred(self, place)
 	_focus_wanted = false
 
 

@@ -99,8 +99,6 @@ var _strip: FinanceStrip
 var _verdict: Label
 var _scroll: RowSnap
 var _listed: VBoxContainer
-## [what the middle asked for beside its scroll bar, the room it had] when the bar was last tried away.
-var _tried := Vector2.ZERO
 ## The verdict, the day of the vote and the verbs: one line in the fixed sheet where they fit, stacked elsewhere.
 var _foot_row: BoxContainer
 var _when: Label
@@ -323,22 +321,15 @@ func _settle() -> void:
 		_foot_row.vertical = not beside
 	_hold(_verbs, Vector2(verbs if beside else 0.0, 0.0))
 	var tall := 0.0
-	var bar := ScrollContainer.SCROLL_MODE_AUTO
 	if fixed.on():
 		# What the workspace leaves the middle once the rest of the sheet is counted, the middle's own floor with it.
 		var rest := get_combined_minimum_size().y - _scroll.get_combined_minimum_size().y + _scroll.get_minimum_size().y
 		var room := maxf((get_parent() as Control).size.y - rest, 0.0)
 		var need := _listed.get_combined_minimum_size().y + 2.0 * RingScroll.ROOM
 		tall = minf(need, room)
-		# Settled here, once a frame. On auto the bar narrows the text, which can wrap shorter and hide it, which widens the
-		# text again, in one frame and without end: the engine crashed on it (the income tax, pseudolocalized at 1080).
-		# So where it fits beside its bar, the bar goes once; back over the same middle and room, it stays.
-		var shown := _scroll.scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_RESERVE
-		var goes := need <= room and not (shown and _tried.is_equal_approx(Vector2(need, room)))
-		if shown and goes:
-			_tried = Vector2(need, room)
-		bar = ScrollContainer.SCROLL_MODE_SHOW_NEVER if goes else ScrollContainer.SCROLL_MODE_RESERVE
-	_scroll.scroll.vertical_scroll_mode = bar
+		_scroll.settle_bar(need, room)
+	else:
+		_scroll.scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_hold(_scroll, Vector2(0.0, tall))
 
 

@@ -259,6 +259,12 @@ func _verb(dns, sectors: Array, why_of: Dictionary) -> void:
 	amount.custom_minimum_size.x = 120
 	amount.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	amount.set_meta("amount", "amount")
+	amount.drag_started.connect(func() -> void: amount.set_meta(&"dragging", true))
+	amount.drag_ended.connect(func(_moved: bool) -> void: amount.set_meta(&"dragging", false))
+	# A bar hidden under the hand never says its drag ended (fine_slider.gd drops its own the same way).
+	amount.visibility_changed.connect(func() -> void:
+		if not amount.is_visible_in_tree():
+			amount.set_meta(&"dragging", false))
 	picks.add_child(amount)
 	var shown := PanelKit.plain_line(picks, "", PanelKit.Tone.PLAIN)
 	shown.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -384,3 +390,9 @@ static func _sector(sectors: Array, id: String) -> Dictionary:
 		if String(s["id"]) == id:
 			return s
 	return {}
+
+
+## A share being dragged, or a sector menu open: a rebuild would take it from under the hand (finance_editor.gd busy()).
+func busy() -> bool:
+	return find_children("*", "HSlider", true, false).any(func(bar) -> bool: return bar.get_meta(&"dragging", false)) \
+		or find_children("*", "OptionButton", true, false).any(func(menu) -> bool: return menu.get_popup().visible)

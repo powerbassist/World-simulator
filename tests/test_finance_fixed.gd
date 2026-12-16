@@ -5,12 +5,16 @@ extends SceneTree
 ## paragraph says its summary; no standing sentence explains the screen; and the sheet gives way where it has no room.
 ## Run: godot --headless --path . --script res://tests/test_finance_fixed.gd
 
+const Click = preload("res://tests/click.gd")
+const LedgerBox = preload("res://src/ui/ledger_box.gd")
+const RowSnap = preload("res://src/ui/row_snap.gd")
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const FinanceFixed = preload("res://src/ui/finance_fixed.gd")
+const FinancePlace = preload("res://src/ui/finance_place.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const FinanceStrip = preload("res://src/ui/finance_strip.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
@@ -61,7 +65,12 @@ func _run() -> void:
 	await _check_a_still_sheet_lays_nothing()
 	await _check_the_narrowest()
 	await _check_the_bar_goes()
+	await _check_a_passing_overflow()
 	await _check_the_go()
+	await _check_enter_lets_go()
+	await _check_a_month_turns_under_a_left_focus()
+	await _check_no_other_figure_takes_the_keyboard()
+	await _check_the_share_drag_ends()
 	await _check_the_autumn()
 	await _check_no_room()
 	await _check_the_inbox_keeps_the_hand()
@@ -272,6 +281,33 @@ func _check_the_bar_goes() -> void:
 	await _at(2560, 1440)
 
 
+## An overflow that passes (a lower window, a rebuild) leaves no bar behind: back over the same middle and room, the bar is
+## tried away again.
+func _check_a_passing_overflow() -> void:
+	var scroll: ScrollContainer = _panel.rail()._scroll.scroll
+	var kept := []
+	_panel._on_open("tax_rates_pct:income")
+	for tall in [700, 1080, 700, 1080]:
+		await _at(1920, tall)
+		kept.append(scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_RESERVE)
+	if not kept[0] or kept[1] or not kept[2]:
+		_fail("premise: at 700 the sheet scrolls and at 1080 it fits, read %s" % [kept])
+	if kept[3]:
+		_fail("the sheet keeps its scroll bar after a passing overflow")
+	# A wrap that lands a frame after the try still finds it remembered: fed by hand, no layout here is late.
+	var area := RowSnap.new()
+	area.scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	for need in [500, 390, 390, 420, 390]:  # too tall, tried, not wrapped yet, wrapped longer, back beside the bar
+		area.settle_bar(need, 400)
+	if area.scroll.vertical_scroll_mode != ScrollContainer.SCROLL_MODE_RESERVE:
+		_fail("a wrap a frame late sends the bar round again")
+	area.scroll.free()
+	area.free()
+	_panel._open_id = ""
+	_panel.mark_dirty()
+	await _at(2560, 1440)
+
+
 ## Every control the row's editor had, on the sheet: the exact box and a slider that writes the draft, the brackets, the
 ## sectors, who it is for, the price of a step, the paragraph and the rate's meaning on the hover.
 func _check_every_lever() -> void:
@@ -450,6 +486,265 @@ func _check_the_go() -> void:
 	if root.gui_get_focus_owner() != _panel._editor._slider or not _fixed.is_ancestor_of(_panel._editor):
 		_fail("the Go lands on %s" % root.gui_get_focus_owner())
 	root.gui_get_focus_owner().release_focus()
+
+
+## The mouse play before 0.5.4-gate.1: the rate's field kept the keyboard and its plate after Enter. Typed with the
+## mouse it lets go; reached by the keyboard it hands over to its lever. On the sheet and on the row's editor.
+func _check_enter_lets_go() -> void:
+	var id := FinanceRows.row_id(FinanceDraft.TAX, "vat")
+	for width in [2560, 1500]:
+		await _at(width, 1080 if width == 1500 else 1440)
+		_panel._on_open(id)
+		await _frames(6)
+		var box: LineEdit = _panel._editor._box
+		var rest := box.theme_type_variation
+		for down in [true, false]:
+			Click.half(root, box, down)
+		if root.gui_get_focus_owner() != box:
+			_fail("premise: a click at %d does not put the keyboard in the rate's field" % width)
+			continue
+		await _frames(2)
+		if width == 2560:
+			box.mouse_entered.emit()  # the hand that clicked is still on it, as in the mouse play
+			if box.theme_type_variation == rest:
+				_fail("premise: the pointer resting on the sheet's field draws no plate")
+		var want: float = _panel._draft.live(FinanceDraft.TAX, "vat") + 1.0
+		box.text = str(want)
+		_key(KEY_ENTER)
+		await _frames(3)
+		if not is_equal_approx(_panel._draft.value(FinanceDraft.TAX, "vat"), want):
+			_fail("Enter at %d drafts %s, typed %s" % [width, _panel._draft.value(FinanceDraft.TAX, "vat"), want])
+		if root.gui_get_focus_owner() != null:
+			_fail("Enter at %d leaves the keyboard on %s after a click in the field" % [width, root.gui_get_focus_owner()])
+		if _panel._editor._box.theme_type_variation != rest:
+			_fail("Enter at %d leaves the field's plate (%s)" % [width, _panel._editor._box.theme_type_variation])
+		# The keyboard's own way in: the field reached without the mouse.
+		box = _panel._editor._box
+		box.grab_focus()
+		box.text = str(want + 1.0)
+		_key(KEY_ENTER)
+		await _frames(3)
+		var lever: Control = _panel._editor._slider
+		if root.gui_get_focus_owner() != lever:
+			_fail("Enter from the keyboard at %d leaves it on %s, not the lever" % [width, root.gui_get_focus_owner()])
+		var before: float = _panel._draft.value(FinanceDraft.TAX, "vat")
+		_key(KEY_RIGHT)
+		if _panel._draft.value(FinanceDraft.TAX, "vat") <= before:
+			_fail("after Enter at %d an arrow does not move the rate" % width)
+		root.gui_release_focus()
+		_panel._on_discard()
+		await _frames(4)
+	await _at(2560, 1440)
+
+
+## The mouse play before 0.5.4-gate.1: paused on 1 October, the page still showed September, because a lever had
+## kept the keyboard. A focus left behind holds nothing back, and it is found again on the rebuilt page. A drag and a
+## figure half typed still hold.
+func _check_a_month_turns_under_a_left_focus() -> void:
+	var autumn := int(_loader.nations["FRA"].finance_autumn_month)
+	var month: int = _state.month
+	for at: Array in [["tax_rates_pct:vat", "_slider"], ["tax_rates_pct:vat", "_box"], ["tax_rates_pct:vat", "StepUp"],
+			["tax_rates_pct:income", "_brackets"], ["spending_pct_gdp:health", "amount"], ["spending_pct_gdp:health", "from"]]:
+		var place: String = at[1]
+		_state.month = autumn - 1
+		_panel._on_open(at[0])
+		_panel.mark_dirty()
+		await _frames(6)
+		if _named("AbolishTax") != null:
+			_fail("premise: September offers to abolish a tax")
+		_part(place).grab_focus()
+		_state.month = autumn
+		_panel.mark_dirty()
+		await _frames(6)
+		var put := _panel._table.find_child("NewTax", true, false) as BaseButton
+		if (at[0].begins_with("tax") and _named("AbolishTax") == null) or put == null or put.disabled:
+			_fail("with %s left focused the page stays on September" % place)
+		# Back on the same control: on another one the next arrow or digit would change another figure.
+		if root.gui_get_focus_owner() != _part(place):
+			_fail("the keyboard's place (%s) is not found again: %s" % [place, root.gui_get_focus_owner()])
+		if place == "_box":
+			for figure in "22":
+				_type(figure)
+			_key(KEY_ENTER)
+			if not is_equal_approx(_panel._draft.value(FinanceDraft.TAX, "vat"), 22.0):
+				_fail("a rate typed in the box after the month turned is lost: %s" % _panel._draft.value(FinanceDraft.TAX, "vat"))
+			_panel._on_discard()
+		root.gui_release_focus()
+		await _frames(4)
+	_panel._on_open("tax_rates_pct:vat")
+	_panel.mark_dirty()
+	await _frames(6)
+	var lever = _panel._editor._slider
+	var box: LineEdit = _panel._editor._box
+	for hand: String in ["a drag", "a figure half typed"]:
+		if hand == "a drag":
+			_mouse(lever, true)
+		else:
+			box.grab_focus()
+			box.text = "1"
+		_panel.mark_dirty()
+		await _frames(4)
+		if _panel._editor._slider != lever or _panel._editor._box != box:
+			_fail("the page rebuilt under %s" % hand)
+		if hand == "a drag":
+			_mouse(lever, false)
+		else:
+			box.text = box.get_meta(LedgerBox.SHOWN_META)
+		root.gui_release_focus()
+		await _frames(4)
+		if _panel._editor._slider == lever:
+			_fail("the rebuild never came after %s" % hand)
+		lever = _panel._editor._slider
+		box = _panel._editor._box
+	# A press is a hand at work too: rebuilt between press and release, the button never hears its click.
+	await _at(1920, 1080)  # a press lands only inside the window's own 1080
+	var up := _part("StepUp") as Button
+	var at := up.get_global_rect().get_center()
+	var before: float = _panel._draft.value(FinanceDraft.TAX, "vat")
+	_press(at, true)
+	if not up.is_pressed():
+		_fail("premise: the press does not reach the button")
+	_panel.mark_dirty()
+	await _frames(4)
+	_press(at, false)
+	await _frames(4)
+	if is_equal_approx(_panel._draft.value(FinanceDraft.TAX, "vat"), before):
+		_fail("a press held over a rebuild is lost")
+	_panel._on_discard()
+	root.gui_release_focus()
+	_state.month = month
+	_panel.mark_dirty()
+	await _at(2560, 1440)
+
+
+func _press(at: Vector2, down: bool) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = down
+	press.position = at
+	press.global_position = at
+	root.push_input(press, true)
+
+
+## The editor's control by its member, else by its node name or the mark it wears.
+func _part(part: String) -> Control:
+	if part.begins_with("_"):
+		return _panel._editor.get(part)
+	return _panel._editor.find_children("*", "", true, false).filter(func(node) -> bool: return node.name == part or node.has_meta(part))[0]
+
+
+func _type(figure: String) -> void:
+	var key := InputEventKey.new()
+	key.unicode = figure.unicode_at(0)
+	key.keycode = key.unicode
+	key.pressed = true
+	root.push_input(key, true)
+
+
+func _mouse(on: Control, down: bool) -> void:
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = down
+	press.position = on.size * 0.5
+	press.global_position = on.global_position + press.position
+	on._gui_input(press)
+
+
+func _key(code: int) -> void:
+	for down in [true, false]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.physical_keycode = code
+		key.pressed = down
+		root.push_input(key, true)
+
+
+## The place found again is the same figure or none: on another the next arrow would move a tax nobody chose. And the page
+## may be gone by then (quit to the menu, a load): that is a SCRIPT ERROR in the runner's eyes.
+func _check_no_other_figure_takes_the_keyboard() -> void:
+	var vat := FinanceRows.row_id(FinanceDraft.TAX, "vat")
+	# The open editor changes row under its box, its lever and a stepper.
+	for part: String in ["_box", "_slider", "StepUp"]:
+		_panel._on_open(vat)
+		_panel.mark_dirty()
+		await _frames(6)
+		_part(part).grab_focus()
+		_panel._open_id = FinanceRows.row_id(FinanceDraft.TAX, "income")
+		_panel.mark_dirty()
+		await _frames(6)
+		if _panel._editor.key != "income":
+			_fail("premise: the sheet shows %s" % _panel._editor.key)
+		if root.gui_get_focus_owner() != null:
+			_fail("another tax's %s took the keyboard: %s" % [part, root.gui_get_focus_owner()])
+		root.gui_release_focus()
+	# A focused row the rebuild takes away: its group folds.
+	var ns = _state.player()
+	var hidden: Array = ns.tax_rates_pct.keys().filter(func(kind) -> bool: return not _panel._ctx["rows"].has(FinanceRows.row_id(FinanceDraft.TAX, kind)))
+	if hidden.is_empty():
+		_fail("premise: no tax is folded away")
+		return
+	var group := String(ns.tax_library[hidden[0]]["group"])
+	_panel._toggle_group(group)
+	await _frames(6)
+	(_panel._ctx["rows"][FinanceRows.row_id(FinanceDraft.TAX, hidden[0])]["bar"] as Control).grab_focus()
+	_panel._toggle_group(group)
+	await _frames(6)
+	if root.gui_get_focus_owner() != null:
+		_fail("the focused row is gone and the keyboard went to %s" % root.gui_get_focus_owner())
+	root.gui_release_focus()
+	# The page freed before the deferred call, and between its two frames.
+	for late in [false, true]:
+		var page := Control.new()
+		root.add_child(page)
+		if late:
+			FinancePlace.find(page, {"row": vat})
+		else:
+			FinancePlace.find.call_deferred(page, {"row": vat})
+		page.free()
+		await _frames(4)
+
+
+## The share's drag ends with the release, and with the page's sight: drag_ended alone left a page hidden under a held
+## button busy for good, and the books never rebuilt. And a verb that holds the keyboard is no place to give back.
+func _check_the_share_drag_ends() -> void:
+	var month: int = _state.month
+	await _at(1920, 1080)  # a press lands only inside the window's own 1080
+	for way: String in ["released on it", "hidden under the hand"]:
+		_panel._on_open("spending_pct_gdp:health")
+		_panel.mark_dirty()
+		await _frames(8)
+		var bar := _part("amount") as HSlider
+		var at_scroll: Node = bar
+		while not at_scroll is ScrollContainer:
+			at_scroll = at_scroll.get_parent()
+		(at_scroll as ScrollContainer).ensure_control_visible(bar)
+		await _frames(4)
+		var at := bar.get_global_rect().get_center()
+		_press(at, true)
+		if not _panel._editor.busy():
+			_fail("premise: a press on the share's bar is no hand at work")
+		if way == "hidden under the hand":
+			_manager.close_all()
+			await _frames(4)
+			_manager.open("finances")
+			await _frames(4)
+			_press(Vector2(5, 5), false)
+		else:
+			_press(at, false)
+		if _panel._editor.busy():
+			_fail("the share's drag %s still holds the page" % way)
+		_state.month = month % 12 + 1
+		_panel.mark_dirty()
+		await _frames(8)
+		if _panel._stamp.get_slice("|", 1) != str(_state.month) or (is_instance_valid(bar) and bar.is_inside_tree()):
+			_fail("the share's drag %s: the books stay on the old month" % way)
+		_state.month = month
+		root.gui_release_focus()
+	var moving: Button = _panel._editor._tile.find_children("*", "Button", true, false).filter(func(b) -> bool: return b.has_meta(&"move"))[0]
+	if FinancePlace.of(_panel._ctx, moving, _panel._editor) != null:
+		_fail("a verb that holds the keyboard is given a place")
+	_panel.mark_dirty()
+	await _at(2560, 1440)
 
 
 ## The autumn's verbs: put in force, taken back, abolished and kept, all on the sheet.

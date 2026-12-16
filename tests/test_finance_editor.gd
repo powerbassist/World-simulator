@@ -957,23 +957,30 @@ func _check_leaving_an_untouched_off_grid_row_drafts_nothing() -> void:
 	_panel._process(0.0)
 
 
-## A sweep while the player's hand is on the open row repaints and does not rebuild; once the hand leaves, it does.
+## A sweep while the player's hand is on the open row repaints and does not rebuild; once the hand is done, it does. A
+## focus left on the lever is no hand: the page rebuilds (it stayed on September through 1 October) and finds it again.
 func _check_a_sweep_waits_for_the_hand() -> void:
 	_open(FinanceRows.row_id(FinanceDraft.TAX, "vat"))
 	var slider: HSlider = _editor()._slider
-	slider.grab_focus()
-	if root.gui_get_focus_owner() != slider:
-		_fail("premise: the slider did not take the focus")
-		return
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(slider.x_of(slider.value), slider.size.y * 0.5)
+	press.global_position = slider.global_position + press.position
+	slider._gui_input(press)
 	var first := slider.get_instance_id()
 	_panel.mark_dirty()
 	_panel._process(0.0)
 	if _editor() == null or _editor()._slider.get_instance_id() != first:
-		_fail("a sweep rebuilt the slider under the player's hand")
-	slider.release_focus()
+		_fail("a sweep rebuilt the bar under the player's drag")
+	var release := press.duplicate() as InputEventMouseButton
+	release.pressed = false
+	slider._gui_input(release)
+	slider.grab_focus()
 	_panel._process(0.0)
 	if _editor()._slider.get_instance_id() == first:
-		_fail("the rebuild never came once the hand left")
+		_fail("a focus left on the bar held the rebuild off")
+	root.gui_release_focus()
 
 
 ## A part no rate sets says why on its hover, and never in the list.

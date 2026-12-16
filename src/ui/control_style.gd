@@ -258,6 +258,17 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 		theme.set_stylebox("panel", String(pair[0]), plate)
 
 
+## The engine's own tooltip: the popover with a small shadow. The tooltip is a window of its own, padded by that
+## shadow and opened display/mouse_cursor/tooltip_position_offset (10 px, the engine's default) from the pointer,
+## and a press under an embedded window never reaches the control. So size plus offset stays under it on every
+## side: the popover's own 18 px covered the pointer and ate the next click.
+static func tooltip(theme: Theme, popover: StyleBoxFlat) -> void:
+	var box := popover.duplicate() as StyleBoxFlat
+	box.shadow_size = 4
+	box.shadow_offset = Vector2(0, 2)
+	theme.set_stylebox("panel", "TooltipPanel", box)  # i18n: ok a class name
+
+
 ## The plate's layer rows and the credit strip. The bar is the row's own left border pulled 2 px in at the ends
 ## (a negative expand margin), so it stands 18 tall in a 22 row.
 static func _legend_c(theme: Theme, box: Callable, t: Dictionary) -> void:

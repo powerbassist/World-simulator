@@ -252,6 +252,7 @@
    "tests/test_glossary.gd",
    "tests/test_month_close_pause.gd",
    "tests/test_inbox_stays.gd",
+   "tests/test_tooltip_clicks.gd",
    "tests/test_talk_menu.gd",
    "tests/test_audience_states.gd",
    "tests/test_audience_money.gd",
