@@ -30,6 +30,19 @@ when it is taken, and record the decision where the line points.
 - [x] The month tick at 41 nations: 392 ms against the 300 ms band V4.6's synthetic probe was set on. Accept, or open a tick-cost block ("Carried from V4.11", below). **Decided 2026-10-19: open it** — V5.0c, against 300 ms mean and 450 ms worst month, median of three runs (re-measured at 446 ms mean, [[v5]]) ✅ 2026-10-19
 - [ ] Majority-first formation after an election: should an investiture, a chancellor election or a coalition negotiation seat the first party in seat order whose coalition reaches a majority, rather than always the largest party? ("Carried from the V5.3 block-0 gate", below; the parent's call on #237, 2026-11-01)
 
+## Carried from the V5.4 closing gate (2026-12-16)
+
+Played blind by a fresh session (3.5/5, [[v5]], "The closing gate"). What its pull request did not fix:
+
+- [ ] Months with no decision: time ran from 8 June to 6 September 2026 at top speed without one stop, with three quiet cards waiting in the inbox. The same "no" as V5.3's gates.
+- [ ] Requests lapse while time runs, marked only on the time bar; the player learns later that a lapse counts as a refusal.
+- [ ] Approval fell from 53 to 49 % in a month while the causes listed came to almost nothing: the screen does not say how much of a move is the poll's own margin.
+- [ ] Two deficits: the month's on the top strip (the author's pick at V5.3's third gate), the year's in Finances. The month's wobbles and did not show whether a measure worked.
+- [ ] The programme's list: about thirty goals at once, and only one shows its price.
+- [ ] The sidebar's Inbox entry does nothing visible when the inbox is already open.
+- [ ] A composed repeal bill shows no money: `LawGrade.money_bn()` applies the bill's effects and not the repealed law's ledger (QA on #611). No screen drafts a repeal today. **Trigger:** the first screen that does.
+- [ ] `tests/test_finance_document.gd` fails on the author's machine after the first cold run, on the base too ("the view does not stand ... px into the row"), and passes in CI. Cause not found (QA on #611).
+
 ## Carried from V4.2's close-out (2026-10-05)
 
 Found during the version-close ultra's eight-pass review of PR #48, refuted as
