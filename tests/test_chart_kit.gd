@@ -12,6 +12,7 @@ extends SceneTree
 ## (the palette's slots, the tail folded into "Others"), and a hover that names
 ## what is under the pointer.
 
+const SettingsPanel = preload("res://src/ui/settings_panel.gd")
 const ChartKit = preload("res://src/ui/chart_kit.gd")
 const ChartStyle = preload("res://src/ui/chart_style.gd")
 const ChartLine = preload("res://src/ui/chart_line.gd")
@@ -394,6 +395,20 @@ func _check_waterfall() -> void:
 		var wide := 6.0 + font.get_string_size(longest, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		if wide > ChartWaterfall.FIGURE_W * UiTheme.text_scale():
 			_fail("'%s' needs %s px, the figure column is %s" % [longest, wide, ChartWaterfall.FIGURE_W * UiTheme.text_scale()])
+	# At every text size Settings offers, the column the chart reserves holds the longest figure after its bar.
+	var was := UiTheme.text_scale()
+	for scale in SettingsPanel.TEXT_SCALES:
+		UiTheme.set_text_scale(scale)
+		var tall := ChartWaterfall.new()
+		_box.add_child(tall)
+		tall.setup({"label": "a", "value": 0.0}, [{"label": "b", "value": -888.8}], {"label": "c", "value": -888.8}, {"step_text": EffectsStrip.sum_text})
+		tall.call("_measure")
+		var drawn := font.get_string_size(tall.figure(1), HORIZONTAL_ALIGNMENT_LEFT, -1, roundi(UiTheme.SIZE_SMALL * scale)).x
+		if float(tall.get("_reserve")) < 6.0 + drawn:
+			_fail("at text %s '%s' needs %s px, %s reserved" % [scale, tall.figure(1), 6.0 + drawn, tall.get("_reserve")])
+		print("waterfall figure column at text %s: %s px for '%s' (%s px drawn)" % [scale, tall.get("_reserve"), tall.figure(1), drawn])
+		tall.free()
+	UiTheme.set_text_scale(was)
 
 
 ## The author's rule (2026-11-28): two or more steps under the caller's fold_under are ONE step, their sum, which a
