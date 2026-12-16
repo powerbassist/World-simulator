@@ -303,7 +303,6 @@ func _build_site(ns) -> void:
 	_body.add_child(preload("res://src/ui/acts_on.gd").tag(picker, ["national", "ep"] if Campaign.is_open(_state, ns) else []))
 
 	if _site_region == "":
-		PanelKit.line(_body, tr("Pick a region."))
 		return
 	var days := Campaign.travel_days_to(ns, _loader, _state.region_graph, _site_region)
 	PanelKit.line(_body, tr_n("%d day's travel · reach ×%s a month · %d%% spoken to", "%d days' travel · reach ×%s a month · %d%% spoken to", days) % [

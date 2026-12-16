@@ -8,6 +8,7 @@ extends RefCounted
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
 const ChartKit = preload("res://src/ui/chart_kit.gd")
@@ -193,11 +194,11 @@ static func _who(panel, col: VBoxContainer, row: Dictionary, shown: Dictionary, 
 	if here == "" or not shown.has(here):
 		PanelKit.plain_line(col, Strings.t("Place at least one unit."), PanelKit.Tone.DIM)
 		return
-	PanelKit.plain_line(col, Strings.t("%s: %s → %s %s.") % [panel._region_name(here), Num.f(float(shown[here]), 2),
+	var said := PanelKit.plain_line(col, Strings.t("%s: %s → %s %s.") % [panel._region_name(here), Num.f(float(shown[here]), 2),
 		Num.f(float(after[here]), 2), panel._figure_unit(row)], PanelKit.Tone.PLAIN)
 	var back := 0.0
 	for id in shown:
 		if int(panel._placed.get(id, 0)) <= 0:
 			back = maxf(back, absf(float(after[id]) - float(shown[id])))
-	PanelKit.plain_line(col, Strings.t("The other regions give back up to %s: the nation's figure moves only with the money on its line.") % Num.f(back, 2), PanelKit.Tone.DIM)
+	TipOn.put(said, Strings.t("The other regions give back up to %s: the nation's figure moves only with the money on its line.") % Num.f(back, 2))
 	RegisterLines.blocs(col, panel._state.player(), panel._loader, {"type": panel._type, "op": UK.OP_BUILD, "rows": rows})

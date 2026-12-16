@@ -126,6 +126,16 @@ func _check_the_term_start_pause_fires(state, ns, loader) -> void:
 			body = String(card["body"])
 	if not body.contains(Strings.t("The Folder holds the offer.")):
 		_fail("the programme card does not say the Folder holds the offer: '%s'" % body)
+	# How a programme is judged is the file title's hover, never a standing line on the page.
+	_folder().select(ProgrammeFile.KEY)
+	var title_tip := ""
+	for n in _walk(_folder()._page):
+		if n is Label and (n as Label).text == Strings.t("The term's programme"):
+			title_tip = String(n.tooltip_text)
+	if not title_tip.contains(Strings.t("Delivery is judged when it lands or its deadline passes.")):
+		_fail("the file's title does not say how a programme is judged: '%s'" % title_tip)
+	if _text(_folder()._page).contains(Strings.t("Delivery is judged when it lands or its deadline passes.")):
+		_fail("the how-it-is-judged sentence stands on the page again")
 
 
 func _files() -> Array:
@@ -246,9 +256,6 @@ func _check_the_offer_is_built_on_the_file(state, ns, loader) -> void:
 		_fail("the file page drew %d Choose buttons; the selected entry's detail carries one" % buttons)
 	if not _text(page).contains(Strings.t("The term's programme")):
 		_fail("the programme file's page lost its title")
-	# T5 (d): the intro keeps its dotted term.
-	if not _walk(page).any(func(n): return n is RichTextLabel and n.is_visible_in_tree() and String(n.text).contains("Delivery is judged")):
-		_fail("the programme file's page lost the intro with its [g=programme] term")
 	var picker = _folder()._picker
 	var last: Button = _walk(page).filter(func(n): return n is Button and n.has_meta("entry")).back()
 	last.pressed.emit()

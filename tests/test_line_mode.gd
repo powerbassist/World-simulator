@@ -12,6 +12,7 @@ const LK = preload("res://src/sim/lines_constants.gd")
 const UK = preload("res://src/sim/units_constants.gd")
 const LineDraft = preload("res://src/ui/line_draft.gd")
 const LineDraftTest = preload("res://tests/test_line_draft.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
 
 ## Frames a stretch may take before the test gives up.
 const PATIENCE := 600
@@ -25,11 +26,17 @@ var _lines: Node
 var _add: Button
 var _held := 0
 var _origin := Vector2.ZERO
+var _hint_path := ""
 
 
 func _init() -> void:
 	# The no-route phase (Nice to Ajaccio) needs Corsica shut: test_line_draft.shut_corsica says
 	# why. The draft's grid is LineDraft's one cache, so this test's whole run sees it shut.
+	# A profile that has been told nothing: the sheet's how-tos are said once (HintOnce).
+	_hint_path = HintOnce.config_path
+	HintOnce.config_path = "user://test_line_mode_hints.cfg"
+	DirAccess.remove_absolute(HintOnce.config_path)
+	HintOnce.forget()
 	var errors: Array[String] = []
 	LineDraftTest.shut_corsica(LineDraft.load_grid(errors))
 	_main = load("res://src/ui/main.tscn").instantiate()
@@ -79,6 +86,7 @@ func _process(_delta: float) -> bool:
 			_check(_lines != null and _lines.is_open(), "New line opens the mode")
 			_check(_main._stack.top() == ScreenStack.PLACEMENT, "on the placement rank")
 			_check(not _main._windows.is_open("region") and not _main._hud.inbox.visible, "the map is clear, the sheet in the inbox's place")
+			_check(_sheet_says("Click a city to start. Click along the way to steer."), "the first line a profile draws says how to start")
 			_frame_on("Lyon")
 			_main._map_view.set_zoom_for_test(1.0)
 			_click_city("FRA", "Lyon")
@@ -95,6 +103,8 @@ func _process(_delta: float) -> bool:
 		9:
 			var add := _button("add_to_bill", _lines.sheet)
 			_check(add != null and not add.disabled, "a whole line can be added")
+			_check(not _sheet_says("Click a city to start. Click along the way to steer.") and HintOnce.seen("line_first_point"),
+				"the first point ended the how-to for good")
 			var items := 0
 			for node in _lines.sheet.find_children("*", "HBoxContainer", true, false):
 				items += int(node.get_meta("cost_item", 0))
@@ -147,12 +157,18 @@ func _process(_delta: float) -> bool:
 			var move := InputEventMouseMotion.new()
 			move.position = _screen_of("FRA", "Marseille")
 			_lines.layer._gui_input(move)
-			var prompt := "Release to move the point. Escape puts it back."
+			var prompt := "Escape puts the point back."
 			_check(_sheet_says(prompt), "a drag says how to put the point back")
 			_main._stack.cancel()
 			_mouse(move.position, false)
 			_check(_lines.is_open() and not _sheet_says(prompt), "Escape mid-drag keeps the draft and ends the drag")
 			_check(_lines.draft.points[1]["city"] == _city("FRA", "Grenoble").id, "and the point is back")
+			_check(HintOnce.seen("line_drag"), "Escape mid-drag is the gesture the drag hint teaches: it is spent")
+			_mouse(at, true)
+			_lines.layer._gui_input(move)
+			_check(_lines.sheet.dragging and not _sheet_says(prompt), "a second drag says nothing: the hint is told once")
+			_main._stack.cancel()
+			_mouse(move.position, false)
 		21:
 			var add := _button("add_to_bill", _lines.sheet)
 			add.pressed.emit()
@@ -258,7 +274,7 @@ func _process(_delta: float) -> bool:
 			_push(_screen_of("FRA", "Marseille"), false)
 			_main._windows.close_all()
 		45:
-			_check(not _lines.sheet.dragging and not _sheet_says("Release to move the point. Escape puts it back.")
+			_check(not _lines.sheet.dragging and not _sheet_says("Escape puts the point back.")
 				and _lines.draft.preview.is_empty(), "a covered drag is let go")
 			var key := InputEventKey.new()
 			key.keycode = KEY_BACKSPACE
@@ -548,6 +564,9 @@ func _fail(what: String) -> void:
 
 
 func _finish() -> void:
+	DirAccess.remove_absolute(HintOnce.config_path)
+	HintOnce.forget()
+	HintOnce.config_path = _hint_path
 	for f in _failures:
 		print("FAIL: ", f)
 	print("test_line_mode: %s" % ("ok" if _failures.is_empty() else "%d failures" % _failures.size()))

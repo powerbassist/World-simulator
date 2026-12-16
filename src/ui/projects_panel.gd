@@ -34,6 +34,7 @@ const ConfirmCard = preload("res://src/ui/confirm_card.gd")
 const WorksRows = preload("res://src/ui/works_rows.gd")
 const WorksLane = preload("res://src/ui/works_lane.gd")
 const WorksBill = preload("res://src/ui/works_bill.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const WorksSheet = preload("res://src/ui/works_sheet.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
@@ -214,22 +215,18 @@ func _works(main: Control, rows: Array, now: int, term: int) -> void:
 	sheet.add_child(gap)
 	PanelKit.heading(sheet, tr("The works' bill, % of GDP a year"))
 	var bill: Control = WorksBill.new()
-	var words: Control = _columns(sheet, width, verbs, bill)
+	_columns(sheet, width, verbs, bill)
 	bill.set_meta("works_bill", true)
 	var name := ""
 	for r in rows:
 		if String(r["id"]) == _picked and String(r["state"]) == WorksRows.OFFER:
 			name = String(r["name"])  # i18n: row-ok the reader's name, through Strings.noun
 	bill.setup(rows, first, last, now, _picked if name != "" else "", name)
-	# The bill's y ticks are drawn left of its plot, in this column's right end (Design's T3).
-	var captions := MarginContainer.new()
-	captions.add_theme_constant_override("margin_right", roundi(WorksBill.TICKS_EM * UiTheme.SIZE_SMALL * UiTheme.text_scale()))
-	words.get_child(0).add_child(captions)
-	var column := VBoxContainer.new()
-	captions.add_child(column)
-	PanelKit.plain_line(column, tr("Paid until the work opens.")).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# What the bill's two lines are, on the chart itself: no legend sentences under it.
+	var legend_words := tr("Paid until the work opens.")
 	if name != "":
-		PanelKit.plain_line(column, tr("Dashed: with the picked work.")).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		legend_words += "\n" + tr("Dashed: with the picked work.")
+	TipOn.put(bill, legend_words)
 
 
 ## A row of the three columns (words, the axis's control, the verbs); returns the middle control,

@@ -452,9 +452,11 @@ func _check_the_chart_and_the_decided_file() -> void:
 	var chosen := String(ev.choices[1]["id"])
 	var today: String = DateText.date_long(int(_main._state.day), int(_main._state.month), int(_main._state.year))
 	_check_says(view, ["Decided · %s" % today, "Your answer", Strings.choice_label(ev.id, ev.choices[1]), "What happens next", "Now",
-		"Booked on what each group thinks of you: %s" % Labels.bloc("rural"), "Opinion’s Events line shows it from the month’s close.", _by_month(int(asked["half_months"])),
-		"More than half", "It does not wear off.", "Money, sectors", "Nothing: this answer moves opinion only.", "Not chosen",
+		"Booked on what each group thinks of you: %s" % Labels.bloc("rural"), _by_month(int(asked["half_months"])),
+		"More than half", "Money, sectors", "Nothing: this answer moves opinion only.", "Not chosen",
 		Strings.choice_label(ev.id, ev.choices[0]) + ":", Strings.choice_label(ev.id, ev.choices[2]) + ":"], "the answered file")
+	if not _hover_says(view, "It does not wear off."):
+		_fail("the answered file's 'By' line has no reachable tooltip saying the opinion does not wear off")
 	_check_says(view, ["Still on your desk"], "the answered file")
 	_check_the_prose_is_capped(view)
 	# The figures the Decided file shows are the ones the answer booked (the history row's "booked").
@@ -543,9 +545,9 @@ func _check_the_folder_and_the_other_rows() -> void:
 			swept[signf(burden)] = true
 			buttons[i].pressed.emit()
 			folder._process(0.0)
-			var words := "%s’s burden grew: it costs growth, shown on Economy’s line ‘%s’." if moved > 0.0 \
-				else "%s’s burden eased: it helps growth, shown on Economy’s line ‘%s’."
-			_check_says(folder._page, [words % [Labels.sector(sector), GrowthCauses.line_name("regulation")]],
+			var words := "%s’s burden grew: it costs growth." if moved > 0.0 \
+				else "%s’s burden eased: it helps growth."
+			_check_says(folder._page, [words % Labels.sector(sector)],
 				"%s.%s answered" % [other.id, other.choices[i]["id"]])
 	if swept.size() != 2:
 		_fail("premise: a relief and a burden were not both answered (%s)" % [swept.keys()])
@@ -892,6 +894,14 @@ func _buttons(node: Node, out: Array[Button]) -> void:
 		out.append(node)
 	for child in node.get_children():
 		_buttons(child, out)
+
+
+## A tooltip with these words on a control the pointer can reach (not one that ignores it).
+func _hover_says(node: Node, words: String) -> bool:
+	for c in node.find_children("*", "Control", true, false):
+		if (c as Control).tooltip_text.contains(words) and (c as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			return true
+	return false
 
 
 func _texts(node: Node, out: PackedStringArray) -> void:

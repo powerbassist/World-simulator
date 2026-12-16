@@ -18,6 +18,7 @@ signal closed
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const Words = preload("res://src/ui/lever_words.gd")
 const AudienceVerbs = preload("res://src/ui/audience_verbs.gd")
 const DialogueLines = preload("res://src/ui/dialogue_lines.gd")
@@ -101,6 +102,7 @@ func open(view: Dictionary) -> void:
 		speak(["phone_opening"], {})
 	_title.text = tr("Call %s") % String(view.get("name", ""))  # i18n: row-ok the person's shown name, resolved by the wiring
 	var why := String(view.get("why_not", ""))
+	_why.tooltip_text = ""
 	_why.show()
 	_result.text = ""
 	_result.hide()
@@ -113,7 +115,8 @@ func open(view: Dictionary) -> void:
 	elif (view.get("levers", []) as Array).is_empty():
 		_why.text = tr("They have asked you for nothing: talk, or hang up.")
 	else:
-		_why.text = tr("One try: a lever or a topic. The odds are lower than across a desk.")
+		_why.text = tr("One try: a lever or a topic.")
+		TipOn.put(_why, tr("The odds are lower than across a desk."))
 	var choices: Dictionary = view.get("choices", {}).duplicate()
 	choices["quiet"] = true  # one try, said above; no "attempts left" line
 	verbs.show_verbs(view.get("levers", []), view.get("topics", []), 1, choices)

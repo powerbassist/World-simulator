@@ -11,6 +11,7 @@ const Energy = preload("res://src/sim/energy.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const Num = preload("res://src/ui/num.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 
 ## Violet: no state tone's hue (alert red, good green, attention amber).
 const CHEAP := Color(0.93, 0.84, 1.0)
@@ -83,7 +84,8 @@ static func legend(into: Control, prices: Dictionary) -> void:
 		var swatch := ColorRect.new()
 		swatch.color = RELIEF.lerp(tone(lerpf(low, high, i / float(STEPS - 1)), low, high), ALPHA)
 		swatch.custom_minimum_size = SWATCH
+		swatch.mouse_filter = Control.MOUSE_FILTER_IGNORE  # the strip's hover reaches the player
 		strip.add_child(swatch)
+	TipOn.put(strip, Strings.t("On the build cost, against the standard price."))
 	row.add_child(strip)
 	PanelKit.figure_unit(row, figure(high)).set_meta("legend_high", true)
-	PanelKit.plain_line(into, Strings.t("On the build cost, against the standard price."), PanelKit.Tone.DIM)

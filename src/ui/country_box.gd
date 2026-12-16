@@ -16,6 +16,7 @@ extends PanelContainer
 ## one line.
 
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
@@ -94,7 +95,8 @@ func show_box(id: String) -> void:
 	PanelKit.line(_body, tr("Unemployment: %s%%") % Num.f(ns.unemployment_pct, 1), PanelKit.Tone.PLAIN)
 	PanelKit.line(_body, tr("Debt: %s%% of GDP") % Num.f(ns.debt_to_gdp_pct(), 1), PanelKit.Tone.PLAIN)
 	PanelKit.line(_body, ForeignReading.approval_text(state, id), PanelKit.Tone.PLAIN)
-	if id != player:
+	# Told once per profile, until the first right-click on a nation (HintOnce).
+	if id != player and not HintOnce.seen("country_right_click"):
 		PanelKit.line(_body, tr("Right-click the country for what you can do."))
 	_file_button()
 	_show_by_pointer()
@@ -151,6 +153,7 @@ func _on_map_input(event: InputEvent) -> void:
 	var id: String = _main._map_view.nation_at_screen_point(press.position)
 	if press.button_index == MOUSE_BUTTON_RIGHT:
 		if id != "":
+			HintOnce.mark("country_right_click")
 			show_verbs(id)
 		else:
 			hide()

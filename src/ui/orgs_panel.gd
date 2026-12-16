@@ -242,7 +242,6 @@ func _refresh_contribution(ns, org) -> void:
 	if not is_zero_approx(float(per_org.get("aid", 0.0))):
 		PanelKit.line(_body, tr("Side-payments (aid): %s%% of GDP") % Num.fs(float(per_org.get("aid", 0.0)), 3), PanelKit.Tone.PLAIN)
 	PanelKit.line(_body, tr("All organisations, total: %s%% of GDP") % Num.fs(float(parts.get("total", 0.0)), 3), PanelKit.Tone.PLAIN)
-	PanelKit.line(_body, tr("Charged as spending in the Budget."))
 
 
 ## A non-member's view of one org. The done-when V1.2d's cold read would have
@@ -280,7 +279,6 @@ func _refresh_outsider_org(ns, org) -> void:
 	else:
 		PanelKit.line(_body, "", PanelKit.Tone.PLAIN)
 		PanelKit.line(_body, tr("%d of %d members levying, worst severity %s.") % [levied, members.size(), Num.f(worst, 2)], PanelKit.Tone.PLAIN)
-		PanelKit.line(_body, tr("An organisation acting as one is the only thing in this game that imposes from more than one direction at once."))
 
 
 ## One membership verb per org section: Join when outside, Leave when inside.

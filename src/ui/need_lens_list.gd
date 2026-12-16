@@ -11,6 +11,7 @@ extends RefCounted
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const TipOn = preload("res://src/ui/tip_on.gd")
 const NeedLens = preload("res://src/ui/need_lens.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const Num = preload("res://src/ui/num.gd")
@@ -29,7 +30,7 @@ static func build(body: Control, loader, regions: Array, lens: Dictionary, type_
 		refocus: String, on_pick: Callable, on_build: Callable, warned := Callable(), on_leave := Callable()) -> void:
 	PanelKit.plain_line(body, Strings.t("%s, in %s. The nation: %s.") % [
 		NeedLens.label(loader, type_id), NeedLens.unit_text(loader, type_id), Num.f(float(lens["national"]), 2)], PanelKit.Tone.PLAIN)
-	PanelKit.plain_line(body, NeedLens.legend_words(), PanelKit.Tone.DIM)
+	TipOn.put(PanelKit.plain_line(body, NeedLens.legend_words(), PanelKit.Tone.DIM), NeedLens.legend_tip())
 	var rows: Array = (lens["rows"] as Array).duplicate()
 	# The open region stays in the list even when it holds none of this type (a click on the map): a row with
 	# no figure, so the selection is never a ring on the map with no row to match.
