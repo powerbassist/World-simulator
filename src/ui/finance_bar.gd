@@ -148,8 +148,15 @@ func _draw() -> void:
 		draw_style_box(ring, Rect2(Vector2.ZERO, size))
 	if picked and can_drag():
 		var grip := Rect2(clampf(at - GRIP.x * 0.5 - 1.0, 0.0, size.x - GRIP.x), GRIP.y, GRIP.x, size.y - 2.0 * GRIP.y)
-		_rounded(grip.grow(4.0), Color(0, 0, 0, 0.35), 5)
-		_rounded(grip, UiTheme.TEXT, 3)
+		if _under_a_word(grip.get_center().x):
+			# Over a letter the grip opens around the line of text, so it never strikes a word out.
+			var like: Control = words[0]
+			var stub := maxf((size.y - like.get_theme_font("font").get_height(like.get_theme_font_size("font_size"))) * 0.5 - 2.0, 4.0)
+			_rounded(Rect2(grip.position.x, 2.0, grip.size.x, stub), UiTheme.TEXT, 2)
+			_rounded(Rect2(grip.position.x, size.y - 2.0 - stub, grip.size.x, stub), UiTheme.TEXT, 2)
+		else:
+			_rounded(grip.grow(4.0), Color(0, 0, 0, 0.35), 5)
+			_rounded(grip, UiTheme.TEXT, 3)
 		_say(grip.end.x)
 
 

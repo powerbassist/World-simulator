@@ -32,6 +32,9 @@ const LIST_ROOM := 1124.0
 const LIST_MIN := 900.0
 ## From this width the page's text is one class up (the author on a 2K screen).
 const ROOMY := 700.0
+## The picture's own gaps, in a workspace this high and the text one class up; a lower one keeps the close ones. Settled
+## when the sheet is fitted and never on a pick, so nothing jumps.
+const AIRY_FROM := 1000.0
 ## A size's next class up.
 const UP := {UiTheme.SIZE_MICRO: UiTheme.SIZE_SMALL, UiTheme.SIZE_SMALL: UiTheme.SIZE_BASE, UiTheme.SIZE_BASE: UiTheme.SIZE_LEAD,
 	UiTheme.SIZE_LEAD: UiTheme.SIZE_FIGURE, UiTheme.SIZE_TITLE: UiTheme.SIZE_FIGURE, UiTheme.SIZE_FIGURE: UiTheme.SIZE_HERO,
@@ -54,31 +57,32 @@ var _ahead_title: Label
 ## measure id -> {name, range, figure}.
 var _ahead := {}
 var _roomy_at := 0.0
+var airy := false
+var _figures := HBoxContainer.new()
+var rows_ahead := VBoxContainer.new()
 
 
 func _init() -> void:
 	add_theme_constant_override("separation", 12)
-	var figures := HBoxContainer.new()
-	figures.add_theme_constant_override("separation", 56)
-	add_child(figures)
-	_deficit = _figure(figures)
-	_debt = _figure(figures)
+	_figures.add_theme_constant_override("separation", 56)
+	add_child(_figures)
+	_deficit = _figure(_figures)
+	_debt = _figure(_figures)
 	add_child(balance)
 	add_child(FinanceLook.rule())
 	_picked.name = "Picked"  # i18n: ok a node name, found by tests
 	_picked.add_theme_constant_override("separation", 8)
 	add_child(_picked)
-	var ahead := VBoxContainer.new()
-	ahead.add_theme_constant_override("separation", 8)
-	add_child(ahead)
-	_ahead_title = _line(ahead, "", UiTheme.CAPTION)
+	rows_ahead.add_theme_constant_override("separation", 8)
+	add_child(rows_ahead)
+	_ahead_title = _line(rows_ahead, "", UiTheme.CAPTION)
 	_ahead_title.name = "AheadTitle"  # i18n: ok a node name, found by tests
 	_ahead_title.mouse_filter = Control.MOUSE_FILTER_PASS
 	for measure in MEASURES:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 18)
 		row.mouse_filter = Control.MOUSE_FILTER_PASS
-		ahead.add_child(row)
+		rows_ahead.add_child(row)
 		var name := _line(row, "", "")
 		var range_mark := FinanceRange.new()
 		row.add_child(range_mark)
@@ -142,19 +146,26 @@ static func width_in(body: float) -> float:
 
 ## Asked each time the rail is placed: the sheet in a workspace `body` wide. `dressed` are the parts whose text follows
 ## the width, with the list. True when the arrangement or the width changed.
-func fit(body: float, dressed: Array) -> bool:
-	var want := width_in(body) if page != null and page.is_visible_in_tree() else 0.0
+func fit(body: Vector2, dressed: Array) -> bool:
+	var want := width_in(body.x) if page != null and page.is_visible_in_tree() else 0.0
 	var changed := not is_equal_approx(want, wide)
 	wide = want
 	visible = on()
 	var roomy_at := UiTheme.text_scale() if wide >= ROOMY * UiTheme.text_scale() else 0.0
 	if not is_equal_approx(roomy_at, _roomy_at):
 		_roomy_at = roomy_at
-		add_theme_constant_override("separation", 18 if roomy_at > 0.0 else 12)
-		_picked.add_theme_constant_override("separation", 14 if roomy_at > 0.0 else 8)
 		var up: Theme = one_class_up() if roomy_at > 0.0 else null
 		for part: Control in dressed + ([list] if list != null else []):
 			part.theme = up
+		changed = true
+	var now_airy := roomy() and body.y >= AIRY_FROM * UiTheme.text_scale()
+	if changed or now_airy != airy:
+		airy = now_airy
+		add_theme_constant_override("separation", 22 if airy else (18 if roomy() else 12))
+		_picked.add_theme_constant_override("separation", 22 if airy else (14 if roomy() else 8))
+		_figures.add_theme_constant_override("separation", 64 if airy else 56)
+		rows_ahead.add_theme_constant_override("separation", 14 if airy else 8)
+		balance.gap = 6.0 if airy else 2.0
 		changed = true
 	return changed
 
@@ -168,6 +179,10 @@ func refresh(ns, book: Dictionary, changes: int, priced: Dictionary, forecast: F
 	if Num.f(after, 0) != Num.f(now, 0):
 		under = Strings.t("was %s") % Num.f(absf(now), 0) + " · " + under
 	_write(_deficit, Strings.t("Surplus, a year") if after < 0.0 else Strings.t("Deficit, a year"), EffectsStrip.whole_text(after), under)
+	# The place of the longest line a draft writes there, so the debt beside it never steps aside for one.
+	var under_label := _deficit.get_child(2) as Label
+	_deficit.custom_minimum_size.x = under_label.get_theme_font("font").get_string_size(Strings.t("was %s") % Num.f(absf(now), 0) + " · " + \
+		Strings.t("%s of GDP") % (Strings.t("%s%%") % Num.f(share, 1)), HORIZONTAL_ALIGNMENT_LEFT, -1, under_label.get_theme_font_size("font_size")).x
 	_write(_debt, Strings.t("Debt"), Strings.t("%s of GDP") % (Strings.t("%s%%") % Num.f(float(book["debt_pct"]), 0)), "")
 	_bars(book, moved)
 	_tail.visible = changes > 0
@@ -255,10 +270,13 @@ func show_picked(glyph: String, hue: Color, name: String, content: Control) -> v
 	said.autowrap_mode = TextServer.AUTOWRAP_WORD
 	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	said.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_picked.add_child(head)
+	var shown := VBoxContainer.new()
+	shown.add_theme_constant_override("separation", 14 if roomy() else 8)
+	_picked.add_child(shown)
+	shown.add_child(head)
 	if content.has_method("take_head"):
 		content.take_head(head)
-	_picked.add_child(content)
+	shown.add_child(content)
 	_picked.add_child(FinanceLook.rule())
 
 

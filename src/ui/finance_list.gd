@@ -390,7 +390,7 @@ static func paint(ctx: Dictionary) -> Dictionary:
 		if absf(moved) > 1e-6:
 			out[id] = moved
 		sums[channel == FinanceDraft.SPENDING] += moved
-		(parts["change"] as Label).text = _signed(moved)
+		(parts["change"] as Label).text = signed(moved)
 		# The same sum with the other sign than the sheet's for a line: this is the row's own money, not the balance.
 		var own: String = Strings.t("This line: %s a year.") if channel == FinanceDraft.SPENDING else Strings.t("This tax: %s a year.")
 		bar.change_tip = own % EffectsStrip.sum_text(moved) if (parts["change"] as Label).text != "" else ""
@@ -432,5 +432,5 @@ static func rate_text(spec: Dictionary, rate: float) -> String:
 
 
 ## The line's own change: two decimals where one would say nothing moved, nothing under five million.
-static func _signed(bn: float) -> String:
+static func signed(bn: float) -> String:
 	return "" if absf(bn) < 0.005 else Num.fs(bn, 1 if absf(bn) >= 0.095 else 2).replace("-", "\u2212")

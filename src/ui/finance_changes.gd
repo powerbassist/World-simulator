@@ -1,13 +1,14 @@
 extends VBoxContainer
 
 ## The draft's changes on the bill's rail (finance_foot.gd): each with who it is for or who pays it, its money a year and
-## its remove mark. In the fixed sheet (`flat`) a change shows its rate's move, and who it touches is its hover. Rebuilt
-## when the rows change, its figures written on every refresh.
+## its remove mark. In the fixed sheet (`flat`) a change shows its rate's move, its money as the figure alone (the head
+## says the unit), and who it touches is its hover. Rebuilt when the rows change, its figures written on every refresh.
 
 ## A change's remove mark: (channel, key) as FinanceDraft.drop takes them.
 signal drop_pressed(channel: String, key: String)
 
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
+const FinanceList = preload("res://src/ui/finance_list.gd")
 const FinanceWho = preload("res://src/ui/finance_who.gd")
 const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
@@ -15,6 +16,8 @@ const UiTheme = preload("res://src/ui/ui_theme.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const Strings = preload("res://src/ui/strings.gd")
 
+## The fixed sheet's wider gaps (finance_fixed.gd), set when it is fitted.
+var airy := false
 var count := Label.new()
 var groups := VBoxContainer.new()
 ## The index of the change a remove mark took out, -1 for none: the focus goes to the mark now in its place.
@@ -40,10 +43,11 @@ func _init() -> void:
 func refresh(state, loader, draft, price, flat: bool, verb: Control) -> void:
 	var ns = state.player()
 	var rows: Array = draft.rows()
-	var shape := [rows.map(func(row) -> String: return FinanceRows.row_id(String(row["channel"]), String(row["key"]))), UiTheme.text_scale(), flat, Strings.language()]
+	var shape := [rows.map(func(row) -> String: return FinanceRows.row_id(String(row["channel"]), String(row["key"]))), UiTheme.text_scale(), flat, Strings.language(), airy]
 	if shape != _built:
 		_built = shape
-		groups.add_theme_constant_override("separation", 8 if flat else 2)
+		groups.add_theme_constant_override("separation", (12 if airy else 8) if flat else 2)
+		add_theme_constant_override("separation", 14 if flat and airy else 4)
 		for child in groups.get_children():
 			groups.remove_child(child)
 			child.queue_free()
@@ -54,16 +58,19 @@ func refresh(state, loader, draft, price, flat: bool, verb: Control) -> void:
 		count.text = Strings.tn("Your change", "Your %d changes", rows.size()).replace("%d", str(rows.size()))
 	else:
 		count.text = (Strings.tn("%d change", "%d changes", rows.size()) % rows.size()).to_upper()
-	_side.text = Strings.t("on the balance") if flat else ""
+	_side.text = Strings.t("on the balance, bn €") if flat else ""
 	var widest := 0.0
 	for i in rows.size():
 		var line := groups.get_child(i)
 		# A row's money is kept by the price while the books hold (FinancePrice.row_balance_bn).
 		var money: Label = line.find_child("Money_*", true, false)
-		money.text = EffectsStrip.sum_text(price.row_balance_bn(rows[i]))
+		var bn: float = price.row_balance_bn(rows[i])
+		money.text = EffectsStrip.sum_text(bn)
 		if flat:
-			money.text = money.text.replace("-", "\u2212")
-			(line.get_child(1) as Label).text = FinanceRows.change_figures(ns, rows[i])
+			# A sum too small for the head's billions keeps its own unit.
+			var bare := FinanceList.signed(bn)
+			money.text = bare if bare != "" else money.text.replace("-", "\u2212")
+			(line.get_child(1) as Label).text = FinanceRows.change_figures(ns, rows[i]).replace(Strings.t("% of GDP"), Strings.t("%s%%") % "")
 			widest = maxf(widest, (line.get_child(0) as Control).get_combined_minimum_size().x)
 	for line in groups.get_children() if flat else []:
 		(line.get_child(0) as Control).custom_minimum_size.x = widest

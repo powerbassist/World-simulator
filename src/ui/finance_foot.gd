@@ -57,8 +57,9 @@ const HOURGLASS := "res://assets/icons/ui/hourglass.svg"
 ## The rail's width at text 100: the waterfall's name column (a change and its figures, "Health, 11.0 → 12.5"), a bar
 ## that still reads at its shortest step, and its figure; with the sheet's margins.
 const WIDTH := 470.0
-## The fixed sheet's own margin.
+## The fixed sheet's own margins: its sides; its top and foot, close and with room (finance_fixed.gd `airy`).
 const INSET := 20
+const INSET_HIGH := [8, 18]
 
 var _title: Label
 var _date: PanelContainer
@@ -170,6 +171,7 @@ func _ready() -> void:
 	_count = _changes.count
 	_groups = _changes.groups
 	scroll.between(_groups)
+	scroll.between(fixed.rows_ahead)
 	_landing = FinanceLanding.new()
 	listed.add_child(_landing)
 
@@ -223,13 +225,16 @@ func _date_words() -> Label:
 ## and the verbs move with it, so each stays one control. True when it changed. Where Books has room for the fixed sheet
 ## beside its list, inbox or not, it stays open (the page cut to the folded line is the narrow screen's).
 func set_folded(folded: bool) -> bool:
-	var refitted := fixed.fit((get_parent() as Control).size.x, [_col])
+	var refitted := fixed.fit((get_parent() as Control).size, [_col])
 	folded = folded and not fixed.on()
 	if refitted:
 		custom_minimum_size.x = _width()
 		_plate.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if fixed.on() else Control.SIZE_FILL
 		for side in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
-			_pad.add_theme_constant_override(side, (INSET if side.ends_with("t") else 8) if fixed.on() else 0)
+			_pad.add_theme_constant_override(side, (INSET_HIGH[int(fixed.airy)] if side in ["margin_top", "margin_bottom"] else INSET) if fixed.on() else 0)
+		_col.add_theme_constant_override("separation", 20 if fixed.on() and fixed.airy else 10)
+		_listed.add_theme_constant_override("separation", 22 if fixed.on() and fixed.airy else 10)
+		_changes.airy = fixed.on() and fixed.airy
 		_verbs.alignment = FlowContainer.ALIGNMENT_END if fixed.on() else FlowContainer.ALIGNMENT_BEGIN
 		_order_verbs()
 		_discard.theme_type_variation = "" if fixed.on() else UiTheme.GHOST
@@ -374,6 +379,7 @@ func refresh(state, loader, draft, price) -> void:
 		return
 	if not drafted:
 		_text.text = before_vote
+		_text.visible = before_vote != ""
 		_strip.say(_title.text, before_vote if before_vote != "" else _empty.text, "", false, false)
 		return
 	var read: Dictionary = FinanceRead.draft(state, loader, draft.bill())

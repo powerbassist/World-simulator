@@ -73,8 +73,8 @@ var _paint_due := true
 var _autumn_dropped := false
 ## The list's one money scale ({k: px a bn, width: the row it was taken at}): taken when the page opens, then kept.
 var _scale := {"k": 1.0, "width": 0.0}
-## [the fixed sheet is on, its text is one class up] as the rows were built.
-var _arranged := [false, false]
+## [the fixed sheet is on, its text is one class up, its gaps are the wide ones] as the rows were built.
+var _arranged := [false, false, false]
 ## The text size and the language the rows were built at: a change rebuilds them (QA's B2 on #363).
 var _scale_built := 1.0
 var _language_built := ""
@@ -166,7 +166,7 @@ func _process(_delta: float) -> void:
 		_language_built = Strings.language()
 		_stamp = ""
 		_dirty = true
-	if _arranged != [_foot.fixed.on(), _foot.fixed.roomy()]:  # the workspace got or lost the room for the fixed sheet
+	if _arranged != [_foot.fixed.on(), _foot.fixed.roomy(), _foot.fixed.airy]:  # the workspace got or lost the room for the fixed sheet
 		_dirty = true
 	if not _holding():
 		FinanceList.rescale(_ctx)
@@ -204,7 +204,7 @@ func _refresh(ns) -> void:
 			child.queue_free()
 	_editor = null
 	var fixed := _foot.fixed
-	_arranged = [fixed.on(), fixed.roomy()]
+	_arranged = [fixed.on(), fixed.roomy(), fixed.airy]
 	_head_sheet.visible = not fixed.on()
 	var autumn := FinanceBill.autumn_open(_state, _loader)
 	if _open_id == FinanceList.NEW_TAX and not autumn:
@@ -459,6 +459,7 @@ func _make_editor(channel: String, key: String) -> Control:
 	var row: Dictionary = (_ctx.get("rows", {}) as Dictionary).get(FinanceRows.row_id(channel, key), {})
 	if _foot.fixed.on():  # the sheet's has its own slider
 		editor.hue = row["spec"]["hue"]
+		editor.airy = _foot.fixed.airy
 	elif not row.is_empty():
 		editor.row_lever = row["bar"]
 	editor.setup(_state, _loader, _draft, _price, channel, key)

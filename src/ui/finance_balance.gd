@@ -12,6 +12,8 @@ const GAP := 1.5
 ## [[{bn, color, tip}], [..]]: spending, then revenue; a part with `gap` true is hatched.
 var bars := [[], []]
 var labels := ["", ""]
+## What stands between the two bars' lines.
+var gap := 2.0
 
 
 func show_parts(spending: Array, revenue: Array, names: Array) -> void:
@@ -22,7 +24,7 @@ func show_parts(spending: Array, revenue: Array, names: Array) -> void:
 
 
 func _row_h() -> float:
-	return roundf(maxf(H, float(get_theme_font_size("font_size", UiTheme.CAPTION)) * 1.5)) + 2.0
+	return roundf(maxf(H, float(get_theme_font_size("font_size", UiTheme.CAPTION)) * 1.5)) + gap
 
 
 func _label_w() -> float:

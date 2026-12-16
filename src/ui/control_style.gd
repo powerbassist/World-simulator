@@ -60,8 +60,8 @@ const CREDIT_PANEL := "CreditPanel"  # i18n: ok a variation name
 const CREDIT_LINE := "CreditLine"  # i18n: ok a variation name
 ## The Finances page (the author's pick, 2026-12-15). DISPLAY is a page's one or two head figures, RATE the picked row's
 ## rate; DRAFTED the figure a draft moved (blue: yours and not voted yet, neither good nor bad). A row's name is a button
-## with no box, its row being the box, bold while it is the picked one. RATE_BOX is the rate's own field: no frame, a
-## quiet ground, so it reads as a figure and still says it takes one.
+## with no box, its row being the box, bold while it is the picked one. RATE_BOX is the rate's own field: a bare figure at
+## rest, a quiet ground behind it under the pointer (RATE_BOX_OVER) and the keyboard; RATE_UNIT the unit beside it.
 const DISPLAY := "Display"  # i18n: ok a variation name
 const RATE := "Rate"  # i18n: ok a variation name
 const DRAFTED := "Drafted"  # i18n: ok a variation name
@@ -70,6 +70,8 @@ const ROW_NAME := "RowNameButton"  # i18n: ok a variation name
 const ROW_NAME_ON := "RowNameOn"  # i18n: ok a variation name
 const ROW_FOLD := "RowFold"  # i18n: ok a variation name
 const RATE_BOX := "RateBox"  # i18n: ok a variation name
+const RATE_BOX_OVER := "RateBoxOver"  # i18n: ok a variation name
+const RATE_UNIT := "RateUnit"  # i18n: ok a variation name
 const DRAFT_TONE := Color("#8CC2FF")
 const SIZE_DISPLAY := 44
 const SIZE_RATE := 34
@@ -340,15 +342,27 @@ static func _finances(theme: Theme, t: Dictionary, small_px: int, medium: Font) 
 		theme.set_color("font_disabled_color", row[0], t["dim"])
 		if row[1] != null:
 			theme.set_font("font", row[0], row[1])
+	if t["body"] != null:
+		theme.set_font("font", ROW_FOLD, t["body"])  # the list's quietest line, never a verb's bold
 	theme.set_font_size("font_size", ROW_FOLD, small_px)
 	theme.set_color("font_color", ROW_FOLD, t["dim"])
-	theme.set_type_variation(RATE_BOX, "LineEdit")  # i18n: ok
-	theme.set_font("font", RATE_BOX, t["figures"])
-	theme.set_font_size("font_size", RATE_BOX, roundi(SIZE_RATE * scale))
+	theme.set_type_variation(RATE_UNIT, "Label")  # i18n: ok
+	theme.set_font_size("font_size", RATE_UNIT, int(t["lead_px"]))
+	theme.set_color("font_color", RATE_UNIT, t["dim"])
+	# The ground is drawn around the figure and takes no room, so the figure stands still when it comes.
 	var ground := StyleBoxFlat.new()
-	ground.bg_color = Color(1, 1, 1, 0.04)
+	ground.bg_color = Color(1, 1, 1, 0.06)
 	ground.set_corner_radius_all(10)
-	ground.content_margin_left = 8
-	ground.content_margin_right = 8
-	theme.set_stylebox("normal", RATE_BOX, ground)
-	theme.set_constant("minimum_character_width", RATE_BOX, 1)
+	ground.set_content_margin_all(0)
+	ground.expand_margin_left = 8
+	ground.expand_margin_right = 3
+	var held := ground.duplicate() as StyleBoxFlat
+	held.set_border_width_all(2)
+	held.border_color = t["accent"]
+	for field in [RATE_BOX, RATE_BOX_OVER]:
+		theme.set_type_variation(field, "LineEdit")  # i18n: ok
+		theme.set_font("font", field, t["figures"])
+		theme.set_font_size("font_size", field, roundi(SIZE_RATE * scale))
+		theme.set_stylebox("normal", field, ground if field == RATE_BOX_OVER else StyleBoxEmpty.new())
+		theme.set_stylebox("focus", field, held)
+		theme.set_constant("minimum_character_width", field, 1)

@@ -45,6 +45,8 @@ const STEP := SectorWarningView.STEP
 ## A sector's trend beside its figure, in px.
 const SPARK_SIZE := Vector2(72, 18)
 const MOST := 0.10
+## Between two of its lines; the move stands twice that clear of what is over it.
+const GAP := 8
 
 ## What the line's money buys, as the strip names it.
 const CHANNEL := {
@@ -74,7 +76,7 @@ func setup(state, loader, draft, line: String, raise_to: Callable, hi: float, st
 	_raise_to = raise_to
 	_hi = hi
 	_step = step
-	add_theme_constant_override("separation", PanelKit.ROW_SEPARATION)
+	add_theme_constant_override("separation", GAP)
 	refresh()
 
 
@@ -238,7 +240,12 @@ func _verb(dns, sectors: Array, why_of: Dictionary) -> void:
 	if float(pick.get("amount", 0.0)) <= 0.0:
 		pick["amount"] = STEP
 	# A flow, so the three pickers and the slider wrap under each other where the column is narrow (the former 130 % text size).
+	var apart := Control.new()
+	apart.custom_minimum_size.y = GAP
+	add_child(apart)
 	var picks := HFlowContainer.new()
+	picks.add_theme_constant_override("h_separation", GAP)
+	picks.add_theme_constant_override("v_separation", GAP)
 	add_child(picks)
 	PanelKit.plain_line(picks, Strings.t("Move"), PanelKit.Tone.PLAIN).autowrap_mode = TextServer.AUTOWRAP_OFF
 	var from := _picker(picks, sectors, String(pick["from"]), "from")
@@ -255,16 +262,22 @@ func _verb(dns, sectors: Array, why_of: Dictionary) -> void:
 	picks.add_child(amount)
 	var shown := PanelKit.plain_line(picks, "", PanelKit.Tone.PLAIN)
 	shown.autowrap_mode = TextServer.AUTOWRAP_OFF
-	# One Move line (gate T3 on #443): the pickers, the amount and the verb together; what it does under it.
+	# What is moved on one line; under it what that does, or why it cannot, and the verb at its right end.
+	var last := HBoxContainer.new()
+	last.add_theme_constant_override("separation", 2 * GAP)
+	add_child(last)
+	var said := VBoxContainer.new()
+	said.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	last.add_child(said)
+	var strip := EffectsStrip.new()
+	strip.set_meta("sectors", true)
+	said.add_child(strip)
 	var move := PanelKit.sized(Button.new())
 	move.text = Strings.t("Draft the move")
 	move.set_meta("move", "move")
-	picks.add_child(move)
-	var strip := EffectsStrip.new()
-	strip.set_meta("sectors", true)
-	strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	add_child(strip)
-	var refusal := PanelKit.plain_line(self, "")
+	move.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	last.add_child(move)
+	var refusal := PanelKit.plain_line(said, "")
 	refusal.set_meta("refusal", "refusal")
 	ResultTone.tint(refusal, ResultTone.BLOCKED)
 	var redraw := func() -> void:
@@ -321,14 +334,21 @@ func _price(dns, sectors: Array, strip, move: Button, refusal: Label) -> void:
 	var parts := PackedStringArray()
 	for id in [from_id, to_id]:
 		var sector := _sector(sectors, id)
-		parts.append(Strings.t("%s %s -> %s%s.") % [SectorWarningView.sector_name(sector), quantity_text(Sectors.quantity(dns, _loader, _line, id)),
+		parts.append(Strings.t("%s %s → %s%s.") % [SectorWarningView.sector_name(sector), quantity_text(Sectors.quantity(dns, _loader, _line, id)),
 			quantity_text(Sectors.quantity(cns, _loader, _line, id)), FinanceUnits.after(unit_text(sector))])
 	# Paying from a warned sector is the tradeoff (the parent's ruling on #290): said here.
 	if SectorWarnings.warning(dns, _loader, _line, from_id) != "":
 		parts.append(Strings.t("Slipping too: %s.") % SectorWarningView.sector_name(_sector(sectors, from_id)))
 	var change := 100.0 * (Sectors.factor(cns, _line) / maxf(Sectors.factor(dns, _line), 0.000001) - 1.0)
 	strip.show_lines(Strings.t("Treasury"), EffectsStrip.cost_text(0.0), 0.0, " ".join(parts),
-		Strings.t("Effect on %s, for the same money: %s%%.") % [Strings.t(String(CHANNEL.get(_line, ""))), Num.fs(change, 1)])
+		Strings.t("Effect on %s, for the same money: %s%%.") % [Strings.t(String(CHANNEL.get(_line, ""))), _percent(change)])
+
+
+## A change of the service's quality: two decimals where one would say nothing moved, and never a signed zero.
+static func _percent(change: float) -> String:
+	if absf(change) < 0.005:
+		return "0"
+	return Num.fs(change, 1 if absf(change) >= 0.095 else 2).replace("-", "\u2212")
 
 
 ## A quantity as the tile prints it: two decimals under ten (5.34 beds), one at or above (100.9, an index), so the figure

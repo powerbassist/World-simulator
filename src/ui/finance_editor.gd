@@ -56,6 +56,8 @@ var row_lever: HSlider = null
 var hue := Color.TRANSPARENT
 ## The rate and its unit, until the sheet's head takes them.
 var _rate: HBoxContainer
+## In the fixed sheet, its wider gaps (finance_fixed.gd `airy`), handed in before setup().
+var airy := false
 var _one_step := ""
 var _state
 var _loader
@@ -87,10 +89,13 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 	channel = row_channel
 	key = row_key
 	var ns = state.player()
-	add_theme_constant_override("separation", 9 if in_sheet() else 6)
+	add_theme_constant_override("separation", (16 if airy else 9) if in_sheet() else 6)
 	var about := Strings.row_about("taxes", key, ns.tax_library[key]) if channel == FinanceDraft.TAX else Strings.row_about("domains", key, loader.domains.get(key, {}))
 	if about != "":
-		PanelKit.plain_line(self, about, PanelKit.Tone.PLAIN).name = "About"  # i18n: ok a node name, found by tests
+		var told := PanelKit.plain_line(self, about, PanelKit.Tone.PLAIN)
+		told.name = "About"  # i18n: ok a node name, found by tests
+		if airy:
+			told.add_theme_constant_override("line_spacing", 5)
 	var reach := span(ns, _draft, channel, key)
 	var step := float(reach["step"])
 	var decimals := int(reach["decimals"])
@@ -118,16 +123,26 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 		_rate.add_theme_constant_override("separation", 4)
 		add_child(_rate)
 		made[1].reparent(_rate, false)
-		made[1].theme_type_variation = ControlStyle.RATE_BOX
-		made[1].custom_minimum_size.x = 0.0
-		made[1].expand_to_text_length = true
+		_rate.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var field: LineEdit = made[1]
+		field.theme_type_variation = ControlStyle.RATE_BOX
+		field.custom_minimum_size.x = 0.0
+		field.expand_to_text_length = true
+		field.mouse_entered.connect(func() -> void: field.theme_type_variation = ControlStyle.RATE_BOX_OVER)
+		field.mouse_exited.connect(func() -> void: field.theme_type_variation = ControlStyle.RATE_BOX)
 		for word in [Strings.t("index %s") % "" if code == "index" else "", unit]:
 			if String(word).strip_edges() != "":
 				var said := PanelKit.plain_line(_rate, String(word).strip_edges(), PanelKit.Tone.DIM)
+				said.theme_type_variation = ControlStyle.RATE_UNIT
 				said.autowrap_mode = TextServer.AUTOWRAP_OFF
-				said.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				# On the figure's baseline: the boxes centre, so the smaller face goes down by half what the two differ.
+				var seat := MarginContainer.new()
+				seat.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				said.reparent(seat, false)
+				_rate.add_child(seat)
+				seat.sort_children.connect(func() -> void: _seat(seat, said, field))
 				if code == "index":
-					_rate.move_child(said, 0)
+					_rate.move_child(seat, 0)
 	_box = made[1]
 	_box.tooltip_text = meaning
 	if _slider != row_lever:  # the row's bar says how it is dragged
@@ -170,6 +185,16 @@ func setup(state, loader, draft, price, row_channel: String, row_key: String) ->
 	if _one_step != "" and not in_sheet():
 		PanelKit.plain_line(self, _one_step, PanelKit.Tone.DIM).name = "OneStep"  # i18n: ok a node name, found by tests
 	_sync()
+
+
+## `said` on the baseline of `field`'s figure, both centred on one line.
+static func _seat(seat: MarginContainer, said: Label, field: LineEdit) -> void:
+	var lift := func(control: Control) -> float:
+		var px := control.get_theme_font_size("font_size")
+		return (control.get_theme_font("font").get_ascent(px) - control.get_theme_font("font").get_descent(px)) * 0.5
+	var down := maxi(2 * roundi(lift.call(field) - lift.call(said)), 0)
+	if not seat.has_theme_constant_override("margin_top") or seat.get_theme_constant("margin_top") != down:
+		seat.add_theme_constant_override("margin_top", down)
 
 
 func in_sheet() -> bool:
@@ -377,7 +402,7 @@ func _sync() -> void:
 		return
 	# A kind put in force is priced as a bill of its one row: Budget.preview refuses a rate on a kind not in force.
 	var gain: float = _price.bill_balance_bn({FinanceBill.CREATE: {key: value}}) if born else _price.balance_bn(own)
-	_effect.text = (Strings.t("%s a year") if in_sheet() else Strings.t("Balance: %s a year.")) % EffectsStrip.sum_text(gain)
+	_effect.text = (Strings.t("%s a year") if in_sheet() else Strings.t("Balance: %s a year.")) % EffectsStrip.sum_text(gain).replace("-", "\u2212")
 	_effect.theme_type_variation = ControlStyle.DRAFTED if in_sheet() else EffectsStrip.cell_variation(EffectsStrip.money_tone(gain))
 
 
