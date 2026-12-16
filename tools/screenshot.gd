@@ -230,6 +230,7 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --bill-withdrawn   (the same bill withdrawn from Finances: the card naming what went with it)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-tabled --books-draft --inbox-away   (an amendment: the tabled bill is the waterfall's first step)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-refused
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books tax_rates_pct:corporate --books-set tax_rates_pct:corporate=27 --inbox-away   (one row drafted at a rate)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-queued   (the finance bill queued behind a held slot, nothing drafted)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --fund --queue --open region   (the slot held: Start the fund greyed, its reason under it)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --warned --queue --open register   (the slot held: Build here greyed, its reason under it, the card still in the inbox)
@@ -241,6 +242,8 @@ extends SceneTree
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-sheet
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-autumn
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-autumn --books-sheet
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-all-taxes --inbox-away   (every tax in force, each on its row: the list scrolls)
+##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-new-tax --inbox-away   (the autumn month, "+ New tax" pressed)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-sheet --books-force   (the document with the forced passage ticked)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-tabled --books-draft --books-move --books-document   (an amendment with a share move)
 ##   godot --path "<repo>" --script res://tools/screenshot.gd -- --books-refused --books-draft --books-document   (another bill holds the slot: the draft can queue)
@@ -669,7 +672,7 @@ var _hover_domain := false
 ## nobody, or on a partner who signs, shows the absence of the line rather than the
 ## line. Takes the id so the frame can be aimed at a refuser.
 var _nation := ""
-var _lang := ""  ## --lang CODE: the interface language of the staged game (default English)
+var _lang := ""  ## --lang CODE: the interface language of the staged game (default English); "pseudo" the longer words of test_i18n_fit.gd
 var _net_off := false  ## --net-off: the legend's road and river switches off (V5.4b)
 var _net_none := false  ## --net-none: every network switch off, the ground alone (V5.4b)
 var _details := false  ## --details: the legend's "Map details" sheet open (V5.4b legend C)
@@ -735,6 +738,10 @@ var _tax := false
 ## --books ROW: the Books page with that row's editor open ("tax_rates_pct:income", "spending_pct_gdp:health");
 ## --books-draft: a draft on it; --books-tabled: a finance bill before the Assembly; --books-refused: another bill holds the slot.
 var _books_row := ""
+## --books-set ROW=RATE, as often as needed: that row drafted at that rate ("tax_rates_pct:corporate=27").
+var _books_set := {}
+var _books_all_taxes := false
+var _books_new_tax := false
 var _books_draft := false
 ## --books-units: --books-draft plus a fuel duty (EUR/l) and the brackets: the tray's three unit kinds, five rows.
 var _books_units := false
@@ -1455,6 +1462,10 @@ func _init() -> void:
 			_books_row = args[i + 1]
 		elif args[i] == "--books-autumn":
 			_books_autumn = true
+		elif args[i] == "--books-all-taxes":
+			_books_all_taxes = true
+		elif args[i] == "--books-new-tax":
+			_books_new_tax = true
 		elif args[i] == "--books-sheet":
 			_books_sheet = true
 		elif args[i] == "--books-document":
@@ -1473,6 +1484,8 @@ func _init() -> void:
 			_books_ring = true
 		elif args[i] == "--books-move":
 			_books_move = true
+		elif args[i] == "--books-set" and i + 1 < args.size():
+			_books_set[args[i + 1].get_slice("=", 0)] = float(args[i + 1].get_slice("=", 1))
 		elif args[i] == "--books-draft":
 			_books_draft = true
 		elif args[i] == "--books-units":
@@ -1749,7 +1762,11 @@ func _init() -> void:
 			UiTheme.set_glass(false)  # before the first theme is built, as the setting does at boot
 
 	# Before anything is built: tr() text is the language it was built in.
-	if _lang != "" and not Strings.set_language(_lang):
+	if _lang == "pseudo":
+		ProjectSettings.set_setting("internationalization/pseudolocalization/expansion_ratio", 0.35)
+		TranslationServer.pseudolocalization_enabled = true
+		TranslationServer.reload_pseudolocalization()
+	elif _lang != "" and not Strings.set_language(_lang):
 		push_error("screenshot: language '%s' is not offered" % _lang)
 	# Before the first theme is built, as the settings file sets it at boot.
 	UiTheme.set_text_scale(_text / 100.0)
@@ -2034,7 +2051,7 @@ func _apply_view() -> void:
 		_fail_a_major()
 	if _tax:
 		_open_the_tax_code()
-	if _books_row != "" or _books_draft or _books_tabled or _books_refused or _books_queued or _books_sheet or _books_autumn or _books_move or _books_document or _books_range or _books_long or _books_surplus or _books_unfold or _books_ring:
+	if _books_row != "" or not _books_set.is_empty() or _books_all_taxes or _books_new_tax or _books_draft or _books_tabled or _books_refused or _books_queued or _books_sheet or _books_autumn or _books_move or _books_document or _books_range or _books_long or _books_surplus or _books_unfold or _books_ring:
 		_stage_the_books()
 	if _moved:
 		_move_the_levers()
@@ -2975,7 +2992,7 @@ func _open_the_tax_code() -> void:
 func _stage_the_books() -> void:
 	var FinanceBill = preload("res://src/sim/finance_bill.gd")
 	var ns = _main._state.player()
-	if _books_autumn:
+	if _books_autumn or _books_new_tax:
 		_main._state.month = int(_main._loader.nations[ns.id].finance_autumn_month)
 	_main._windows.open("finances")
 	var page = _main._windows.frame("finances")._content
@@ -2991,6 +3008,15 @@ func _stage_the_books() -> void:
 	if _books_queued:
 		ns.tabled_bill = {"law_id": "workplace_safety_act", "vote_year": _main._state.year, "vote_month": _main._state.month, "vote_day": 28}
 		preload("res://src/sim/bill_queue.gd").add(_main._state, {"finance": {"tax_rates_pct": {"vat": 1.0}}, "force": false})
+	if _books_all_taxes:
+		for kind in ns.tax_library:
+			if not ns.tax_rates_pct.has(kind):
+				ns.tax_rates_pct[kind] = preload("res://src/ui/finance_autumn.gd").default_rate(ns, String(kind))
+		for group in preload("res://src/ui/finance_rows.gd").GROUP_NAME:
+			page._open_groups[group] = true
+		_main._state.day += 1  # the books are read once a day
+	if _books_new_tax:
+		page._open_id = preload("res://src/ui/finance_list.gd").NEW_TAX
 	if _books_row != "":
 		page.open_row(_books_row.get_slice(":", 0), _books_row.get_slice(":", 1))
 	if _books_draft or _books_refused:
@@ -2999,6 +3025,8 @@ func _stage_the_books() -> void:
 		if not _books_tabled:
 			page._draft.set_value("spending_pct_gdp", "health", float(ns.spending_pct_gdp["health"]) + 1.5)
 		page._draft.set_value("spending_pct_gdp", "education", float(ns.spending_pct_gdp["education"]) - 0.5)
+	for id: String in _books_set:
+		page._draft.set_value(id.get_slice(":", 0), id.get_slice(":", 1), float(_books_set[id]))
 	if _books_units:
 		page._draft.set_value("tax_rates_pct", "fuel_duty", float(ns.tax_rates_pct["fuel_duty"]) + 0.05)
 		page._draft.set_brackets(float(ns.tax_progressivity) + 0.1)

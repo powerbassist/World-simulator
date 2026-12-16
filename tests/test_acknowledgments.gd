@@ -15,6 +15,8 @@ extends SceneTree
 
 const Division = preload("res://src/sim/division.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
+const Calendar = preload("res://src/sim/calendar.gd")
+const DateText = preload("res://src/ui/date_text.gd")
 
 var _failures: Array[String] = []
 var _main
@@ -62,7 +64,9 @@ func _check_budget_commit_answers() -> void:
 	var text := _stack_text()
 	if not text.contains("FINANCE BILL TABLED"):
 		_fail("the budget card is not titled for the verb: '%s'" % text)
-	if not text.to_lower().contains("month's end"):
+	var state = _main._state
+	var due := DateText.day_long(Calendar.days_in_month(int(state.year), int(state.month)), int(state.month))
+	if not text.contains(("vote %s" % due).to_upper()):
 		_fail("the budget card does not say when the bill is voted: '%s'" % text)
 	# The bill holds the month's slot: divide it, so the law check below meets an empty one.
 	_divide()

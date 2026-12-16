@@ -63,6 +63,11 @@ func say(title: String, line: String, verdict: String, good: bool, bad: bool, wa
 	_verdict.visible = verdict != ""
 	var toned := UiTheme.WARN_TEXT if warn else (UiTheme.BAD_SMALL if bad else UiTheme.CAPTION)
 	_verdict.theme_type_variation = UiTheme.GOOD_SMALL if good else toned
+	# The verdict's line and the verbs' height are kept with nothing drafted too: the first change drops no row under the
+	# hand.
+	custom_minimum_size.y = _line.get_line_height() + _verdict.get_line_height()
+	for node: Control in _slot.get_children():
+		custom_minimum_size.y = maxf(custom_minimum_size.y, node.get_combined_minimum_size().y)
 
 
 ## Moves `nodes` (the rail's date tag, its verbs one by one) into the line, in order: a flow container in a row wraps

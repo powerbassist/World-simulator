@@ -1,20 +1,20 @@
 extends PanelContainer
 
-## The Finances page -- G3 S4, Books in C ("the bill is the page", the author's pick). Two sheets: the head (books_head.gd:
-## the deficit and the debt, then the two-year forecast or what the draft does against it); under it ONE table, spending then revenue, every row the same: its name, who it is for or who pays, its lever's figure,
-## its bar on one money scale (finance_lever.gd: the bar is the lever, its end the handle), its money a year and its
-## balance while the draft moves it (finance_rows.gd). The open row's sub-shares and exact box unfold under it. The
-## bill is the RAIL (finance_foot.gd), handed to the window manager as the Finances domain's aside, so it stays on
-## Public works, Register and Building too.
+## The Finances page (the author's pick, 2026-12-15): ONE list, spending then revenue, where the row is the bar
+## (finance_list.gd), and beside it the bill's RAIL (finance_foot.gd), handed to the window manager as the Finances
+## domain's aside, so it stays on Public works, Register and Building too. Where the workspace is wide enough, the rail
+## is the FIXED SHEET (finance_fixed.gd): the deficit, the picked row with its lever, the forecast, the changes; no row of
+## the list changes height. Where it is not (1080 with the inbox open), the books stand in a head (books_head.gd) and
+## the picked row's lever opens under it.
 ##
-## Slice 2 makes the rows the controls: a row's name opens its editor (finance_editor.gd) under it, every
-## moved row is part of ONE draft (finance_draft.gd), and the footer (finance_foot.gd) tables that draft as the
-## month's finance bill. The Budget and Tax Code tabs are gone. The page reads the state and writes nothing
-## but that one command; the two-year ranges are the budget forecast's own (budget_forecast.gd, off the frame).
+## The rows are the controls: a row picked opens its editor (finance_editor.gd), a picked row drags, every moved row is
+## part of ONE draft (finance_draft.gd), and the rail tables that draft as the month's finance bill. The page reads the
+## state and writes nothing but that one command; the two-year ranges are the budget forecast's own (budget_forecast.gd,
+## off the frame).
 ##
-## WHEN IT REBUILDS: the books are rebuilt when their structure changes (a day, a bill, a row opened, a fold),
-## never on a draft move, which only repaints the figures in place -- a rebuild would drop the slider the
-## player is holding and the box they are typing in.
+## WHEN IT REBUILDS: the books are rebuilt when their structure changes (a day, a bill, a fold), never on a pick beside
+## the sheet nor on a draft move, which only repaints the figures in place -- a rebuild would drop the bar the player is
+## holding and the box they are typing in.
 
 signal go_requested(window_id: String)
 ## The fiscal command landed (a bill tabled, added to, or withdrawn): main's acknowledgment and effect
@@ -39,16 +39,19 @@ const Trends = preload("res://src/ui/trends.gd")
 const FinanceAutumn = preload("res://src/ui/finance_autumn.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const FinanceList = preload("res://src/ui/finance_list.gd")
+const HintOnce = preload("res://src/ui/hint_once.gd")
+const FinanceNewTax = preload("res://src/ui/finance_new_tax.gd")
+const FinancePick = preload("res://src/ui/finance_pick.gd")
 const FinanceColumns = preload("res://src/ui/finance_columns.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const ProposalNote = preload("res://src/ui/proposal_note.gd")
 
 const PROJECTION_MONTHS := 24
-## The money scale's headroom over the largest row today, so a bar dragged up still has room to grow.
-const SCALE_ROOM := 1.15
 var _state
 var _loader
 var _head: BooksHead
+var _head_sheet: Control
 var _revenue_box: VBoxContainer
 var _spending_box: VBoxContainer
 var _foot: FinanceFoot
@@ -65,11 +68,15 @@ var _editor: FinanceEditor
 var _focus_wanted := false
 ## A structure change (a verb, the autumn sweep) rebuilds on the next frame even under a held lever.
 var _rebuild_now := false
+## The keyboard was in the picked row's editor at the last frame: hiding the sheet drops it before the page can look.
+var _hand_in_editor := false
 var _paint_due := true
 ## The autumn rows were taken out of the draft when the month ended: said on the deficit line until the player acts.
 var _autumn_dropped := false
-## The table's money scale, bn a year: the largest row today with room to drag it up (SCALE_ROOM).
-var _scale_bn := 1.0
+## The list's one money scale ({k: px a bn, width: the row it was taken at}): taken when the page opens, then kept.
+var _scale := {"k": 1.0, "width": 0.0}
+## [the fixed sheet is on, its text is one class up, its gaps are the wide ones] as the rows were built.
+var _arranged := [false, false, false]
 ## The text size and the language the rows were built at: a change rebuilds them (QA's B2 on #363).
 var _scale_built := 1.0
 var _language_built := ""
@@ -92,7 +99,9 @@ func _ready() -> void:
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	frame.add_child(root)
 	_head = BooksHead.new()
-	PanelKit.sheet(root).add_child(_head)
+	var head_body := PanelKit.sheet(root)
+	head_body.add_child(_head)
+	_head_sheet = head_body.get_parent()
 	_table = FinanceColumns.new()
 	_table.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(_table)
@@ -102,6 +111,9 @@ func _ready() -> void:
 	# The rail is built here, so a page with no window manager (a test) still has its verbs; the driver hands it to
 	# the manager as the Finances domain's aside (rail()).
 	_foot = FinanceFoot.new()
+	_foot.fixed.page = self
+	_foot.fixed.list = _table
+	visibility_changed.connect(func() -> void: _scale["width"] = 0.0)
 	frame.add_child(_foot)
 	_foot.table_pressed.connect(_on_table)
 	_foot.open_pressed.connect(go_requested.emit.bind("legislature"))
@@ -133,6 +145,7 @@ func setup(state, loader) -> void:
 	_sheet.hide()
 	_open_id = ""
 	_stamp = ""
+	_scale["width"] = 0.0
 	_autumn_dropped = false  # a load is another game's draft: its note is not this one's
 	_dirty = true
 
@@ -149,25 +162,26 @@ func mark_dirty() -> void:
 
 func _process(_delta: float) -> void:
 	if _state == null or not is_visible_in_tree():
+		_hand_in_editor = false
 		return
 	if not is_equal_approx(UiTheme.text_scale(), _scale_built) or Strings.language() != _language_built:
 		_scale_built = UiTheme.text_scale()
 		_language_built = Strings.language()
 		_stamp = ""
 		_dirty = true
+	if _arranged != [_foot.fixed.on(), _foot.fixed.roomy(), _foot.fixed.airy]:  # the workspace got or lost the room for the fixed sheet
+		_dirty = true
+		if not _dragging():
+			_move_the_editor()
+	_hand_in_editor = _focus_in_editor()
+	if not _holding():
+		FinanceList.rescale(_ctx)
 	if not _dirty and not _paint_due:
 		return
 	var ns = _state.player()
 	if ns == null:
 		return
-	# A hand on the open row's slider or box keeps its row: the books are rebuilt when it leaves, never under it
-	# (a sweep at speed 3 would free the slider mid-drag and the box mid-typing).
-	var held: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
-	# A row's bar (finance_lever.gd) is a lever under the hand too, open row or not.
-	var holding: bool = held != null and ((is_instance_valid(_editor) and _editor.is_ancestor_of(held)) or (held is HSlider and _scroll.is_ancestor_of(held)))
-	for cell in (_ctx.get("levers", {}) as Dictionary).values():
-		holding = holding or (is_instance_valid(cell[0]) and cell[0].is_dragging())
-	if not _dirty or (holding and not _rebuild_now):
+	if not _dirty or (_holding() and not _rebuild_now):
 		_paint(ns)
 		return
 	_dirty = false
@@ -180,18 +194,53 @@ func _process(_delta: float) -> void:
 	_refresh(ns)
 
 
+## A hand on a bar, the editor's slider or its box keeps its row: the books are rebuilt when it leaves, never under it
+## (a sweep at speed 3 would free the slider mid-drag and the box mid-typing).
+func _holding() -> bool:
+	var held: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	return _focus_in_editor() or (held is HSlider and _scroll.is_ancestor_of(held)) or _dragging()
+
+
+## Its lever is in it on the sheet, and the row's own bar in the list.
+func _focus_in_editor() -> bool:
+	var held: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	return held != null and is_instance_valid(_editor) and (held == _editor._slider or _editor.is_ancestor_of(held))
+
+
+## The picked row's editor goes to its other place (the sheet, or under its row) at once, under a focus too: the place it
+## stood in is gone. The keyboard follows it, unless another control has it by now.
+func _move_the_editor() -> void:
+	_rebuild_now = true
+	if _hand_in_editor and (_focus_in_editor() or get_viewport().gui_get_focus_owner() == null):
+		_open_id = String(_ctx["open"])  # the sheet's own pick was never pressed
+		_focus_wanted = true
+
+
+func _dragging() -> bool:
+	return (_ctx.get("rows", {}) as Dictionary).values().any(func(row) -> bool: return is_instance_valid(row["bar"]) and row["bar"].is_dragging())
+
+
 func _refresh(ns) -> void:
 	for box in [_revenue_box, _spending_box]:
 		for child in box.get_children():
 			box.remove_child(child)
 			child.queue_free()
 	_editor = null
-	_ctx = {"draft": _draft, "open": _open_id, "on_open": _on_open, "tabled": FinanceAutumn.tabled_rows(ns), "cells": {}, "editor": _make_editor,
-		"parts": FinanceRead.other_parts(ns), "autumn": FinanceBill.autumn_open(_state, _loader), "on_create": _on_create, "slipping": FinanceSectors.slipping(ns, _loader), "open_groups": _open_groups, "toggle": _toggle_group,
-		"price": _price, "scale_bn": _money_scale(), "gdp_bn": ns.gdp_eur_bn, "on_lever": _on_lever, "span": func(channel: String, key: String) -> Dictionary: return FinanceEditor.span(ns, _draft, channel, key)}
-	FinanceRows.spending(_spending_box, _book, _ctx)
-	FinanceRows.revenue(_revenue_box, _book, _state, _loader, _open_groups, _toggle_group, _ctx)
-	_table.measure(_book["groups"])
+	var fixed := _foot.fixed
+	_arranged = [fixed.on(), fixed.roomy(), fixed.airy]
+	_head_sheet.visible = not fixed.on()
+	var autumn := FinanceBill.autumn_open(_state, _loader)
+	if _open_id == FinanceList.NEW_TAX and not autumn:
+		_open_id = ""
+	_ctx = {"draft": _draft, "price": _price, "tabled": FinanceAutumn.tabled_rows(ns), "open": _open_id if _open_id != "" or not fixed.on() else FinancePick.first(_book),
+		"on_open": _on_open, "on_lever": _on_lever, "span": func(channel: String, key: String) -> Dictionary: return FinanceEditor.span(ns, _draft, channel, key),
+		"gdp_bn": ns.gdp_eur_bn, "autumn": autumn, "month": int(_loader.nations[ns.id].finance_autumn_month), "slipping": FinanceSectors.slipping(ns, _loader),
+		"open_groups": _open_groups, "toggle": _toggle_group, "roomy": fixed.roomy(), "scale": _scale}
+	if not fixed.on():  # what a row opens is under it
+		_ctx.merge({"editor": _make_editor, "unset": func(id: String) -> Control: return FinancePick.unset(id, _book), "new_tax": _new_taxes})
+	FinanceList.spending(_spending_box, _book, _ctx)
+	FinanceList.revenue(_revenue_box, _book, ns, _ctx)
+	_show_picked(ns)
 	_paint(ns)
 	# The request is the rebuild's: with no editor to land on (a birth taken back) it dies here, or the next row opened
 	# by the mouse would take the keyboard unasked.
@@ -207,9 +256,28 @@ func _focus_editor(editor: FinanceEditor) -> void:
 		if not is_inside_tree():
 			return
 		await get_tree().process_frame
-	if is_inside_tree() and is_instance_valid(editor) and editor.is_inside_tree() and _scroll.is_ancestor_of(editor):
-		_scroll.ensure_control_visible(editor)
+	if not is_inside_tree() or not is_instance_valid(editor) or not editor.is_inside_tree():
+		return
+	var row: Dictionary = (_ctx.get("rows", {}) as Dictionary).get(String(_ctx["open"]), {})
+	if not row.is_empty() and is_instance_valid(row["bar"]):
+		_scroll.ensure_control_visible(row["bar"])
+	var at: Node = editor  # the list's scroll, or the fixed sheet's
+	while at != null and not at is ScrollContainer:
+		at = at.get_parent()
+	if at != null:
+		(at as ScrollContainer).ensure_control_visible(editor)
 		editor.focus_lever()
+
+
+## The picked row in the fixed sheet.
+func _show_picked(ns) -> void:
+	FinancePick.show(_foot.fixed, ns, _book, _ctx, _make_editor, _new_taxes)
+
+
+func _new_taxes() -> Control:
+	var out := FinanceNewTax.new()
+	out.setup(_state.player(), _book["groups"], _draft, _ctx["tabled"], _price, _on_create)
+	return out
 
 
 ## What changes without a rebuild: the rows' figures, the footer and the head.
@@ -220,7 +288,9 @@ func _paint(ns) -> void:
 		return
 	_paint_due = false
 	_sweep_autumn()
-	FinanceRows.paint_rates(_ctx)
+	var moved := FinanceList.paint(_ctx)
+	if _foot.fixed.on() and is_instance_valid(_editor):
+		_editor.follow()
 	_foot.refresh(_state, _loader, _draft, _price)
 	# A document with nothing to say (the draft discarded or tabled) is put away; one with a draft follows it.
 	if _draft.is_empty():
@@ -228,9 +298,10 @@ func _paint(ns) -> void:
 	_sheet.refresh()
 	var asked := _ask_forecast()
 	var whole: Dictionary = asked["priced"]
-	var amendment: bool = not _draft.is_empty() and not bool(asked["refused"]) and FinanceBillLaw.tabled(ns) != null  # the bill document's own test
 	var note := Strings.t("The autumn month is over: its creations and abolitions were taken out of the draft.") if _autumn_dropped else ""
-	_head.refresh(ns, _book, _draft.count() if _draft.count() > 0 else _draft.moves().size(), whole, _forecast, note, _draft.births().size(), amendment)
+	var changes: int = _draft.count() if _draft.count() > 0 else _draft.moves().size()
+	var amendment: bool = not _draft.is_empty() and not bool(asked["refused"]) and FinanceBillLaw.tabled(ns) != null  # the bill document's own test
+	(_foot.fixed if _foot.fixed.on() else _head).refresh(ns, _book, changes, whole, _forecast, note, _draft.births().size(), moved, amendment)
 
 
 ## Asks the page's ONE forecast for what is drafted: {priced (FinancePrice.whole, {} with no rate drafted), refused}.
@@ -289,22 +360,6 @@ func _sweep_autumn() -> void:
 		_open_id = ""
 		_on_structure_changed()
 		_autumn_dropped = true
-
-
-## The width the page stops at in columns (window_manager.gd reads it); INF as one table.
-func page_cap() -> float:
-	return _table.cap()
-
-
-## The table's one money scale: the largest row today (a line, a kind, a part no rate sets), with SCALE_ROOM over it.
-func _money_scale() -> float:
-	var top := maxf(float(_book["other_revenue_bn"]), maxf(float(_book["other_spending_bn"]), float(_book["service_bn"])))
-	for line in _book["lines"]:
-		top = maxf(top, float(line["bn"]))
-	for group in _book["groups"]:
-		for kind in (group["kinds"] as Array) + (group["folded"] as Array):
-			top = maxf(top, float(kind["yield_bn"]))
-	return maxf(top, 1.0) * SCALE_ROOM
 
 
 ## A row's bar dragged: the draft takes the rate (clamped to the row's reach, as the editor's box is), the figures
@@ -391,8 +446,8 @@ func _focus_the_books() -> void:
 	if get_viewport().gui_get_focus_owner() != null:
 		return
 	var view := _scroll.get_global_rect()
-	for button: Control in _table.find_children("*", "BaseButton", true, false):  # i18n: ok a class name
-		if button.is_visible_in_tree() and button.focus_mode == Control.FOCUS_ALL and view.encloses(button.get_global_rect()):
+	for button: Control in _table.find_children("*", "Control", true, false):  # i18n: ok a class name
+		if (button is BaseButton or button is HSlider) and button.is_visible_in_tree() and button.focus_mode == Control.FOCUS_ALL and view.encloses(button.get_global_rect()):
 			button.grab_focus()
 			return
 
@@ -410,8 +465,10 @@ func _on_discard() -> void:
 	_on_structure_changed()  # the note goes with the draft, and the rows are built again
 
 
-## A draft move: the figures repaint in place, the rows stay where they are.
+## A draft move, by a drag, the sheet's slider, its - and +, a key or the box: the figures repaint in place, the rows stay
+## where they are, and nobody needs the drag's hint again.
 func _on_moved() -> void:
+	HintOnce.mark(FinanceList.DRAG_HINT)
 	_autumn_dropped = false
 	_paint_due = true
 
@@ -419,8 +476,12 @@ func _on_moved() -> void:
 func _make_editor(channel: String, key: String) -> Control:
 	var editor := FinanceEditor.new()
 	editor.autumn = FinanceBill.autumn_open(_state, _loader)
-	var lever: Array = (_ctx.get("levers", {}) as Dictionary).get(FinanceRows.row_id(channel, key), [])
-	editor.row_lever = lever[0] if not lever.is_empty() else null
+	var row: Dictionary = (_ctx.get("rows", {}) as Dictionary).get(FinanceRows.row_id(channel, key), {})
+	if _foot.fixed.on():  # the sheet's has its own slider
+		editor.hue = row["spec"]["hue"]
+		editor.airy = _foot.fixed.airy
+	elif not row.is_empty():
+		editor.row_lever = row["bar"]
 	editor.setup(_state, _loader, _draft, _price, channel, key)
 	editor.moved.connect(_on_moved)
 	# The verb pressed is freed by the rebuild: the keyboard lands back on the rebuilt editor.
@@ -451,8 +512,19 @@ func _on_structure_changed(focus := false) -> void:
 	_dirty = true
 
 
-## A row's name pressed: its editor opens under it, or closes if it was the open one.
+## A row pressed. Beside the fixed sheet it is picked, nothing in the list rebuilt; elsewhere its editor opens under it.
 func _on_open(id: String) -> void:
+	if _foot.fixed.on():
+		if String(_ctx["open"]) == id and id != FinanceList.NEW_TAX:
+			return  # a click on the picked row: its editor keeps the hand
+		_open_id = id
+		_ctx["open"] = id
+		FinanceList.mark_picked(_ctx, id)
+		_editor = null
+		_show_picked(_state.player())
+		return
+	if _open_id == id and id != FinanceList.NEW_TAX:
+		return  # a press never shuts a row (Design on #507); another row's does
 	_open_id = "" if _open_id == id else id
 	_dirty = true
 

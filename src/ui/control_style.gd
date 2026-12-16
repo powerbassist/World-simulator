@@ -58,6 +58,23 @@ const LAYER_ROW_ON := "LayerRowOn"  # i18n: ok a variation name
 ## The credit strip along the map's foot (map_credits.gd): the plate's dark at 80 %, its words at the micro size.
 const CREDIT_PANEL := "CreditPanel"  # i18n: ok a variation name
 const CREDIT_LINE := "CreditLine"  # i18n: ok a variation name
+## The Finances page (the author's pick, 2026-12-15). DISPLAY is a page's one or two head figures, RATE the picked row's
+## rate; DRAFTED the figure a draft moved (blue: yours and not voted yet, neither good nor bad). A row's name is a button
+## with no box, its row being the box, bold while it is the picked one. RATE_BOX is the rate's own field: a bare figure at
+## rest, a quiet ground behind it under the pointer (RATE_BOX_OVER) and the keyboard; RATE_UNIT the unit beside it.
+const DISPLAY := "Display"  # i18n: ok a variation name
+const RATE := "Rate"  # i18n: ok a variation name
+const DRAFTED := "Drafted"  # i18n: ok a variation name
+const DRAFTED_SMALL := "DraftedSmall"  # i18n: ok a variation name
+const ROW_NAME := "RowNameButton"  # i18n: ok a variation name
+const ROW_NAME_ON := "RowNameOn"  # i18n: ok a variation name
+const ROW_FOLD := "RowFold"  # i18n: ok a variation name
+const RATE_BOX := "RateBox"  # i18n: ok a variation name
+const RATE_BOX_OVER := "RateBoxOver"  # i18n: ok a variation name
+const RATE_UNIT := "RateUnit"  # i18n: ok a variation name
+const DRAFT_TONE := Color("#8CC2FF")
+const SIZE_DISPLAY := 44
+const SIZE_RATE := 34
 const RingScroll = preload("res://src/ui/ring_scroll.gd")
 
 
@@ -102,6 +119,7 @@ static func apply(theme: Theme, names: Dictionary, box: Callable, t: Dictionary,
 		theme.set_font("font", points[0], t["figures"])
 		theme.set_font_size("font_size", points[0], int(t["base_px"]))
 		theme.set_color("font_color", points[0], t[points[1]])
+	_finances(theme, t, small_px, medium)
 	theme.set_type_variation(OPENER, "Button")  # i18n: ok
 	for state in {"normal": t["control"], "hover": t["hover"], "pressed": t["hover"], "hover_pressed": t["hover"]}:
 		theme.set_stylebox(state, OPENER, box.call({"normal": t["control"], "hover": t["hover"], "pressed": t["hover"], "hover_pressed": t["hover"]}[state]))
@@ -305,3 +323,46 @@ static func fails_tile(theme: Theme, tile: StyleBoxFlat, edge: Color) -> void:
 	tile.border_color = edge
 	theme.set_type_variation(TILE_FAILS, "PanelContainer")  # i18n: ok
 	theme.set_stylebox("panel", TILE_FAILS, tile)
+
+
+static func _finances(theme: Theme, t: Dictionary, small_px: int, medium: Font) -> void:
+	var scale := float(t["base_px"]) / 15.0
+	for figure in [[DISPLAY, SIZE_DISPLAY * scale, t["text"]], [RATE, SIZE_RATE * scale, t["text"]],
+			[DRAFTED, float(t["base_px"]), DRAFT_TONE], [DRAFTED_SMALL, float(small_px), DRAFT_TONE]]:
+		theme.set_type_variation(figure[0], "Label")  # i18n: ok
+		theme.set_font("font", figure[0], t["figures"])
+		theme.set_font_size("font_size", figure[0], roundi(figure[1]))
+		theme.set_color("font_color", figure[0], figure[2])
+	for row in [[ROW_NAME, medium], [ROW_NAME_ON, t["bold"]], [ROW_FOLD, null]]:
+		theme.set_type_variation(row[0], "Button")  # i18n: ok
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			theme.set_stylebox(state, row[0], StyleBoxEmpty.new())
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			theme.set_color(state, row[0], t["text"])
+		theme.set_color("font_disabled_color", row[0], t["dim"])
+		if row[1] != null:
+			theme.set_font("font", row[0], row[1])
+	if t["body"] != null:
+		theme.set_font("font", ROW_FOLD, t["body"])  # the list's quietest line, never a verb's bold
+	theme.set_font_size("font_size", ROW_FOLD, small_px)
+	theme.set_color("font_color", ROW_FOLD, t["dim"])
+	theme.set_type_variation(RATE_UNIT, "Label")  # i18n: ok
+	theme.set_font_size("font_size", RATE_UNIT, int(t["lead_px"]))
+	theme.set_color("font_color", RATE_UNIT, t["dim"])
+	# The ground is drawn around the figure and takes no room, so the figure stands still when it comes.
+	var ground := StyleBoxFlat.new()
+	ground.bg_color = Color(1, 1, 1, 0.06)
+	ground.set_corner_radius_all(10)
+	ground.set_content_margin_all(0)
+	ground.expand_margin_left = 8
+	ground.expand_margin_right = 3
+	var held := ground.duplicate() as StyleBoxFlat
+	held.set_border_width_all(2)
+	held.border_color = t["accent"]
+	for field in [RATE_BOX, RATE_BOX_OVER]:
+		theme.set_type_variation(field, "LineEdit")  # i18n: ok
+		theme.set_font("font", field, t["figures"])
+		theme.set_font_size("font_size", field, roundi(SIZE_RATE * scale))
+		theme.set_stylebox("normal", field, ground if field == RATE_BOX_OVER else StyleBoxEmpty.new())
+		theme.set_stylebox("focus", field, held)
+		theme.set_constant("minimum_character_width", field, 1)

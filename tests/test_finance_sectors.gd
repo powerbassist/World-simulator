@@ -179,8 +179,10 @@ func _check_strip(from_id: String, to_id: String, amount: float) -> void:
 	# The channel's figure, sign included (QA's B4 on #278): the copy's factor over the live one's.
 	var ns = _main._state.player()
 	var change := 100.0 * (Sectors.factor(cns, LINE) / Sectors.factor(ns, LINE) - 1.0)
-	if not text.contains(": %s%%." % Num.fs(change, 1)):
-		_fail("strip: '%s' does not carry the channel's change %s%%" % [text, Num.fs(change, 1)])
+	# The true minus, two decimals where one would say nothing moved, and never "-0.0%" (the pensions' move read so).
+	var told := "0" if absf(change) < 0.005 else Num.fs(change, 1 if absf(change) >= 0.095 else 2).replace("-", "\u2212")
+	if not text.contains(": %s%%." % told):
+		_fail("strip: '%s' does not carry the channel's change %s%%" % [text, told])
 
 
 ## A move is a draft: the live shares stand, the tile's bars read the draft.

@@ -33,40 +33,6 @@ var _color := Color.WHITE
 var shown := NAN
 
 
-## The table's one money scale on the DRAG head: `figures` (0, half, the whole) where x_of draws those sums on any
-## bar under the head, which is as wide and as far left as the bars. On the head's second line.
-static func axis(head: Label, figures: Array) -> void:
-	var sides := [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_RIGHT]
-	for i in 3:
-		var mark := Label.new()
-		mark.text = figures[i]
-		mark.theme_type_variation = UiTheme.MICRO
-		mark.horizontal_alignment = sides[i]
-		mark.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-		mark.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		mark.offset_left = PAD
-		mark.offset_right = -PAD
-		head.add_child(mark)
-	var fit := _fit_axis.bind(head)
-	if not head.resized.is_connected(fit):
-		head.resized.connect(fit)
-	# A figure that grows under a still head (another text size or language) is fitted again.
-	if head.get_child_count() >= 3:
-		(head.get_child(2) as Control).minimum_size_changed.connect(fit)
-	_fit_axis(head)
-
-
-## The end figure carries its unit: where a narrow bar leaves less than a letter's height between it and the half mark,
-## the two read as one number ("279 558 bn"), so the half mark gives way.
-static func _fit_axis(head: Label) -> void:
-	if head.get_child_count() < 3:
-		return
-	var half := head.get_child(1) as Label
-	var end := head.get_child(2) as Label
-	var gap := float(half.get_theme_font_size("font_size"))
-	half.visible = half.get_minimum_size().x * 0.5 + end.get_minimum_size().x + gap <= head.size.x * 0.5 - PAD
-
-
 func _init() -> void:
 	theme_type_variation = UiTheme.LEVER
 	# The wheel scrolls the table under the bars; on a bar it changed the draft unseen (pass 2 T1 on #443).

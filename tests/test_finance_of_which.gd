@@ -12,6 +12,7 @@ const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const Budget = preload("res://src/sim/budget.gd")
 const FinancesPanel = preload("res://src/ui/finances_panel.gd")
+const FinanceList = preload("res://src/ui/finance_list.gd")
 const FinanceOfWhich = preload("res://src/ui/finance_of_which.gd")
 const Strings = preload("res://src/ui/strings.gd")
 
@@ -44,8 +45,7 @@ func _process(_delta: float) -> bool:
 			_state = GameState.new_game(_loader, "FRA")
 			_panel.setup(_state, _loader)
 		3:
-			_check_a_quiet_game_lists_nothing()
-			_check_the_union_shut_then_open()
+			_check_the_parts_open_with_their_row()
 			_finish()
 	return false
 
@@ -65,47 +65,31 @@ func _check_the_read() -> void:
 		_fail("revenue parts %s, expected tariffs only" % [revenue])
 
 
-func _of_which_buttons(box: Control) -> Array:
-	return box.find_children("OfWhich", "Button", true, false)
-
-
-## Nothing imposed, nothing deployed, nothing subsidised, no membership: no line at all (a part at zero is never listed).
-func _check_a_quiet_game_lists_nothing() -> void:
-	var ns = _state.player()
-	var snap := Budget.preview(_state, {})
-	var read := FinanceOfWhich.read(snap)
-	_panel._stamp = ""
+## What picking a part no rate sets says, as the page shows it: the labels of its tile.
+func _said(id: String) -> String:
+	_panel._open_id = id
 	_panel._dirty = true
 	_panel._process(0.0)
-	var shut := _of_which_buttons(_panel._spending_box).size() + _of_which_buttons(_panel._revenue_box).size()
-	var parts: int = (read["spending"] as Array).size() + (read["revenue"] as Array).size()
-	var sides := int(not (read["spending"] as Array).is_empty()) + int(not (read["revenue"] as Array).is_empty())
-	if shut != sides:
-		_fail("a line for each side with parts: %d of them, %d lines (%d parts, %s)" % [sides, shut, parts, ns.id])
+	var box: Control = _panel._table.find_child("Unset", true, false)
+	if box == null:
+		_fail("%s picked opens nothing" % id)
+		return ""
+	return "\n".join(box.find_children("*", "Label", true, false).map(func(l) -> String: return l.text))
 
 
-## The Union's contribution is a part for a member: shut, one line naming it; opened, its figure.
-func _check_the_union_shut_then_open() -> void:
+## A part is listed under its side when its row is picked, and a part at zero never is.
+func _check_the_parts_open_with_their_row() -> void:
 	var read := FinanceOfWhich.read(Budget.preview(_state, {}))
-	var union := false
-	for p in read["spending"]:
-		if String(p["part"]) == "the Union":
-			union = true
-	if not union:
+	if not (read["spending"] as Array).any(func(p) -> bool: return String(p["part"]) == "the Union"):
 		_fail("premise: France books no Union contribution at the start")
-		return
-	var button: Button = _of_which_buttons(_panel._spending_box)[0]
-	if not button.tooltip_text.contains(Strings.t("the Union")):
-		_fail("the shut line does not name the Union on its hover ('%s')" % button.tooltip_text)
-	button.pressed.emit()
-	_panel._process(0.0)
-	var text := ""
-	for label in _panel._spending_box.find_children("*", "Label", true, false):
-		text += (label as Label).text + " "
-	if not text.contains("of which the Union:"):
-		_fail("the opened part does not carry its line ('%s')" % text.left(200))
-	if not _of_which_buttons(_panel._spending_box).is_empty():
-		_fail("the shut line is still there once the part is opened")
+	for side in [[FinanceList.OTHER_SPENDING, "spending"], [FinanceList.OTHER_REVENUE, "revenue"]]:
+		var said := _said(side[0])
+		if said.count("of which") != (read[side[1]] as Array).size():
+			_fail("%s lists %d parts of %d: '%s'" % [side[0], said.count("of which"), (read[side[1]] as Array).size(), said])
+	if not _said(FinanceList.OTHER_SPENDING).contains("of which the Union:"):
+		_fail("the Union's contribution is not under Other spending")
+	if _said(FinanceList.DEBT_SERVICE).contains("of which"):
+		_fail("the debt's interest lists parts")
 
 
 func _fail(message: String) -> void:

@@ -44,7 +44,23 @@ func _initialize() -> void:
 		await _sweep(text_scale)
 	UiTheme.set_text_scale(1.0)
 	root.content_scale_factor = 1.0
+	_plant_a_cut_label()
 	_finish()
+
+
+## No window may hold a label the clip check applies to, which is a pass: so the check is proved on a planted one.
+func _plant_a_cut_label() -> void:
+	var label := Label.new()
+	label.clip_text = true
+	label.text = "Planted, and wider than its box"
+	root.add_child(label)
+	label.size = Vector2(20.0, 20.0)
+	var before := _hits.duplicate()
+	_check_clip(label, "planted", "")
+	if _hits.size() != before.size() + 1:
+		_premise.append("a cut label is not found")
+	_hits = before
+	label.free()
 
 
 func _sweep(text_scale: float) -> void:
@@ -221,7 +237,7 @@ func _finish() -> void:
 	for line in _premise:
 		failures += 1
 		push_error("FAIL premise: " + line)
-	if _opened == 0 or _clip_checked == 0 or _groups_checked == 0:
+	if _opened == 0 or _groups_checked == 0:
 		failures += 1
 		push_error("FAIL premise: %d windows opened, %d clipped labels measured, %d button groups compared" % [
 			_opened, _clip_checked, _groups_checked])
