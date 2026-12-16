@@ -14,6 +14,7 @@ const FinancesPanel = preload("res://src/ui/finances_panel.gd")
 const FinanceDraft = preload("res://src/ui/finance_draft.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const FinanceFixed = preload("res://src/ui/finance_fixed.gd")
+const FinancePlace = preload("res://src/ui/finance_place.gd")
 const FinanceRows = preload("res://src/ui/finance_rows.gd")
 const FinanceStrip = preload("res://src/ui/finance_strip.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
@@ -68,6 +69,7 @@ func _run() -> void:
 	await _check_the_go()
 	await _check_enter_lets_go()
 	await _check_a_month_turns_under_a_left_focus()
+	await _check_no_other_figure_takes_the_keyboard()
 	await _check_the_autumn()
 	await _check_no_room()
 	await _check_the_inbox_keeps_the_hand()
@@ -654,6 +656,51 @@ func _key(code: int) -> void:
 		key.physical_keycode = code
 		key.pressed = down
 		root.push_input(key, true)
+
+
+## The place found again is the same figure or none: on another the next arrow would move a tax nobody chose. And the page
+## may be gone by then (quit to the menu, a load): that is a SCRIPT ERROR in the runner's eyes.
+func _check_no_other_figure_takes_the_keyboard() -> void:
+	var vat := FinanceRows.row_id(FinanceDraft.TAX, "vat")
+	# The open editor changes row under its box, its lever and a stepper.
+	for part: String in ["_box", "_slider", "StepUp"]:
+		_panel._on_open(vat)
+		_panel.mark_dirty()
+		await _frames(6)
+		_part(part).grab_focus()
+		_panel._open_id = FinanceRows.row_id(FinanceDraft.TAX, "income")
+		_panel.mark_dirty()
+		await _frames(6)
+		if _panel._editor.key != "income":
+			_fail("premise: the sheet shows %s" % _panel._editor.key)
+		if root.gui_get_focus_owner() != null:
+			_fail("another tax's %s took the keyboard: %s" % [part, root.gui_get_focus_owner()])
+		root.gui_release_focus()
+	# A focused row the rebuild takes away: its group folds.
+	var ns = _state.player()
+	var hidden: Array = ns.tax_rates_pct.keys().filter(func(kind) -> bool: return not _panel._ctx["rows"].has(FinanceRows.row_id(FinanceDraft.TAX, kind)))
+	if hidden.is_empty():
+		_fail("premise: no tax is folded away")
+		return
+	var group := String(ns.tax_library[hidden[0]]["group"])
+	_panel._toggle_group(group)
+	await _frames(6)
+	(_panel._ctx["rows"][FinanceRows.row_id(FinanceDraft.TAX, hidden[0])]["bar"] as Control).grab_focus()
+	_panel._toggle_group(group)
+	await _frames(6)
+	if root.gui_get_focus_owner() != null:
+		_fail("the focused row is gone and the keyboard went to %s" % root.gui_get_focus_owner())
+	root.gui_release_focus()
+	# The page freed before the deferred call, and between its two frames.
+	for late in [false, true]:
+		var page := Control.new()
+		root.add_child(page)
+		if late:
+			FinancePlace.find(page, {"row": vat})
+		else:
+			FinancePlace.find.call_deferred(page, {"row": vat})
+		page.free()
+		await _frames(4)
 
 
 ## The autumn's verbs: put in force, taken back, abolished and kept, all on the sheet.

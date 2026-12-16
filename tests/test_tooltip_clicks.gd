@@ -64,6 +64,9 @@ func _run() -> void:
 		return b.is_visible_in_tree() and b.tooltip_text != "" and not b.disabled)
 	for edge in [func(r: Rect2) -> float: return r.end.x, func(r: Rect2) -> float: return r.end.y]:
 		tipped.sort_custom(func(a: Button, b: Button) -> bool: return edge.call(a.get_global_rect()) > edge.call(b.get_global_rect()))
+		if tipped.is_empty():
+			_fail("premise: no button with a tooltip is left to press")
+			break
 		var button: Button = tipped[0]
 		# Only the press is measured: what the button does is not this test's.
 		for wired: Dictionary in button.pressed.get_connections():
