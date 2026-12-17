@@ -230,6 +230,7 @@ static func month_stop(main, counted := false) -> void:
 		return
 	for entry in main._state.player().event_queue:
 		if MonthStop.key_event(String(entry.get("event_id", ""))) == first:
+			main._month_stopped[first] = true
 			_hold_on(main, Events.event_by_id(main._loader, String(entry.get("event_id", ""))), entry)
 			return
 

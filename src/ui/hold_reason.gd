@@ -65,10 +65,11 @@ static func line(main) -> Dictionary:
 	if deciding and held.is_empty():
 		# The unseen event that HOLDS (true): a quiet one on the desk is unseen too,
 		# and is not why the clock stopped (QA on #73).
+		# This turn's stop names its own card, not an older one still unseen.
 		for event_id in main._unseen_events:
-			if bool(main._unseen_events[event_id]):
+			if bool(main._unseen_events[event_id]) and (held.is_empty()
+					or bool(main._month_stopped.get(MonthStop.key_event(String(event_id)), false))):
 				held = String(event_id)
-				break
 	if not held.is_empty():
 		var card := ""
 		for card_id in main._event_cards:

@@ -17,6 +17,7 @@ const Trends = preload("res://src/ui/trends.gd")
 
 const EVENT := "for_arms_export_row"
 const KEY := "event:" + EVENT
+const OTHER := "bond_yield_wobble"
 
 var _failures: Array[String] = []
 var _main
@@ -44,6 +45,7 @@ func _process(_delta: float) -> bool:
 	_check_a_turn_that_already_holds()
 	_check_a_stop_played_past()
 	_check_the_turn_after_a_request_stop()
+	_check_a_stop_over_an_older_card()
 	_finish()
 	return true
 
@@ -238,6 +240,24 @@ func _check_the_turn_after_a_request_stop() -> void:
 	_main._card_events(int(_main._state.year), int(_main._state.month), {EVENT: entry}, Trends.snapshot_now(_main._state))
 	var said: Dictionary = HoldReason.line(_main)
 	_check(String(said.get("subject", "")) == "The export licence", "last month's request stop takes this turn's line: %s" % said)
+
+
+## A played past, the next turn stops on B: the line and the raised card are B's.
+func _check_a_stop_over_an_older_card() -> void:
+	_reset()
+	var ns = _main._state.player()
+	ns.event_queue.append(_entry(3, _now()))
+	DeskCards.month_stop(_main)
+	_main._holds.by_hand()
+	ns.event_queue[0]["arrived"] = _now() - 1
+	var entry := _entry(3, _now())
+	entry["event_id"] = OTHER
+	ns.event_queue.append(entry)
+	DeskCards.month_stop(_main)
+	var card := String(HoldReason.line(_main).get("link", {}).get("card", ""))
+	_check(String(_main._event_cards.get(card, "")) == OTHER, "the stop's line names an older card: %s" % HoldReason.line(_main))
+	var top = _main._hud.inbox._cards.get(card)
+	_check(top != null and top.get_index() == 0, "the stop's card is not the one raised")
 
 
 func _check(ok: bool, message: String) -> void:
