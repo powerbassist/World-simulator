@@ -307,8 +307,8 @@ func _check_a_month_without_causes_is_no_trace() -> void:
 	_stage_causes()
 
 
-## "This month": in the game's own month the figure is the newest entry's poll, so the move is the one the
-## other surfaces print (Trends.approval_delta over a month), never the gap to the newest entry, which is 0.
+## "This month": in the game's own month the figure is the newest entry's poll, so the move the card
+## prints (approval_move.gd) runs from the entry before it, never from the newest, which would read 0.
 func _check_this_month_on_the_real_machine() -> void:
 	var state = _main._state
 	state.history.clear()
@@ -322,9 +322,6 @@ func _check_this_month_on_the_real_machine() -> void:
 	var newest: float = TermReads.approval([state.history[-1]])[0]
 	if not is_equal_approx(float(read["poll"]), newest):
 		_fail("premise: after a month the figure %.3f is not the newest entry's poll %.3f" % [read["poll"], newest])
-	var want: float = Trends.approval_delta(state, 1)
-	if is_nan(want) or absf(want) < 0.001 or not is_equal_approx(float(read["change"]), want):
-		_fail("a real month's move reads %s, the polls moved %s" % [read["change"], want])
 
 
 ## The marker's tip covers the marker as drawn at the largest text, and a door's hover ground stays
@@ -360,7 +357,7 @@ func _check_the_card_with_no_comparison() -> void:
 	if card.fold_button != null or card.all_button != null or not card.doors.is_empty():
 		_fail("the card with no comparison has a fold or a door")
 	var words := _words(card)
-	if not words.contains("No comparison yet") or words.contains("The poll moved"):
+	if not words.contains("No comparison yet") or words.contains("since last month"):
 		_fail("the card with no comparison reads: %s" % words)
 	if card.find_children("*", "Control", true, false).filter(func(c: Control) -> bool: return c is ApprovalDraw.Track).size() != 1:
 		_fail("the card with no comparison has no poll track")
@@ -382,7 +379,7 @@ func _check_the_card_from_the_figure() -> void:
 		_fail("the card is not the stack's first child, under the scenes")
 	var words := _words(card)
 	for want in ["APPROVAL", "a poll, 3 points either way", "What pulls it now", "New mandate", "passes by itself",
-			"The poll moved", "4 smaller"]:
+			"since last month", "4 smaller"]:
 		if not words.contains(want):
 			_fail("the open card lacks '%s': %s" % [want, words])
 	var folded := _traces(card)

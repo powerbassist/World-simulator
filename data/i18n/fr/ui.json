@@ -1042,5 +1042,9 @@
   "Majority": "Majorité",
   "Public finances": "Finances publiques",
   "Output by sector": "Production par secteur",
-  "People and prices": "Habitants et prix"
+  "People and prices": "Habitants et prix",
+  "%s since last month, all from the poll's margin.": "%s depuis le mois dernier, entièrement dus à la marge du sondage.",
+  "%s since last month: %s real; %s from the poll's margin.": "%s depuis le mois dernier : %s en réel ; %s venant de la marge du sondage.",
+  "%s since last month: %s real, mostly %s; %s from the poll's margin.": "%s depuis le mois dernier : %s en réel, surtout %s ; %s venant de la marge du sondage.",
+  "Each poll can be off by %d points; the causes are exact.": "Chaque sondage peut se tromper de %d points ; les causes sont exactes."
 }
