@@ -50,6 +50,7 @@ func _process(_delta: float) -> bool:
 	_check_the_card_behind_stops_in_its_last_month()
 	_check_the_pick_of_every_kind()
 	_check_a_stop_on_every_kind()
+	_check_an_older_sector_note_is_forgotten()
 	_finish()
 	return true
 
@@ -341,7 +342,7 @@ func _check_the_pick_of_every_kind() -> void:
 	_check(_pick().is_empty(), "an older division with months to run is picked")
 	ns.unit_warned["hospital|FR10"] = {"month": now, "differs": true}
 	ns.unit_programmes.append(_programme("p1", now - 3, now + 1))
-	_check(_pick().get("first", "") == "overrun:p1", "a warning with no window outranks a last-month ask: %s" % _pick())
+	_check(_pick().get("first", "") == "overrun:p1", "a last-month ask does not outrank a warning with no window: %s" % _pick())
 
 
 ## Each kind through the month's end: the card the game raises for it is the stop's, the line names it, its going lets go.
@@ -372,6 +373,20 @@ func _check_a_stop_on_every_kind() -> void:
 		if card != "":
 			_main._hud.inbox.dismiss(card)
 		_check(not _main._holds.holds("decision"), "%s: the card gone still holds the clock" % kind)
+
+
+## A later month with no sector note forgets the last one's, so a stop cannot front an older card.
+func _check_an_older_sector_note_is_forgotten() -> void:
+	_reset()
+	var ns = _main._state.player()
+	var sector: String = String(_main._loader.domains.values()[0]["sectors"][0]["id"])
+	ns.sector_drift["warnings"] = {sector: {"entered": _now(), "left": -1}}
+	BriefingDriver.month_end(_main, {})
+	var key := "sector:%s|%d" % [sector, _now()]
+	_check(MonthStop.card_for(_main, key) != "", "premise: the month's sector note is not up")
+	ns.sector_drift["warnings"] = {}
+	BriefingDriver.month_end(_main, {})
+	_check(MonthStop.card_for(_main, key) == "", "a month with no sector note still fronts the last one")
 
 
 func _check(ok: bool, message: String) -> void:

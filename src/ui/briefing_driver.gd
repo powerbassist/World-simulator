@@ -93,11 +93,12 @@ static func month_end(main, report: Dictionary) -> void:
 	# says them on its own now (the brief's "What must hold": as on a month not shown).
 	var slipped: Array = [] if ns == null else SectorWarningView.note_cards(ns, main._loader, int(main._state.year) * 12 + int(main._state.month))
 	cards = preload("res://src/ui/effects_ledger.gd").drop_default_echo(cards)
+	var pushed := ""
 	for card in cards + slipped:
-		var pushed: String = main._hud.inbox.push(card["title"], card["body"])
+		pushed = main._hud.inbox.push(card["title"], card["body"])
 		ResultTone.mark(main._hud.inbox, pushed, String(card.get("tone", "")))
-		if card in slipped:  # the month's stop may front it
-			main.set_meta(preload("res://src/ui/month_stop.gd").SECTOR_CARD, pushed)
+	# The month's stop may front the sector note, pushed last. Cleared without one, or it fronts an older month's.
+	main.set_meta(preload("res://src/ui/month_stop.gd").SECTOR_CARD, pushed if not slipped.is_empty() else "")
 	# After the month's notes, so the card it stops on is raised over them.
 	preload("res://src/ui/desk_cards.gd").month_stop(main, not report.get("election_results", []).is_empty())
 	if game.is_empty() or ns == null or not bool(ns.in_government) or not _rank_month(main, game, report):
