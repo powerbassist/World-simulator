@@ -14,6 +14,29 @@ with its measurements, is docs/history.md.
 The lines waiting for the next cut are the files in changelog.d/ (AGENTS.md, "Versions and
 changelog"). `python tools/changelog.py notes` prints them as the cut will.
 
+## [0.5.4] - 2026-12-16 (V5.4 the real network)
+
+### Added
+
+- A law with no size now says what it does to the balance a year.
+- Adding units or a drawn line to the finance bill puts a note in the inbox with the vote date.
+
+### Changed
+
+- Gas and coal plants are now called power stations, so they no longer read as petrol stations.
+- A station's local opposition reads in plain words, in approval points.
+- A briefing's line about a bloc reads "Support from" that bloc.
+- The Diplomacy entry opens on Organisations when a vote waits there.
+
+### Fixed
+
+- Negative figures on the finance bill, at its vote and on most other screens carry a true minus sign.
+- The finance bill's spending list no longer says "% of GDP" over amounts that are all in euros.
+- "Per head" stays on one line under a region's figures.
+- The main menu's greyed Continue button no longer lets the map's place names show through.
+- The campaign's empty meeting place now reads "Choose a region".
+- A new game shows each country's real energy import figure from the first day, where Energy and Economy read 0% until the first month had passed.
+
 ## [0.5.4-gate.1] - 2026-12-16 (V5.4 closing kit)
 
 ### Added
