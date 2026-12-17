@@ -10,6 +10,7 @@ extends PanelContainer
 ## It closes when a scene or a system screen arrives, and does not open under one. UI only.
 
 const ApprovalDraw = preload("res://src/ui/approval_draw.gd")
+const ApprovalMove = preload("res://src/ui/approval_move.gd")
 const ApprovalReading = preload("res://src/ui/approval_reading.gd")
 const ControlStyle = preload("res://src/ui/control_style.gd")
 const Num = preload("res://src/ui/num.gd")
@@ -281,6 +282,10 @@ func _head(read: Dictionary) -> void:
 	var figure := _line(_body, GAP)
 	_label(figure, Strings.t("%s%%") % Num.f(read["poll"], 0), UiTheme.FIGURE)
 	_wrapped(figure, tr("a poll, %d points either way") % roundi(PollNoise.NOISE_MAX_PCT), UiTheme.CAPTION)
+	var move := ApprovalMove.line(ApprovalMove.split(_state))
+	if not move.is_empty():
+		TipOn.put(_wrapped(_body, move, UiTheme.CAPTION),
+			tr("Each poll can be off by %d points; the causes are exact.") % roundi(PollNoise.NOISE_MAX_PCT))
 	var track := ApprovalDraw.Track.new()
 	_body.add_child(track)
 	track.setup(read["poll"], read["target"], PollNoise.NOISE_MAX_PCT)
@@ -325,10 +330,6 @@ func _causes(read: Dictionary) -> void:
 			var below := _scrolled(rows)
 			for row in rest:
 				_row(below, row, read["months"], domain, true)
-	if not is_nan(read["change"]):
-		_divider(_body)
-		TipOn.put(_wrapped(_body, tr("The poll moved %s this month.") % ApprovalReading.points_text(read["change"]), ""),
-			tr("Each poll can be off by %d points; the causes above are exact.") % roundi(PollNoise.NOISE_MAX_PCT))
 
 
 ## A column inside its own scroll area, sized by _place() to the room under the pin. The bar stands

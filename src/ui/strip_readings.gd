@@ -23,6 +23,7 @@ extends RefCounted
 ## asks for it by name rather than comparing to the glyph.
 const NOTHING := "—"  # i18n: ok a glyph
 const Trends = preload("res://src/ui/trends.gd")
+const ApprovalMove = preload("res://src/ui/approval_move.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
 const PollingPanel = preload("res://src/ui/polling_panel.gd")
 const SectorGoods = preload("res://src/ui/sector_goods.gd")
@@ -180,6 +181,9 @@ static func _approval(state, ns) -> Dictionary:
 			OpinionK.ISSUE_LABEL.get(row["issue"], String(row["issue"])),
 			float(row["salience"]) * 100.0, Num.fs(float(row["satisfaction"]), 2),
 		], "issue:%s" % row["issue"]))
+	var move := ApprovalMove.line(ApprovalMove.split(state))
+	if not move.is_empty():
+		lines.append(_line(move))
 	return _reading_lines("%.0f%%%s" % [shown, _arrow(change)], lines)
 
 

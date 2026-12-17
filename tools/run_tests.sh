@@ -253,6 +253,7 @@ tests=(
   # summing exactly, with the lag; the History entry carries the split.
   tests/test_approval_causes.gd
   tests/test_approval_card.gd
+  tests/test_approval_move.gd
   # Screen C: every row of that split falls in one family of data/cause-families.json.
   tests/test_cause_families.gd
   tests/test_offsets_by_source.gd
