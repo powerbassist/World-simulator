@@ -42,6 +42,7 @@ static func card_events(main, year: int, month: int, desk_before: Dictionary, be
 	var ns = main._state.player()
 	if ns == null:
 		return
+	_end_the_stop(main)  # before this turn's own holds, which name their cause
 
 	# What LEFT the desk this month: ids that were on it before the tick and are
 	# not now. Each is a resolution, and each earns its own card -- two crises the
@@ -205,6 +206,12 @@ static func _hold_on(main, ev, entry: Dictionary) -> void:
 	main._hold_for_decision()
 
 
+## A new turn: last month's stop is over (the clock ran, so the player passed it or answered).
+static func _end_the_stop(main) -> void:
+	for key in main._month_stopped:
+		main._month_stopped[key] = false
+
+
 ## 0.5.5: the turn's one decision stop (month_stop.gd). At the month's end, not in card_events:
 ## the month's requests and the quiet-month arrival land after the Events step. Every card due is
 ## marked, so none stops the clock twice; a turn that already holds for a decision, or counted an
@@ -212,9 +219,7 @@ static func _hold_on(main, ev, entry: Dictionary) -> void:
 static func month_stop(main, counted := false) -> void:
 	if main._state == null or main._hud == null:
 		return
-	# A new turn: last month's stop is over (the clock ran, so the player passed it or answered).
-	for key in main._month_stopped:
-		main._month_stopped[key] = false
+	_end_the_stop(main)
 	var now := Events._absolute_month(int(main._state.year), int(main._state.month))
 	var found := MonthStop.pick(main._state, main._loader, now, main._month_stopped)
 	if found.is_empty():

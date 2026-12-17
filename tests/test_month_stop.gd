@@ -13,6 +13,7 @@ const HoldReason = preload("res://src/ui/hold_reason.gd")
 const AudienceDriver = preload("res://src/ui/audience_driver.gd")
 const Audiences = preload("res://src/sim/audiences.gd")
 const BriefingDriver = preload("res://src/ui/briefing_driver.gd")
+const Trends = preload("res://src/ui/trends.gd")
 
 const EVENT := "for_arms_export_row"
 const KEY := "event:" + EVENT
@@ -41,6 +42,7 @@ func _process(_delta: float) -> bool:
 	_check_a_request_stop()
 	_check_a_turn_that_already_holds()
 	_check_a_stop_played_past()
+	_check_the_turn_after_a_request_stop()
 	_finish()
 	return true
 
@@ -198,6 +200,21 @@ func _check_a_stop_played_past() -> void:
 	_main._hold_for_decision()
 	_main._settle_decision()
 	_check(not _main._holds.holds("decision"), "a request stopped on last month keeps a later hold")
+
+
+## The next turn's own hold, taken before its month stop runs, names its own card.
+func _check_the_turn_after_a_request_stop() -> void:
+	_reset()
+	var ns = _main._state.player()
+	_arrive_request()
+	DeskCards.month_stop(_main)
+	_main._holds.by_hand()
+	var entry := _entry(1, _now() - 2)
+	ns.event_queue.append(entry)
+	_main._unseen_events[EVENT] = false
+	_main._card_events(int(_main._state.year), int(_main._state.month), {EVENT: entry}, Trends.snapshot_now(_main._state))
+	var said: Dictionary = HoldReason.line(_main)
+	_check(String(said.get("subject", "")) == "The export licence", "last month's request stop takes this turn's line: %s" % said)
 
 
 func _check(ok: bool, message: String) -> void:
