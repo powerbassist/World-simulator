@@ -27,6 +27,7 @@ extends SceneTree
 const Programme = preload("res://src/sim/programme.gd")
 const Pending = preload("res://src/ui/pending.gd")
 const Strings = preload("res://src/ui/strings.gd")
+const Labels = preload("res://src/ui/labels.gd")
 const Domains = preload("res://src/ui/domains.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const ProgrammeFile = preload("res://src/ui/programme_file.gd")
@@ -82,6 +83,7 @@ func _run() -> void:
 	_check_focus_survives_a_rebuild()
 	_check_the_fill_refreshes_its_detail(state, ns, loader)
 	_check_the_list_leaves_the_detail_room(state, ns, loader)
+	_check_the_list_is_grouped_and_priced(state, ns, loader)
 	_check_past_terms_are_on_the_file(state, ns, loader)
 	_check_the_choice_is_a_command(state, ns, loader)
 	_check_the_booked_page_reads_its_term(state, ns, loader)
@@ -357,6 +359,45 @@ func _check_the_list_leaves_the_detail_room(state, ns, loader) -> void:
 		_fail("premise: no two-bloc chip was measured")
 	if not cut.is_empty():
 		_fail("a bloc chip is cut: %s" % ", ".join(cut))
+	picker.fill(state, Programme.available(state, ns, loader))
+
+
+## 0.5.5 (the author's pick B): every entry under its own group's heading, its price a year as a chip on the row only
+## when choosing it moves money, and the whole book filled under 100 ms.
+func _check_the_list_is_grouped_and_priced(state, ns, loader) -> void:
+	var picker = _folder()._picker
+	var began := Time.get_ticks_usec()
+	picker.fill(state, loader.programme)
+	var spent := (Time.get_ticks_usec() - began) / 1000.0
+	print("programme list: %d entries filled in %.1f ms" % [loader.programme.size(), spent])
+	if spent >= 100.0:
+		_fail("filling %d entries took %.0f ms" % [loader.programme.size(), spent])
+	var priced := 0
+	for section in picker._rows.get_children():
+		var picks: Array = _walk(section).filter(func(n): return n is Button and n.has_meta("entry"))
+		for pick in picks:
+			var terms: Dictionary = Programme.terms_of(loader, String(pick.get_meta("entry")))
+			var heading := Labels.programme_group(String(terms["group"])).to_upper()
+			if not _walk(section).any(func(n): return n is Label and String(n.text) == heading):
+				_fail("%s is not under its group's heading %s" % [terms["id"], heading])
+			var price := ProgrammePicker.price_text(state, terms)
+			var chips: Array = _walk(pick).filter(func(n): return n.has_meta("shown"))
+			if price.is_empty() != chips.is_empty() or (not chips.is_empty() and String(chips[0].get_meta("shown")) != price):
+				_fail("%s: price %s, chip %s" % [terms["id"], price, chips])
+			if price.is_empty():
+				continue
+			priced += 1
+			var words: float = pick.get_theme_font("font").get_string_size(pick.text, HORIZONTAL_ALIGNMENT_LEFT, -1, pick.get_theme_font_size("font_size")).x
+			var plate: Control = chips[0].get_parent()
+			if plate.position.x < words or pick.custom_minimum_size.x < plate.position.x + plate.size.x:
+				_fail("%s: the chip covers the name or runs past the row (%.0f, %.0f of %.0f)" % [terms["id"], plate.position.x, words, pick.custom_minimum_size.x])
+	if priced == 0:
+		_fail("premise: no entry is priced")
+	var hospital := Programme.terms_of(loader, "prog_the_hospital_year")
+	var share := float(hospital["immediate"]["spending_pct_gdp"]["health"])
+	var want := "%s/yr" % EffectsStrip.sum_text(-share / 100.0 * ns.gdp_eur_bn)
+	if ProgrammePicker.price_text(state, hospital) != want:
+		_fail("the hospital year's price reads '%s', not '%s'" % [ProgrammePicker.price_text(state, hospital), want])
 	picker.fill(state, Programme.available(state, ns, loader))
 
 

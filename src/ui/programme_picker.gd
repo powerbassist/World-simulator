@@ -48,8 +48,8 @@ var _selected := ""
 var _state
 ## The selected entry's Choose (the page's fold answer).
 var _primary: Control = null
-## What the list was last filled from (the offer's ids, the text size, the language, the term): an equal fill keeps the
-## rows, so the Folder's rebuild on every day tick costs no list.
+## What the list was last filled from (the offer's ids, the text size, the language, the term, the month its prices
+## were read in): an equal fill keeps the rows, so the Folder's rebuild on every day tick costs no list.
 var _filled := ""
 
 
@@ -97,7 +97,8 @@ func list_min_width() -> float:
 func fill(state, offer: Array) -> void:
 	_state = state
 	var ns = state.player()
-	var filled := "%s|%s|%s|%d" % [",".join(offer.map(func(t): return String(t["id"]))), UiTheme.text_scale(), Strings.language(), int(ns.terms_served)]
+	var filled := "%s|%s|%s|%d|%d|%d" % [",".join(offer.map(func(t): return String(t["id"]))), UiTheme.text_scale(),
+		Strings.language(), int(ns.terms_served), int(state.year), int(state.month)]
 	if filled == _filled:
 		select(_selected)  # pass 2 T11: the rows stay, the detail's read follows the state
 		return
@@ -174,9 +175,12 @@ func _row(terms: Dictionary) -> Control:
 	# (the selected one's Choose carries the entry and the offer).
 	ActsOn.tag(pick, [String(terms["id"])])
 	row.add_child(pick)
-	row.add_child(_chip(_clock_chip(terms), COLUMNS[0]))
+	var price := price_text(_state, terms)
+	if not price.is_empty():
+		_price_chip(pick, price)
+	row.add_child(_cell(_clock_chip(terms), COLUMNS[0]))
 	var liked := liked_by(terms)
-	var chip := _chip(_blocs_chip(liked), float(COLUMNS[1]))
+	var chip := _cell(_blocs_chip(liked), float(COLUMNS[1]))
 	chip.tooltip_text = ", ".join(liked.map(func(b): return Labels.bloc(String(b))))
 	chip.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.add_child(chip)
@@ -206,6 +210,36 @@ func _chip(text: String, width: float) -> Label:
 	label.clip_text = true
 	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	return label
+
+
+## A row's deadline and blocs, at the body size in the dim tone (the author's pick B: at the caption size the list was
+## unreadable at 0.75).
+func _cell(text: String, width: float) -> Label:
+	var label := _chip(text, width)
+	label.theme_type_variation = &""
+	label.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+	return label
+
+
+## The price a year rides inside the name's button, just past the words (the author's pick B); the name keeps its
+## room, so a long one widens the column rather than running under the chip.
+func _price_chip(pick: Button, price: String) -> void:
+	var plate := PanelContainer.new()
+	plate.theme_type_variation = UiTheme.CHIP
+	PanelKit.figure_unit(plate, price)
+	for node in [plate] + plate.find_children("*", "Control", true, false):  # i18n: ok a class name
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pick.add_child(plate)
+	var place := func() -> void:
+		var pad := pick.get_theme_stylebox("normal").get_margin(SIDE_LEFT)
+		var words := pick.get_theme_font("font").get_string_size(pick.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			pick.get_theme_font_size("font_size")).x
+		plate.size = plate.get_combined_minimum_size()
+		plate.position = Vector2(pad + words + 8.0, floorf((pick.size.y - plate.size.y) / 2.0))
+		pick.custom_minimum_size.x = maxf(NAME_WIDTH * UiTheme.text_scale(), plate.position.x + plate.size.x + pad)
+	pick.ready.connect(place)
+	pick.resized.connect(place)
+	plate.minimum_size_changed.connect(place)
 
 
 ## The clock as a chip: its months, or the term's end for a goal without one.
@@ -271,17 +305,39 @@ static func read_text(state, terms: Dictionary) -> String:
 	return ProgrammeDistance.of(state, terms)
 
 
+## The row's price: what choosing it adds to or takes from the books a year, signed ("+1.7 bn €/yr"), "" when it
+## moves none.
+static func price_text(state, terms: Dictionary) -> String:
+	var books := _books(state, terms)
+	return "" if books.is_empty() else Strings.t("%s/yr") % EffectsStrip.sum_text(books["gain"])
+
+
 ## What choosing it does to the books, "" when it moves none: the sum a year, today's deficit as the Books show it and
 ## that deficit with the programme's own move. The move is the sim's, on a copy -- no formula of this panel's own, and
 ## no write to the state; both ends of it are recomputed, so a one-month-lagged bill is not counted as the programme's.
 static func money_line(state, terms: Dictionary) -> String:
+	var books := _books(state, terms)
+	if books.is_empty():
+		return ""
+	var gain: float = books["gain"]
+	var seen := ProgrammeDistance.split({"goal_value": 0.0, "progressbar": "down", "unit": "pct_gdp",
+		"current_value": ProgrammeDistance.DEFICIT_FIELD}, NAN, 0.0)
+	var sum := Strings.t("Costs %s a year.") if gain < 0.0 else Strings.t("Brings in %s a year.")
+	var now: float = state.player().deficit_pct_gdp
+	var deficit := Strings.t("Deficit: %s now, %s with it.") % [ProgrammeDistance.figure(seen, now),
+		ProgrammeDistance.figure(seen, now + books["deficit_move"])]
+	return sum % EffectsStrip.size_text(gain) + "\n" + deficit
+
+
+## {} when choosing moves no money; else {gain: bn a year, deficit_move: points of GDP}.
+static func _books(state, terms: Dictionary) -> Dictionary:
 	var immediate: Dictionary = terms.get("immediate", {})
 	var moved := {}
 	for channel in MONEY_CHANNELS:
 		if immediate.has(channel):
 			moved[channel] = immediate[channel]
 	if moved.is_empty():
-		return ""
+		return {}
 	# A copy of the player's nation alone (effect_tags.booked's road): the applier and recompute read the state and
 	# write the nation, and copying the whole state cost 45 ms a read.
 	var ns = state.player().duplicate_state()
@@ -295,14 +351,8 @@ static func money_line(state, terms: Dictionary) -> String:
 	var after := {"deficit_pct_gdp": ns.deficit_pct_gdp, "gdp_eur_bn": ns.gdp_eur_bn}
 	var gain := EffectsStrip.balance_bn(before, after)
 	if absf(gain) < EffectsStrip.SUM_ZERO_BN:
-		return ""
-	var seen := ProgrammeDistance.split({"goal_value": 0.0, "progressbar": "down", "unit": "pct_gdp",
-		"current_value": ProgrammeDistance.DEFICIT_FIELD}, NAN, 0.0)
-	var sum := Strings.t("Costs %s a year.") if gain < 0.0 else Strings.t("Brings in %s a year.")
-	var now: float = state.player().deficit_pct_gdp
-	var deficit := Strings.t("Deficit: %s now, %s with it.") % [ProgrammeDistance.figure(seen, now),
-		ProgrammeDistance.figure(seen, now + after["deficit_pct_gdp"] - before["deficit_pct_gdp"])]
-	return sum % EffectsStrip.size_text(gain) + "\n" + deficit
+		return {}
+	return {"gain": gain, "deficit_move": after["deficit_pct_gdp"] - before["deficit_pct_gdp"]}
 
 
 ## The deadline as offered (the register's months-live counter is the Presidency page's lane now). 0 means
