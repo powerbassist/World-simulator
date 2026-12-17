@@ -146,10 +146,12 @@ extends SceneTree
 ## them, plus "month" when none of election, interrupt, major or minor holds and
 ## MonthStop.pick (src/ui/month_stop.gd, the game's own rule) finds a card due. Printed
 ## per run: months with a stop, `no_candidate` months (no stop and no card due, each with
-## what the sim brought), `unstopped_lapse` (a request lapsed or a desk entry decided by
-## default that was never at a stop) and stops a year. Its band: no lapse unstopped, and
-## every in-government month with a card due has a stop. A boundary is one stop however
-## many holds it carries. Exit code: 0 when B7 and this band hold everywhere, 1 when one fails.
+## what the sim brought), `unstopped_lapse` (a request lapsed, or a desk entry whose answers
+## differ decided by default, that no stop ever fronted or held for) and stops a year. A
+## stop is any hold but the programme offer's, which desk_cards.month_stop does not count
+## either; a boundary is one stop however many holds it carries. Its band: no lapse
+## unstopped, every in-government month with a card due has a stop, and no "month" hold
+## stands with nothing due. Exit code: 0 only when B7 AND this band hold in every run.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
@@ -497,25 +499,35 @@ func _holds(state, ns, row: Dictionary, report: Dictionary, minor_held: Dictiona
 
 
 ## 0.5.5, the month's stop on top of _holds, as desk_cards.month_stop runs it. `track`
-## is the run's own: `stopped`, the game's set, and `ever`, the live cards that have
-## been at a stop of any kind (new_turn drops a gone card's key, a lapse included).
+## is the run's own: `stopped`, the game's set; `ever`, the cards a stop fronted or held
+## for (new_turn drops a gone card's key from `stopped`, a lapse included, so `stopped`
+## cannot answer this); `decides`, the desk cards pick would consider.
 func _month_stop(state, ns, now: int, row: Dictionary, report: Dictionary,
 		desk_before: Dictionary, track: Dictionary, minor_held: Dictionary) -> void:
 	var stopped: Dictionary = track["stopped"]
 	var ever: Dictionary = track["ever"]
+	var decides: Dictionary = track["decides"]
 	var gone: Array[String] = []
 	for r in (report.get("audience_requests", {}) as Dictionary).get("lapsed", []):
 		gone.append(MonthStop.key_request(String(r["id"])))
 	for record in ns.event_history:
 		var event_id := String(record.get("event_id", ""))
+		# A card whose answers do not differ is never due (pick), so its default is no miss.
 		if bool(record.get("defaulted", false)) and desk_before.has(event_id) \
+				and decides.has(MonthStop.key_event(event_id)) \
 				and int(record.get("year", 0)) * 12 + int(record.get("month", 0)) == now:
 			gone.append(MonthStop.key_event(event_id))
 	row["unstopped_lapse"] = gone.filter(func(key) -> bool: return not ever.has(key))
 	# A new card under an old id has not been at any stop.
 	for entry in ns.event_queue:
+		var key := MonthStop.key_event(String(entry.get("event_id", "")))
 		if int(entry.get("arrived", -1)) == now:
-			ever.erase(MonthStop.key_event(String(entry.get("event_id", ""))))
+			ever.erase(key)
+		var ev = Events.event_by_id(_loader, String(entry.get("event_id", "")))
+		if ev != null and EventDraw.meaningful(ns, ev):
+			decides[key] = true
+		else:
+			decides.erase(key)
 
 	MonthStop.new_turn(ns, now, stopped)
 	var found := MonthStop.pick(state, _loader, now, stopped)
@@ -524,6 +536,8 @@ func _month_stop(state, ns, now: int, row: Dictionary, report: Dictionary,
 	var held := ["election", "interrupt", "major", "minor"].any(func(h) -> bool: return holds.has(h))
 	if not held and not found.is_empty():
 		holds.append("month")
+		# Only the fronted card: the others due wait in the inbox behind it.
+		ever[String(found["first"])] = true
 		# The card the stop fronts is seen (desk_cards._hold_on), so the lapse
 		# guard has no second hold for it; the other due cards keep theirs.
 		for entry in ns.event_queue:
@@ -532,7 +546,6 @@ func _month_stop(state, ns, now: int, row: Dictionary, report: Dictionary,
 				minor_held[event_id] = true
 	for key in due:
 		stopped[key] = false
-		ever[key] = true
 	for event_id in row["held_ids"]:
 		ever[MonthStop.key_event(String(event_id))] = true
 	row["due"] = due
@@ -546,28 +559,36 @@ func _month_summary(rows: Array) -> Dictionary:
 	var stops := 0
 	var no_candidate: Array = []
 	var unstopped: Array = []
+	var uncovered: Array = []  # a card due and no stop
+	var empty_stops: Array = []  # a "month" hold with nothing due
 	for row in rows:
 		var date := "%04d-%02d" % [int(row["year"]), int(row["month"])]
 		var holds: Array = row["holds"]
 		for h in holds:
-			counts[h] = int(counts[h]) + 1
-		stops += 0 if holds.is_empty() else 1
+			counts[h] = int(counts.get(h, 0)) + 1
+		var stop := holds.any(func(h) -> bool: return h != "programme")
+		stops += int(stop)
 		for key in row["unstopped_lapse"]:
 			unstopped.append("%s %s" % [date, key])
 		if not bool(row["in_government"]):
 			continue
 		governing += 1
-		if not holds.is_empty():
+		var nothing_due := (row["due"] as Array).is_empty()
+		if holds.has("month") and nothing_due:
+			empty_stops.append(date)
+		if stop:
 			with_stop += 1
-		elif (row["due"] as Array).is_empty():
+		elif nothing_due:
 			no_candidate.append({"date": date, "counted": row["counted"], "dull": row["dull_subjects"],
 				"repeat": row["repeat_subjects"]})
+		else:
+			uncovered.append(date)
 	var years := maxf(rows.size() / 12.0, 1.0 / 12.0)
 	return {
 		"governing": governing, "with_stop": with_stop, "share": float(with_stop) / maxf(float(governing), 1.0),
 		"no_candidate": no_candidate, "unstopped_lapse": unstopped, "stops_a_year": stops / years,
-		"counts": counts,
-		"pass": governing > 0 and unstopped.is_empty() and with_stop + no_candidate.size() == governing,
+		"counts": counts, "uncovered": uncovered, "empty_stops": empty_stops,
+		"pass": governing > 0 and unstopped.is_empty() and uncovered.is_empty() and empty_stops.is_empty(),
 	}
 
 
@@ -832,14 +853,17 @@ func _print(rows: Array) -> void:
 func _density(nations: Array, regimes: Array, months: int) -> Dictionary:
 	var runs: Array = []
 	var all_pass := true
+	var stops_pass := true
 	for nation_id in nations:
 		for regime in regimes:
 			var run := _density_run(String(nation_id), months, String(regime))
-			all_pass = all_pass and bool(run["band"]["pass"]) and bool(run["month_stop"]["pass"])
+			all_pass = all_pass and bool(run["band"]["pass"])
+			stops_pass = stops_pass and bool(run["month_stop"]["pass"])
 			runs.append(run)
 			_print_density(run)
-	print("B7 and month stop: %s" % ("PASS" if all_pass else "FAIL"))
-	return {"pass": all_pass, "runs": runs}
+	print("B7: %s" % ("PASS" if all_pass else "FAIL"))
+	print("MONTH STOP: %s" % ("PASS" if stops_pass else "FAIL"))
+	return {"pass": all_pass and stops_pass, "runs": runs}
 
 
 ## One nation, one regime: the month loop of _run, with this mode's reads after the
@@ -866,7 +890,7 @@ func _density_run(nation_id: String, months: int, regime: String) -> Dictionary:
 	_regions_told = {}
 	var called := {"person": 0, "event": 0}
 	var minor_held := {}
-	var track := {"stopped": {}, "ever": {}}
+	var track := {"stopped": {}, "ever": {}, "decides": {}}
 	for i in range(months):
 		month += 1
 		if month > 12:
@@ -1292,3 +1316,6 @@ func _print_density(run: Dictionary) -> void:
 		print("      no_candidate %s" % JSON.stringify(row))
 	if not (s["unstopped_lapse"] as Array).is_empty():
 		print("      unstopped_lapse %s" % JSON.stringify(s["unstopped_lapse"]))
+	for key in ["uncovered", "empty_stops"]:
+		if not (s[key] as Array).is_empty():
+			print("      %s %s" % [key, JSON.stringify(s[key])])
