@@ -23,8 +23,10 @@ static func key_request(request_id: String) -> String:
 
 
 ## {} when nothing is due, else {first, due}: the keys of the cards due, most urgent first (the
-## window that ends first, ties to the newest arrival). A card is a decision by the quiet-month
-## call's own test (quiet_month.gd): answers that differ, or a request the game called.
+## window that ends first, ties to the newest arrival, then the key). Due, unless its key is in
+## `stopped`: an event whose answers differ (EventDraw.meaningful), new this month or in its last;
+## a request new this month whose answers differ or that the game called, and any pending request
+## in its last month, whatever its answers.
 static func pick(state, loader, now: int, stopped: Dictionary) -> Dictionary:
 	var ns = state.player()
 	if ns == null or not bool(ns.in_government):
@@ -55,6 +57,24 @@ static func pick(state, loader, now: int, stopped: Dictionary) -> Dictionary:
 	for row in found:
 		due.append(String(row[2]))
 	return {"first": due[0], "due": due}
+
+
+## A new turn: last month's stop is over (the clock ran, so the player passed it or answered), and a
+## key whose card is gone is dropped -- the same event id can come back as a new card. An entry
+## stamped `now` is one: nothing this turn has stopped on it yet.
+static func new_turn(ns, now: int, stopped: Dictionary) -> void:
+	var live := {}
+	for entry in ns.event_queue:
+		if int(entry.get("arrived", -1)) != now:
+			live[key_event(String(entry.get("event_id", "")))] = true
+	for row in ns.audience_requests:
+		if String(row.get("status", "")) == AudienceK.STATUS_PENDING:
+			live[key_request(String(row.get("id", "")))] = true
+	for key in stopped.keys():
+		if live.has(key):
+			stopped[key] = false
+		else:
+			stopped.erase(key)
 
 
 ## The request the month's stop holds the clock for, "" for none: marked true in main's stopped

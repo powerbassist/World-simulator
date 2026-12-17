@@ -64,7 +64,8 @@ static func register(main) -> void:
 	main._hud.inbox.card_closed.connect(func(card_id: String) -> void:
 		var held := MonthStop.held_request(main)
 		if held != "" and lane.card_of(held) == card_id:
-			main._month_stopped[MonthStop.key_request(held)] = false)
+			main._month_stopped[MonthStop.key_request(held)] = false
+			main._settle_decision())
 	lane.delegate_requested.connect(func(id: String) -> void: _answer(main, id, Audiences.delegate(main._state, main._state.player(), main._loader, id)))
 	lane.decline_requested.connect(func(id: String) -> void: _answer(main, id, Audiences.decline(main._state, main._state.player(), main._loader, id)))
 	var book := func(id: String, date: Dictionary) -> void:

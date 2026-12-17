@@ -39,6 +39,7 @@ func _process(_delta: float) -> bool:
 	_main._enforce_term_start_programme()
 	_check_the_pick()
 	_check_an_event_stop()
+	_check_an_event_that_comes_back()
 	_check_a_request_stop()
 	_check_a_turn_that_already_holds()
 	_check_a_stop_played_past()
@@ -87,7 +88,7 @@ func _check_the_pick() -> void:
 	var ns = _main._state.player()
 	var now := _now()
 	ns.event_queue.append(_entry(3, now))
-	_check(_pick().get("first", "") == KEY, "an entry arrived this month is not picked: %s" % _pick())
+	_check(_pick().get("first", "") == KEY, "a meaningful entry that arrived this month should be picked: %s" % _pick())
 	ns.event_queue[0] = _entry(3, now, true)
 	_check(_pick().get("first", "") == KEY, "a quiet-month arrival is not picked as the month's decision")
 	ns.event_queue[0] = _entry(1, now - 2)
@@ -120,8 +121,27 @@ func _check_an_event_stop() -> void:
 	_main._hud.inbox.dismiss(_main._event_cards.keys()[0])
 	_check(not _main._holds.holds("decision"), "closing the stop's card keeps the hold")
 	ns.event_queue[0]["months_left"] = 1
+	ns.event_queue[0]["arrived"] = _now() - 1
 	DeskCards.month_stop(_main)
 	_check(not _main._holds.holds("decision"), "a card the player passed over stops the clock again")
+
+
+## The same event id again is a new card: after it left the desk, or redrawn before a turn saw it gone.
+func _check_an_event_that_comes_back() -> void:
+	_reset()
+	var ns = _main._state.player()
+	ns.event_queue.append(_entry(3, _now()))
+	DeskCards.month_stop(_main)
+	_main._holds.by_hand()
+	ns.event_queue.clear()
+	DeskCards.month_stop(_main)
+	ns.event_queue.append(_entry(1, _now() - 1))
+	DeskCards.month_stop(_main)
+	_check(_main._holds.holds("decision"), "an event that left and came back never stops again")
+	_main._holds.by_hand()
+	ns.event_queue[0] = _entry(3, _now())
+	DeskCards.month_stop(_main)
+	_check(_main._holds.holds("decision"), "an event redrawn this month never stops again")
 
 
 ## A real request through the sim's own arrival, the month's UI half run on it.
@@ -162,6 +182,8 @@ func _check_a_request_stop() -> void:
 	DeskCards.month_stop(_main)
 	var card: String = lane.card_of(id)
 	_main._hud.inbox.card_closed.emit(card)
+	_check(not _main._holds.holds("decision") and String(HoldReason.line(_main).get("subject", "")) == "",
+		"the X on a stopped request leaves its line: %s" % HoldReason.line(_main))
 	_main._hud.inbox.dismiss(card)
 	_check(not _main._holds.holds("decision"), "a request's card closed still holds the clock")
 	DeskCards.month_stop(_main)
@@ -189,6 +211,7 @@ func _check_a_stop_played_past() -> void:
 	ns.event_queue.append(_entry(3, _now()))
 	DeskCards.month_stop(_main)
 	_main._holds.by_hand()
+	ns.event_queue[0]["arrived"] = _now() - 1  # last month's card by the next turn
 	var id := _arrive_request()
 	_main._month_stopped.erase(MonthStop.key_request(id))
 	DeskCards.month_stop(_main)
