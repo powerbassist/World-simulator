@@ -98,8 +98,8 @@ func fill(state, offer: Array) -> void:
 	_state = state
 	var ns = state.player()
 	# GDP and deficit at the grain the chip and the detail print them: a budget committed mid-month moves the prices.
-	var filled := "%s|%s|%s|%d|%.1f|%.2f" % [",".join(offer.map(func(t): return String(t["id"]))), UiTheme.text_scale(),
-		Strings.language(), int(ns.terms_served), ns.gdp_eur_bn, ns.deficit_pct_gdp]
+	var filled := "%s|%s|%s|%d|%s|%s" % [",".join(offer.map(func(t): return String(t["id"]))), UiTheme.text_scale(),
+		Strings.language(), int(ns.terms_served), snappedf(ns.gdp_eur_bn, 0.1), snappedf(ns.deficit_pct_gdp, 0.01)]
 	if filled == _filled:
 		select(_selected)  # pass 2 T11: the rows stay, the detail's read follows the state
 		return
