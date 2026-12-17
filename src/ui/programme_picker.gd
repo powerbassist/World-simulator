@@ -48,8 +48,8 @@ var _selected := ""
 var _state
 ## The selected entry's Choose (the page's fold answer).
 var _primary: Control = null
-## What the list was last filled from (the offer's ids, the text size, the language, the term, the month its prices
-## were read in): an equal fill keeps the rows, so the Folder's rebuild on every day tick costs no list.
+## What the list was last filled from (the offer's ids, the text size, the language, the term, and the books its prices
+## are read from): an equal fill keeps the rows, so the Folder's rebuild on every day tick costs no list.
 var _filled := ""
 
 
@@ -97,8 +97,9 @@ func list_min_width() -> float:
 func fill(state, offer: Array) -> void:
 	_state = state
 	var ns = state.player()
-	var filled := "%s|%s|%s|%d|%d|%d" % [",".join(offer.map(func(t): return String(t["id"]))), UiTheme.text_scale(),
-		Strings.language(), int(ns.terms_served), int(state.year), int(state.month)]
+	# GDP and deficit at the grain the chip and the detail print them: a budget committed mid-month moves the prices.
+	var filled := "%s|%s|%s|%d|%.1f|%.2f" % [",".join(offer.map(func(t): return String(t["id"]))), UiTheme.text_scale(),
+		Strings.language(), int(ns.terms_served), ns.gdp_eur_bn, ns.deficit_pct_gdp]
 	if filled == _filled:
 		select(_selected)  # pass 2 T11: the rows stay, the detail's read follows the state
 		return
@@ -216,8 +217,7 @@ func _chip(text: String, width: float) -> Label:
 ## unreadable at 0.75).
 func _cell(text: String, width: float) -> Label:
 	var label := _chip(text, width)
-	label.theme_type_variation = &""
-	label.add_theme_color_override("font_color", UiTheme.TEXT_DIM)
+	label.theme_type_variation = UiTheme.BODY_DIM
 	return label
 
 
