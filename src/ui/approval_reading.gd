@@ -15,7 +15,6 @@ const OpinionK = preload("res://src/sim/opinion_constants.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const TermReads = preload("res://src/ui/term_reads.gd")
-const Trends = preload("res://src/ui/trends.gd")
 
 ## The causes shown unfolded.
 const TOP := 3
@@ -67,13 +66,13 @@ const DOORS := {
 }
 
 
-## {poll, change (this month's move in the poll, NAN without two), compared (a split exists),
+## {poll, compared (a split exists),
 ## target, pull (the target less the neutral 50), headline, top, rest (rows, largest first),
 ## fold (what the rest show: the printed pull less the printed top), months ([year, month],
 ## oldest first, one per point of a row's trace)}. A row is {key, name, value, trace, door
 ## (window id, "" for none), text, tip}.
 static func read(state) -> Dictionary:
-	var out := {"poll": TermReads.approval_now(state), "change": Trends.approval_delta(state, 1),
+	var out := {"poll": TermReads.approval_now(state),
 		"compared": false, "target": NAN, "pull": NAN, "headline": "", "top": [], "rest": [], "fold": 0.0, "months": []}
 	var past: Array = TermReads.past(state)
 	if past.is_empty() or Opinion.causes_of(past[-1]).is_empty():
