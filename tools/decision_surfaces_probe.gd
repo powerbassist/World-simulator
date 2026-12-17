@@ -151,7 +151,9 @@ extends SceneTree
 ## stop is any hold but the programme offer's, which desk_cards.month_stop does not count
 ## either; a boundary is one stop however many holds it carries. Its band: no lapse
 ## unstopped, every in-government month with a card due has a stop, and no "month" hold
-## stands with nothing due. Exit code: 0 only when B7 AND this band hold in every run.
+## stands with nothing due. An idle player lets requests and events lapse, so an idle run
+## that sees no lapse of one of the two fails: the counter is dead, and its 0 unstopped
+## says nothing. Exit code: 0 only when B7 AND this band hold in every run.
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
@@ -517,6 +519,7 @@ func _month_stop(state, ns, now: int, row: Dictionary, report: Dictionary,
 				and decides.has(MonthStop.key_event(event_id)) \
 				and int(record.get("year", 0)) * 12 + int(record.get("month", 0)) == now:
 			gone.append(MonthStop.key_event(event_id))
+	row["lapses"] = gone
 	row["unstopped_lapse"] = gone.filter(func(key) -> bool: return not ever.has(key))
 	# A new card under an old id has not been at any stop.
 	for entry in ns.event_queue:
@@ -552,13 +555,14 @@ func _month_stop(state, ns, now: int, row: Dictionary, report: Dictionary,
 	row["in_government"] = bool(ns.in_government)
 
 
-func _month_summary(rows: Array) -> Dictionary:
+func _month_summary(rows: Array, regime: String) -> Dictionary:
 	var counts := {"election": 0, "programme": 0, "interrupt": 0, "major": 0, "minor": 0, "month": 0}
 	var governing := 0
 	var with_stop := 0
 	var stops := 0
 	var no_candidate: Array = []
 	var unstopped: Array = []
+	var seen := {"request": 0, "event": 0}  # every lapse, stopped or not
 	var uncovered: Array = []  # a card due and no stop
 	var empty_stops: Array = []  # a "month" hold with nothing due
 	for row in rows:
@@ -568,6 +572,9 @@ func _month_summary(rows: Array) -> Dictionary:
 			counts[h] = int(counts.get(h, 0)) + 1
 		var stop := holds.any(func(h) -> bool: return h != "programme")
 		stops += int(stop)
+		for key in row["lapses"]:
+			var kind := String(key).get_slice(":", 0)
+			seen[kind] = int(seen.get(kind, 0)) + 1
 		for key in row["unstopped_lapse"]:
 			unstopped.append("%s %s" % [date, key])
 		if not bool(row["in_government"]):
@@ -587,8 +594,9 @@ func _month_summary(rows: Array) -> Dictionary:
 	return {
 		"governing": governing, "with_stop": with_stop, "share": float(with_stop) / maxf(float(governing), 1.0),
 		"no_candidate": no_candidate, "unstopped_lapse": unstopped, "stops_a_year": stops / years,
-		"counts": counts, "uncovered": uncovered, "empty_stops": empty_stops,
-		"pass": governing > 0 and unstopped.is_empty() and uncovered.is_empty() and empty_stops.is_empty(),
+		"counts": counts, "uncovered": uncovered, "empty_stops": empty_stops, "lapses_seen": seen,
+		"pass": governing > 0 and unstopped.is_empty() and uncovered.is_empty() and empty_stops.is_empty()
+			and (regime != "idle" or (int(seen["request"]) > 0 and int(seen["event"]) > 0)),
 	}
 
 
@@ -967,7 +975,7 @@ func _density_run(nation_id: String, months: int, regime: String) -> Dictionary:
 		var boundary := _row(state, ns, year, month, seen, report)
 		_holds(state, ns, boundary, report, minor_held)
 		_month_stop(state, ns, now, boundary, report, seen["desk_before"], track, minor_held)
-		for key in ["holds", "due", "unstopped_lapse", "in_government"]:
+		for key in ["holds", "due", "lapses", "unstopped_lapse", "in_government"]:
 			row[key] = boundary[key]
 		if int(row["count"]) == 0:
 			var tags: Array = []
@@ -989,7 +997,7 @@ func _density_run(nation_id: String, months: int, regime: String) -> Dictionary:
 	var world_rows: Array = rows.map(func(r) -> Dictionary:
 		return {"now": r["now"], "count": r["world"], "domains": r["domains_world"]})
 	return {"nation": nation_id, "regime": regime, "band": DensityCount.summary(rows),
-		"band_world": DensityCount.summary(world_rows), "month_stop": _month_summary(rows), "tally": tally, "rows": rows,
+		"band_world": DensityCount.summary(world_rows), "month_stop": _month_summary(rows, regime), "tally": tally, "rows": rows,
 		"closure_picks": _closure_picks.duplicate(), "sector_answers": _sector_answers.duplicate(), "called": called}
 
 
@@ -1308,10 +1316,10 @@ func _print_density(run: Dictionary) -> void:
 			empty[tag] = int(empty.get(tag, 0)) + 1
 	print("    empty months %d %s; with %s" % [dates.size(), JSON.stringify(dates), JSON.stringify(empty)])
 	var s: Dictionary = run["month_stop"]
-	print("    MONTH STOP %s: %.0f %% of %d governing months stop, no_candidate %d, unstopped_lapse %d, %.1f stops a year; holds %s" % [
+	print("    MONTH STOP %s: %.0f %% of %d governing months stop, no_candidate %d, unstopped_lapse %d, %.1f stops a year; holds %s; lapses seen %s" % [
 		"PASS" if bool(s["pass"]) else "FAIL", 100.0 * float(s["share"]), int(s["governing"]),
 		(s["no_candidate"] as Array).size(), (s["unstopped_lapse"] as Array).size(), float(s["stops_a_year"]),
-		JSON.stringify(s["counts"])])
+		JSON.stringify(s["counts"]), JSON.stringify(s["lapses_seen"])])
 	for row in s["no_candidate"]:
 		print("      no_candidate %s" % JSON.stringify(row))
 	if not (s["unstopped_lapse"] as Array).is_empty():
