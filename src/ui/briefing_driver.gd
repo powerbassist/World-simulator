@@ -95,6 +95,8 @@ static func month_end(main, report: Dictionary) -> void:
 	cards = preload("res://src/ui/effects_ledger.gd").drop_default_echo(cards)
 	for card in cards + slipped:
 		ResultTone.mark(main._hud.inbox, main._hud.inbox.push(card["title"], card["body"]), String(card.get("tone", "")))
+	# After the month's notes, so the card it stops on is raised over them.
+	preload("res://src/ui/desk_cards.gd").month_stop(main, not report.get("election_results", []).is_empty())
 	if game.is_empty() or ns == null or not bool(ns.in_government) or not _rank_month(main, game, report):
 		ChiefMarkView.clear(main)
 		return

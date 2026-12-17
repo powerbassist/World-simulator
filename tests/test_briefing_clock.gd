@@ -115,6 +115,9 @@ func _process(_delta: float) -> bool:
 
 ## What every month end must leave: no pause, the ranking kept and named.
 func _check_month_end() -> void:
+	# 0.5.5: the month's one decision stop is not the chief's; the player plays on.
+	if _main._decision_holds_clock():
+		_main._holds.by_hand()
 	if _main._clock.paused and not _main._decision_holds_clock() and not _main._holds.holds("programme"):
 		_fail("month %d: the month end paused the clock for the chief" % _main._clock.month)
 	if HoldReason.show(_main) != "":

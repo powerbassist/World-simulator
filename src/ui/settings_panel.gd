@@ -407,7 +407,7 @@ func _add_row(grid: GridContainer, label_text: String, options: Array) -> Option
 ## two-column grid would stack them into thirty-six rows.
 func _build_messages(root: VBoxContainer) -> void:
 	TipOn.put(PanelKit.line(root, tr("MESSAGES"), PanelKit.Tone.PLAIN),
-		tr("For each kind of event, the least severe one each switch fires for. Pause off still stops the clock in a decision's last month."))
+		tr("For each kind of event, the least severe one each switch fires for. Pause off still stops the clock once a month for a decision."))
 
 	var grid := GridContainer.new()
 	grid.columns = 1 + MessageSettings.SWITCHES.size()

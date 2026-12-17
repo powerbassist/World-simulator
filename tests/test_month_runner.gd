@@ -28,6 +28,7 @@ extends SceneTree
 ## Driven a frame at a time because the runner IS frames, and because a Control
 ## outside the scene tree has not run _ready() (docs/engine-decision.md).
 
+const MonthStop = preload("res://src/ui/month_stop.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const MonthRunner = preload("res://src/ui/month_runner.gd")
@@ -220,6 +221,7 @@ func _start(first: bool) -> bool:
 	var last_day: int = _b._state.day
 	# Whatever paused B last month (a desk, an offer) is let go: real time only
 	# passes on an unpaused clock, and A's hand-driven days never asked.
+	_b._holds.stop()  # as the player's play does: an earlier stop's hold goes with it
 	_b._clock.paused = false
 	_b._clock._process(1.0 / _b._clock.SPEED_DAYS_PER_SECOND[0])
 	if not _b._month_runner.running():
@@ -316,6 +318,7 @@ func _aim_and_fire() -> bool:
 			game._clock.advance_one_day()
 	_tick_bare()
 	_speed_before = _b._clock.speed
+	_b._holds.stop()  # as the player's play does: an earlier stop's hold goes with it
 	_b._clock.paused = false
 	_b._clock._process(1.0 / _b._clock.SPEED_DAYS_PER_SECOND[_b._clock.speed - 1])
 	if not _b._month_runner.running():
@@ -332,6 +335,13 @@ func _aim_and_fire() -> bool:
 			"save_dialog": _b._save_load_panel.visible,
 			"effects": _effect_labels(),
 		}
+		# 0.5.5: the month's stop would hold the clock over the replayed pause, so every card
+		# waiting counts as already stopped on and the month ends running.
+		var ns = _b._state.player()
+		for row in ns.audience_requests:
+			_b._month_stopped[MonthStop.key_request(String(row["id"]))] = false
+		for entry in ns.event_queue:
+			_b._month_stopped[MonthStop.key_event(String(entry["event_id"]))] = false
 		finish.call(report)
 		_at_month_end["paused_after_tail"] = _b._clock.paused
 

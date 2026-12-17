@@ -538,6 +538,9 @@ func _advance(clock: Node, months: int) -> void:
 					_main._holds.by_hand()  # the choice leaves the clock; the player presses play
 					clock.paused = false
 					continue
+				if _main._holds.holds("decision"):  # 0.5.5: the month's stop; the player plays on
+					_main._holds.by_hand()
+					continue
 				return
 
 
