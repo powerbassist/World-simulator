@@ -146,8 +146,10 @@ extends SceneTree
 ## them, plus "month" when none of election, interrupt, major or minor holds and
 ## MonthStop.pick (src/ui/month_stop.gd, the game's own rule) finds a card due. Printed
 ## per run: months with a stop, `no_candidate` months (no stop and no card due, each with
-## what the sim brought), `unstopped_lapse` (a request lapsed, or a desk entry whose answers
-## differ decided by default, that no stop ever fronted or held for) and stops a year. A
+## what the sim brought), `unstopped_lapse` (a request lapsed, a desk entry whose answers
+## differ decided by default, or a swung council division closed, that no stop ever fronted
+## or held for) and stops a year. A headless run has no inbox, so every due card is taken to
+## have one up. A
 ## stop is any hold but the programme offer's, which desk_cards.month_stop does not count
 ## either; a boundary is one stop however many holds it carries. Its band: no lapse
 ## unstopped, every in-government month with a card due has a stop, and no "month" hold
@@ -500,7 +502,8 @@ func _holds(state, ns, row: Dictionary, report: Dictionary, minor_held: Dictiona
 	}
 
 
-## 0.5.5, the month's stop on top of _holds, as desk_cards.month_stop runs it. `track`
+## 0.5.5, the month's stop on top of _holds, as desk_cards.month_stop runs it: only the
+## card fronted is marked, and a turn already held marks nothing. `track`
 ## is the run's own: `stopped`, the game's set; `ever`, the cards a stop fronted or held
 ## for (new_turn drops a gone card's key from `stopped`, a lapse included, so `stopped`
 ## cannot answer this); `decides`, the desk cards pick would consider.
@@ -519,6 +522,16 @@ func _month_stop(state, ns, now: int, row: Dictionary, report: Dictionary,
 				and decides.has(MonthStop.key_event(event_id)) \
 				and int(record.get("year", 0)) * 12 + int(record.get("month", 0)) == now:
 			gone.append(MonthStop.key_event(event_id))
+	# A swung division that closed with the player's vote still out lapsed too (pick's key).
+	var open := {}
+	for org_id in ns.orgs:
+		var vote: Dictionary = Orgs.pending(state, String(org_id))
+		if bool(vote.get("player_swings", false)) and String(vote.get("player_vote", Orgs.VOTE_ABSTAIN)) == Orgs.VOTE_ABSTAIN:
+			open["council:%s|%d" % [org_id, int(vote.get("opened_year", 0)) * 12 + int(vote.get("opened_month", 0))]] = true
+	for key in track["councils"]:
+		if not open.has(key):
+			gone.append(key)
+	track["councils"] = open
 	row["lapses"] = gone
 	row["unstopped_lapse"] = gone.filter(func(key) -> bool: return not ever.has(key))
 	# A new card under an old id has not been at any stop.
@@ -539,16 +552,17 @@ func _month_stop(state, ns, now: int, row: Dictionary, report: Dictionary,
 	var held := ["election", "interrupt", "major", "minor"].any(func(h) -> bool: return holds.has(h))
 	if not held and not found.is_empty():
 		holds.append("month")
-		# Only the fronted card: the others due wait in the inbox behind it.
-		ever[String(found["first"])] = true
+		# Only the fronted card: the others due wait in the inbox behind it, and
+		# compete again in their last month.
+		row["first"] = String(found["first"])
+		stopped[row["first"]] = true
+		ever[row["first"]] = true
 		# The card the stop fronts is seen (desk_cards._hold_on), so the lapse
 		# guard has no second hold for it; the other due cards keep theirs.
 		for entry in ns.event_queue:
 			var event_id := String(entry.get("event_id", ""))
 			if MonthStop.key_event(event_id) == String(found["first"]):
 				minor_held[event_id] = true
-	for key in due:
-		stopped[key] = false
 	for event_id in row["held_ids"]:
 		ever[MonthStop.key_event(String(event_id))] = true
 	row["due"] = due
@@ -898,7 +912,7 @@ func _density_run(nation_id: String, months: int, regime: String) -> Dictionary:
 	_regions_told = {}
 	var called := {"person": 0, "event": 0}
 	var minor_held := {}
-	var track := {"stopped": {}, "ever": {}, "decides": {}}
+	var track := {"stopped": {}, "ever": {}, "decides": {}, "councils": {}}
 	for i in range(months):
 		month += 1
 		if month > 12:
@@ -977,6 +991,7 @@ func _density_run(nation_id: String, months: int, regime: String) -> Dictionary:
 		_month_stop(state, ns, now, boundary, report, seen["desk_before"], track, minor_held)
 		for key in ["holds", "due", "lapses", "unstopped_lapse", "in_government"]:
 			row[key] = boundary[key]
+		row["first"] = boundary.get("first", "")
 		if int(row["count"]) == 0:
 			var tags: Array = []
 			if not results.is_empty():
