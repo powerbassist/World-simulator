@@ -350,7 +350,7 @@ func _ev_month_stop() -> void:
 	DeskCards.month_stop(_main)
 
 
-## 0.5.5: a turn with an interrupt and a due request holds once, and the request is marked.
+## 0.5.5: a turn with an interrupt and a due request holds once, and the request is left unmarked.
 func _check_the_month_stop_under_an_interrupt() -> void:
 	_reset()
 	var ns = _main._state.player()
@@ -359,7 +359,7 @@ func _check_the_month_stop_under_an_interrupt() -> void:
 		"status": "pending", "arrived_month": now - 2, "deadline_month": now})
 	_arrive(INTERRUPT)
 	DeskCards.month_stop(_main)
-	if _read() != "INTERRUPT" or _main._month_stopped.get(MonthStop.key_request("r1"), true) != false:
+	if _read() != "INTERRUPT" or _main._month_stopped.has(MonthStop.key_request("r1")):
 		_fail("an interrupt's turn with a due request: %s, marked %s" % [_read(), _main._month_stopped])
 	ns.audience_requests.clear()
 
