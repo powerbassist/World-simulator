@@ -11,6 +11,7 @@ const ResultTone = preload("res://src/ui/result_tone.gd")
 const Events = preload("res://src/sim/events.gd")
 const EffectsLedger = preload("res://src/ui/effects_ledger.gd")
 const AudienceDriver = preload("res://src/ui/audience_driver.gd")
+const MonthStop = preload("res://src/ui/month_stop.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const SpeakerRow = preload("res://src/ui/speaker_row.gd")
 const MessageSettings = preload("res://src/ui/message_settings.gd")
@@ -41,6 +42,8 @@ static func card_events(main, year: int, month: int, desk_before: Dictionary, be
 	var ns = main._state.player()
 	if ns == null:
 		return
+	# Before this turn's own holds, which name their cause.
+	MonthStop.new_turn(ns, Events._absolute_month(year, month), main._month_stopped)
 
 	# What LEFT the desk this month: ids that were on it before the tick and are
 	# not now. Each is a resolution, and each earns its own card -- two crises the
@@ -189,13 +192,47 @@ static func guard_lapses(main, ns) -> void:
 		if int(entry.get("months_left", 0)) > 1:
 			continue
 		var ev = Events.event_by_id(main._loader, event_id)
-		if ev == null:
-			continue
-		main._unseen_events[event_id] = true
+		if ev != null:
+			_hold_on(main, ev, entry)
+
+
+## The clock held on one desk entry, its card up.
+static func _hold_on(main, ev, entry: Dictionary) -> void:
+	var event_id := String(entry.get("event_id", ""))
+	main._unseen_events[event_id] = true
+	# The card opens here for the first time, so its speaker speaks (no sting). Before the hold,
+	# which names its cause and raises the card (QA on #73).
+	if not main._event_cards.values().has(event_id):
+		speak(main, push(main, ev, entry), Voice.clip_for(ev, main._loader, String(entry.get("speaker", ""))))
+	main._hold_for_decision()
+
+
+## 0.5.5: the turn's one decision stop (month_stop.gd). At the month's end, not in card_events:
+## the month's requests and the quiet-month arrival land after the Events step. Every card due is
+## marked, so none stops the clock twice; a turn that already holds for a decision, or counted an
+## election (`counted`), gets no second stop.
+static func month_stop(main, counted := false) -> void:
+	if main._state == null or main._hud == null:
+		return
+	var now := Events._absolute_month(int(main._state.year), int(main._state.month))
+	MonthStop.new_turn(main._state.player(), now, main._month_stopped)
+	var found := MonthStop.pick(main._state, main._loader, now, main._month_stopped)
+	if found.is_empty():
+		return
+	for key in found["due"]:
+		main._month_stopped[key] = false
+	if counted or main._holds.holds("decision"):
+		return
+	var first := String(found["first"])
+	if first.begins_with(MonthStop.REQUEST):
+		main._month_stopped[first] = true
 		main._hold_for_decision()
-		# The card opens here for the first time, so its speaker speaks (no sting).
-		if not main._event_cards.values().has(event_id):
-			speak(main, push(main, ev, entry), Voice.clip_for(ev, main._loader, String(entry.get("speaker", ""))))
+		return
+	for entry in main._state.player().event_queue:
+		if MonthStop.key_event(String(entry.get("event_id", ""))) == first:
+			main._month_stopped[first] = true
+			_hold_on(main, Events.event_by_id(main._loader, String(entry.get("event_id", ""))), entry)
+			return
 
 
 ## V5.3 B7: the card for a minor event the quiet-month call brought. The call is

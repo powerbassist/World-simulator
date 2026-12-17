@@ -14,6 +14,9 @@ const Events = preload("res://src/sim/events.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const AudienceDriver = preload("res://src/ui/audience_driver.gd")
 const PhoneDriver = preload("res://src/ui/phone_driver.gd")
+const MonthStop = preload("res://src/ui/month_stop.gd")
+const Audiences = preload("res://src/sim/audiences.gd")
+const Words = preload("res://src/ui/lever_words.gd")
 
 
 ## Who stopped the clock and what starts it, for the clock cluster (docs/design/clock-states.md,
@@ -47,13 +50,26 @@ static func line(main) -> Dictionary:
 	if deciding and Events.interrupt_pending(ns):
 		var ev = Events.pending_event(ns, main._loader)
 		held = String(ev.id) if ev != null else ""
+	# 0.5.5: the month's stop on a request, in its card's own words; before the unseen events, so an
+	# older one the player played past does not take its name (an interrupt still does).
+	var asked := MonthStop.held_request(main) if deciding and held.is_empty() else ""
+	if not asked.is_empty():
+		var row: Dictionary = Audiences.request(ns, asked)
+		var fmt := Strings.t("Answer %s by %s, then Space") % ["%s", Words.when_long(Audiences.answer_by(row))]
+		var person: String = main._loader.person_name(String(row["person_id"]))
+		var card: String = AudienceDriver.lane_of(main).card_of(asked)
+		var said := _said("game", fmt % person, {"card": card} if not card.is_empty() else {})
+		said["fmt"] = fmt
+		said["subject"] = person
+		return said
 	if deciding and held.is_empty():
 		# The unseen event that HOLDS (true): a quiet one on the desk is unseen too,
 		# and is not why the clock stopped (QA on #73).
+		# This turn's stop names its own card, not an older one still unseen.
 		for event_id in main._unseen_events:
-			if bool(main._unseen_events[event_id]):
+			if bool(main._unseen_events[event_id]) and (held.is_empty()
+					or bool(main._month_stopped.get(MonthStop.key_event(String(event_id)), false))):
 				held = String(event_id)
-				break
 	if not held.is_empty():
 		var card := ""
 		for card_id in main._event_cards:

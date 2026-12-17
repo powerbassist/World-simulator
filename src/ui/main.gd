@@ -136,6 +136,7 @@ var _top_bar
 ## it clears as the player answers, and the decision's hold goes when it empties.
 var _event_cards := {}        # card id -> event id
 var _unseen_events := {}      # event id -> whether it holds the clock (below)
+var _month_stopped := {}      # month_stop.gd's keys; true while a request's stop holds
 ## V4.8c: the unseen set's VALUE says whether the id holds the clock. An arrival
 ## whose category's pause band it meets enters as true; a quiet one enters as false
 ## -- unanswered, but the world keeps running -- until the lapse guard turns it
@@ -1088,8 +1089,7 @@ func _finish_month(report: Dictionary) -> void:
 		# keep the densities they had at new game, which is what "cities grow
 		# and shrink for free" actually did on screen until a screenshot pass
 		# looked.
-		if _map_flows != null:
-			_map_flows.refresh()
+		if _map_flows != null: _map_flows.refresh()
 
 	# Elections run last, on the already-settled history entry, and can fire a
 	# national and an EP result in the same month (France and Belgium, June
@@ -1220,7 +1220,7 @@ func _guard_lapses(ns) -> void:
 ## Whether any unseen id holds the clock -- V4.8c's reading of what used to be
 ## "the unseen set is not empty": a quiet id is unanswered but holds nothing.
 func _unseen_holds() -> bool:
-	return _unseen_events.values().has(true)
+	return _unseen_events.values().has(true) or DeskCards.MonthStop.held_request(self) != ""
 
 
 ## The one settle rule for the decision's hold, shared by all four doors (panel

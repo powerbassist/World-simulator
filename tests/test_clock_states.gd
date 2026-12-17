@@ -20,6 +20,8 @@ const AudienceDriver = preload("res://src/ui/audience_driver.gd")
 const PhoneDriver = preload("res://src/ui/phone_driver.gd")
 const ProgrammeFile = preload("res://src/ui/programme_file.gd")
 const MessageSettings = preload("res://src/ui/message_settings.gd")
+const DeskCards = preload("res://src/ui/desk_cards.gd")
+const MonthStop = preload("res://src/ui/month_stop.gd")
 const DevConsole = preload("res://src/ui/dev_console.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
@@ -44,6 +46,7 @@ const TABLE := {
 	"arrival": ["DECISION", "DECISION", "DECISION", "INTERRUPT", "DECISION", "DECISION", "SCENE>DECISION", "MODAL>DECISION", "MODAL>DECISION"],
 	"quiet_arrival": ["RUN", "STOP", "DECISION", "INTERRUPT", "PROGRAMME", "PROGRAMME", "SCENE>STOP", "MODAL>RUN", "MODAL>STOP"],
 	"lapse_guard": ["DECISION", "DECISION", "DECISION", "INTERRUPT", "DECISION", "DECISION", "SCENE>DECISION", "MODAL>DECISION", "MODAL>DECISION"],
+	"month_stop": ["DECISION", "DECISION", "DECISION", "INTERRUPT", "DECISION", "DECISION", "SCENE>DECISION", "MODAL>DECISION", "MODAL>DECISION"],
 	"interrupt": ["INTERRUPT", "INTERRUPT", "INTERRUPT", "INTERRUPT", "INTERRUPT", "INTERRUPT", "SCENE>INTERRUPT", "MODAL>INTERRUPT", "MODAL>INTERRUPT"],
 	"offer": ["PROGRAMME", "PROGRAMME", "DECISION", "INTERRUPT", "PROGRAMME", "PROGRAMME", "SCENE>PROGRAMME", "MODAL>PROGRAMME", "MODAL>PROGRAMME"],
 	"summit": ["SCENE>STOP", "SCENE>STOP", "-", "-", "-", "-", "-", "-", "-"],
@@ -96,6 +99,7 @@ func _process(_delta: float) -> bool:
 	_check_the_clock_mark_holds()
 	_check_a_played_past_interrupt()
 	_check_one_of_several_decisions()
+	_check_the_month_stop_under_an_interrupt()
 	_check_one_writer()
 	_check_the_offer_under_placement()
 	_finish()
@@ -128,6 +132,8 @@ func _reset() -> void:
 		_main._hud.inbox.dismiss(card)
 	_main._event_cards.clear()
 	_main._unseen_events.clear()
+	_main._month_stopped.clear()
+	ns.audience_requests.clear()
 	ns.programme_chosen_term = ns.terms_served  # no offer
 	_main._enforce_term_start_programme()
 	ns.programme.clear()
@@ -335,6 +341,27 @@ func _ev_lapse_guard() -> void:
 		if String(entry["event_id"]) == _another():
 			entry["months_left"] = 1
 	_main._guard_lapses(ns)
+
+
+## 0.5.5: a quiet entry with months to run, then the month's stop's own door.
+func _ev_month_stop() -> void:
+	_pause_band(MessageSettings.OFF)
+	_arrive(_another())
+	DeskCards.month_stop(_main)
+
+
+## 0.5.5: a turn with an interrupt and a due request holds once, and the request is marked.
+func _check_the_month_stop_under_an_interrupt() -> void:
+	_reset()
+	var ns = _main._state.player()
+	var now := int(_main._state.year) * 12 + int(_main._state.month)
+	ns.audience_requests.append({"id": "r1", "person_id": "p", "object": "meter:x", "stance": "for",
+		"status": "pending", "arrived_month": now - 2, "deadline_month": now})
+	_arrive(INTERRUPT)
+	DeskCards.month_stop(_main)
+	if _read() != "INTERRUPT" or _main._month_stopped.get(MonthStop.key_request("r1"), true) != false:
+		_fail("an interrupt's turn with a due request: %s, marked %s" % [_read(), _main._month_stopped])
+	ns.audience_requests.clear()
 
 
 func _ev_interrupt() -> void:

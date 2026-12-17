@@ -27,7 +27,7 @@ and here.
 |---|---|---|
 | **RUN** | runs | the player's play |
 | **STOP** | stopped, nothing holds | the player's pause, a new game, a load |
-| **DECISION** | stopped; settled, stays stopped | an arrival the pause band stops, the lapse guard |
+| **DECISION** | stopped; settled, stays stopped | an arrival the pause band stops, the lapse guard, the month's stop |
 | **INTERRUPT** | stopped; settled, stays stopped | an interrupt (arrival, month end, load, leaving a scene) |
 | **PROGRAMME** | stopped; settled, stays stopped. Offer *unseen* or *seen* on the Folder | an unchosen term-start programme |
 | **SCENE** | stopped; closed, stays stopped | audience, state visit, polls closed and the result |
@@ -72,6 +72,7 @@ The press that opens the offer drops an armed placement first.
 |---|---|---|---|
 | holding arrival, lapse guard | →DECISION | →DECISION | adds the hold |
 | quiet arrival | = | = | = |
+| month's stop (`month_stop`: at the month's end, one a month, pause bands ignored) | →DECISION | →DECISION | adds the hold; none on a turn that already holds a decision or counted an election |
 | interrupt | →INTERRUPT | →INTERRUPT | adds the hold |
 | programme offered | →PROGRAMME | →PROGRAMME | adds the hold |
 | offer emptied without a choice | = | = | drops the offer hold, stays stopped |
@@ -86,6 +87,7 @@ The press that opens the offer drops an armed placement first.
 |---|---|
 | decision or interrupt answered (card or Folder), or it left the desk | the decision hold goes; the clock **stays stopped** |
 | its card closed with X | an ordinary decision's hold goes, stays stopped; an interrupt's stays |
+| the month's stop on a request: answered (booked, delegated, declined), or its card closed with X | the decision hold goes, stays stopped; a call does not answer it |
 | one of several decisions answered | hold stays until none holds and no interrupt is pending |
 | scene closed with a decision or interrupt still holding | the decision hold is raised again, also over a player who had played past the interrupt |
 | finance bill or phone closed, interrupt pending | the same: both sit at the stack's scene rank, so the clock stays stopped, also if it was running when they opened |
@@ -103,6 +105,7 @@ Under the date the clock says who stopped it and what starts it (`hold_reason.gd
 | RUN | | | |
 | STOP | Paused by you (grey) | Space to resume | none |
 | DECISION, INTERRUPT | Paused by the game (amber) | Answer "{event}", then Space | the card to the top of the inbox |
+| DECISION, the month's stop on a request | Paused by the game (amber) | Answer {person} by {month}, then Space | the card to the top of the inbox |
 | PROGRAMME | Paused by the game | Choose the term's programme, then Space | opens the Folder at the offer |
 | SCENE: state visit, audience, phone, result | Paused by the game | Close the state visit / Close the audience / End the call / Close the result, then Space | none (the player is in it) |
 | MODAL: pause menu, Save / Load, Settings, finance bill | Paused while {screen} is open | | none |

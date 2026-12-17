@@ -220,6 +220,7 @@ func _start(first: bool) -> bool:
 	var last_day: int = _b._state.day
 	# Whatever paused B last month (a desk, an offer) is let go: real time only
 	# passes on an unpaused clock, and A's hand-driven days never asked.
+	_b._holds.stop()  # as the player's play does: an earlier stop's hold goes with it
 	_b._clock.paused = false
 	_b._clock._process(1.0 / _b._clock.SPEED_DAYS_PER_SECOND[0])
 	if not _b._month_runner.running():
@@ -316,6 +317,7 @@ func _aim_and_fire() -> bool:
 			game._clock.advance_one_day()
 	_tick_bare()
 	_speed_before = _b._clock.speed
+	_b._holds.stop()  # as the player's play does: an earlier stop's hold goes with it
 	_b._clock.paused = false
 	_b._clock._process(1.0 / _b._clock.SPEED_DAYS_PER_SECOND[_b._clock.speed - 1])
 	if not _b._month_runner.running():
@@ -333,6 +335,9 @@ func _aim_and_fire() -> bool:
 			"effects": _effect_labels(),
 		}
 		finish.call(report)
+		# 0.5.5: the month's stop would hold the clock over the replayed pause; the player plays on first.
+		if _b._holds.holds("decision"):
+			_b._holds.by_hand()
 		_at_month_end["paused_after_tail"] = _b._clock.paused
 
 	_click(commit.get_global_rect().get_center())

@@ -31,6 +31,7 @@ const PartyChip = preload("res://src/ui/party_chip.gd")
 const DealWords = preload("res://src/ui/deal_words.gd")
 const MonthPage = preload("res://src/ui/diary_month_page.gd")
 const BookingWords = preload("res://src/ui/booking_words.gd")
+const MonthStop = preload("res://src/ui/month_stop.gd")
 
 const WINDOW := "audience"
 
@@ -59,6 +60,12 @@ static func register(main) -> void:
 	# The Go hands the keyboard a day only from the keys, as the column's See them (the #427 ruling).
 	lane.book_requested.connect(func(id: String) -> void: _open_booking(main, id, main._calendar_panel.people.by_keys))
 	lane.seen.connect(func(id: String) -> void: _seen(main, id))
+	# 0.5.5: the X on the card the month stopped on passes it over, as an event card's does.
+	main._hud.inbox.card_closed.connect(func(card_id: String) -> void:
+		var held := MonthStop.held_request(main)
+		if held != "" and lane.card_of(held) == card_id:
+			main._month_stopped[MonthStop.key_request(held)] = false
+			main._settle_decision())
 	lane.delegate_requested.connect(func(id: String) -> void: _answer(main, id, Audiences.delegate(main._state, main._state.player(), main._loader, id)))
 	lane.decline_requested.connect(func(id: String) -> void: _answer(main, id, Audiences.decline(main._state, main._state.player(), main._loader, id)))
 	var book := func(id: String, date: Dictionary) -> void:
