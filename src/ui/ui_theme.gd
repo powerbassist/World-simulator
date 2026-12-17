@@ -163,6 +163,7 @@ const HEADLINE := "Headline"  ## a front page's headline at display size (R15)  
 const HERO := "Hero"                 ## the portrait card's approval, and only it  # i18n: ok
 const FIGURE_LABEL := "FigureLabel"  ## the caption above a large number
 const CAPTION := "Caption"           ## dim secondary text  # i18n: ok
+const BODY_DIM := "BodyDim"          ## dim text at the body size: a list's secondary columns  # i18n: ok
 ## G3 S1: the same two on a glass pane, in TEXT_DIM_CHROME (the tint under them is darker than a
 ## sheet, so the dim of a sheet would read too faint on it).
 const MICRO_CHROME := "MicroChrome"
@@ -472,7 +473,7 @@ static func _flat(bg: Color, radius: int, elev := []) -> StyleBoxFlat:
 
 
 static func _labels(theme: Theme) -> void:
-	for variation in [LEAD, TITLE, HEADING, MICRO, MICRO_CHROME, CAPTION_CHROME, FIGURE, FIGURE_ALERT, FIGURE_GOOD, HERO, FIGURE_LABEL, CAPTION, GOOD_TEXT, BAD_TEXT, WARN_TEXT, BAD_SMALL, GOOD_SMALL, MASTHEAD, HEADLINE, CHIP_TEXT]:
+	for variation in [LEAD, TITLE, HEADING, MICRO, MICRO_CHROME, CAPTION_CHROME, FIGURE, FIGURE_ALERT, FIGURE_GOOD, HERO, FIGURE_LABEL, CAPTION, GOOD_TEXT, BAD_TEXT, WARN_TEXT, BAD_SMALL, GOOD_SMALL, MASTHEAD, HEADLINE, CHIP_TEXT, BODY_DIM]:
 		theme.set_type_variation(variation, "Label")  # i18n: ok
 
 	var bold := _face(WEIGHT_BOLD)
@@ -511,6 +512,7 @@ static func _labels(theme: Theme) -> void:
 
 	_label(theme, CAPTION, SIZE_SMALL, TEXT_DIM)
 	_label(theme, CAPTION_CHROME, SIZE_SMALL, TEXT_DIM_CHROME)
+	_label(theme, BODY_DIM, SIZE_BASE, TEXT_DIM)
 
 	theme.set_color("font_color", GOOD_TEXT, GOOD)
 	theme.set_color("font_color", BAD_TEXT, BAD)
@@ -644,10 +646,8 @@ static func _buttons(theme: Theme) -> void:
 		OptionCheckStyle.apply(theme, pair[0], [_button_box(Color(0, 0, 0, 0)), _button_box(CONTROL), _ring()], _px(SIZE_SMALL), TEXT_DIM, TEXT, pair[1])
 	ControlStyle.apply(theme, {"primary": PRIMARY, "small": SMALL, "segment": SEGMENT, "chip": CHIP,
 		"chip_good": CHIP_GOOD, "chip_warn": CHIP_WARN, "chip_bad": CHIP_BAD, "ghost": GHOST, "picked": PICKED, "picked_row": PICKED_ROW, "picked_name": PICKED_NAME, "lever": LEVER}, _button_box,
-		{"control": CONTROL, "hover": CONTROL_HOVER, "pressed": CONTROL_PRESSED, "line": LINE_STRONG,
-		"text": TEXT, "dim": TEXT_DIM, "off": TEXT_OFF, "good": GOOD, "warn": WARN, "bad": BAD,
-		"fill": accent_fill(), "on_fill": on_accent_fill(), "tile": TILE, "ring": _ring(), "bold": _face(WEIGHT_BOLD), "figures": _face(WEIGHT_BOLD, 0, true), "base_px": _px(SIZE_BASE), "lead_px": _px(SIZE_LEAD), "accent": accent(), "micro_px": _px(SIZE_MICRO), "body": _face(WEIGHT_BODY)},
-		_px(SIZE_SMALL), _face(WEIGHT_MEDIUM))
+		{"control": CONTROL, "hover": CONTROL_HOVER, "pressed": CONTROL_PRESSED, "line": LINE_STRONG, "text": TEXT,"dim": TEXT_DIM, "off": TEXT_OFF, "good": GOOD, "warn": WARN, "bad": BAD,
+		"fill": accent_fill(), "on_fill": on_accent_fill(), "tile": TILE, "ring": _ring(), "bold": _face(WEIGHT_BOLD), "figures": _face(WEIGHT_BOLD, 0, true), "base_px": _px(SIZE_BASE), "lead_px": _px(SIZE_LEAD), "accent": accent(), "micro_px": _px(SIZE_MICRO), "body": _face(WEIGHT_BODY)}, _px(SIZE_SMALL), _face(WEIGHT_MEDIUM))
 
 
 ## Used for share-of-a-whole bars (Economy's sector split). The engine default
