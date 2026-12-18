@@ -51,6 +51,7 @@ func _process(_delta: float) -> bool:
 	_check_the_pick_of_every_kind()
 	_check_a_stop_on_every_kind()
 	_check_an_older_sector_note_is_forgotten()
+	_check_a_passed_event_stops_holding()
 	_finish()
 	return true
 
@@ -387,6 +388,24 @@ func _check_an_older_sector_note_is_forgotten() -> void:
 	ns.sector_drift["warnings"] = {}
 	BriefingDriver.month_end(_main, {})
 	_check(MonthStop.card_for(_main, key) == "", "a month with no sector note still fronts the last one")
+
+
+## An event stop the clock ran past no longer holds: answering the next turn's stop lets the clock go.
+func _check_a_passed_event_stops_holding() -> void:
+	_reset()
+	var ns = _main._state.player()
+	var entry := _entry(3, _now())
+	ns.event_queue.append(entry)
+	DeskCards.month_stop(_main)
+	_main._holds.by_hand()
+	entry["arrived"] = _now() - 1
+	_main._card_events(int(_main._state.year), int(_main._state.month), {EVENT: entry}, Trends.snapshot_now(_main._state))
+	_check(not bool(_main._unseen_events.get(EVENT, false)), "an event the clock ran past still holds")
+	var id := _arrive_request()
+	DeskCards.month_stop(_main)
+	_main._month_stopped[MonthStop.key_request(id)] = false  # the answer, as audience_driver lets go
+	_main._settle_decision()
+	_check(not _main._holds.holds("decision"), "answering the stop keeps the hold for an older event")
 
 
 func _check(ok: bool, message: String) -> void:
