@@ -11,6 +11,7 @@ extends RefCounted
 ## the same way the nation schema is grown.
 
 const C = preload("res://src/sim/economy_constants.gd")
+const FieldWalk = preload("res://src/core/nation_field_walk.gd")
 
 var id: String = ""
 
@@ -20,6 +21,26 @@ var id: String = ""
 ## Economy.tick_month() has no loader argument and has twenty-eight call sites
 ## that would all have to grow one.
 var neighbours: Array = []
+
+## V5.1-0d: the nations whose capital this nation holds a resident embassy in --
+## DIRECTED (France's embassy in Rome is not Italy's in Paris). Seeded at new game
+## by src/sim/diplomacy_embassies.gd from the rule data/world/embassies.json states,
+## then written only by open_embassy's `embassy` effect; it is what gates that verb.
+## Plain Array for neighbours' reason above (test_state_copy's sentinel probe).
+##
+## SERIALISED, absent_ok FALSE, and it is what bumps SAVE_VERSION to 41: an absent
+## key reads as no embassy anywhere -- the pre-0d model, where the AI opens 33
+## "new" embassies in the player's capital and the player is offered one in
+## Zagreb. A reloaded game running a different model: eu_member/neighbours' case.
+var embassies: Array = []
+
+## V5.1-0d pass 2: the nations this one has NO diplomatic relations with (symmetric;
+## data/world/embassies.json's exceptions, copied at the same seed), read by the
+## `relations_exist` precondition so open_embassy cannot open what the data says
+## cannot stand. A static copy for neighbours' reason: _read_field() has no loader.
+## Serialised, absent_ok false under the same bump to 41 (no save at 41 ever shipped
+## without it): absent, every pair would read as in relations.
+var no_relations: Array = []
 
 ## The orgs this nation belongs to, sorted org ids. V3.2. LIVE state, not a
 ## content lookup: an accession or a withdrawal rewrites it months into a run,
@@ -103,7 +124,8 @@ var population: float = 0.0
 ## unchanged from their starting values so one code path serves both.
 var has_budget: bool = false
 
-var tax_rates_pct := {}          # income, corporate, vat, capital_gains, wealth
+## V5.3 e: a key is a tax kind IN FORCE (data/taxes/<id>.json); a kind absent is not.
+var tax_rates_pct := {}
 var spending_pct_gdp := {}       # health, education, defence, pensions, infrastructure
 var start_tax_rates_pct := {}
 var start_spending_pct_gdp := {}
@@ -472,9 +494,10 @@ var referendum_mode: String = ""
 ## Referendum.withdraw(), and by nothing else.
 var referendum_pending: Dictionary = {}
 
-## What the country last said, for the panel. `last_project_result`'s shape, and
-## not serialised for its reason either: a display record of something that has
-## already happened to the register above.
+## What the country last said. `last_project_result`'s shape, but SAVED since
+## V5.0d: a membership fight (orgs.gd) advances by reading it the month after the
+## vote, so a save in between lost a won referendum. Absent reads as "no vote
+## yet", correct for every older save -- no bump.
 var last_referendum_result: Dictionary = {}
 
 ## ============================================================================
@@ -669,6 +692,21 @@ var cabinet_entitlement := {}
 ## the same shape dissolutions_called and governments_fallen already use.
 var reshuffles_called: int = 0
 
+## V5.2b b3. The absolute month of the player's last reshuffle that handed a
+## portfolio to another party (Cabinet.seat_party(), or vacated it), -1 for none,
+## and that portfolio:
+## the month after, whoever wanted it and did not get it asks for an audience
+## (src/sim/audience_triggers.gd). absent_ok, no bump: an older save had invited
+## nobody, and -1 / "" read exactly that.
+var reshuffle_month: int = -1
+var reshuffle_portfolio: String = ""
+
+## V5.2 b+ R4. portfolio -> the absolute month a party last lost it (a Dismiss, or
+## a Reassign away), the twelve-month limit's register. Written by
+## src/sim/removal.gd alone; a resignation is not a removal and writes nothing.
+## absent_ok, no bump: an older save had removed nobody, which is what absent reads.
+var portfolio_removed_month := {}
+
 ## How many ministers have resigned this run. Never reset.
 var resignations_count: int = 0
 
@@ -710,13 +748,40 @@ var law_other_revenue_pct_gdp: float = 0.0
 ## in which renaming a serialised field is free. See docs/diplomacy-model.md.
 var bloc_offset := {}
 
+## Call A, PR 2: source -> {bloc -> points of bloc_offset that source wrote}, the delta
+## each write APPLIED (after its clamp), so for a game started on this build each bloc's
+## offset is the sum of its sources. absent_ok: an older save reads {}, and its whole
+## offset then shows as "earlier" (bloc_offset minus the sources), true of every save
+## made before the register, so no bump. tests/test_offsets_by_source.gd.
+var offset_by_source := {}
+
+
+## THE one writer of bloc_offset (tests/test_offsets_by_source.gd reads src/ for any
+## other). Here rather than in Opinion because two writers are pinned leaves that may
+## preload no system (investment.gd, projects.gd); the bounds come from the caller, as
+## the clamp always did, so a bare writer passes -INF and INF and stays bare.
+func add_bloc_offset(bloc: String, delta: float, source: String, lo: float, hi: float) -> void:
+	var before := float(bloc_offset.get(bloc, 0.0))
+	var after := clampf(before + delta, lo, hi)
+	bloc_offset[bloc] = after
+	# The source books what it moved inside bounds `before` had not already broken. An
+	# offset past a bound (an unclamped writer left it there) is pulled back by this
+	# clamp, and that pull-back books to "bound", never to the source that tripped it.
+	var own := clampf(before + delta, minf(lo, before), maxf(hi, before)) - before
+	for pair in [[source, own], ["bound", (after - before) - own]]:
+		if pair[0] == source or float(pair[1]) != 0.0:
+			var by: Dictionary = offset_by_source.get(pair[0], {})
+			by[bloc] = float(by.get(bloc, 0.0)) + float(pair[1])
+			offset_by_source[pair[0]] = by
+
 ## String law id -> true. A law with `once = true` that has passed can never be
 ## proposed again; a law that failed and has `cooldown_months > 0` goes in
 ## law_cooldown_months instead, not here.
 var passed_law_ids := {}
 
 ## String law id -> months remaining before it can be proposed again, counting
-## down every tick. Set on a failed vote; absent once it reaches zero.
+## down every tick. Set on a failed vote and, since #498, on a passage of a law that is
+## not `once`; absent once it reaches zero.
 var law_cooldown_months := {}
 
 ## V4.2. The per-law effect ledger: law id -> {"channels": {…}, "months": [int]}.
@@ -738,9 +803,8 @@ var law_cooldown_months := {}
 var law_ledger := {}
 
 ## V4.2 T2. The composition machine's in-tray: draft id -> the parked spec
-## ({name, position, channels, new_tax, repeals, negated, size, price,
-## months_left}). Written by Statute.draft() and counted down by
-## Statute.tick_month(), and by nothing else. Entries are NEVER erased --
+## ({name, position, channels, repeals, negated, size, price, months_left}).
+## Written by Statute.draft() and counted down by Statute.tick_month(), and by nothing else. Entries are NEVER erased --
 ## the id scheme reads .size(), so a deleted entry could hand a later draft
 ## an id some earlier law already carries; the in-tray read
 ## (Statute.drafts()) filters on months_left instead, and the record of what
@@ -766,26 +830,6 @@ var draft_bills := {}
 ## book are gone from it, and the accumulators they move would read as
 ## unauthored drift. Absence reads empty, no error.
 var custom_laws := {}
-
-## V4.2 T4. The params of the tax keys the composition machine has BORN:
-## key -> {"name", "base_share", "erosion", "ref_pct"}. The rate lives in
-## `tax_rates_pct` like any tax's; this register is what makes the key YIELD
-## -- `base_share` prices the line, `erosion` is the key's own coefficient on
-## the shared curve, and `ref_pct` is the rate the key was BORN at, which is
-## its erosion reference: the zero-reference rule's own answer, since the tax
-## did not exist at new-game and `start_tax_rates_pct` has no entry for it,
-## so the one authored "rate this tax is normally levied at" (tax-model §2's
-## definition) is the one its creating bill set.
-##
-## EARNS ITS PLACE ON THE 38 BUMP game_state.gd's comment already argues:
-## absent, the rate survives in tax_rates_pct while the yield stops -- a
-## silent half-tax. Absence READS empty with no error, the law_ledger
-## contract. ONE WRITER: Legislature.apply()'s registration step, which runs
-## BEFORE the passage's effects so commit() sees a keyed tax and not a
-## pending rate with nothing behind it. Repeal of the creating bill removes
-## the RATE and deliberately leaves the entry: the tax exists at rate 0, the
-## way an authored tax nobody charges does.
-var custom_taxes := {}
 
 ## V4.2 T5. The polls the player has PAID for: bill key -> kind ->
 ## {"month": absolute month, "cost": EUR bn}. Written by Statute.buy_poll()
@@ -826,6 +870,22 @@ var assembly_bills := {}
 ## until the first one resolves. Same shape as Elections.resolve()'s result.
 var last_law_result := {}
 
+## V5.2 b+ R2. The player's bill before the Assembly: {law_id, referendum, vote_year,
+## vote_month, vote_day}, written by Legislature.propose() and cleared by
+## Division.divide() at the close that ends the month. One at a time. absent_ok:
+## before R2 every bill divided the moment it was proposed, so an older save had
+## nothing waiting, which is what the absent key reads.
+var tabled_bill := {}
+
+## V5.3 e, PR 2. The queue of three behind the slot (docs/design/finance-bill.md section
+## 10): up to BillQueue.SIZE entries in the player's order, each what a tabling would
+## carry, {law_id, scale, referendum, force} or {finance: deltas, force}. Written only by
+## src/sim/bill_queue.gd; its head is tabled at the close, after the division. absent_ok:
+## an older save had no queue, and an empty one is the truth about it. Starts empty on a
+## new NationState, which is every new game's: legislature.gd, where the slot is reset, is
+## at its size ratchet.
+var bill_queue: Array = []
+
 
 # --- Diplomacy (V1.3a) ---------------------------------------------------------
 
@@ -837,6 +897,14 @@ var last_law_result := {}
 ## acting nation's own record of what it has recently done, which genuinely is
 ## per-nation. See docs/diplomacy-model.md.
 var diplo_cooldown_months := {}
+
+## The HOST's side of a cooldown (the V5.1 play gate's state-visit cadence):
+## {action_id: months left} for each verb carrying host_interval_months that this
+## nation RECEIVED, from anyone. While an entry stands, no nation is offered that
+## verb against this one. Written by src/sim/diplomacy_cooldowns.gd's stamp(), counted down
+## beside diplo_cooldown_months. Empty reads correctly for any older save --
+## nothing hosted recently -- so it carries no SAVE_VERSION bump.
+var diplo_hosted_months := {}
 
 ## The most recent diplomatic action, for the nation panel to read after acting.
 ## Empty until the first one resolves.
@@ -887,7 +955,7 @@ var military_capability: float = 0.0
 ## read from here rather than called for. Cached because of the preload graph
 ## rather than for speed: budget.gd and opinion.gd reading Defence directly is an
 ## edge each, and Opinion.issue_satisfaction(ns) would stop being pure-on-ns, which
-## elections.gd's attribution and overview_panel.gd both rely on.
+## elections.gd's attribution and presidency_rows.gd both rely on.
 ##
 ## Neither earns a save bump on its own — both are recomputed from the registers on
 ## the first tick after a load — but they are serialised anyway so a save read back
@@ -955,6 +1023,12 @@ var companies := {}
 ## and never ticked reports the budget it was saved with.
 var subsidy_bill_pct_gdp: float = 0.0
 var firm_impulse_pct: float = 0.0
+## V5.3 a: the growth drag of the firms in a nationalisation's transition (spec 3.2,
+## "4 % below its path"), points a year, negative or 0.0. Written by
+## Processes.tick_month() and read by Economy a month later (it runs after Economy:
+## inflation_impulse_pct's pattern). absent_ok: the next tick rewrites it, and no
+## save before V5.3 a could hold a transition.
+var process_drag_pct: float = 0.0
 var firm_jobs_offset_pct: float = 0.0
 var dividend_revenue_pct_gdp: float = 0.0
 
@@ -976,7 +1050,7 @@ var dividend_revenue_pct_gdp: float = 0.0
 var regulation_burden := {}
 
 ## The most recent company action, for the companies panel to read after acting.
-## Empty until the first one resolves. `last_diplomatic_result`'s shape.
+## Empty until the first one resolves. `last_diplomatic_result`'s shape; a bill's refusal adds `by_law` and `month` (bills.gd).
 var last_company_result := {}
 
 # --- Sectoral investment (V1.6e) -------------------------------------------------
@@ -1077,6 +1151,24 @@ var projects := {}
 ## takes no loader, so a derived read there would mean handing one to the economy.
 var project_potential_target_pct: float = 0.0
 
+## V5.4e S3b-1 (docs/design/v5.4e-line-payoff.md section 2, src/sim/line_payoff.gd): what
+## the nation's open lines are worth, points of trend growth a year, accumulated section by
+## section as each opens and clamped at lines_constants.LINE_POTENTIAL_MAX_PCT; and each
+## region's credit, its own share of that gain, which Projects.sited_pct places through the
+## zero-mean `sited` term. SAVED, NOT DERIVED: each opening was weighed by that month's
+## output shares, which a load cannot re-read. absent_ok, no bump: absent reads "no line has
+## paid", the truth for every save a kit ever wrote (no kit holds an open section). A dev
+## save made between S3a (#570) and S3b-1 with an open section reads 0.0 too: those lines
+## then pay from their next opening only.
+var line_worth_pct: float = 0.0
+var line_gain_by_region := {}
+## What the lines pay on top of the rail work they replaced (the Spine), the addend
+## Economy._update_potential_shift() reads: max(0, worth - the work's paid payoff),
+## rewritten by Projects.refresh() in the month a section opens or a work completes.
+## Serialised for project_potential_target_pct's reason (the economy takes no loader);
+## absent_ok for line_worth_pct's.
+var line_potential_target_pct: float = 0.0
+
 ## V1.6f's computed spending line, recomputed once a month by Projects.tick_month()
 ## and read from here rather than called for -- the FIFTH to take this route after the
 ## bloc transfer, the deployment bill, the subsidy bill and the investment bill,
@@ -1136,8 +1228,9 @@ var co2e_per_capita_t: float = 0.0
 ## project_bill_pct_gdp's case exactly.
 var energy_bill_pct_gdp: float = 0.0
 
-## Written every tick from the register, for the readouts. Not read back by
-## src/sim/.
+## Written every tick from the register, for the readouts, and seeded at new game so they
+## are right on the first day. src/sim/ reads it back in one place: an energy action's
+## precondition may name it (Energy._read_field), though no shipped action does.
 var import_dependency_pct: float = 0.0
 var energy_impulse_pct: float = 0.0
 
@@ -1206,21 +1299,12 @@ var campaign_started: Array = []
 ## player has already paid for and no longer has.
 var campaign_mobilisation := {}
 
-## V1.7a's computed spending line, recomputed once a month by Campaign.tick_month() and
-## read from here rather than called for -- the SIXTH to take this route after the bloc
-## transfer, the deployment bill, the subsidy bill, the investment bill and the project
-## bill, cached for the same reason: budget.gd's recompute() reads it a month late on
-## purpose, because `deficit_pct_gdp` is one of this verb's own precondition fields and
-## a bill that widened the deficit inside the month would close a loop.
-##
-## THE SECOND BILL IN THIS PROJECT THAT STOPS, and it stops on a date the player cannot
-## move. V1.6f's project bill ends when the work does, which is a length the player
-## chose by choosing the project; this one ends at the vote.
-##
-## Earns nothing on the rule -- recomputed from `campaign_running` and the content on
-## the first tick after a load -- and is serialised anyway so a save read back and never
-## ticked reports the budget it was saved with. `project_bill_pct_gdp`'s case.
-var campaign_bill_pct_gdp: float = 0.0
+## V5.2 C6. What the governing party has spent on the campaign this window, EUR m,
+## against the nation's legal ceiling (the soft one: the part past it leaves evidence,
+## src/sim/party_money.gd). Cleared with the rest of the register when the window
+## closes. Absent reads 0.0, the truth about every save from before C6, which had no
+## party-paid campaign -- so no bump.
+var campaign_spent_eur_m: float = 0.0
 
 ## V2.6b2. Where each running effort's meetings are held: effort id -> region id,
 ## written at the press, erased at stop, cleared with the rest of the register when the
@@ -1284,14 +1368,16 @@ var last_pledge_result := {}
 
 ## The programme register: the entries this nation has CHOSEN, at most one per term,
 ## each carrying the six decision keys -- which entry, which term, how many months
-## live, the status, and the (term, month-of-term) pair the conclusion happened in.
+## live, the status, and the (term, month-of-term) pair the conclusion happened in --
+## and `start`, the judged figure on the day of the choice (what the distance is read
+## from; absent in a save from before it, and then no distance is said).
 ## Written by Programme.choose() and Programme.tick_month() and by nothing else.
 ##
 ## *** IT HOLDS NO CONTENT. *** The triggers, the goal and every effect live in
 ## data/programme/ and are read through the loader on every read, and progress is
 ## DERIVED from the live figure -- Programme.progress_of() -- never stored, because
 ## a cached value could disagree with the figure it reads and then the panel lies.
-## tests/test_programme.gd pins the six-key shape and the round trip.
+## tests/test_programme.gd pins the seven-key shape and the round trip.
 ##
 ## EARNED THE BUMP TO 35, taken at Task 3 with the absences rather than at the
 ## pulse wiring -- the version gate is shut on the day PROGRAMME_SPAN goes live,
@@ -1389,298 +1475,271 @@ var person_party_override: Dictionary[String, String] = {}
 ## about what the save's last month saw.
 var person_want_state: Dictionary[String, bool] = {}
 
-# --- The commodity layer (V4.6) -------------------------------------------------
-## The nation's commodity state: what it can make, what it wants, what it made,
-## what it bought and sold, and the ONE world price vector. Written by
-## commodities.gd and by nothing else (single writer, pinned by
-## tests/test_commodities.gd reading src/), seeded by Commodities.init_nation at
-## new game.
-##
-## SEVEN KEYS, and the shape is the module's contract rather than this field's:
-##   capacity           good id -> units/month the nation COULD make. This is the
-##                      SEED-TIME SNAPSHOT (month-0 sector output through the
-##                      recipe structure): the tick derives capacity FRESH from
-##                      the live `sector_output` every month and never reads this
-##                      key back, so it is a record of how the game began and not
-##                      a live stock.
-##   demand             good id -> units it wants this month, at the live price.
-##   output             good id -> units made NET of what this nation's own
-##                      downstream recipes consumed of it, so the figure is value
-##                      added's own numerator rather than a gross production count:
-##                      a tonne of iron ore that went into this month's steel is
-##                      not also counted as iron ore output.
-##                      (Gross production would double-count every intermediate,
-##                      which is why the net form is stored.)
-##   surplus            good id -> output minus demand where that is positive,
-##                      i.e. what it has to sell; 0.0 where it does not.
-##   trade              good id -> units bought (positive) or sold (negative).
-##   price              good id -> the world price (EUR/unit), one vector shared
-##                      by every nation and clamped to
-##                      commodity_constants.PRICE_BAND of base.
-##   value_added_eur_bn what this month's output was worth, EUR bn -- the CHANGE
-##                      the block models (the step-0 verdict: levels are not
-##                      reproducible from recipes, deltas are). No SIM module
-##                      reads it; the readers are the UI surfaces (the
-##                      Commodities panel and the two map layers).
-##
-## SERIALISED, SAVE_VERSION 37, and it earns the bump rather than riding one: an
-## absent register reads as a nation that can make nothing and holds no price
-## vector, which is the `region_gdp_eur_bn` class and not the neutral-empty one.
-## The whole dictionary travels under its own key, and it reaches from_dict()
-## through `_commodity_state_from()` below -- which casts and re-owns it, the
-## character registers' discipline applied to a register that is a dictionary of
-## dictionaries rather than a typed flat map.
-##
-## THE LAZY SEED IN Commodities.tick_month() STAYS, and the reason is narrower
-## than "backwards compatibility": save_manager refuses a mismatched version
-## outright (V3.3's argument at the gate), so no pre-37 save reaches this field
-## through the load path at all. What the branch still covers is an ns arriving
-## from a payload with the key absent -- a stripped dictionary, a hand-built
-## fixture, or a caller that built a NationState before the first tick -- and it
-## is deterministic for `init_nation`'s own reason: a pure function of the
-## nation's measured mix. tests/test_commodities.gd pins that it agrees with a
-## fresh init to the bit.
+## bloc id -> the part of bloc_offset that character acts wrote and that has not
+## yet faded (V5.2b, "le cout s'efface"). Written by act_share.gd alone: an act
+## adds what it actually wrote, and each month the part shrinks by
+## ACT_OFFSET_MONTHLY_KEEP and bloc_offset gets the difference back. absent_ok,
+## no bump: a save from before V5.2b holds acts priced as permanent, and absent
+## reads them that way -- nothing fades that was never recorded as fading.
+var act_bloc_offset: Dictionary[String, float] = {}
+
+## bloc id -> the part of act_bloc_offset a clamp's pull-back wrote rather than the act:
+## an act priced while the offset sat past a bound (call A, #466's QA R0). It fades with
+## the share, and its fade books to "bound", where the pull-back was booked. Written by
+## act_share.gd alone. absent_ok, no bump: absent is a share all the acts' own.
+var act_bound_share: Dictionary[String, float] = {}
+
+# --- The president's registers (V5.2a) ------------------------------------------
+## SEVEN REGISTERS OF WHAT HAS PASSED BETWEEN THIS NATION'S LEADER AND A PERSON,
+## each an edge from the president to one person (theirs, or a foreign head met)
+## or a figure of the president alone -- never person to person (spec C1).
+## src/sim/president.gd is the only writer and the only reader that combines
+## them with content (people-model 14.9). EVERY ONE IS absent_ok, no bump: each
+## is a delta over content, so an absent register is "nothing has happened yet"
+## -- a stranger, neutral, no bond, no money moved, nothing promised, nothing
+## left behind -- which is the truth about every save made before V5.2a.
+
+## person id -> how well the president knows them, [0, 1].
+var person_knowledge: Dictionary[String, float] = {}
+
+## person id -> how they feel about the president personally, [-1, 1]. Not
+## loyalty, which is political: a rival can be loyal to the line.
+var person_rapport: Dictionary[String, float] = {}
+
+## person id -> an explicit bond (friend, close, rival, enemy, affair). Stranger
+## and acquaintance are never stored: they are read off knowledge.
+var person_bond: Dictionary[String, String] = {}
+
+## person id -> personal wealth gained or lost, EUR millions, over the authored
+## Person.wealth_eur_m.
+var person_wealth_delta_eur_m: Dictionary[String, float] = {}
+
+## party id -> party funds gained or spent, EUR millions, over the authored
+## Party.funds_eur_m.
+var party_money_delta_eur_m: Dictionary[String, float] = {}
+
+## The president's promises and IOUs in flight, one row each:
+## {kind, person_id, object, made_month, due_month}, months absolute.
+var commitments: Array[Dictionary] = []
+
+## V5.2b b2.1. The commitments judged at their date, remembered for the Diary:
+## {kind, person_id, object, made_month, due_month, verdict, judged_month},
+## pruned after president_constants' JUDGED_KEPT_MONTHS. absent_ok, no bump: an
+## older save had judged nothing, which is what absent reads.
+var commitments_judged: Array[Dictionary] = []
+
+## The hidden evidence a corrupt act or an affair left, one row each:
+## {kind, person_id, size, month, leader_id}, month absolute; leader_id (V5.2c)
+## is the president who left it, absent on an older row (read as the sitting one).
+var exposure_evidence: Array[Dictionary] = []
+
+## V5.2c. The evidence found out, one row each: {kind, route, person_id, size,
+## made_month, exposed_month, leader_id}, months absolute. absent_ok, no bump: an
+## older save had exposed nothing, which is what absent reads.
+var exposures: Array[Dictionary] = []
+
+## V5.2d. The stories waiting for the next front page, in arrival order:
+## {kind: "event"|"moment", id, answer, severity}. src/sim/front_page.gd's
+## note() is the only writer and its close() at the month's end the only
+## reader, which empties it. Saved so a save between an answer and the close
+## keeps its headline; absent_ok, no bump -- an older save had nothing waiting.
+var front_page_pending: Array[Dictionary] = []
+
+# --- Audience requests (V5.2b) ----------------------------------------------------
+## The REQUESTS lane: every request a person of this nation made to the
+## president, pending and recently resolved, one row each --
+## {id, person_id, object, stance, arrived_month, deadline_month, status, date,
+## resolved_month}, months absolute. Written by src/sim/audiences.gd alone; the
+## lane the inbox shows IS this register, so nothing between them can drop one.
+## absent_ok, no bump: before V5.2b nobody asked, which is what absent reads.
+var audience_requests: Array[Dictionary] = []
+
+## person id -> the absolute month they last asked (the per-person cooldown).
+## absent_ok for the same reason: nobody has asked yet.
+var audience_asked_month := {}
+
+## person id -> the absolute month the president last summoned them (AudienceSummons' cap).
+## absent_ok: an older save summoned nobody, which is what absent reads.
+var audience_summoned_month := {}
+
+# --- Processes (V5.3 a) -------------------------------------------------------------
+## The ownership and structure verbs in progress, and the ones that ended, one row
+## each -- {id, action_id, company_id, status, stage, months_left, stage_months,
+## started, closed, base_eur_bn, rate, price_lo, price_hi, months_lo, months_hi,
+## paid_eur_bn, owner, and a break-up's odds}, months absolute. Written by
+## src/sim/processes.gd alone. absent_ok, no bump: no save before V5.3 a could hold
+## a process, so an absent register reads "nothing in progress", the truth.
+var processes: Array[Dictionary] = []
+
+# --- Sectors (V5.3 a) ---------------------------------------------------------------
+## line -> {sector id -> share}: the spending lines whose sector shares the player
+## has MOVED (src/sim/sectors.gd, its one writer), and only those -- never a copy of
+## the start shares, which are content (data/domains/) and read from the loader.
+## absent_ok, no bump: absent is "nothing moved", the truth for every older save.
+var sector_shares := {}
+## line -> the channel factor those moves bought (Sectors.factor(), 1.0 absent):
+## what Society, Economy and Defence multiply the line's spending by, stored because
+## they take no loader. DERIVED and NOT SAVED -- project_sited_pct's case: the load
+## path re-derives it (Sectors.rebuild) from `sector_shares` and data/domains/, so a
+## save cannot disagree with the rows. Copied deep, so a projection keeps it.
+var sector_factor := {}
+## V5.3 e: every kind of the tax library (data/taxes/), in library order, with this
+## nation's base_share overrides applied (src/core/tax_library.gd). Content: not saved,
+## attached at new game and re-attached at load. Copied deep like every container, so a
+## projection owns it (the field table's rule); nothing writes through it, since a birth
+## or an abolition changes the keys of tax_rates_pct, never this.
+var tax_library := {}
+## sector id -> {region_id, pts, months_left, ends, factor}: the region the player put
+## first for it, the term its money adds to that region's growth deviation (pts, fixed
+## when set; Sectors.set_priority, one per sector; regions.gd reads pts x factor), the
+## 36-month term and the share of it the cap lets through (Sectors._cap(): it stops at
+## the nation's unemployment rate). It moves money between regions, never a line's
+## total. absent_ok, no bump: no save before V5.3 a held a priority, so absent is "none".
+var sector_priorities := {}
+## sector id -> {region id: the month that region may take the sector first again}:
+## the wait after a priority stops (Sectors, the parent's renewal call on #267).
+## absent_ok, no bump: no save before V5.3 a held a priority, so absent is "no wait".
+var sector_priority_rest := {}
+## The sector figures' drift, the player only: src/sim/sector_warnings.gd has its shape.
+## absent_ok, no bump: absent reads as a drift that begins with the next month.
+var sector_drift := {}
+## The country's opinion of a pending bill, moved by an address: src/sim/address.gd has its
+## shape. absent_ok, no bump: no older save holds an opinion.
+var measure_opinion := {}
+
+# --- The regions screen's sample (V5.3 e PR B) -------------------------------------
+## {region_id: {unemployment, gdp_per_head, migration}}, 12 months each, oldest first, by
+## src/sim/region_sample.gd at the Migration step; nothing in the sim reads it back.
+## absent_ok, no bump: absent is nothing sampled yet. Not copied (NONE): a projection has
+## no past, and it cost ~10 ms a copy (the parent's call on #347).
+var region_history := {}
+
+# --- Regional development funds (V5.3 a) -------------------------------------------
+## One row per fund opened, running or ended -- {id, region_id, eur_bn_per_year,
+## years, started, months_left, pts, bloc_offset, status, closed}, months absolute.
+## Written by src/sim/region_funds.gd alone; src/sim/regions.gd reads the open rows'
+## `pts` into the growth deviation. absent_ok, no bump: no save before V5.3 a could
+## hold a fund, so absent reads "no fund", the truth.
+var region_funds: Array[Dictionary] = []
+## V5.3 PR 3 (c): {region_id: points} a landed plant closure adds to that region's
+## unemployment, the people-weighted mean netted out of every region; booked by
+## src/sim/closure_region.gd, read and faded by src/sim/regions.gd. absent_ok, no bump:
+## absent reads "no closure has landed", the truth for every older save.
+var region_closure_pts := {}
+## V5.3 c' (docs/design/v5.3-c-register.md sections 3 and 8): the player's unit
+## programmes, one row per programme built or closed -- {id, type, op, state, rows:
+## [{region, units}], ...}, written by src/sim/units.gd alone. The start stock is data
+## (data/units/stock/) and is never saved; only what the player did is. absent_ok, no
+## bump: no save before c' could hold a programme, so absent reads "none", the truth.
+var unit_programmes: Array[Dictionary] = []
+## The programmes' two lines, % of GDP a year, rewritten by UnitBuild.tick_month() every
+## month and read by Budget a month behind (project_bill_pct_gdp's case): the capital
+## paid while they build, and {sector: running cost} of the units standing (negative for
+## a closure of start stock), which Sectors.ratio() adds to the line's spending.
+## absent_ok: no save before c' holds a programme, so absent is 0 and {}, the truth.
+var unit_bill_pct_gdp: float = 0.0
+## The programmes opened so far, the source of each one's id (T9 on #413: unique for the
+## game). absent_ok: no save before c' opened one, so 0 is the truth.
+var unit_programme_seq: int = 0
+var unit_running_pct_gdp := {}
+## The Union's receipt for the programmes it co-finances (src/sim/unit_envelope.gd), % of
+## GDP a year, rewritten by UnitBuild.tick_month() and SUBTRACTED from the spending by
+## Budget a month behind. absent_ok: no save before B2 was owed one, so 0 is the truth.
+var unit_receipt_pct_gdp: float = 0.0
+## The regional warnings (src/sim/unit_warnings.gd): "<type>|<region>" -> {month it was last
+## warned, differs: whether its answers are a decision}, which the twelve-month rule and
+## QuietMonth read. absent_ok: no save before
+## slice C held a warning, so {} is the truth (the next month warns as a new game would).
+var unit_warned := {}
+## The open funds' bill, % of GDP, rewritten by RegionFunds.tick_month() every month
+## and read by Budget a month behind (project_bill_pct_gdp's case). absent_ok: the
+## next tick rewrites it.
+var region_fund_bill_pct_gdp: float = 0.0
+## The plant rescues' bill, % of GDP (src/sim/closures.gd's tick_rescues, the
+## parent's call 4 on #277), rewritten every month and read by Budget a month behind.
+## absent_ok: no save before #277 could hold a rescue, and the next tick rewrites it.
+var rescue_bill_pct_gdp: float = 0.0
+
+## V5.2b b3. person id -> the absolute month the president last phoned them: one
+## call per person per month (src/sim/phone.gd, its one writer). absent_ok, no
+## bump: before b3 nobody was called, which is what absent reads.
+var phone_calls := {}
+
+## Pre-gate B, CALL 2. The seed of this nation's people's draws -- the request
+## hazard, the lever and phone rolls, the fog, the trait
+## reveals, each salted through Cycle.salted(). Without one, every France game drew
+## the same months, and QA's run met a silent year (1 request in months 21-38). Set
+## on the played nation by President.seed_draws(), which the UI calls once at a new
+## game with a fresh seed; 0 is the unseeded draw every probe and test runs (the
+## sim never draws a seed itself: determinism is the law). absent_ok, no bump:
+## a save made before it drew unseeded, which is exactly what 0 reads.
+var draw_seed: int = 0
+
+## Pre-gate B, the month-3 guarantee. The absolute month of the request lane's first
+## tick (Audiences stamps it), -1 before: the guarantee reads "the lane's third
+## month" off it. absent_ok, no bump: a loaded game without it stamps its first
+## tick after the load, and the guarantee then holds from there -- a game whose
+## people have never asked gets the same promise.
+var audience_lane_start: int = -1
+
+# --- The commodity layer (V4.6), society, demography, unrest, media (V1.5) ---------
+## Each field's argument and save verdict: docs/design/nation-state-fields.md, the section named after it.
+
+## V4.6. The nation's commodity state (seven keys), written by commodities.gd alone. Why: docs/design/nation-state-fields.md.
 var commodity_state: Dictionary = {}
 
-## V1.5a. Spending line → the quality of that service as a stock, in points of GDP,
-## converging on what the nation actually spends on it delivered. Written by
-## Society.tick_month() and by nothing else. Keyed by society_constants.QUALITY_KEYS,
-## which holds `health` alone today for a reason that is the design rather than a
-## limitation: `defence` already has military_capability and `education` and
-## `infrastructure` already share potential_shift_pct, so a second stock on either
-## would be that lever twice.
-##
-## EARNS THE SAVE_VERSION BUMP, 15 → 16, and it is the only one of the three fields
-## here that does. Absent it reads 0.0 against a France that has spent 11.0 % of GDP
-## on health for decades — every reader then sees a country whose hospitals have
-## ceased to exist, and the satisfaction term reads a collapse the player did not
-## cause. `military_capability`'s case at V1.3g verbatim, and it is the strongest
-## form of it: equilibrium-init does not rescue the field, because re-deriving it on
-## load would silently erase an accumulated decline the player spent a term earning.
+## V1.5a. Each service's quality as a stock, points of GDP; written by Society alone. Why: docs/design/nation-state-fields.md.
 var service_quality := {}
 
-## The reference every quality satisfaction term is measured against — captured at
-## init from the equilibrium, so `service_quality - start_service_quality` is exactly
-## 0.0 at new game. `start_deficit_pct_gdp`'s and `start_bloc_burden`'s treatment.
-##
-## EARNS NOTHING. It is recomputed at init from the `spending_pct_gdp` every nation
-## file already authors, so like a firm's authored share it round-trips through
-## `data/nations/` rather than through the save. Serialised all the same, because a
-## save reloaded before its first tick must measure against the same reference it was
-## saved with rather than against a fresh equilibrium.
+## The reference the quality terms are measured against, captured at init. Why: docs/design/nation-state-fields.md.
 var start_service_quality := {}
 
-## V1.5a. Signed accumulated corruption, clamped to
-## ±society_constants.CORRUPTION_MAX. Written by Legislature.apply() through the
-## `society` effect channel and by nothing else in the project — `regulation_burden`
-## above has the identical discipline, and `Society` only ever reads this.
-##
-## Read as a factor on the quality stock's TARGET, not on the satisfaction delta.
-## Cabinet.effectiveness() multiplies deltas only, so a corruption factor placed
-## there would cost a player who never moves a spending line exactly zero.
-##
-## EARNS NOTHING. Absent it reads 0.0 — no corruption — which is correct for every
-## version-15 save, because those games carried no `society` law to pass. `measures`
-## at V1.3c, `pacts` at V1.3g, `appointments` at U6a and `regulation_burden` at
-## V1.4b. Serialised regardless, for V1.4b's reason: a law writes it once and no tick
-## recomputes it, so a save that dropped it would silently repeal every
-## anti-corruption act the assembly ever passed.
+## V1.5a. Signed accumulated corruption; written by Legislature.apply() alone. Why: docs/design/nation-state-fields.md.
 var corruption: float = 0.0
 
-## V1.5b. The share of the population aged 0–14 and 65+, as fractions. Written by
-## Demography.tick_month() and by nothing else. The 15–64 share is NOT here: it is
-## the residual `1 - young - old`, derived by Demography.working_share() at every
-## read, so the three sum to 1.0 by construction and a conservation bug is
-## structurally impossible — _apply_growth_to_sectors()'s discipline, which keeps
-## sector output summing to GDP with no reconciliation.
-##
-## BOTH EARN THE SAVE_VERSION BUMP, 16 → 17. Absent they read 0.0, which is not a
-## neutral default but a different model: the working share becomes 1.0, the
-## dependency ratio 0.0, the denominator under the quality stock 0/start, and the
-## labour force the entire population. `military_capability`'s case at V1.3g and
-## `eu_member`/`neighbours`' at V1.3b — a reloaded game running a different model
-## from the one that saved it. Init-from-content does NOT rescue them, for
-## `service_quality`'s reason one session earlier: re-deriving on load would erase a
-## drift the player spent a term living through.
+## V1.5b. The 0-14 and 65+ population shares; written by Demography alone. Why: docs/design/nation-state-fields.md.
 var young_share: float = 0.0
 var old_share: float = 0.0
 
-## The references the dependency factor is measured against — captured at init, so
-## Demography.dependency_factor() is exactly 1.0 at new game for all ten nations.
-## `start_service_quality`'s treatment and `start_bloc_burden`'s.
-##
-## EARN NOTHING. Recomputed at init from the `imported.cohorts` every nation file now
-## carries, so they round-trip through `data/nations/` rather than through the save.
-## Serialised all the same, for start_service_quality's reason: a save reloaded
-## before its first tick must measure against the reference it was saved with.
+## The dependency factor's references, captured at init. Why: docs/design/nation-state-fields.md.
 var start_young_share: float = 0.0
 var start_old_share: float = 0.0
 
-## Static per-nation facts copied off `imported.cohorts` at init and never written
-## again — the treatment `eu_member` and `neighbours` get, and for the same reason:
-## it is what lets Demography take no loader, so Budget.project() runs the real model
-## forward on a copy and gets the real answer.
-##
-## `pop_growth_pct` replaces economy_constants.POP_GROWTH_PCT, one flat 0.15 shared by
-## all ten. Measured, it spans Italy's **−0.238** to Luxembourg's **+1.938**, so the
-## constant had every nation in the roster growing and one of them shrinks.
-##
-## EARN NOTHING, and they are the clearest case of it on this list: they are content.
+## Static per-nation demography facts off imported.cohorts (content). Why: docs/design/nation-state-fields.md.
 var young_share_per_yr: float = 0.0
 var old_share_per_yr: float = 0.0
 var participation_share: float = 0.0
 var pop_growth_pct: float = 0.0
 
-## V1.5b. Signed accumulated migration stance, clamped to
-## ±demography_constants.MIGRATION_STANCE_MAX. Written by Legislature.apply() through
-## the `society` effect channel and by nothing else — `corruption` above has the
-## identical discipline, and Demography only ever reads this.
-##
-## The second term on `effects.society`, which V1.5a declared as schema two later
-## sessions would read rather than one session's private field. This is the first of
-## them, so the channel needed no widening beyond one key.
-##
-## EARNS NOTHING. Absent it reads 0.0 — no standing migration policy — which is
-## correct for every version-16 save, because those games had no migration law to
-## pass. `corruption`'s case one session earlier. Serialised regardless and for
-## `corruption`'s reason: a law writes it once and no tick recomputes it, so a save
-## that dropped it would silently repeal every migration act the assembly passed.
+## V1.5b. Signed accumulated migration stance; written by Legislature.apply() alone. Why: docs/design/nation-state-fields.md.
 var migration_stance: float = 0.0
 
-## V1.5c. The Gini index, drifting at its own measured rate, and the reference the
-## deviation is taken against. Written by Demography.tick_month() and by nothing else —
-## `young_share`'s discipline, and it lives beside it rather than beside the unrest
-## fields below because this layer owns measured facts about the POPULATION and the
-## session that prices a fact owns the price rather than the fact.
-##
-## THE DECLARED STOPGAP docs/tiers/v1.md §5 books to V1.5c, with §6 named as its real
-## writer. That row says the index "cannot be DERIVED", which is true — there are no
-## brackets, no deciles and no capital/labour split anywhere — and it does not follow
-## that it has to be invented: the provider behind every other figure in
-## `imported` publishes it for all ten. Nothing the player does moves this number, and
-## that is the mechanical form of the §5/§6 split rather than a limitation.
-##
-## `gini_index` EARNS THE BUMP, 17 → 18, and `start_gini_index` earns nothing.
-## `young_share`'s split exactly: absent, the live index reads 0.0 against a France
-## sitting at 31.8, so the deviation the whole term is built on is measured from a
-## country with no inequality at all — and re-deriving on load would erase a drift the
-## player spent a term living through, which is `service_quality`'s reason. The
-## reference is recomputed at init from `imported.inequality` and round-trips through
-## `data/nations/`; serialised regardless, `start_young_share`'s treatment.
+## V1.5c. The Gini index and its reference; written by Demography alone. Why: docs/design/nation-state-fields.md.
 var gini_index: float = 0.0
 var start_gini_index: float = 0.0
 
-## Static per-nation fact off `imported.inequality`, never written again —
-## `young_share_per_yr`'s treatment and standing. SIGNED, and that is the roster rather
-## than a courtesy: six of the ten are growing more equal (NLD −0.417, ESP −0.350) and
-## four less (DEU +0.329, CHE +0.214), so a one-directional model would be wrong about
-## most of Europe. EARNS NOTHING — it is content.
+## The Gini index's signed yearly drift off imported.inequality (content). Why: docs/design/nation-state-fields.md.
 var gini_index_per_yr: float = 0.0
 
-## V1.5c. The grievance index, 0–100, written by Unrest.tick_month() and by nothing
-## else. Exactly 0.0 at new game for all ten nations, because every term of its target
-## is a deviation against the nation's own start — `trade_baseline_by_partner`'s idiom
-## and `delivery_factor`'s, and what lets the whole layer go live with the shared
-## balance regimes moving only where an act actually fires.
-##
-## EARNS THE SAVE_VERSION BUMP, 17 → 18. Absent it reads 0.0 — a perfectly calm France
-## — which silently ends a crisis the player spent a term living through, and
-## init-from-equilibrium does not rescue it for `service_quality`'s reason at V1.5a:
-## re-deriving on load erases the accumulation, which IS the state.
+## V1.5c. The grievance index, 0-100; written by Unrest alone. Why: docs/design/nation-state-fields.md.
 var unrest_pct: float = 0.0
 
-## Months until industrial action can fire again. Written by Unrest.tick_month().
-##
-## ALSO EARNS THE BUMP, and separately, which is why the two are asserted separately in
-## tests/test_save_load.gd. Absent it reads 0, and 0 means *act now* — so a reloaded
-## save fires a strike in its first month regardless of what the player was doing.
-## U6a's `diplo_months_to_act` case, where an absent counter read as "act now" and fired
-## nine acts in one month.
+## Months until industrial action can fire again; written by Unrest. Why: docs/design/nation-state-fields.md.
 var unrest_cooldown_months: int = 0
 
-## Points of annual growth the standing industrial action is costing, negative, decaying
-## toward zero. A SIXTH addend in economy.gd's growth sum and the only price unrest
-## charges — see docs/unrest-model.md §4 for why there is no direct opinion term.
-##
-## DECAYING and not sustained, which is the distinction economy.gd's own comment draws
-## about the five terms already there: a measure in force and a subsidy in force are
-## standing conditions, and a strike is a SHOCK. Decayed by Unrest.tick_month() rather
-## than by Economy, so this field keeps one writer.
-##
-## EARNS NOTHING. Absent it reads 0.0 — a shock already over — which is soft and
-## self-correcting within months, `trade_baseline_by_partner`'s case.
+## Growth points the standing industrial action costs, decaying toward 0. Why: docs/design/nation-state-fields.md.
 var unrest_impulse_pct: float = 0.0
 
-## What the country's grievance takes off every bloc's approval target, on the [-1, +1]
-## scale opinion.gd's satisfaction terms use. Written by Unrest.tick_month() and read by
-## opinion.gd from here rather than by calling Unrest — `deployment_opinion_load`'s
-## arrangement, and here it is what keeps the two files out of a preload cycle.
-##
-## THE PRICE THE PROBE FORCED. V1.5c was designed with an output-only price, on the
-## premise that approval would fall through `growth` and `jobs`; measured on an isolated
-## path, fourteen years at maximum grievance costs 4.94 % of GDP and 0.42 points of
-## workers approval, because this opinion model prices RATES and a permanent LEVEL loss
-## is invisible to it. See unrest_constants.UNREST_OPINION_SCALE.
-##
-## EARNS NOTHING. Absent it reads 0.0 and Unrest.tick_month() recomputes it from
-## `unrest_pct` on the next tick, so it fails soft for exactly one month —
-## `unrest_impulse_pct`'s case and `trade_baseline_by_partner`'s.
+## What the grievance takes off every bloc's approval target; written by Unrest. Why: docs/design/nation-state-fields.md.
 var unrest_opinion_load: float = 0.0
 
-## V1.5c. Signed accumulated settlement stance, clamped to
-## ±unrest_constants.SETTLEMENT_STANCE_MAX. Written by Legislature.apply() through the
-## `society` channel and by nothing else — the THIRD term on that channel, after
-## `corruption` at V1.5a and `migration` at V1.5b, and the second piece of evidence that
-## V1.5a was right to call it schema rather than one session's private field.
-##
-## It is what makes unrest CLOSABLE. Without it the only lever pointed at a strike is a
-## spending increase, and society_probe.gd table (c) established that raising a line
-## necessarily widens the deficit — so the player could buy industrial peace only by
-## opening `public_finances`, and unrest would be the permanent monotone charge
-## docs/defence-model.md names.
-##
-## EARNS NOTHING. Absent it reads 0.0 — no standing settlement — correct for every
-## version-17 save, because those games had no settlement law to pass.
-## `migration_stance`'s case one session earlier, and serialised for its reason.
+## V1.5c. Signed accumulated settlement stance (the society channel). Why: docs/design/nation-state-fields.md.
 var settlement_stance: float = 0.0
 
-## V1.5d. Signed accumulated press-freedom stance, clamped to
-## ±media_constants.PRESS_FREEDOM_MAX. Written by Legislature.apply() through the
-## `society` channel and by nothing else — the FOURTH term on that channel, after
-## `corruption`, `migration` and `settlement`. A channel carrying four registers written
-## by four different sessions is schema rather than luck, which is what
-## docs/society-model.md section 3 bet on when it opened the channel with one term.
-##
-## TWO PRICES, ONE VERB, which is docs/coercion-model.md's shape: it scales the framing
-## deviation below, and it adds a signed term to Unrest.unrest_target(). The second is
-## this session's answer to "press freedom as a dial with LEGITIMACY costs" — there is
-## no legitimacy quantity and the row handed V1.5d the choice of inventing one or
-## dropping the clause. Neither: legitimacy is willingness to accept your rule outside
-## the ballot box, which is the grievance V1.5c already built. See
-## media_constants.PRESS_UNREST_BETA.
-##
-## EARNS NOTHING. Absent it reads 0.0 — no standing press law — correct for every
-## version-18 save, because those games had none to pass. `settlement_stance`'s case one
-## session later, and serialised for its reason: a law writes it once and no tick
-## recomputes it, so a save that dropped it would silently repeal the act.
+## V1.5d. Signed accumulated press-freedom stance (the society channel). Why: docs/design/nation-state-fields.md.
 var press_freedom: float = 0.0
 
-## V1.5d. Per-bloc salience gain, keyed by opinion_constants.BLOC_KEYS. Written by
-## Media.tick_month() and read by opinion.gd from here rather than by calling Media —
-## `deployment_opinion_load`'s and `unrest_opinion_load`'s arrangement for the third
-## time, and here it does two jobs at once: it keeps opinion.gd out of a preload cycle
-## AND it keeps opinion.gd from needing a DataLoader, which it has never had and which
-## would have cost fourteen call sites to give it.
-##
-## Every entry is exactly opinion_constants.SALIENCE_GAIN at new game for all ten
-## nations, and forever for the seven with no data/outlets/ file. The size-weighted mean
-## across the six blocs is exactly SALIENCE_GAIN in EVERY state, because the deviation
-## media.gd computes is anchored on that mean — which is what lets this session change
-## what the electorate notices without re-baselining a constant measured at S10.
-## tests/test_media.gd asserts both with exact equality.
-##
-## EARNS NOTHING. Absent it reads empty and Media.tick_month() rewrites it in full on
-## the next tick, so it fails soft for exactly one month — `unrest_opinion_load`'s case.
+## V1.5d. Per-bloc salience gain; written by Media alone. Why: docs/design/nation-state-fields.md.
 var framing_gain: Dictionary = {}
 
 
@@ -1763,1134 +1822,37 @@ var start_judicial_independence: float = 0.0
 
 
 ## Deep copy. The budget projection runs the real simulation forward on a copy,
-## so every mutable field — every Dictionary — must be duplicated, not shared.
+## so every mutable field -- every Dictionary and Array -- must be duplicated, not
+## shared. The field list is src/core/nation_fields.gd's table; a field missing
+## from it fails tests/test_nation_fields.gd rather than going silently uncopied.
 func duplicate_state():
 	var s = new()
-	s.id = id
-	s.neighbours = neighbours.duplicate()
-	s.orgs = orgs.duplicate()
-	s.org_base_transfer_pct_gdp = org_base_transfer_pct_gdp.duplicate(true)
-	s.org_seats = org_seats.duplicate(true)
-
-	s.sector_output = sector_output.duplicate(true)
-	s.region_gdp_eur_bn = region_gdp_eur_bn.duplicate(true)
-	s.region_pop_share = region_pop_share.duplicate(true)
-	s.city_pop_share = city_pop_share.duplicate(true)
-	s.gdp_eur_bn = gdp_eur_bn
-	s.potential_gdp_eur_bn = potential_gdp_eur_bn
-	s.trend_annual_pct = trend_annual_pct
-	s.growth_annual_pct = growth_annual_pct
-	s.unemployment_pct = unemployment_pct
-	s.structural_unemployment_pct = structural_unemployment_pct
-	s.start_unemployment_pct = start_unemployment_pct
-	s.population = population
-
-	s.has_budget = has_budget
-	s.tax_progressivity = tax_progressivity
-	s.start_tax_progressivity = start_tax_progressivity
-	s.tax_rates_pct = tax_rates_pct.duplicate(true)
-	s.spending_pct_gdp = spending_pct_gdp.duplicate(true)
-	s.start_tax_rates_pct = start_tax_rates_pct.duplicate(true)
-	s.start_spending_pct_gdp = start_spending_pct_gdp.duplicate(true)
-	s.other_spending_pct_gdp = other_spending_pct_gdp
-	s.other_revenue_pct_gdp = other_revenue_pct_gdp
-
-	s.revenue_pct_gdp = revenue_pct_gdp.duplicate(true)
-	s.total_revenue_pct_gdp = total_revenue_pct_gdp
-	s.total_spending_pct_gdp = total_spending_pct_gdp
-	s.debt_service_pct_gdp = debt_service_pct_gdp
-	s.deficit_pct_gdp = deficit_pct_gdp
-	s.debt_eur_bn = debt_eur_bn
-	s.start_deficit_pct_gdp = start_deficit_pct_gdp
-	s.start_debt_to_gdp_pct = start_debt_to_gdp_pct
-
-	s.bloc_approval = bloc_approval.duplicate(true)
-	s.overall_approval_pct = overall_approval_pct
-	s.issue_salience = issue_salience.duplicate(true)
-
-	s.demand_impulse_pct = demand_impulse_pct
-	s.potential_shift_pct = potential_shift_pct
-	s.external_impulse_pct = external_impulse_pct
-	s.trade_baseline_by_partner = trade_baseline_by_partner.duplicate(true)
-	s.coercion_impulse_pct = coercion_impulse_pct
-	s.cycle_impulse_pct = cycle_impulse_pct
-	s.cycle_amplitude_rel = cycle_amplitude_rel
-
-	s.inflation_pct = inflation_pct
-	s.start_inflation_pct = start_inflation_pct
-	s.inflation_anchor_pct = inflation_anchor_pct
-	s.inflation_impulse_pct = inflation_impulse_pct
-
-	s.bloc_transfer_pct_gdp = bloc_transfer_pct_gdp
-	s.bloc_burden = bloc_burden
-	s.start_bloc_burden = start_bloc_burden
-
-	s.assembly_seats = assembly_seats
-	s.election_system = election_system
-	s.election_threshold_pct = election_threshold_pct
-	s.term_months = term_months
-	s.months_in_term = months_in_term
-	s.next_election_year = next_election_year
-	s.next_election_month = next_election_month
-	s.next_ep_election_year = next_ep_election_year
-	s.next_ep_election_month = next_ep_election_month
-	s.terms_served = terms_served
-	s.incumbent_party_id = incumbent_party_id
-	s.seats_by_party = seats_by_party.duplicate(true)
-	s.last_election = last_election.duplicate(true)
-	s.last_ep_election = last_ep_election.duplicate(true)
-	s.in_government = in_government
-	s.has_executive = has_executive
-	s.next_executive_year = next_executive_year
-	s.next_executive_month = next_executive_month
-
-	s.system_id = system_id
-	s.head_of_state_kind = head_of_state_kind
-	s.head_of_state_title = head_of_state_title
-	s.head_of_state_person_id = head_of_state_person_id
-	s.head_of_state_next_year = head_of_state_next_year
-	s.head_of_state_next_month = head_of_state_next_month
-	s.lose_condition = lose_condition
-	s.term_limit = term_limit
-	s.amendment_rule = amendment_rule
-	s.referendum_mode = referendum_mode
-	# Deep, because Referendum.resolve_due() writes months_left in place and a shared
-	# reference surviving a Budget.project() would let a projection tick the live
-	# register -- docs/tax-model.md section 11's bug, avoided by shape.
-	s.referendum_pending = referendum_pending.duplicate(true)
-	s.last_referendum_result = last_referendum_result.duplicate(true)
-	# Deep, for referendum_pending's reason above: Events.tick_month() writes
-	# months_left in place, and a shared reference would let Budget.project() tick the
-	# live register on its copy. The whole V4.4 event family copies deep for the
-	# same reason -- the queue's entries are written in place by the countdown.
-	s.event_queue = event_queue.duplicate(true)
-	s.event_fired = event_fired.duplicate(true)
-	s.event_category_quiet = event_category_quiet.duplicate(true)
-	s.event_cooldowns = event_cooldowns.duplicate(true)
-	s.event_armed = event_armed.duplicate(true)
-	# The two hook stamps ride the family: both are serialised, and a copy that
-	# dropped them made a projection forget a repeal or an accession the world
-	# still remembers -- the empty-at-staging hole test_state_copy.gd now stages
-	# against.
-	s.repealed_at = repealed_at.duplicate(true)
-	s.last_accession = last_accession.duplicate(true)
-	s.assembly_bill_passed_month = assembly_bill_passed_month
-	s.commodity_high_month = commodity_high_month
-	s.event_history = event_history.duplicate(true)
-	s.permits_system_change = permits_system_change
-
-	s.dissolution_rule = dissolution_rule
-	s.dissolution_lockout_months = dissolution_lockout_months
-	s.dissolution_notice_months = dissolution_notice_months
-	s.dissolution_lockout_remaining = dissolution_lockout_remaining
-	s.dissolution_pending = dissolution_pending
-	s.dissolutions_called = dissolutions_called
-	s.last_dissolution = last_dissolution.duplicate(true)
-
-	s.formation_method = formation_method
-	s.censure_rule = censure_rule
-	s.head_of_government_title = head_of_government_title
-	s.start_head_of_government_person_id = start_head_of_government_person_id
-	s.coalition_party_ids = coalition_party_ids.duplicate(true)
-	s.coalition_seats = coalition_seats
-	s.coalition_position = coalition_position.duplicate(true)
-	s.pm_party_id = pm_party_id
-	s.pm_person_id = pm_person_id
-	s.is_cohabitation = is_cohabitation
-	s.is_minority = is_minority
-	s.last_formation = last_formation.duplicate(true)
-	s.force_cooldown_months = force_cooldown_months
-	s.censure_barred_party_ids = censure_barred_party_ids.duplicate(true)
-	s.governments_fallen = governments_fallen
-	s.last_censure = last_censure.duplicate(true)
-
-	s.cabinet = cabinet.duplicate(true)
-	s.cabinet_effectiveness = cabinet_effectiveness.duplicate(true)
-	s.cabinet_entitlement = cabinet_entitlement.duplicate(true)
-	s.reshuffles_called = reshuffles_called
-	s.resignations_count = resignations_count
-	s.last_resignation = last_resignation.duplicate(true)
-
-	s.party_discipline = party_discipline.duplicate(true)
-
-	s.law_structural_offset_pct = law_structural_offset_pct
-	s.law_potential_target_pct = law_potential_target_pct
-	s.law_other_revenue_pct_gdp = law_other_revenue_pct_gdp
-	s.bloc_offset = bloc_offset.duplicate(true)
-	s.passed_law_ids = passed_law_ids.duplicate(true)
-	s.law_cooldown_months = law_cooldown_months.duplicate(true)
-	s.law_ledger = law_ledger.duplicate(true)
-	# V4.2 T2. Deep, for the ledger's reason: a projection ticking a shared
-	# in-tray would count the player's drafts down twice. The Law-shaped
-	# dictionaries in custom_laws are plain data, so duplicate(true) is the
-	# whole of the copy. V4.2 T4 adds custom_taxes to the same rule -- a
-	# projection committing a rate against a SHARED params register would
-	# re-price the real books (V2.5's dropped region register, in the other
-	# direction).
-	s.draft_bills = draft_bills.duplicate(true)
-	s.custom_laws = custom_laws.duplicate(true)
-	s.custom_taxes = custom_taxes.duplicate(true)
-	# V4.2 T5. Deep, the custom_taxes reason one line up: a projection buying a
-	# poll against a SHARED register would spend the player's money twice.
-	s.poll_purchases = poll_purchases.duplicate(true)
-	# V4.2 T6. Deep, for the draft_bills reason: a projection ticking a shared
-	# in-tray would count the player's assembly bills down and divide them
-	# inside a forecast.
-	s.assembly_bills = assembly_bills.duplicate(true)
-	s.last_law_result = last_law_result.duplicate(true)
-
-	s.diplo_cooldown_months = diplo_cooldown_months.duplicate(true)
-	s.last_diplomatic_result = last_diplomatic_result.duplicate(true)
-	s.diplo_months_to_act = diplo_months_to_act
-
-	s.military_capability = military_capability
-	s.deployment_bill_pct_gdp = deployment_bill_pct_gdp
-	s.deployment_opinion_load = deployment_opinion_load
-
-	s.companies = companies.duplicate(true)
-	s.subsidy_bill_pct_gdp = subsidy_bill_pct_gdp
-	s.firm_impulse_pct = firm_impulse_pct
-	s.firm_jobs_offset_pct = firm_jobs_offset_pct
-	s.dividend_revenue_pct_gdp = dividend_revenue_pct_gdp
-	s.regulation_burden = regulation_burden.duplicate(true)
-	s.sector_investment = sector_investment.duplicate(true)
-	s.investment_bill_pct_gdp = investment_bill_pct_gdp
-	s.projects = projects.duplicate(true)
-	s.project_potential_target_pct = project_potential_target_pct
-	s.project_bill_pct_gdp = project_bill_pct_gdp
-	# V2.5 lost the region register here and collapsed Budget.project()'s forecast to
-	# the residual alone -- a France losing 98 % of its output in its own budget
-	# panel. The same omission here would show a player a projection in which every
-	# station they built has vanished and the bill for it has not.
-	s.plants = plants.duplicate(true)
-	s.plant_seq = plant_seq
-	s.start_energy_mix = start_energy_mix.duplicate(true)
-	s.start_import_dependency_pct = start_import_dependency_pct
-	s.energy_kwh_per_capita = energy_kwh_per_capita
-	s.start_co2e_per_capita_t = start_co2e_per_capita_t
-	s.co2e_per_capita_t = co2e_per_capita_t
-	s.energy_bill_pct_gdp = energy_bill_pct_gdp
-	s.import_dependency_pct = import_dependency_pct
-	s.energy_impulse_pct = energy_impulse_pct
-	s.campaign_running = campaign_running.duplicate()
-	s.campaign_started = campaign_started.duplicate()
-	s.campaign_mobilisation = campaign_mobilisation.duplicate(true)
-	s.campaign_bill_pct_gdp = campaign_bill_pct_gdp
-	s.campaign_sites = campaign_sites.duplicate()
-	s.campaign_saturation = campaign_saturation.duplicate(true)
-	# Deep, because each entry is a Dictionary and Pledges.tick_month() writes
-	# `breach_months` INSIDE one -- a shallow duplicate would let a Budget.project()
-	# copy count breaches onto the live register. tests/test_state_copy.gd's own probe.
-	s.pledges = pledges.duplicate(true)
-	# The programme register, for the pledges reason exactly: Programme.tick_month()
-	# writes `status` and `concluded_term_month` INSIDE an entry, and a projection
-	# copy concluding an entry would conclude it for the live state too.
-	s.programme = programme.duplicate(true)
-	s.programme_chosen_term = programme_chosen_term
-	s.programme_stock = programme_stock
-	# The six character registers, for the programme pair's reason one level
-	# down: characters.gd (Task 3) mutates entries inside them, and a
-	# projection copy writing through to the live register would corrupt what
-	# the player's acts did to the actual cast.
-	s.person_loyalty = person_loyalty.duplicate(true)
-	s.person_standing = person_standing.duplicate(true)
-	s.person_grudges = person_grudges.duplicate(true)
-	s.party_leader_override = party_leader_override.duplicate(true)
-	s.person_party_override = person_party_override.duplicate(true)
-	s.person_want_state = person_want_state.duplicate(true)
-	# The commodity state, for the registers' reason and for a sharper one: it is
-	# a Dictionary OF Dictionaries, and a shallow copy would share the inner price
-	# vector -- so a projection run would move the live world's prices as it went.
-	# test_state_copy.gd's nested walk is what catches a shallow duplicate here.
-	s.commodity_state = commodity_state.duplicate(true)
-	s.last_company_result = last_company_result.duplicate(true)
-	s.service_quality = service_quality.duplicate(true)
-	s.start_service_quality = start_service_quality.duplicate(true)
-	s.corruption = corruption
-	s.young_share = young_share
-	s.old_share = old_share
-	s.start_young_share = start_young_share
-	s.start_old_share = start_old_share
-	s.young_share_per_yr = young_share_per_yr
-	s.old_share_per_yr = old_share_per_yr
-	s.participation_share = participation_share
-	s.pop_growth_pct = pop_growth_pct
-	s.migration_stance = migration_stance
-	s.gini_index = gini_index
-	s.start_gini_index = start_gini_index
-	s.gini_index_per_yr = gini_index_per_yr
-	s.unrest_pct = unrest_pct
-	s.unrest_cooldown_months = unrest_cooldown_months
-	s.unrest_impulse_pct = unrest_impulse_pct
-	s.unrest_opinion_load = unrest_opinion_load
-	s.settlement_stance = settlement_stance
-	s.press_freedom = press_freedom
-	s.framing_gain = framing_gain.duplicate(true)
-
-	s.has_upper_house = has_upper_house
-	s.upper_chamber_name = upper_chamber_name
-	s.upper_seats = upper_seats
-	s.upper_ordinary = upper_ordinary
-	s.upper_amendment = upper_amendment
-	s.upper_share = upper_share.duplicate(true)
-	s.held_bills = held_bills.duplicate(true)
-	s.judicial_review = judicial_review
-	s.judicial_independence = judicial_independence
-	s.start_judicial_independence = start_judicial_independence
-
+	FieldWalk.copy_into(self, s)
 	return s
 
 
 ## Serialise to a plain Dictionary (JSON-safe: String/float/int/bool/Array/
-## Dictionary only). Same field set as duplicate_state(), in the same order,
-## so the two stay easy to compare when a field is added. See
-## docs/data-architecture.md Persistence.
+## Dictionary only), over the same table. See docs/data-architecture.md
+## Persistence.
 func to_dict() -> Dictionary:
-	return {
-		"id": id,
-		"neighbours": neighbours,
-		"orgs": orgs,
-		"org_base_transfer_pct_gdp": org_base_transfer_pct_gdp,
-		"org_seats": org_seats,
-
-		"sector_output": sector_output,
-		"region_gdp_eur_bn": region_gdp_eur_bn,
-		"region_pop_share": region_pop_share,
-		"city_pop_share": city_pop_share,
-		"gdp_eur_bn": gdp_eur_bn,
-		"potential_gdp_eur_bn": potential_gdp_eur_bn,
-		"trend_annual_pct": trend_annual_pct,
-		"growth_annual_pct": growth_annual_pct,
-		"unemployment_pct": unemployment_pct,
-		"structural_unemployment_pct": structural_unemployment_pct,
-		"start_unemployment_pct": start_unemployment_pct,
-		"population": population,
-
-		"has_budget": has_budget,
-		"tax_progressivity": tax_progressivity,
-		"start_tax_progressivity": start_tax_progressivity,
-		"tax_rates_pct": tax_rates_pct,
-		"spending_pct_gdp": spending_pct_gdp,
-		"start_tax_rates_pct": start_tax_rates_pct,
-		"start_spending_pct_gdp": start_spending_pct_gdp,
-		"other_spending_pct_gdp": other_spending_pct_gdp,
-		"other_revenue_pct_gdp": other_revenue_pct_gdp,
-
-		"revenue_pct_gdp": revenue_pct_gdp,
-		"total_revenue_pct_gdp": total_revenue_pct_gdp,
-		"total_spending_pct_gdp": total_spending_pct_gdp,
-		"debt_service_pct_gdp": debt_service_pct_gdp,
-		"deficit_pct_gdp": deficit_pct_gdp,
-		"debt_eur_bn": debt_eur_bn,
-		"start_deficit_pct_gdp": start_deficit_pct_gdp,
-		"start_debt_to_gdp_pct": start_debt_to_gdp_pct,
-
-		"bloc_approval": bloc_approval,
-		"overall_approval_pct": overall_approval_pct,
-		"issue_salience": issue_salience,
-
-		"demand_impulse_pct": demand_impulse_pct,
-		"potential_shift_pct": potential_shift_pct,
-		"external_impulse_pct": external_impulse_pct,
-		"trade_baseline_by_partner": trade_baseline_by_partner,
-		"coercion_impulse_pct": coercion_impulse_pct,
-		"cycle_impulse_pct": cycle_impulse_pct,
-		"cycle_amplitude_rel": cycle_amplitude_rel,
-
-		"inflation_pct": inflation_pct,
-		"start_inflation_pct": start_inflation_pct,
-		"inflation_anchor_pct": inflation_anchor_pct,
-		"inflation_impulse_pct": inflation_impulse_pct,
-
-		"bloc_transfer_pct_gdp": bloc_transfer_pct_gdp,
-		"bloc_burden": bloc_burden,
-		"start_bloc_burden": start_bloc_burden,
-
-		"assembly_seats": assembly_seats,
-		"election_system": election_system,
-		"election_threshold_pct": election_threshold_pct,
-		"term_months": term_months,
-		"months_in_term": months_in_term,
-		"next_election_year": next_election_year,
-		"next_election_month": next_election_month,
-		"next_ep_election_year": next_ep_election_year,
-		"next_ep_election_month": next_ep_election_month,
-		"terms_served": terms_served,
-		"incumbent_party_id": incumbent_party_id,
-		"seats_by_party": seats_by_party,
-		"last_election": last_election,
-		"last_ep_election": last_ep_election,
-		"in_government": in_government,
-		"has_executive": has_executive,
-		"next_executive_year": next_executive_year,
-		"next_executive_month": next_executive_month,
-
-		"system_id": system_id,
-		"head_of_state_kind": head_of_state_kind,
-		"head_of_state_title": head_of_state_title,
-		"head_of_state_person_id": head_of_state_person_id,
-		"head_of_state_next_year": head_of_state_next_year,
-		"head_of_state_next_month": head_of_state_next_month,
-		"lose_condition": lose_condition,
-		"term_limit": term_limit,
-		"amendment_rule": amendment_rule,
-		"referendum_mode": referendum_mode,
-		"referendum_pending": referendum_pending,
-		"event_queue": event_queue,
-		"event_fired": event_fired,
-		"event_category_quiet": event_category_quiet,
-		"event_cooldowns": event_cooldowns,
-		"event_armed": event_armed,
-		"repealed_at": repealed_at,
-		"last_accession": last_accession,
-		"assembly_bill_passed_month": assembly_bill_passed_month,
-		"commodity_high_month": commodity_high_month,
-		"event_history": event_history,
-		"permits_system_change": permits_system_change,
-
-		"dissolution_rule": dissolution_rule,
-		"dissolution_lockout_months": dissolution_lockout_months,
-		"dissolution_notice_months": dissolution_notice_months,
-		"dissolution_lockout_remaining": dissolution_lockout_remaining,
-		"dissolution_pending": dissolution_pending,
-		"dissolutions_called": dissolutions_called,
-		"last_dissolution": last_dissolution,
-
-		"formation_method": formation_method,
-		"censure_rule": censure_rule,
-		"head_of_government_title": head_of_government_title,
-		"start_head_of_government_person_id": start_head_of_government_person_id,
-		"coalition_party_ids": coalition_party_ids,
-		"coalition_seats": coalition_seats,
-		"coalition_position": coalition_position,
-		"pm_party_id": pm_party_id,
-		"pm_person_id": pm_person_id,
-		"is_cohabitation": is_cohabitation,
-		"is_minority": is_minority,
-		"last_formation": last_formation,
-		"force_cooldown_months": force_cooldown_months,
-		"censure_barred_party_ids": censure_barred_party_ids,
-		"governments_fallen": governments_fallen,
-		"last_censure": last_censure,
-
-		"cabinet": cabinet,
-		"cabinet_effectiveness": cabinet_effectiveness,
-		"cabinet_entitlement": cabinet_entitlement,
-		"reshuffles_called": reshuffles_called,
-		"resignations_count": resignations_count,
-		"last_resignation": last_resignation,
-
-		"party_discipline": party_discipline,
-
-		"law_structural_offset_pct": law_structural_offset_pct,
-		"law_potential_target_pct": law_potential_target_pct,
-		"law_other_revenue_pct_gdp": law_other_revenue_pct_gdp,
-		"bloc_offset": bloc_offset,
-		"passed_law_ids": passed_law_ids,
-		"law_cooldown_months": law_cooldown_months,
-		"law_ledger": law_ledger,
-		"draft_bills": draft_bills,
-		"custom_laws": custom_laws,
-		"custom_taxes": custom_taxes,
-		"poll_purchases": poll_purchases,
-		"assembly_bills": assembly_bills,
-		"last_law_result": last_law_result,
-
-		"diplo_cooldown_months": diplo_cooldown_months,
-		"last_diplomatic_result": last_diplomatic_result,
-		"diplo_months_to_act": diplo_months_to_act,
-
-		"military_capability": military_capability,
-		"deployment_bill_pct_gdp": deployment_bill_pct_gdp,
-		"deployment_opinion_load": deployment_opinion_load,
-
-		"companies": companies,
-		"subsidy_bill_pct_gdp": subsidy_bill_pct_gdp,
-		"firm_impulse_pct": firm_impulse_pct,
-		"firm_jobs_offset_pct": firm_jobs_offset_pct,
-		"dividend_revenue_pct_gdp": dividend_revenue_pct_gdp,
-		"regulation_burden": regulation_burden,
-		"sector_investment": sector_investment,
-		"investment_bill_pct_gdp": investment_bill_pct_gdp,
-		"projects": projects,
-		"project_potential_target_pct": project_potential_target_pct,
-		"project_bill_pct_gdp": project_bill_pct_gdp,
-		"plants": plants,
-		"plant_seq": plant_seq,
-		"start_energy_mix": start_energy_mix,
-		"start_import_dependency_pct": start_import_dependency_pct,
-		"energy_kwh_per_capita": energy_kwh_per_capita,
-		"start_co2e_per_capita_t": start_co2e_per_capita_t,
-		"co2e_per_capita_t": co2e_per_capita_t,
-		"energy_bill_pct_gdp": energy_bill_pct_gdp,
-		"import_dependency_pct": import_dependency_pct,
-		"energy_impulse_pct": energy_impulse_pct,
-		"campaign_running": campaign_running,
-		"campaign_started": campaign_started,
-		"campaign_mobilisation": campaign_mobilisation,
-		"campaign_bill_pct_gdp": campaign_bill_pct_gdp,
-		"campaign_sites": campaign_sites,
-		"campaign_saturation": campaign_saturation,
-		"pledges": pledges,
-		"programme": programme,
-		"programme_chosen_term": programme_chosen_term,
-		"programme_stock": programme_stock,
-		"person_loyalty": person_loyalty,
-		"person_standing": person_standing,
-		"person_grudges": person_grudges,
-		"party_leader_override": party_leader_override,
-		"person_party_override": person_party_override,
-		"person_want_state": person_want_state,
-		"commodity_state": commodity_state,
-		"last_company_result": last_company_result,
-		"service_quality": service_quality,
-		"start_service_quality": start_service_quality,
-		"corruption": corruption,
-		"young_share": young_share,
-		"old_share": old_share,
-		"start_young_share": start_young_share,
-		"start_old_share": start_old_share,
-		"young_share_per_yr": young_share_per_yr,
-		"old_share_per_yr": old_share_per_yr,
-		"participation_share": participation_share,
-		"pop_growth_pct": pop_growth_pct,
-		"migration_stance": migration_stance,
-		"gini_index": gini_index,
-		"start_gini_index": start_gini_index,
-		"gini_index_per_yr": gini_index_per_yr,
-		"unrest_pct": unrest_pct,
-		"unrest_cooldown_months": unrest_cooldown_months,
-		"unrest_impulse_pct": unrest_impulse_pct,
-		"unrest_opinion_load": unrest_opinion_load,
-		"settlement_stance": settlement_stance,
-		"press_freedom": press_freedom,
-		"framing_gain": framing_gain,
-
-		"has_upper_house": has_upper_house,
-		"upper_chamber_name": upper_chamber_name,
-		"upper_seats": upper_seats,
-		"upper_ordinary": upper_ordinary,
-		"upper_amendment": upper_amendment,
-		"upper_share": upper_share,
-		"held_bills": held_bills,
-		"judicial_review": judicial_review,
-		"judicial_independence": judicial_independence,
-		"start_judicial_independence": start_judicial_independence,
-	}
+	return FieldWalk.to_dict(self)
 
 
-## Inverse of to_dict(). Every Dictionary/Array comes from JSON.parse_string(),
-## already fresh and unshared, so no .duplicate() is needed here the way
-## duplicate_state() needs one.
+## Inverse of to_dict(), over the same table. Every register is REBUILT, never
+## assigned, so two states loaded from one payload share nothing.
 static func from_dict(d: Dictionary):
 	var s = new()
-	s.id = d.get("id", "")
-	s.neighbours = d.get("neighbours", [])
-
-	# RE-FLOATED KEY BY KEY, like every other float-valued dictionary in this file
-	# (trade_baseline_by_partner, upper_share, campaign_saturation, and
-	# game_state.gd's four pair registers). Godot's JSON round trip hands back an
-	# int Variant for a whole-number float, so a value that happens to land on an
-	# integer came back as an int and the arithmetic downstream stopped matching the
-	# run that saved it. These four were assigned bare until the V2.8 review, which
-	# is the two dictionaries V2.5 and V2.6a made load-bearing plus the sector
-	# partition.
-	s.sector_output = {}
-	for key in d.get("sector_output", {}):
-		s.sector_output[String(key)] = float(d["sector_output"][key])
-	s.region_gdp_eur_bn = {}
-	for key in d.get("region_gdp_eur_bn", {}):
-		s.region_gdp_eur_bn[String(key)] = float(d["region_gdp_eur_bn"][key])
-	s.region_pop_share = {}
-	for key in d.get("region_pop_share", {}):
-		s.region_pop_share[String(key)] = float(d["region_pop_share"][key])
-	s.city_pop_share = {}
-	for key in d.get("city_pop_share", {}):
-		s.city_pop_share[String(key)] = float(d["city_pop_share"][key])
-	s.gdp_eur_bn = d.get("gdp_eur_bn", 0.0)
-	s.potential_gdp_eur_bn = d.get("potential_gdp_eur_bn", 0.0)
-	s.trend_annual_pct = d.get("trend_annual_pct", 0.0)
-	s.growth_annual_pct = d.get("growth_annual_pct", 0.0)
-	s.unemployment_pct = d.get("unemployment_pct", 0.0)
-	s.structural_unemployment_pct = d.get("structural_unemployment_pct", 0.0)
-	s.start_unemployment_pct = d.get("start_unemployment_pct", 0.0)
-	s.population = d.get("population", 0.0)
-
-	s.has_budget = d.get("has_budget", false)
-	s.tax_progressivity = float(d.get("tax_progressivity", 0.0))
-	s.start_tax_progressivity = float(d.get("start_tax_progressivity", 0.0))
-	s.tax_rates_pct = d.get("tax_rates_pct", {})
-	s.spending_pct_gdp = d.get("spending_pct_gdp", {})
-	s.start_tax_rates_pct = d.get("start_tax_rates_pct", {})
-	s.start_spending_pct_gdp = d.get("start_spending_pct_gdp", {})
-	s.other_spending_pct_gdp = d.get("other_spending_pct_gdp", 0.0)
-	s.other_revenue_pct_gdp = d.get("other_revenue_pct_gdp", 0.0)
-
-	s.revenue_pct_gdp = d.get("revenue_pct_gdp", {})
-	s.total_revenue_pct_gdp = d.get("total_revenue_pct_gdp", 0.0)
-	s.total_spending_pct_gdp = d.get("total_spending_pct_gdp", 0.0)
-	s.debt_service_pct_gdp = d.get("debt_service_pct_gdp", 0.0)
-	s.deficit_pct_gdp = d.get("deficit_pct_gdp", 0.0)
-	s.debt_eur_bn = d.get("debt_eur_bn", 0.0)
-	s.start_deficit_pct_gdp = d.get("start_deficit_pct_gdp", 0.0)
-	s.start_debt_to_gdp_pct = d.get("start_debt_to_gdp_pct", 0.0)
-
-	s.bloc_approval = d.get("bloc_approval", {})
-	s.overall_approval_pct = d.get("overall_approval_pct", 0.0)
-	s.issue_salience = d.get("issue_salience", {})
-
-	s.demand_impulse_pct = d.get("demand_impulse_pct", 0.0)
-	s.potential_shift_pct = d.get("potential_shift_pct", 0.0)
-	s.external_impulse_pct = d.get("external_impulse_pct", 0.0)
-	# Re-floated key by key rather than taken wholesale, the same reason
-	# GameState.from_dict() re-floats relations: JSON round-trips a whole-number
-	# growth as an int, and a baseline dictionary holding a mix of ints and floats
-	# would make the impulse arithmetic depend on how a value happened to be saved.
-	var baselines: Dictionary = d.get("trade_baseline_by_partner", {})
-	for partner_id in baselines.keys():
-		s.trade_baseline_by_partner[partner_id] = float(baselines[partner_id])
-	# Absent in a version-10 save, and 0.0 is exactly right for one: nothing was in
-	# force, so nothing was being damaged. Recomputed from GameState.measures on the
-	# first tick after loading in any case -- see the field's own declaration.
-	s.coercion_impulse_pct = float(d.get("coercion_impulse_pct", 0.0))
-
-	# V1.6a, and the two halves fall on OPPOSITE sides of this file's rule, which is
-	# why they are read here together and asserted separately.
-	#
-	# `cycle_impulse_pct` earns nothing: absent it reads 0.0, and Economy.tick_month()
-	# overwrites it from the clock on the first tick after loading, so the value is
-	# wrong for zero months rather than one -- coercion_impulse_pct's case above,
-	# exactly.
-	#
-	# `cycle_amplitude_rel` IS the bump to 19. Absent it reads the default 1.0 and
-	# every nation runs the roster-average cycle rather than its own, so the reloaded
-	# game runs a different model from the one that saved it -- eu_member at V1.3b,
-	# military_capability at V1.3g. It is content, and content on this class is
-	# serialised because from_dict() never sees the loader.
-	s.cycle_impulse_pct = float(d.get("cycle_impulse_pct", 0.0))
-	s.cycle_amplitude_rel = float(d.get("cycle_amplitude_rel", 1.0))
-
-	# V1.6b. Three of these four earn the bump to 20 and the fourth earns nothing; the
-	# declarations above say which and why, and tests/test_save_load.gd asserts the
-	# three separately rather than together. Every default here is 0.0 on purpose --
-	# including the anchor, where 0.0 is not a neutral reading but a different country.
-	s.inflation_pct = float(d.get("inflation_pct", 0.0))
-	s.start_inflation_pct = float(d.get("start_inflation_pct", 0.0))
-	s.inflation_anchor_pct = float(d.get("inflation_anchor_pct", 0.0))
-	s.inflation_impulse_pct = float(d.get("inflation_impulse_pct", 0.0))
-
-	# The pair of fields that earns V1.3d's SAVE_VERSION bump, and the reason is
-	# the one game_state.gd's own comment states rather than a new one. An absent
-	# An absent start_bloc_burden reads as
-	# 0.0 against a live burden, which permanently MIS-SIGNS the europe issue: a
-	# player who loaded a save while in breach would be scored as though the
-	# breach were new. Both are eu_member/neighbours' case, not agreements' case.
-	# orgs entries are re-Stringed and re-sorted, so a save that somehow carried
-	# an unsorted array reloads into the order every reader iterates. The base
-	# transfer dict is re-floated key by key: JSON hands a whole-number value
-	# back as an int, and the budget line would otherwise depend on how a figure
-	# happened to be saved.
-	s.orgs = []
-	for org_id in d.get("orgs", []):
-		s.orgs.append(String(org_id))
-	s.orgs.sort()
-	s.org_base_transfer_pct_gdp = d.get("org_base_transfer_pct_gdp", {})
-	for org_id in s.org_base_transfer_pct_gdp.keys():
-		s.org_base_transfer_pct_gdp[org_id] = float(s.org_base_transfer_pct_gdp[org_id])
-	s.org_seats = d.get("org_seats", {})
-	for org_id in s.org_seats.keys():
-		s.org_seats[org_id] = int(s.org_seats[org_id])
-	s.bloc_transfer_pct_gdp = float(d.get("bloc_transfer_pct_gdp", 0.0))
-	s.bloc_burden = float(d.get("bloc_burden", 0.0))
-	s.start_bloc_burden = float(d.get("start_bloc_burden", 0.0))
-
-	# JSON has one numeric type; Godot's parser hands every number back as a
-	# float. Cast the int-typed fields back explicitly.
-	s.assembly_seats = int(d.get("assembly_seats", 0))
-	# V1.7c, and the pair EARNS the bump to 25. Absent they read "" and 0.0;
-	# ElectoralSystems.allocate() falls through its match on an unknown method and
-	# every seat allocation collapses to zero, so a reloaded game runs a DIFFERENT
-	# model from the one that saved it. from_dict() never sees the loader, so a
-	# content-derived static fact cannot be re-derived here -- docs/cycle-model.md's
-	# V1.6a finding, and `military_capability` at V1.3g before it.
-	s.election_system = d.get("election_system", "")
-	s.election_threshold_pct = float(d.get("election_threshold_pct", 0.0))
-	s.term_months = int(d.get("term_months", 0))
-	s.months_in_term = int(d.get("months_in_term", 0))
-	s.next_election_year = int(d.get("next_election_year", 0))
-	s.next_election_month = int(d.get("next_election_month", 0))
-	s.next_ep_election_year = int(d.get("next_ep_election_year", 0))
-	s.next_ep_election_month = int(d.get("next_ep_election_month", 0))
-	s.terms_served = int(d.get("terms_served", 0))
-	s.incumbent_party_id = d.get("incumbent_party_id", "")
-	s.seats_by_party = d.get("seats_by_party", {})
-	s.last_election = d.get("last_election", {})
-	s.last_ep_election = d.get("last_ep_election", {})
-	s.in_government = d.get("in_government", true)
-	s.has_executive = d.get("has_executive", false)
-	s.next_executive_year = int(d.get("next_executive_year", 0))
-	s.next_executive_month = int(d.get("next_executive_month", 0))
-
-	s.system_id = d.get("system_id", "")
-	s.head_of_state_kind = d.get("head_of_state_kind", "")
-	s.head_of_state_title = d.get("head_of_state_title", "")
-	s.head_of_state_person_id = d.get("head_of_state_person_id", "")
-	s.head_of_state_next_year = int(d.get("head_of_state_next_year", 0))
-	s.head_of_state_next_month = int(d.get("head_of_state_next_month", 0))
-	s.lose_condition = d.get("lose_condition", "")
-	s.term_limit = int(d.get("term_limit", 0))
-	s.amendment_rule = d.get("amendment_rule", "")
-	# Both V1.7c fields earn the bump and they fail the rule DIFFERENTLY, which is why
-	# tests/test_save_load.gd asserts them apart. An absent `referendum_mode` reads ""
-	# -- no route -- so a reloaded France silently loses a path its constitution has
-	# (Art. 89), `eu_member` at V1.3b. An absent `referendum_pending` DELETES a vote
-	# the country has already been called to, which is a free withdrawal of the one
-	# thing V1.7c made un-free: `campaign_started` one commit earlier, and
-	# `diplo_months_to_act` at U6a.
-	s.referendum_mode = d.get("referendum_mode", "")
-	s.referendum_pending = d.get("referendum_pending", {})
-	# V1.8's bump to 26 was earned here on absent-key failures (a deleted live
-	# crisis, a replayed `once`, a quiet read as may-fire-now); the canonical V4.4
-	# argument for the six-register rewrite is game_state.gd's SAVE_VERSION block.
-	s.event_queue.clear()
-	for row in d.get("event_queue", []):
-		if typeof(row) == TYPE_DICTIONARY:
-			s.event_queue.append(row.duplicate(true))
-	# Registers are copied, not aliased: two states built from one payload (the
-	# commodity register's from_dict aliasing hazard) would otherwise share them,
-	# and a tick on one would stamp the other's cooldowns and quiet.
-	s.event_fired = d.get("event_fired", {}).duplicate(true)
-	s.event_category_quiet = d.get("event_category_quiet", {}).duplicate(true)
-	s.event_cooldowns = d.get("event_cooldowns", {}).duplicate(true)
-	s.event_armed.clear()
-	for row in d.get("event_armed", []):
-		if typeof(row) == TYPE_DICTIONARY:
-			s.event_armed.append(row.duplicate(true))
-	s.repealed_at = d.get("repealed_at", {}).duplicate(true)
-	s.last_accession = d.get("last_accession", {}).duplicate(true)
-	s.assembly_bill_passed_month = int(d.get("assembly_bill_passed_month", -1))
-	s.commodity_high_month = int(d.get("commodity_high_month", -1))
-	s.event_history.clear()
-	for row in d.get("event_history", []):
-		if typeof(row) == TYPE_DICTIONARY:
-			s.event_history.append(row.duplicate(true))
-	s.permits_system_change = d.get("permits_system_change", false)
-
-	s.dissolution_rule = d.get("dissolution_rule", "")
-	s.dissolution_lockout_months = int(d.get("dissolution_lockout_months", 0))
-	s.dissolution_notice_months = int(d.get("dissolution_notice_months", 0))
-	s.dissolution_lockout_remaining = int(d.get("dissolution_lockout_remaining", 0))
-	s.dissolution_pending = d.get("dissolution_pending", false)
-	s.dissolutions_called = int(d.get("dissolutions_called", 0))
-	s.last_dissolution = d.get("last_dissolution", {})
-
-	s.formation_method = d.get("formation_method", "")
-	s.censure_rule = d.get("censure_rule", "")
-	s.head_of_government_title = d.get("head_of_government_title", "")
-	s.start_head_of_government_person_id = d.get("start_head_of_government_person_id", "")
-	s.coalition_party_ids = d.get("coalition_party_ids", [])
-	s.coalition_seats = int(d.get("coalition_seats", 0))
-	s.coalition_position = d.get("coalition_position", {"economic": 0.0, "social": 0.0})
-	s.pm_party_id = d.get("pm_party_id", "")
-	s.pm_person_id = d.get("pm_person_id", "")
-	s.is_cohabitation = d.get("is_cohabitation", false)
-	s.is_minority = d.get("is_minority", false)
-	s.last_formation = d.get("last_formation", {})
-	s.force_cooldown_months = int(d.get("force_cooldown_months", 0))
-	s.censure_barred_party_ids = d.get("censure_barred_party_ids", [])
-	s.governments_fallen = int(d.get("governments_fallen", 0))
-	s.last_censure = d.get("last_censure", {})
-
-	s.cabinet = d.get("cabinet", {})
-	s.cabinet_effectiveness = d.get("cabinet_effectiveness", {})
-	s.cabinet_entitlement = d.get("cabinet_entitlement", {})
-	s.reshuffles_called = int(d.get("reshuffles_called", 0))
-	s.resignations_count = int(d.get("resignations_count", 0))
-	s.last_resignation = d.get("last_resignation", {})
-
-	s.party_discipline = d.get("party_discipline", {})
-
-	s.law_structural_offset_pct = d.get("law_structural_offset_pct", 0.0)
-	s.law_potential_target_pct = d.get("law_potential_target_pct", 0.0)
-	s.law_other_revenue_pct_gdp = d.get("law_other_revenue_pct_gdp", 0.0)
-	s.bloc_offset = d.get("bloc_offset", {})
-	s.diplo_cooldown_months = d.get("diplo_cooldown_months", {})
-	s.last_diplomatic_result = d.get("last_diplomatic_result", {})
-	s.diplo_months_to_act = int(d.get("diplo_months_to_act", 0))
-	# The 0.0 fallback here is the one this session bumps SAVE_VERSION for, and it
-	# is deliberately NOT softened into "recompute it from spending" -- a fallback
-	# that quietly repairs the field would make the save version unnecessary and
-	# the next genuinely unrecoverable field would have no precedent to point at.
-	# V4.7a rebuilds every entry rather than assigning the payload dictionary --
-	# the from_dict aliasing defect commodities-model.md section 6 records (two
-	# states sharing one register). Entries hold only scalars, so per-key copies
-	# into fresh dictionaries are enough; the mutation test in
-	# tests/test_companies_tiers.gd proves the fix.
-	s.companies = {}
-	for company_id in d.get("companies", {}).keys():
-		var raw: Dictionary = d["companies"][company_id]
-		var fresh := {}
-		for key in raw.keys():
-			fresh[String(key)] = raw[key]
-		s.companies[String(company_id)] = fresh
-	s.subsidy_bill_pct_gdp = float(d.get("subsidy_bill_pct_gdp", 0.0))
-	s.firm_impulse_pct = float(d.get("firm_impulse_pct", 0.0))
-	s.firm_jobs_offset_pct = float(d.get("firm_jobs_offset_pct", 0.0))
-	s.dividend_revenue_pct_gdp = float(d.get("dividend_revenue_pct_gdp", 0.0))
-	# V1.4b, and the empty fallback is CORRECT rather than merely tolerable: a
-	# version-15 save comes from a game with no `business` laws in it, so every
-	# burden really was 0.0. That is why this field earns no bump of its own.
-	s.regulation_burden = d.get("regulation_burden", {})
-	# V1.6e, and the 0.0/{} fallbacks here earn NO bump: a version-22 save is a game
-	# with no investment verb in it, so "no programme running and nothing built" is
-	# the truth about it rather than a soft failure. tests/test_save_load.gd pins that
-	# the version is STILL 22, so V1.6f has to come and say why it moves.
-	s.sector_investment = d.get("sector_investment", {})
-	s.investment_bill_pct_gdp = float(d.get("investment_bill_pct_gdp", 0.0))
-	# V1.6f, and this one is NOT the line above it. `projects` absent reads as nothing
-	# under construction, which is true of a version-22 save -- and as nothing ever
-	# BUILT, which is not, once a version-23 save exists. That is the half that earns
-	# the bump; see the field's own comment, and tests/test_save_load.gd, which asserts
-	# the two halves separately.
-	s.projects = d.get("projects", {})
-	s.project_potential_target_pct = float(d.get("project_potential_target_pct", 0.0))
-	s.project_bill_pct_gdp = float(d.get("project_bill_pct_gdp", 0.0))
-	# V1.7a, and NONE of these three is the line above them. All three absent read as
-	# "no campaign", which is the truth about every version-23 save because those games
-	# had no campaign verb -- `measures` at V1.3c, `sector_investment` at V1.6e. So the
-	# version is STILL 23, and tests/test_save_load.gd asserts that as well as the
-	# round trip, so V1.7b has to come and say why it moves.
-	s.campaign_running = d.get("campaign_running", [])
-	s.campaign_started = d.get("campaign_started", [])
-	s.campaign_mobilisation = d.get("campaign_mobilisation", {})
-	s.campaign_bill_pct_gdp = float(d.get("campaign_bill_pct_gdp", 0.0))
-	# V2.6b2, and BOTH earn the bump to 30 -- the first for `campaign_running`'s reason
-	# (a verb writes it, no tick recomputes it, and a dropped site silently reverts a
-	# running effort to the old place-less national reach), the second for
-	# `campaign_started`'s (a dropped saturation hands every spoken-to region back at
-	# full reach: the tour un-spoken, the exploit the counter exists to close). Absent,
-	# both read as the truth about every version-29 save: no sites and nothing spoken.
-	# Cast per key rather than trusted, `upper_share`'s shape.
-	s.campaign_sites = {}
-	for effort_id in d.get("campaign_sites", {}):
-		s.campaign_sites[String(effort_id)] = String(d["campaign_sites"][effort_id])
-	s.campaign_saturation = {}
-	for region_id in d.get("campaign_saturation", {}):
-		s.campaign_saturation[String(region_id)] = float(d["campaign_saturation"][region_id])
-	# V2.8. `plants` absent reads as nothing built, correct for every version-30
-	# save; the three below it are NOT, and are what earned SAVE_VERSION 31.
-	s.plants = d.get("plants", {})
-	s.plant_seq = int(d.get("plant_seq", 0))
-	s.start_energy_mix = d.get("start_energy_mix", {})
-	s.start_import_dependency_pct = float(d.get("start_import_dependency_pct", 0.0))
-	s.energy_kwh_per_capita = float(d.get("energy_kwh_per_capita", 0.0))
-	# V3.5. `start_co2e_per_capita_t` is what earned the bump to 34 -- V1.6a's
-	# content-derived-static rule, V2.8's three one row up: absent it a reloaded
-	# France emits 0.0 t/capita against a live 4.0, a decarbonised country and not
-	# an empty register. The reading below earns nothing -- import_dependency_pct's
-	# case, rewritten from the mix on the first tick -- and is serialised so a save
-	# reloaded and not yet ticked reports the figure it was saved with.
-	s.start_co2e_per_capita_t = float(d.get("start_co2e_per_capita_t", 0.0))
-	s.co2e_per_capita_t = float(d.get("co2e_per_capita_t", 0.0))
-	s.energy_bill_pct_gdp = float(d.get("energy_bill_pct_gdp", 0.0))
-	s.import_dependency_pct = float(d.get("import_dependency_pct", 0.0))
-	s.energy_impulse_pct = float(d.get("energy_impulse_pct", 0.0))
-	# V1.7b, and it is `campaign_running`'s case one session on: absent it reads as
-	# "nothing promised", true of every version-23 save because those games had no
-	# pledge verb. So the version is STILL 23 -- V1.3c's device, pointed at V1.7c for
-	# the seventh time -- and tests/test_save_load.gd checks the PREMISE that dropping
-	# it changes behaviour rather than asserting it.
-	s.pledges = _pledges_from(d.get("pledges", []))
-	# V4.1, on _pledges_from's terms: the register is decision state whose ints must
-	# come back ints, and the stock's whole-number floats come back from JSON as
-	# ints without the cast -- a stock of exactly 1.0 is the reachable case, not a
-	# corner.
-	s.programme = _programme_from(d.get("programme", []))
-	s.programme_chosen_term = int(d.get("programme_chosen_term", -1))
-	s.programme_stock = float(d.get("programme_stock", 0.0))
-	# The six character registers. Per-entry casts on the campaign_sites
-	# pattern -- a JSON 1.0 comes back as the int 1 and a typed Dictionary
-	# deserves the float it declares, and a stray non-string key in an override
-	# is a corrupted save refusing loudly rather than a silent type hole.
-	s.person_loyalty = _float_map_from(d.get("person_loyalty", {}))
-	s.person_standing = _float_map_from(d.get("person_standing", {}))
-	s.person_grudges = _float_map_from(d.get("person_grudges", {}))
-	s.party_leader_override = _string_map_from(d.get("party_leader_override", {}))
-	s.person_party_override = _string_map_from(d.get("person_party_override", {}))
-	s.person_want_state = _bool_map_from(d.get("person_want_state", {}))
-	s.commodity_state = _commodity_state_from(d.get("commodity_state", {}))
-	s.last_company_result = d.get("last_company_result", {})
-	s.service_quality = d.get("service_quality", {})
-	s.start_service_quality = d.get("start_service_quality", {})
-	s.corruption = float(d.get("corruption", 0.0))
-	s.young_share = float(d.get("young_share", 0.0))
-	s.old_share = float(d.get("old_share", 0.0))
-	s.start_young_share = float(d.get("start_young_share", 0.0))
-	s.start_old_share = float(d.get("start_old_share", 0.0))
-	s.young_share_per_yr = float(d.get("young_share_per_yr", 0.0))
-	s.old_share_per_yr = float(d.get("old_share_per_yr", 0.0))
-	s.participation_share = float(d.get("participation_share", 0.0))
-	s.pop_growth_pct = float(d.get("pop_growth_pct", 0.0))
-	s.migration_stance = float(d.get("migration_stance", 0.0))
-	s.gini_index = float(d.get("gini_index", 0.0))
-	s.start_gini_index = float(d.get("start_gini_index", 0.0))
-	s.gini_index_per_yr = float(d.get("gini_index_per_yr", 0.0))
-	s.unrest_pct = float(d.get("unrest_pct", 0.0))
-	s.unrest_cooldown_months = int(d.get("unrest_cooldown_months", 0))
-	s.unrest_impulse_pct = float(d.get("unrest_impulse_pct", 0.0))
-	s.unrest_opinion_load = float(d.get("unrest_opinion_load", 0.0))
-	s.settlement_stance = float(d.get("settlement_stance", 0.0))
-	s.press_freedom = float(d.get("press_freedom", 0.0))
-	s.framing_gain = d.get("framing_gain", {})
-
-	# V1.1e. SAVE_VERSION 26 -> 27, and the fields fail the rule by THREE DIFFERENT
-	# failures, which is why tests/test_save_load.gd asserts them apart rather than
-	# together. The six static rows and `judicial_review` are content-derived facts
-	# from_dict() cannot re-derive because it never sees the loader (V1.6a's finding);
-	# `upper_share` and `judicial_independence` are accumulated state nothing recomputes;
-	# and `held_bills` is a free escape from an obstacle if it goes missing.
-	# `start_judicial_independence` earns nothing and is here for the reason its own
-	# declaration gives.
-	s.has_upper_house = bool(d.get("has_upper_house", false))
-	s.upper_chamber_name = String(d.get("upper_chamber_name", ""))
-	s.upper_seats = int(d.get("upper_seats", 0))
-	s.upper_ordinary = String(d.get("upper_ordinary", ""))
-	s.upper_amendment = String(d.get("upper_amendment", ""))
-	s.upper_share = {}
-	for party_id in d.get("upper_share", {}):
-		s.upper_share[party_id] = float(d["upper_share"][party_id])
-	s.held_bills = {}
-	for law_id in d.get("held_bills", {}):
-		# The ultra pass-2 shape is {"months": int, "origin": str}; an int
-		# payload (the pre-fix shape, never shipped -- 38 is unreleased) wraps
-		# as a player hold rather than crash int() on a Dictionary.
-		var held_entry: Variant = d["held_bills"][law_id]
-		if typeof(held_entry) == TYPE_DICTIONARY:
-			s.held_bills[law_id] = {
-				"months": int(held_entry.get("months", 0)),
-				"origin": String(held_entry.get("origin", "player")),
-			}
-		else:
-			s.held_bills[law_id] = {"months": int(held_entry), "origin": "player"}
-	s.judicial_review = String(d.get("judicial_review", ""))
-	s.judicial_independence = float(d.get("judicial_independence", 0.0))
-	s.start_judicial_independence = float(d.get("start_judicial_independence", 0.0))
-
-	s.military_capability = float(d.get("military_capability", 0.0))
-	s.deployment_bill_pct_gdp = float(d.get("deployment_bill_pct_gdp", 0.0))
-	s.deployment_opinion_load = float(d.get("deployment_opinion_load", 0.0))
-	s.passed_law_ids = d.get("passed_law_ids", {})
-	s.law_cooldown_months = d.get("law_cooldown_months", {})
-	# V4.2. Rebuild-style, per the from_dict aliasing defect V4.6's own
-	# serialisation task found and fixed: the ledger arrives as plain JSON and
-	# is copied wholesale -- its channel deltas are floats and its months are
-	# ints, and sharing the payload's dictionaries would alias the save
-	# against the live register.
-	s.law_ledger = {}
-	var raw_ledger: Dictionary = d.get("law_ledger", {})
-	for law_id in raw_ledger:
-		var entry: Dictionary = raw_ledger[law_id]
-		s.law_ledger[String(law_id)] = {
-			"channels": Dictionary(entry.get("channels", {})).duplicate(true),
-			"months": Array(entry.get("months", [])).duplicate(true),
-		}
-	# V4.2 T2. Rebuild-style, the ledger's rule: the payloads arrive as JSON
-	# and are copied wholesale -- sharing them would alias the save against
-	# the live registers. months_left is int-cast because the countdown
-	# compares and decrements it and JSON hands every number back as a float
-	# when it can; the Law-shaped dictionaries in custom_laws are trusted
-	# like the ledger trusts its channels, and re-cast nowhere -- the fields
-	# are read through typed reads in the factories and the panels.
-	s.draft_bills = {}
-	var raw_drafts: Dictionary = d.get("draft_bills", {})
-	for draft_id in raw_drafts:
-		var copy: Dictionary = Dictionary(raw_drafts[draft_id]).duplicate(true)
-		copy["size"] = float(copy.get("size", 0.0))
-		copy["months_left"] = int(copy.get("months_left", 0))
-		s.draft_bills[String(draft_id)] = copy
-	s.custom_laws = {}
-	var raw_custom: Dictionary = d.get("custom_laws", {})
-	for law_id in raw_custom:
-		s.custom_laws[String(law_id)] = Dictionary(raw_custom[law_id]).duplicate(true)
-	# V4.2 T4. Rebuild-style, the ledger's rule: fresh dictionaries, typed
-	# reads -- the four params are three floats and a name, and a payload key
-	# that is not one of them has no business in a register the revenue lines
-	# iterate.
-	s.custom_taxes = {}
-	var raw_taxes: Dictionary = d.get("custom_taxes", {})
-	for tax_key in raw_taxes:
-		var params: Dictionary = raw_taxes[tax_key]
-		s.custom_taxes[String(tax_key)] = {
-			"name": String(params.get("name", "")),
-			"base_share": float(params.get("base_share", 0.0)),
-			"erosion": float(params.get("erosion", 0.0)),
-			"ref_pct": float(params.get("ref_pct", 0.0)),
-		}
-	# V4.2 T5. Rebuild-style, the ledger's rule: fresh dictionaries, typed
-	# reads -- month and cost are the two fields the register keeps, and a
-	# payload key that is neither has no business in a record of money spent.
-	s.poll_purchases = {}
-	var raw_polls: Dictionary = d.get("poll_purchases", {})
-	for poll_bill in raw_polls:
-		var kinds: Dictionary = raw_polls[poll_bill]
-		var entry: Dictionary = {}
-		for kind in kinds:
-			var rec: Dictionary = kinds[kind]
-			entry[String(kind)] = {
-				"month": int(rec.get("month", 0)),
-				"cost": float(rec.get("cost", 0.0)),
-			}
-		s.poll_purchases[String(poll_bill)] = entry
-	# V4.2 T6. Rebuild-style, the ledger's rule: fresh dictionaries, typed
-	# reads -- the five fields are two ids, a countdown, and a bonus the
-	# division re-clamps around, and a payload key that is none of them has no
-	# business in an in-tray the tick iterates. months_left is int-cast for
-	# the draft_bills reason: JSON hands every number back as a float when it
-	# can, and the countdown compares and decrements it.
-	s.assembly_bills = {}
-	var raw_bills: Dictionary = d.get("assembly_bills", {})
-	for bill_id in raw_bills:
-		var bill: Dictionary = raw_bills[bill_id]
-		s.assembly_bills[String(bill_id)] = {
-			"law_id": String(bill.get("law_id", "")),
-			"months_left": int(bill.get("months_left", 0)),
-			"backer_firm": String(bill.get("backer_firm", "")),
-			"backer_chief": String(bill.get("backer_chief", "")),
-			"endorse_bonus": float(bill.get("endorse_bonus", 0.0)),
-		}
-	s.last_law_result = d.get("last_law_result", {})
-
+	FieldWalk.read_into(s, d)
 	return s
 
 
-## The pledge register, with its types restored.
-##
-## JSON has one number type, so every `int` in the register comes back as a float and a
-## save round trip would silently change the shape of the thing it round-tripped.
-## src/sim/pledges.gd casts on every read and so does not care -- but a register that
-## comes back different from how it went out is a trap for whoever reads it next, and
-## tests/test_save_load.gd compares the two element by element rather than trusting it.
-static func _pledges_from(raw) -> Array:
-	if typeof(raw) != TYPE_ARRAY:
-		return []
-	var out: Array = []
-	for entry in raw:
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		out.append({
-			"pledge_id": String(entry.get("pledge_id", "")),
-			"field": String(entry.get("field", "")),
-			"op": String(entry.get("op", "")),
-			"value": float(entry.get("value", 0.0)),
-			"from_year": int(entry.get("from_year", 0)),
-			"from_month": int(entry.get("from_month", 1)),
-			"until_year": int(entry.get("until_year", 0)),
-			"until_month": int(entry.get("until_month", 1)),
-			"breach_months": int(entry.get("breach_months", 0)),
-			"months_live": int(entry.get("months_live", 0)),
-		})
-	return out
-
-
-## The programme register, with its types restored -- _pledges_from's shape and its
-## reason. The six keys are what src/sim/programme.gd writes; an entry carrying
-## anything else in a hand-edited save is dropped on the floor by this whitelist,
-## which keeps "the register carries no content" true across a round trip.
-static func _programme_from(raw) -> Array:
-
-	if typeof(raw) != TYPE_ARRAY:
-		return []
-	var out: Array = []
-	for entry in raw:
-		if typeof(entry) != TYPE_DICTIONARY:
-			continue
-		out.append({
-			"entry_id": String(entry.get("entry_id", "")),
-			"chosen_term": int(entry.get("chosen_term", 0)),
-			"months_live": int(entry.get("months_live", 0)),
-			"status": String(entry.get("status", "active")),
-			"concluded_term": int(entry.get("concluded_term", -1)),
-			"concluded_term_month": int(entry.get("concluded_term_month", -1)),
-		})
-	return out
-
-
-## The character registers' from-dict halves, one pair because three float maps
-## and two string maps share them. Casts every entry the way campaign_sites
-## always has: JSON hands back ints for round floats and every typed register
-## deserves the type it declares.
-static func _float_map_from(raw) -> Dictionary[String, float]:
-	var out: Dictionary[String, float] = {}
-	var src: Dictionary = raw if typeof(raw) == TYPE_DICTIONARY else {}
-	for key in src.keys():
-		out[String(key)] = float(src[key])
-	return out
-
-
-static func _string_map_from(raw) -> Dictionary[String, String]:
-	var out: Dictionary[String, String] = {}
-	var src: Dictionary = raw if typeof(raw) == TYPE_DICTIONARY else {}
-	for key in src.keys():
-		out[String(key)] = String(src[key])
-	return out
-
-
-## The edge-trigger register's from-dict half: JSON hands back no booleans
-## distinction worth guarding beyond truthiness, but a typed map deserves the
-## cast the others get.
-static func _bool_map_from(raw) -> Dictionary[String, bool]:
-	var out: Dictionary[String, bool] = {}
-	var src: Dictionary = raw if typeof(raw) == TYPE_DICTIONARY else {}
-	for key in src.keys():
-		out[String(key)] = bool(src[key])
-	return out
-
-
-## The commodity register's from-dict half, and it is the ONE field here that
-## needs a helper the map casts above cannot give it: `commodity_state` is a
-## Dictionary OF Dictionaries (six good-id maps plus one float), so the aliasing
-## problem those helpers solve for a flat register is a level deeper here. Each
-## inner map is REBUILT with its values cast to float -- a JSON 1.0 in a
-## capacity figure comes back as the int 1, and `commodity_state["capacity"]
-## ["steel"]` is read as a float everywhere downstream. The outer dictionary is
-## rebuilt too, so the loaded state owns every level of it.
-##
-## THE REBUILD IS LOAD-BEARING. `to_dict()` hands back a dictionary whose VALUES
-## ARE THE LIVE FIELDS (`{"commodity_state": commodity_state, ...}` copies no
-## dictionary -- probed: every whole-dict field on this object behaves that way),
-## so a from_dict() assigning the payload straight through would make
-## `from_dict(state.to_dict())` share its register with `state`. What makes that
-## fatal HERE rather than latent is that commodities.gd mutates entries IN PLACE
-## (`ns.commodity_state["demand"] = ...` rebinds an inner key, it does not
-## reassign the field), so the two states run as one simulation. Measured before
-## the fix: the round-trip fixture advanced its register three months per loop
-## instead of one, and the flat character maps above escape that only because
-## their helpers rebuild too.
-##
-## ABSENT (`{}`) IS PASSED THROUGH AS `{}` rather than seeded: seeding is
-## commodities.gd's alone (the single-writer pin), and a from_dict that filled
-## the register would be the second seeding route that pin exists to forbid.
-static func _commodity_state_from(raw) -> Dictionary:
-	var out := {}
-	if typeof(raw) != TYPE_DICTIONARY:
-		return out
-	var src: Dictionary = raw
-	for key in src.keys():
-		var value = src[key]
-		if typeof(value) == TYPE_DICTIONARY:
-			var inner := {}
-			for good_id in (value as Dictionary).keys():
-				inner[String(good_id)] = float(value[good_id])
-			out[String(key)] = inner
-		else:
-			out[String(key)] = float(value)
-	return out
-
-
 func debt_to_gdp_pct() -> float:
-	if gdp_eur_bn <= 0.0:
-		return 0.0
-	return debt_eur_bn / gdp_eur_bn * 100.0
+	return 0.0 if gdp_eur_bn <= 0.0 else debt_eur_bn / gdp_eur_bn * 100.0
+
+
+## The running costs of every line together, for the budget's sum: 0.0 with none.
+func unit_running_total_pct_gdp() -> float:
+	return float(unit_running_pct_gdp.values().reduce(func(t: float, v: Variant) -> float: return t + float(v), 0.0))  # key order, as before
 
 
 func player_spending_pct_gdp() -> float:

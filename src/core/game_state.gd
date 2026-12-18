@@ -11,6 +11,7 @@ extends RefCounted
 ## serialisation. Fields are added by the session whose model reads them.
 
 const NationState = preload("res://src/core/nation_state.gd")
+const TaxLibrary = preload("res://src/core/tax_library.gd")
 const Economy = preload("res://src/sim/economy.gd")
 const Regions = preload("res://src/sim/regions.gd")
 const Migration = preload("res://src/sim/migration.gd")
@@ -26,6 +27,7 @@ const Cabinet = preload("res://src/sim/cabinet.gd")
 const Diplomacy = preload("res://src/sim/diplomacy.gd")
 const Orgs = preload("res://src/sim/orgs.gd")
 const Defence = preload("res://src/sim/defence.gd")
+const Energy = preload("res://src/sim/energy.gd")
 const Companies = preload("res://src/sim/companies.gd")
 const Investment = preload("res://src/sim/investment.gd")
 const Projects = preload("res://src/sim/projects.gd")
@@ -533,7 +535,8 @@ const TaxK = preload("res://src/sim/tax_constants.gd")
 ## dictionaries -- absent, the statute book loses acts that are in force);
 ## `ns.custom_taxes` (proposed tax keys' params -- base, erosion and the birth
 ## rate that anchors the erosion curve -- absent, the tax stops yielding at
-## reload while its rate survives in tax_rates_pct, a silent half-tax);
+## reload while its rate survives in tax_rates_pct, a silent half-tax; removed
+## at V5.3 e, see 43 below);
 ## `ns.poll_purchases` (paid polls -- absent, a reload un-buys the
 ## fixed-forecast read and charges the player twice for one number);
 ## `ns.assembly_bills` (private members' bills and lobbying in flight --
@@ -596,7 +599,28 @@ const TaxK = preload("res://src/sim/tax_constants.gd")
 ##     the recipe tables in commodities.gd), and `commodity_state` keeps its seven
 ##     keys. A version-40 save's register reseeds through the existing lazy-seed
 ##     path, which tests/test_commodities.gd pins.
-const SAVE_VERSION := 40
+##   * V5.1-0d -- 40 -> 41 on `NationState.embassies`, the directed register of the
+##     embassies that already exist. Seeded from a content rule at new game, and
+##     from_dict() rebuilds from the save alone, so an absent key would read as no
+##     embassy anywhere: the pre-0d model, where open_embassy is offered in every
+##     capital. eu_member/neighbours' case; the argument is at the declaration.
+##   * V5.3 majors -- 41 -> 42 ON NO FIELD, V3.3's and V4.11's argument again. The
+##     four authored nations' firms are rebuilt at real size (FRA, DEU, GBR, POL:
+##     real headcounts and shares, 17 new chiefs), and a company's size is content
+##     that from_dict() re-reads from the save alone. A version-41 save made against
+##     the old roster would load, unrefused, with firms 7 to 16 times too large
+##     (QA's reproduction: FRA_aurignac 882,824 jobs against 56,000 in a new game),
+##     so the break-up gate and the courtship would read the wrong weights. The
+##     bump is the loader saying the firms changed. No new field.
+##   * V5.3 e -- 42 -> 43 on the REMOVAL of `ns.custom_taxes` (the player-composed
+##     tax retired for the tax library, docs/design/finance-bill.md 9.4). A
+##     version-42 save can hold a player-made tax: a live rate under its key in
+##     `tax_rates_pct` and a `tax|<key>` row in a composed law's ledger. Loaded
+##     without the register, that rate has no model behind it -- revenue reads it
+##     as nothing, apply_pending() refuses any move of it, and the ledger cannot
+##     repeal it -- so a missing model reads as something wrong and the save is
+##     refused, as every superseded save is.
+const SAVE_VERSION := 43
 
 var save_version: int = SAVE_VERSION
 var player_nation_id: String = ""
@@ -715,7 +739,8 @@ var measures := {}  # directed key, e.g. "FRA>DEU" -> Dictionary of measure term
 ## wrong rather than empty.
 var orgs := {}
 
-## Each org's standing prices, org_id -> {relations_bonus, trade_bonus}. A
+## Each org's standing prices, org_id -> {relations_bonus, trade_bonus}, and
+## R10's customs_union flag (Orgs.static_effects builds the entry). A
 ## snapshot of STATIC content taken at new-game and re-derived on load
 ## (Orgs.rebuild_static), so src/sim/foreign_policy.gd and src/sim/trade.gd can
 ## price co-membership without a loader on their hot paths. NOT serialised --
@@ -759,7 +784,9 @@ var regions := {}  # nation id -> Array of Region
 ## state for the same reason the register is: economy.gd holds `state` and not the
 ## loader, and the network term needs the graph every tick. Also not serialised and
 ## re-attached on load, regions' own shape one file over; the three V2.7 absences
-## tests/test_save_load.gd pins say it in the save format's own words.
+## tests/test_save_load.gd pins say it in the save format's own words. Since V5.4e S3a
+## a world with an open line holds a new graph, the content's plus its links (`lines`,
+## src/sim/line_links.gd), re-derived from the register on load and never saved.
 var region_graph: Dictionary = {}
 
 ## Where finished projects' payoffs sit, V2.7 -- nation id -> {region id ->
@@ -831,13 +858,15 @@ var history: Array[Dictionary] = []
 
 ## What the player's last few commands actually did -- U4. Newest first, each
 ## {label, year, month, movements}, movements in Trends.movements_between()
-## shape. Appended by main.gd's _on_month_elapsed(), the one place a committed
-## decision's baseline meets the history entry it is measured against.
+## shape. Measured by the UI's month close (src/ui/effects_ledger.gd) at the step
+## src/sim/world_month.gd writes the history entry -- the one place a committed
+## decision's baseline meets the history entry it is measured against -- and
+## written by src/sim/recent_effects.gd's record(), its one writer (AGENTS.md rule 2).
 var recent_effects: Array[Dictionary] = []
 
 ## What the other nine did on their own initiative — V1.3f. Newest first, each
 ## {year, month, actor_id, target_id, action_id, action_name, reason}, appended by
-## src/sim/diplomacy.gd's _tick_agenda() and capped at FOREIGN_ACTS_KEPT.
+## src/sim/diplomacy.gd's _tick_agenda() and capped at AGENDA_ACTS_KEPT.
 ## recent_effects' shape and bound, for the same reason: a column of cards is a
 ## window on the recent past, not an archive.
 ##
@@ -850,7 +879,7 @@ var recent_effects: Array[Dictionary] = []
 ## > tests/test_foreign_policy.gd asserts no reader in src/sim/ rather than
 ## > trusting this comment.
 ## The cap is foreign_policy_constants.AGENDA_ACTS_KEPT, held by the writer rather
-## than here -- the shape main.gd's RECENT_EFFECTS_KEPT already has for
+## than here -- the shape recent_effects_constants.KEPT, read by its writer, already has for
 ## recent_effects, and the reason src/core/ cannot hold it is that game_state.gd
 ## preloads diplomacy.gd, so the dependency only runs one way.
 var foreign_acts: Array[Dictionary] = []
@@ -873,6 +902,16 @@ var foreign_acts: Array[Dictionary] = []
 ## the SCHEDULE that produces acts (`unrest_cooldown_months`) is on NationState and IS
 ## copied. `foreign_acts`' split exactly.
 var unrest_acts: Array[Dictionary] = []
+
+## V5.3 e PR B (docs/design/finance-bill.md section 13, call 5 (a)): the world price over
+## the last twelve months, {good_id: [EUR per unit, oldest first]}. ONE copy here, not one
+## per nation, because every nation's `commodity_state` holds the same vector. Written
+## by src/sim/goods_read.gd at WorldMonth's Commodities step and read only by screens:
+## nothing in the sim reads it back. A new game starts empty and the reader says how many
+## months it holds. EARNS NO SAVE_VERSION BUMP (absent reads as nothing held yet, the
+## truth about an older save) and is not carried by duplicate_state(): a projection has
+## no past (tests/test_state_copy.gd's NOT_COPIED).
+var commodity_price_history := {}
 
 ## Problems found while building the state. Surfaced the same way the loader's
 ## are — loudly, naming the nation and the field.
@@ -925,7 +964,7 @@ static func new_game(loader, player_id: String, scenario_id: String = ""):
 		var party_list: Array = loader.parties.get(id, [])
 		var company_list: Array = loader.companies.get(id, [])
 		var applied = scenario if id == player_id else null
-		gs.nations[id] = _build_nation(loader.nations[id], id == player_id, party_list, company_list, Orgs.parliament(loader), loader.political_systems, gs.errors, applied, org_base_positions.get(id, {}))
+		gs.nations[id] = _build_nation(loader.nations[id], id == player_id, party_list, company_list, Orgs.parliament(loader), loader.political_systems, gs.errors, applied, org_base_positions.get(id, {}), loader.taxes)
 		# V4.3, and here rather than inside _build_nation() for the Programme
 		# comment's exact reason one level up: the build function takes the
 		# nation's own content and a people register is a second file. Seeds
@@ -933,7 +972,7 @@ static func new_game(loader, player_id: String, scenario_id: String = ""):
 		# and nothing reads them, so month one has weight to move and a game
 		# with no player decision in it moves nothing.
 		if id == player_id:
-			Characters.init_nation(gs.nations[id], loader.people.get(id, []))
+			Characters.init_nation(gs.nations[id], loader)
 
 	# AFTER the build loop rather than inside _build_nation(), and the placement is the
 	# argument: that function takes the nation's own content and nothing else, where a
@@ -994,7 +1033,7 @@ static func new_game(loader, player_id: String, scenario_id: String = ""):
 ## where that value first enters live state. Everything downstream (discipline,
 ## the coalition, the cabinet, dissolution) then reads the overridden figures
 ## and needs no scenario awareness of its own. See docs/scenario-model.md.
-static func _build_nation(n, is_player: bool, party_list: Array, company_list: Array, parliament, political_systems: Dictionary, errors: Array[String], scenario = null, org_base_positions: Dictionary = {}):
+static func _build_nation(n, is_player: bool, party_list: Array, company_list: Array, parliament, political_systems: Dictionary, errors: Array[String], scenario = null, org_base_positions: Dictionary = {}, taxes: Dictionary = {}):
 	var ns = NationState.new()
 	ns.id = n.id
 	ns.has_budget = is_player
@@ -1052,18 +1091,9 @@ static func _build_nation(n, is_player: bool, party_list: Array, company_list: A
 	# every balance figure this project has quoted against a flat 2.0 depends on it.
 	ns.start_debt_to_gdp_pct = ns.debt_to_gdp_pct()
 
-	ns.tax_rates_pct = n.tax_rates_pct.duplicate(true)
-	ns.start_tax_rates_pct = ns.tax_rates_pct.duplicate(true)
+	TaxLibrary.attach(ns, n, taxes)
 
-	# V2.8. The measured energy baseline, captured before anything can move it -- the
-	# same start/start pair every quantity above keeps, and the reason the deviation
-	# reads exactly 0.0 at new game rather than approximately.
-	ns.start_energy_mix = n.energy_mix.duplicate(true)
-	ns.start_import_dependency_pct = n.energy_import_dependency_pct
-	ns.energy_kwh_per_capita = n.energy_kwh_per_capita
-	# V3.5. The measured emissions baseline, captured with the other starts.
-	ns.start_co2e_per_capita_t = n.co2e_per_capita_t
-	ns.co2e_per_capita_t = n.co2e_per_capita_t
+	Energy.init_nation(ns, n)
 	# V1.6d. From a model constant rather than from the nation file, and that is a
 	# deliberate refusal rather than a shortcut: nothing on tools/import_data.py's
 	# licence-clean loop measures how progressive a bracket structure is, and ten
@@ -1080,7 +1110,7 @@ static func _build_nation(n, is_player: bool, party_list: Array, company_list: A
 	ns.other_spending_pct_gdp = n.other_spending_pct_gdp
 
 	# Calibrate the residual so starting revenue equals the authored real figure.
-	var modelled := Budget.modelled_revenue_total(ns.tax_rates_pct, ns.start_tax_rates_pct)
+	var modelled := Budget.modelled_revenue_total(ns.tax_rates_pct, ns.start_tax_rates_pct, ns.tax_library)
 	ns.other_revenue_pct_gdp = n.tax_revenue_pct_gdp - modelled
 	if ns.other_revenue_pct_gdp < 0.0:
 		errors.append(
@@ -1171,7 +1201,7 @@ static func _build_nation(n, is_player: bool, party_list: Array, company_list: A
 	Discipline.init_nation(ns, party_list)
 	# After Elections, which seeds seats_by_party and incumbent_party_id — the
 	# two things a formation search reads.
-	Government.init_nation(ns, n, party_list)
+	Government.init_nation(ns, n, party_list, scenario != null and not scenario.seat_share.is_empty())
 
 	# V1.1e, and it must come after Elections for a reason of its own rather than
 	# Government's: a second chamber is a TILTED TRANSFORM of the lower one, so
@@ -1379,6 +1409,7 @@ func to_dict() -> Dictionary:
 		"recent_effects": recent_effects,
 		"foreign_acts": foreign_acts,
 		"unrest_acts": unrest_acts,
+		"commodity_price_history": commodity_price_history,
 	}
 
 
@@ -1432,9 +1463,8 @@ static func from_dict(d: Dictionary):
 	# could not impose a measure -- which is why V1.3c earns no SAVE_VERSION bump.
 	# The same test scenario_id passed and eu_member/neighbours failed. See the
 	# SAVE_VERSION comment at the top of this file and docs/coercion-model.md.
-	var meas: Dictionary = d.get("measures", {})
-	for directed_key in meas.keys():
-		var entry: Dictionary = meas[directed_key]
+	for directed_key in (d.get("measures", {}) as Dictionary).keys():
+		var entry: Dictionary = d["measures"][directed_key]
 		gs.measures[directed_key] = {
 			"action_id": entry.get("action_id", ""),
 			"action_name": entry.get("action_name", ""),
@@ -1444,6 +1474,11 @@ static func from_dict(d: Dictionary):
 			"since_month": int(entry.get("since_month", 0)),
 			"retaliated": bool(entry.get("retaliated", false)),
 		}
+		# An org's collective measure carries its adopting org (orgs.gd's
+		# _apply_external_measure), the one key a membership flip reads to lift
+		# exactly those measures. Absent on a player's own measure, which is what
+		# "" reads as -- no bump.
+		if entry.has("org"): gs.measures[directed_key]["org"] = String(entry["org"])
 
 	# V1.3g's two registers, re-inted field by field the same way. `pacts` absent
 	# reads as {} and that is CORRECT for every version-12 save -- those games could
@@ -1553,35 +1588,27 @@ static func from_dict(d: Dictionary):
 			"months_total": int(fight.get("months_total", 0)),
 		})
 
-	var hist: Array = d.get("history", [])
-	var typed_hist: Array[Dictionary] = []
-	for entry in hist:
-		typed_hist.append(entry as Dictionary)
-	gs.history = typed_hist
+	gs.history.assign(d.get("history", []))
 
-	var effects: Array = d.get("recent_effects", [])
-	var typed_effects: Array[Dictionary] = []
-	for entry in effects:
-		typed_effects.append(entry as Dictionary)
-	gs.recent_effects = typed_effects
+	# A decision's figure with no "before" reading moves by NAN -- Trends' "no
+	# data", which the Overview filters with is_nan(). JSON cannot hold NAN: the
+	# save writes null, so the load reads null back as NAN, or the Overview's
+	# first redraw met a Nil -- the V5.0 play gate's crash on loading a save.
+	for entry in d.get("recent_effects", []):
+		for m in (entry as Dictionary).get("movements", []):
+			for key in ["change", "severity"]:
+				m[key] = NAN if m.get(key) == null else float(m[key])
+		gs.recent_effects.append(entry as Dictionary)
 
 	# Absent, this reads as an empty list, which is CORRECT rather than silently
 	# wrong -- a version-11 save's nine could not act. It is `measures`' case at
 	# V1.3c, and it is not what earned SAVE_VERSION 12; diplo_months_to_act is.
-	var acts: Array = d.get("foreign_acts", [])
-	var typed_acts: Array[Dictionary] = []
-	for entry in acts:
-		typed_acts.append(entry as Dictionary)
-	gs.foreign_acts = typed_acts
+	gs.foreign_acts.assign(d.get("foreign_acts", []))
 
 	# Absent, this reads as an empty list, which is CORRECT rather than silently wrong --
 	# a version-17 save's unions could not act. `foreign_acts`' case directly above, and
 	# like it this is not what earned SAVE_VERSION 18; unrest_pct and the cooldown are.
-	var strikes: Array = d.get("unrest_acts", [])
-	var typed_strikes: Array[Dictionary] = []
-	for entry in strikes:
-		typed_strikes.append(entry as Dictionary)
-	gs.unrest_acts = typed_strikes
+	gs.unrest_acts.assign(d.get("unrest_acts", []))
 
 	# Absent, this reads as "nothing booked" -- correct for every version-13 save,
 	# because those games had no diary to book into. `measures`' case at V1.3c,
@@ -1589,11 +1616,7 @@ static func from_dict(d: Dictionary):
 	# here: save_manager.gd carries clock.day at the payload's top level and
 	# main.gd re-mirrors it, so a second copy in this dict would be two records of
 	# one fact. tests/test_save_load.gd asserts both halves.
-	var appts: Array = d.get("appointments", [])
-	var typed_appts: Array[Dictionary] = []
-	for entry in appts:
-		typed_appts.append(entry as Dictionary)
-	gs.appointments = typed_appts
+	gs.appointments.assign(d.get("appointments", []))
 
 	# Absent, every pair reads as never having met, which is true of every
 	# version-27 save -- those games could not gate a verb on a meeting. Re-floated
@@ -1604,4 +1627,6 @@ static func from_dict(d: Dictionary):
 	for pair_key in met.keys():
 		gs.met_months[pair_key] = int(met[pair_key])
 
+	# Deep, because to_dict() hands out the live ring (the commodity register's aliasing pin).
+	gs.commodity_price_history = (d.get("commodity_price_history", {}) as Dictionary).duplicate(true)
 	return gs
