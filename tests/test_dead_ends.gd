@@ -19,6 +19,8 @@ extends SceneTree
 
 const Num = preload("res://src/ui/num.gd")
 const LawVerdict = preload("res://src/ui/law_verdict.gd")
+const ProposalNote = preload("res://src/ui/proposal_note.gd")
+const ResultTone = preload("res://src/ui/result_tone.gd")
 const StripReadings = preload("res://src/ui/strip_readings.gd")
 const GlossaryLive = preload("res://src/ui/glossary_live.gd")
 const SocietyK = preload("res://src/sim/society_constants.gd")
@@ -39,6 +41,7 @@ func _process(_delta: float) -> bool:
 	if _frame < 3:
 		return false
 	_check_called_off_is_not_put_to_the_country()
+	_check_lapsed_referendum_is_not_a_refusal()
 	_check_programme_caption()
 	_check_no_dash_value()
 	_check_executive_wording()
@@ -66,6 +69,42 @@ func _check_called_off_is_not_put_to_the_country() -> void:
 	if LawVerdict.word(result, ns) != "PUT TO THE COUNTRY":
 		_fail("a vote still in flight reads its predecessor's outcome: '%s'" % LawVerdict.word(result, ns))
 	ns.referendum_pending = {}
+	ns.last_referendum_result = {}
+
+
+## The tier review's B5: a referendum on a law the constitution no longer allows lapses
+## (passed=false, lapsed=true, nothing charged). It is not the country's refusal: no
+## "REFUSED", no BAD tone, no sting, and the inbox card says the law lapses.
+func _check_lapsed_referendum_is_not_a_refusal() -> void:
+	var ns = _main._state.player()
+	var law := "single_term_reform"
+	var result := {"law_id": law, "passed": true, "referendum_called": true}
+	ns.last_referendum_result = {"law_id": law, "passed": false, "withdrawn": false, "lapsed": true}
+	var word: String = LawVerdict.word(result, ns)
+	if not word.contains("LAPSED") or word.contains("REFUSED"):
+		_fail("a lapsed referendum reads '%s'" % word)
+	if LawVerdict.tone(result, ns) != "":
+		_fail("a lapsed referendum wears the tone '%s'" % LawVerdict.tone(result, ns))
+	var inbox = _main._hud.inbox
+	var before: int = inbox.notes().size()
+	var known: Array = inbox.notes().map(func(n): return String(n["id"]))
+	ProposalNote.card_referendum(_main, law)
+	var notes: Array = inbox.notes()
+	if notes.size() != before + 1:
+		_fail("a lapsed referendum made %d cards, not one" % (notes.size() - before))
+	else:
+		var card: Dictionary = {}
+		for note in notes:
+			if String(note["id"]) not in known:
+				card = note
+		if String(card.get("body", "")).contains("Refused") or not String(card.get("body", "")).contains("lapses"):
+			_fail("a lapsed referendum's card reads '%s'" % card.get("body", ""))
+		if String(card.get("tag", "")) != "":
+			_fail("a lapsed referendum's card wears the tag '%s'" % card["tag"])
+	# Absent `lapsed` reads as before: a refusal.
+	ns.last_referendum_result = {"law_id": law, "passed": false, "withdrawn": false}
+	if not LawVerdict.word(result, ns).contains("REFUSED") or LawVerdict.tone(result, ns) != ResultTone.BAD:
+		_fail("a refused referendum no longer reads as refused")
 	ns.last_referendum_result = {}
 
 

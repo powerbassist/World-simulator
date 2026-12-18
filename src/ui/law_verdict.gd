@@ -29,6 +29,8 @@ static func word(result: Dictionary, ns) -> String:
 		if ns != null and Referendum.pending_law_id(ns) != String(result.get("law_id", "")) and String(answer.get("law_id", "")) == String(result.get("law_id", "")):
 			if bool(answer.get("withdrawn", false)):
 				verdict = Strings.t("PUT TO THE COUNTRY, THEN CALLED OFF")
+			elif bool(answer.get("lapsed", false)):
+				verdict = Strings.t("PUT TO THE COUNTRY, THEN LAPSED")
 			elif bool(answer.get("passed", false)):
 				verdict = Strings.t("CARRIED BY THE COUNTRY")
 			else:
@@ -73,8 +75,8 @@ static func tone(result: Dictionary, ns) -> String:
 		tone_key = ResultTone.RISKY
 		var answer: Dictionary = ns.last_referendum_result if ns != null else {}
 		if ns != null and Referendum.pending_law_id(ns) != String(result.get("law_id", "")) and String(answer.get("law_id", "")) == String(result.get("law_id", "")):
-			if bool(answer.get("withdrawn", false)):
-				tone_key = ""
+			if bool(answer.get("withdrawn", false)) or bool(answer.get("lapsed", false)):
+				tone_key = ""  # nothing was charged either way: a lapse is not a refusal (B5)
 			else:
 				tone_key = ResultTone.GOOD if bool(answer.get("passed", false)) else ResultTone.BAD
 	elif result.get("held_by_upper", false):
