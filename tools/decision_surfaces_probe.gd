@@ -522,14 +522,18 @@ func _month_stop(state, ns, now: int, row: Dictionary, report: Dictionary,
 				and decides.has(MonthStop.key_event(event_id)) \
 				and int(record.get("year", 0)) * 12 + int(record.get("month", 0)) == now:
 			gone.append(MonthStop.key_event(event_id))
-	# A swung division that closed with the player's vote still out lapsed too (pick's key).
+	# A swung division that closed with the player's vote still out lapsed too (pick's key). A
+	# division is kept while it is pending, voted or not (key -> vote still out), so a vote cast is
+	# an answer, not a lapse. shortcut: a vote cast in the month a division closes is not seen,
+	# no probe regime votes on one; upgrade when one does.
 	var open := {}
 	for org_id in ns.orgs:
 		var vote: Dictionary = Orgs.pending(state, String(org_id))
-		if bool(vote.get("player_swings", false)) and String(vote.get("player_vote", Orgs.VOTE_ABSTAIN)) == Orgs.VOTE_ABSTAIN:
-			open["council:%s|%d" % [org_id, int(vote.get("opened_year", 0)) * 12 + int(vote.get("opened_month", 0))]] = true
+		if bool(vote.get("player_swings", false)):
+			open["council:%s|%d" % [org_id, int(vote.get("opened_year", 0)) * 12 + int(vote.get("opened_month", 0))]] = \
+				String(vote.get("player_vote", Orgs.VOTE_ABSTAIN)) == Orgs.VOTE_ABSTAIN
 	for key in track["councils"]:
-		if not open.has(key):
+		if not open.has(key) and bool(track["councils"][key]):
 			gone.append(key)
 	track["councils"] = open
 	row["lapses"] = gone
