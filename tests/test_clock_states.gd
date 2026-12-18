@@ -44,7 +44,8 @@ const TABLE := {
 	"replayed_speed_key": ["RUN", "STOP", "DECISION", "INTERRUPT", "PROGRAMME", "PROGRAMME", "SCENE>STOP", "-", "-"],
 	# the game's events
 	"arrival": ["DECISION", "DECISION", "DECISION", "INTERRUPT", "DECISION", "DECISION", "SCENE>DECISION", "MODAL>DECISION", "MODAL>DECISION"],
-	"quiet_arrival": ["RUN", "STOP", "DECISION", "INTERRUPT", "PROGRAMME", "PROGRAMME", "SCENE>STOP", "MODAL>RUN", "MODAL>STOP"],
+	# A new turn means the clock ran: the event that held DECISION is passed, and a quiet arrival does not hold again (month_stop.gd release_passed).
+	"quiet_arrival": ["RUN", "STOP", "STOP", "INTERRUPT", "PROGRAMME", "PROGRAMME", "SCENE>STOP", "MODAL>RUN", "MODAL>STOP"],
 	"lapse_guard": ["DECISION", "DECISION", "DECISION", "INTERRUPT", "DECISION", "DECISION", "SCENE>DECISION", "MODAL>DECISION", "MODAL>DECISION"],
 	"month_stop": ["DECISION", "DECISION", "DECISION", "INTERRUPT", "DECISION", "DECISION", "SCENE>DECISION", "MODAL>DECISION", "MODAL>DECISION"],
 	"interrupt": ["INTERRUPT", "INTERRUPT", "INTERRUPT", "INTERRUPT", "INTERRUPT", "INTERRUPT", "SCENE>INTERRUPT", "MODAL>INTERRUPT", "MODAL>INTERRUPT"],

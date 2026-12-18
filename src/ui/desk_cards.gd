@@ -43,6 +43,7 @@ static func card_events(main, year: int, month: int, desk_before: Dictionary, be
 	if ns == null:
 		return
 	# Before this turn's own holds, which name their cause.
+	MonthStop.release_passed(main)
 	MonthStop.new_turn(ns, Events._absolute_month(year, month), main._month_stopped)
 
 	# What LEFT the desk this month: ids that were on it before the tick and are
