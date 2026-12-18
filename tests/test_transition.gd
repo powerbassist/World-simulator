@@ -13,6 +13,7 @@ const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
 const Government = preload("res://src/sim/government.gd")
+const Referendum = preload("res://src/sim/referendum.gd")
 
 const GAME_START_YEAR := 2026
 const GAME_START_MONTH := 1
@@ -273,9 +274,25 @@ func _check_held_amendment_lapses_after_a_transition() -> void:
 	if bool(ns.last_law_result.get("passed", true)):
 		_fail("the lapsed release is recorded as passed")
 
-	Legislature._settle_referendum(state, ns, _loader, {"law_id": reform.id, "passed": true})
+	# The same amendment before the country when the month resolves it, through the
+	# month's own path. The tier review's B5: the vote was priced (the passed bonus on
+	# every bloc) and read passed, for a law that never applied. It lapses: no price,
+	# passed=false lapsed=true on both registers.
+	ns.last_law_result = {}
+	ns.offset_by_source.erase("referendum")
+	Referendum.announce(ns, reform.id, {"economic": 0.0, "social": 0.0})
+	ns.referendum_pending["months_left"] = 1
+	Legislature.tick_month(state, _loader)
 	if ns.dissolution_rule != dissolution_after_transition:
 		_fail("a referendum settling a monarchy amendment under %s wrote dissolution_rule '%s'" % [ns.system_id, ns.dissolution_rule])
+	var vote: Dictionary = ns.last_referendum_result
+	if Referendum.is_pending(ns) or String(vote.get("law_id", "")) != reform.id or bool(vote.get("passed", true)) or not bool(vote.get("lapsed", false)):
+		_fail("a referendum on a law the constitution no longer allows did not lapse: %s" % [vote])
+	if ns.offset_by_source.has("referendum"):
+		_fail("a lapsed referendum was priced: %s" % [ns.offset_by_source["referendum"]])
+	if bool(ns.last_law_result.get("passed", true)) or not bool(ns.last_law_result.get("lapsed", false)) \
+			or String(ns.last_law_result.get("law_id", "")) != reform.id:
+		_fail("a lapsed referendum is not recorded as the held lapse is: %s" % [ns.last_law_result])
 
 
 func _fail(message: String) -> void:

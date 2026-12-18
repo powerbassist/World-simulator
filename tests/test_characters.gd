@@ -25,6 +25,7 @@ const NationState = preload("res://src/core/nation_state.gd")
 const Person = preload("res://src/core/person.gd")
 const CharacterK_Act = preload("res://src/sim/character_act_constants.gd")
 const CK_Act = CharacterK_Act
+const WantTerms = preload("res://src/sim/want_terms.gd")
 
 var _failures: Array[String] = []
 var _loader
@@ -48,6 +49,7 @@ func _init() -> void:
 	_check_an_act_records_what_it_wrote()
 	_check_fourteen_years_of_acts_leave_the_clamp()
 	_check_want_served_is_stance_aware()
+	_check_a_party_leader_reads_the_party_that_names_them()
 
 	if _failures.is_empty():
 		print("test_characters: all checks passed")
@@ -478,6 +480,52 @@ func _check_want_served_is_stance_aware() -> void:
 		"status": "active", "concluded_term": -1, "concluded_term_month": -1})
 	if not Characters.want_served(ns, person, sponsor, meters, {}) or Characters.want_served(ns, person, oppose, meters, {}):
 		_fail("with the entry alive, a sponsor read denied or an opposer read served")
+
+
+## The tier review's D1: a party leader carries no party_id (the party names them), so their
+## party read "" and a portfolio emptied by a Dismiss read "" == "" as their want served, while
+## their own party holding it never did. Every authored leader with a portfolio want, read
+## both ways; then the defection: a sitting leader stays, one a challenge ousted may walk.
+func _check_a_party_leader_reads_the_party_that_names_them() -> void:
+	var meters := {"grievance": 0.0, "press_freedom": 0.0, "judicial_independence": 0.0}
+	var found := 0
+	for nation_id in ["FRA", "DEU", "GBR", "POL"]:
+		var state = GameState.new_game(_loader, nation_id)
+		var ns = state.player()
+		var leaders := WantTerms.authored_leaders(_loader, nation_id)
+		for party_id in leaders:
+			var person = _loader.person_by_id.get(String(leaders[party_id]))
+			if person == null or String(person.party_id) != "":
+				continue
+			for want in person.wants:
+				var object := String(want["object"])
+				if not object.begins_with("office:portfolio:"):
+					continue
+				found += 1
+				var key := object.substr("office:portfolio:".length())
+				ns.cabinet[key] = ""
+				if Characters.want_satisfied(ns, person, want, meters, leaders):
+					_fail("%s: a vacant %s read as the leader's want served" % [person.id, key])
+				ns.cabinet[key] = party_id
+				if not Characters.want_satisfied(ns, person, want, meters, leaders):
+					_fail("%s: their own party %s holding %s read as not served" % [person.id, party_id, key])
+	if found == 0:
+		_fail("no authored party leader carries a portfolio want: the check read nothing")
+	var state = GameState.new_game(_loader, "FRA")
+	var ns = state.player()
+	var leaders := WantTerms.authored_leaders(_loader, "FRA")
+	var vasseur = _loader.person_by_id["FRA_vasseur"]
+	var led := ""
+	for party_id in leaders:
+		if String(leaders[party_id]) == "FRA_vasseur":
+			led = String(party_id)
+	ns.person_grudges["FRA_vasseur"] = 1.0
+	var acts: Array = []
+	if Characters._fire_act(state, ns, _loader, vasseur, "defect", meters, acts, leaders):
+		_fail("a sitting party leader walked out of the party that names them")
+	ns.party_leader_override[led] = "FRA_someone_else"
+	if not Characters._fire_act(state, ns, _loader, vasseur, "defect", meters, acts, leaders):
+		_fail("a leader a challenge ousted reads no party to walk out of")
 
 
 ## Assignment-shaped write detection: a line that indexes the register AND

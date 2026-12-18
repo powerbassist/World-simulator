@@ -53,6 +53,7 @@ const WantTerms = preload("res://src/sim/want_terms.gd")
 
 ## Why Grant and the counter wait while the money is on the table.
 const MONEY_FIRST := "the money on the table is not answered yet"
+const FIRM_GONE := "The plant is no longer waiting for an answer."
 
 
 ## The booked day has come: Levers' session, which this scene hands back on every call, with the
@@ -228,13 +229,20 @@ static func bargain(state, ns, loader, session: Dictionary, approach: String, ar
 		return {"ok": false, "error": "not an approach", "success": false, "spent": {}, "effects": {}}
 	if not Shadows.offer(ns, session).is_empty():
 		return {"ok": false, "error": MONEY_FIRST, "success": false, "spent": {}, "effects": {}}
+	# A plant is paid for at once, so its bargain needs the plant still waiting, as Grant does,
+	# read before the roll spends anything. A post or a word is bargained for a later date.
+	var firm_why := _deal_reason(ns, session) if String(session.get("ask", {}).get("kind", "")) == K.ASK_FIRM else ""
+	if firm_why != "":
+		return {"ok": false, "error": firm_why, "success": false, "spent": {}, "effects": {}}
 	var result := Levers.attempt(state, ns, loader, session, approach, args)
 	if not bool(result.get("success", false)):
 		return result
 	var ask: Dictionary = session["ask"]
 	var pid := String(session["person_id"])
 	if String(ask["kind"]) == K.ASK_FIRM:
-		Closures.answer(state, ns, loader, String(ask["closure_id"]), "buyer")
+		var bought := Closures.answer(state, ns, loader, String(ask["closure_id"]), "buyer")
+		if not bool(bought.get("ok", false)):
+			return result.merged({"ok": false, "success": false, "error": String(bought.get("reason", ""))}, true)
 		result["ask"] = ask
 		result["offer"] = _strike(state, ns, loader, session, AK.STATUS_SETTLED)
 		return result
@@ -283,7 +291,7 @@ static func _corrupt_row(state, ns, loader, session: Dictionary, row: Dictionary
 static func _firm_ask(state, ns, loader, object: String) -> Dictionary:
 	var closure := Closures.announced(ns, object.substr(AK.FIRM_PREFIX.length()))
 	if closure.is_empty():
-		return {"kind": K.ASK_FIRM, "object": object, "closure_id": "", "why_not": "The plant is no longer waiting for an answer."}
+		return {"kind": K.ASK_FIRM, "object": object, "closure_id": "", "why_not": FIRM_GONE}
 	var ask := {"kind": K.ASK_FIRM, "object": object, "closure_id": String(closure["id"]), "why_not": ""}
 	for answer in Closures.answers(state, ns, loader, String(closure["id"])):
 		if String(answer["id"]) == "rescue" or String(answer["id"]) == "buyer":
@@ -311,7 +319,14 @@ static func _deal_reason(ns, session: Dictionary) -> String:
 		return why
 	if String(session.get("won", "")) != "":
 		return "they have already agreed"
-	return String(session.get("ask", {}).get("why_not", ""))
+	# The ask is read once, at the audience's open: a plant cut at its due month or answered
+	# from the Industry card since is read live, or a deal would answer a plant no longer waiting.
+	var ask: Dictionary = session.get("ask", {})
+	if String(ask.get("kind", "")) == K.ASK_FIRM and String(ask.get("closure_id", "")) != "":
+		var company := String(ask["object"]).substr(AK.FIRM_PREFIX.length())
+		if String(Closures.announced(ns, company).get("id", "")) != String(ask["closure_id"]):
+			return FIRM_GONE
+	return String(ask.get("why_not", ""))
 
 
 ## What the person owes, written, and the audience's outcome stamped so a scene left open ends

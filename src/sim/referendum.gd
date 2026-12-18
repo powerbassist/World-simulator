@@ -227,7 +227,14 @@ static func announce(ns, law_id: String, position: Dictionary) -> void:
 ## shipped with neither balance harness calling Media.tick_month(), so both ran the
 ## pre-session model and their agreement about a bit-identical re-run was about nothing.
 ## A referendum reached through a call they all already make cannot repeat it.
-static func resolve_due(ns) -> Dictionary:
+##
+## `allowed` is the caller's: whether the constitution still allows the law (Legislature,
+## which reads it before the call, so this file preloads nothing from there). A vote on a
+## law it no longer allows LAPSES (the tier review's B5): passed=false, lapsed=true, and
+## no price either way, the held-bill lapse's rule -- nothing came into force, and the
+## country did not refuse the government. A result from before carries no `lapsed`: absent
+## is not lapsed (no save bump).
+static func resolve_due(ns, allowed := true) -> Dictionary:
 	if not is_pending(ns):
 		return {}
 	var left := months_left(ns) - 1
@@ -239,12 +246,15 @@ static func resolve_due(ns) -> Dictionary:
 	var share := yes_share(ns, position)
 	var result := {
 		"law_id": pending_law_id(ns),
-		"passed": share > K.REFERENDUM_MAJORITY,
+		"passed": allowed and share > K.REFERENDUM_MAJORITY,
 		"yes_share": share,
 		"withdrawn": false,
 	}
 	ns.referendum_pending = {}
-	_charge(ns, result["passed"])
+	if allowed:
+		_charge(ns, result["passed"])
+	else:
+		result["lapsed"] = true
 	ns.last_referendum_result = result
 	return result
 
