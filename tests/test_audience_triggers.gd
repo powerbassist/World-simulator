@@ -35,6 +35,7 @@ const AudienceTriggers = preload("res://src/sim/audience_triggers.gd")
 const Cabinet = preload("res://src/sim/cabinet.gd")
 const Characters = preload("res://src/sim/characters.gd")
 const WantTerms = preload("res://src/sim/want_terms.gd")
+const CharacterSeed = preload("res://src/sim/character_seed.gd")
 const Levers = preload("res://src/sim/levers.gd")
 const Phone = preload("res://src/sim/phone.gd")
 const LK = preload("res://src/sim/lever_constants.gd")
@@ -218,7 +219,9 @@ func _check_a_refused_wanter_is_invited_only_when_their_post_moves() -> void:
 		_fail("the refused want is back on the monthly hazard")
 
 
-## A person whose party already holds the portfolio they want is not invited.
+## A person whose party already holds the portfolio they want is not invited. A party
+## leader's party is the one that names them (they carry no party_id): seating "" was the
+## vacancy the tier review's D1 found read as served.
 func _check_a_served_office_want_does_not_ask() -> void:
 	var state = _game()
 	var ns = state.player()
@@ -226,7 +229,9 @@ func _check_a_served_office_want_does_not_ask() -> void:
 	if person == null:
 		_fail("FRA_vasseur (an office want for pensions) is not in the content")
 		return
-	ns.cabinet["pensions"] = String(person.party_id)
+	ns.cabinet["pensions"] = CharacterSeed.party_of(ns, person, _leaders())
+	if String(ns.cabinet["pensions"]) == "":
+		_fail("premise: FRA_vasseur reads no party")
 	ns.reshuffle_month = _now(state) - 1
 	ns.reshuffle_portfolio = "pensions"
 	if _invited(state, ns).has(person.id):

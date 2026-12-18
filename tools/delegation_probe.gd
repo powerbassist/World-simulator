@@ -32,6 +32,8 @@ const WorldMonth = preload("res://src/sim/world_month.gd")
 const Audiences = preload("res://src/sim/audiences.gd")
 const Programme = preload("res://src/sim/programme.gd")
 const Characters = preload("res://src/sim/characters.gd")
+const CharacterSeed = preload("res://src/sim/character_seed.gd")
+const WantTerms = preload("res://src/sim/want_terms.gd")
 const Cabinet = preload("res://src/sim/cabinet.gd")
 const President = preload("res://src/sim/president.gd")
 const Coercion = preload("res://src/sim/coercion.gd")
@@ -131,7 +133,7 @@ func _capture(state, ns, req: Dictionary, month: int, draw_seed: int) -> Diction
 	var pid := String(req["person_id"])
 	var person = _loader.person_by_id.get(pid)
 	var object := String(req["object"])
-	var party := Characters._party_of(ns, person) if person != null else ""
+	var party := CharacterSeed.party_of(ns, person, WantTerms.authored_leaders(_loader, ns.id)) if person != null else ""
 	var parts := object.split(":")
 	var family := parts[0]
 	if family == "office" or family == "meter":

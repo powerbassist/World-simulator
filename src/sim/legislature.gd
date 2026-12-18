@@ -141,7 +141,8 @@ static func tick_month(state, loader) -> void:
 		for law_id in expired:
 			ns.law_cooldown_months.erase(law_id)
 
-		_settle_referendum(state, ns, loader, Referendum.resolve_due(ns))
+		var voted = Bills.by_id(loader, Referendum.pending_law_id(ns))  # null for an org fight's question
+		_settle_referendum(state, ns, loader, Referendum.resolve_due(ns, voted == null or LawGate.constitution_allows(ns, voted)))
 
 		# V1.1e. The held-bill countdown, HERE and adding no new call anywhere, for
 		# the exact reason the referendum countdown above is here: this function is
@@ -164,13 +165,13 @@ static func tick_month(state, loader) -> void:
 static func _settle_referendum(state, ns, loader, verdict: Dictionary) -> void:
 	var law = Bills.by_id(loader, String(verdict.get("law_id", "")))
 	# The constitution can change while the country votes (V5.0d): a law it no
-	# longer allows lapses, the held-bill release's rule below, and a carried vote is
-	# recorded as that lapse (the tier review's B5: it returned silent, and the
-	# result read passed for a law that never applied). The keys the held lapse's
-	# record carries, so its readers say LAPSED and draw no tally. A null law is also
-	# the empty verdict of a month no vote settled.
+	# longer allows lapses, the held-bill release's rule below. Referendum.resolve_due
+	# priced nothing for it (the tier review's B5: it paid the passed bonus, and the
+	# result read passed for a law that never applied), and the lapse is recorded with
+	# the keys the held lapse's record carries, so its readers say LAPSED and draw no
+	# tally. A null law is also the empty verdict of a month no vote settled.
 	if law == null or not LawGate.constitution_allows(ns, law):
-		if law != null and bool(verdict.get("passed", false)):
+		if law != null and bool(verdict.get("lapsed", false)):
 			ns.last_law_result = {"law_id": law.id, "passed": false, "released": true, "lapsed": true, "referendum": true}
 		return
 	if bool(verdict.get("passed", false)):
