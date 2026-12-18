@@ -52,6 +52,8 @@ func _process(_delta: float) -> bool:
 	_check_a_stop_on_every_kind()
 	_check_an_older_sector_note_is_forgotten()
 	_check_a_passed_event_stops_holding()
+	_check_an_event_held_beside_a_request_is_passed()
+	_check_a_passed_event_holds_in_its_last_month()
 	_finish()
 	return true
 
@@ -406,6 +408,36 @@ func _check_a_passed_event_stops_holding() -> void:
 	_main._month_stopped[MonthStop.key_request(id)] = false  # the answer, as audience_driver lets go
 	_main._settle_decision()
 	_check(not _main._holds.holds("decision"), "answering the stop keeps the hold for an older event")
+
+
+## The event an arrival held beside a request the stop fronted is passed with it.
+func _check_an_event_held_beside_a_request_is_passed() -> void:
+	_reset()
+	var ns = _main._state.player()
+	var entry := _entry(5, _now())
+	ns.event_queue.append(entry)
+	_main._unseen_events[EVENT] = true
+	var id := _arrive_request()
+	DeskCards.month_stop(_main)
+	_check(_main._month_stopped.get(MonthStop.key_request(id), false) == true, "premise: the request is not the stop's")
+	_main._holds.by_hand()
+	entry["arrived"] = _now() - 1
+	_main._card_events(int(_main._state.year), int(_main._state.month), {EVENT: entry}, Trends.snapshot_now(_main._state))
+	_check(not _main._unseen_holds(), "an event held beside the stop's request still holds a turn later")
+
+
+## A passed event in its last month holds again: released to quiet, not forgotten.
+func _check_a_passed_event_holds_in_its_last_month() -> void:
+	_reset()
+	var ns = _main._state.player()
+	var entry := _entry(3, _now())
+	ns.event_queue.append(entry)
+	DeskCards.month_stop(_main)
+	_main._holds.by_hand()
+	entry["arrived"] = _now() - 2
+	entry["months_left"] = 1
+	_main._card_events(int(_main._state.year), int(_main._state.month), {EVENT: entry}, Trends.snapshot_now(_main._state))
+	_check(_main._holds.holds("decision") and bool(_main._unseen_events.get(EVENT, false)), "a passed event in its last month does not hold again")
 
 
 func _check(ok: bool, message: String) -> void:

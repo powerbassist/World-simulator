@@ -143,16 +143,13 @@ static func new_turn(ns, now: int, stopped: Dictionary) -> void:
 			stopped.erase(key)
 
 
-## A new turn, before new_turn: the events last month's stop held the clock for hold it no more (the clock
-## ran, so the player passed or answered them). They stay on the desk, answerable; the lapse guard holds
-## again in their last month. Left set, the next stop's answer could not let the clock go.
+## A new turn, before this turn's arrivals and the lapse guard: no event on the desk holds the clock any
+## more (it ran, so the player passed or answered them all), the one the stop fronted and the one an
+## arrival held beside it alike. They stay on the desk, answerable; the guard holds again in their last
+## month. Left set, the next stop's answer could not let the clock go.
 static func release_passed(main) -> void:
-	var prefix := key_event("")
-	for key in main._month_stopped:
-		var value = main._month_stopped[key]
-		var id := String(key).trim_prefix(prefix)
-		if value is bool and value and String(key).begins_with(prefix) and main._unseen_events.has(id):
-			main._unseen_events[id] = false
+	for id in main._unseen_events:
+		main._unseen_events[id] = false
 
 
 ## [key, card id] of the warning, ask or division the month's stop holds for (its value in main's
