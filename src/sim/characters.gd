@@ -267,10 +267,12 @@ static func _want_satisfied(ns, person, want: Dictionary, meters: Dictionary, au
 		# closest satisfaction a party-held slot can give a person, and the
 		# demand-a-portfolio feed the landing-site table names. The override
 		# register is in hand here, so the authored edge is not needed: a
-		# person whose defection moved them reads their new party either way.
+		# person whose defection moved them reads their new party either way. A party leader
+		# reads the party that names them; a vacant post or a partyless person is never served
+		# ("" == "" read a Dismiss as the wish granted).
 		var key := object.substr("office:portfolio:".length())
-		var party := _party_of(ns, person)
-		return String(ns.cabinet.get(key, "")) == party
+		var party := CharacterSeed.party_of(ns, person, authored_leaders)
+		return party != "" and String(ns.cabinet.get(key, "")) == party
 	if object.begins_with("office:party_leadership:"):
 		var pid := object.substr("office:party_leadership:".length())
 		return party_leader(ns, pid, authored_leaders) == person.id
@@ -316,7 +318,7 @@ static func _fire_act(state, ns, loader, person, act_key: String, meters: Dictio
 			# A party member with a party and a grudge past the defection
 			# threshold walks to the largest party that is not their own. The
 			# seat does NOT move -- elections' to write, the whip's to follow.
-			var from_party := _party_of(ns, person)
+			var from_party := CharacterSeed.party_of(ns, person, authored_leaders)
 			# ONCE PER REGISTER STATE: a person who has already defected reads
 			# their override as their party, and a SECOND walk needs a second
 			# grudge earned in the new party -- which the same threshold gate
@@ -325,6 +327,10 @@ static func _fire_act(state, ns, loader, person, act_key: String, meters: Dictio
 			if ns.person_party_override.has(person.id):
 				return false
 			if from_party == "" or grudge < CK.GRUDGE_DEFECT_THRESHOLD:
+				return false
+			# A sitting leader does not walk out of the party that names them (the challenge is
+			# their act); one a challenge ousted may.
+			if party_leader(ns, from_party, authored_leaders) == person.id:
 				return false
 			var to_party := _largest_other_party(loader, state.player_nation_id, from_party)
 			if to_party == "":
@@ -506,17 +512,6 @@ static func party_leader(ns, party_id: String, authored_leaders: Dictionary) -> 
 	return String(authored_leaders.get(party_id, ""))
 
 
-## A person's current party: the override the register carries, else the
-## authored edge, else "". No loader argument: the authored edge lives on the
-## person (Person.party_id) and the override on the state, so the loader was
-## dead weight in this signature -- dropped at the review rather than carried
-## for symmetry.
-static func _party_of(ns, person) -> String:
-	if ns.person_party_override.has(person.id):
-		return String(ns.person_party_override[person.id])
-	return String(person.party_id)
-
-
 ## The largest party that is not `not_this`, by SEAT SHARE -- the name is the
 ## contract, and the first ship returned the first entry in file order, which
 ## is the authored roster's order and not a size. A party list with no
@@ -539,7 +534,7 @@ static func _largest_other_party(loader, nation_id: String, not_this: String) ->
 ## not already its leader; else the party whose leadership they authored a
 ## want for.
 static func _challenge_target(ns, loader, person, authored_leaders: Dictionary) -> String:
-	var own := _party_of(ns, person)
+	var own := CharacterSeed.party_of(ns, person, authored_leaders)
 	if own != "" and party_leader(ns, own, authored_leaders) != person.id:
 		return own
 	for want in person.wants:

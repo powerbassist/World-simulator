@@ -141,9 +141,7 @@ static func tick_month(state, loader) -> void:
 		for law_id in expired:
 			ns.law_cooldown_months.erase(law_id)
 
-		var verdict := Referendum.resolve_due(ns)
-		if not verdict.is_empty():
-			_settle_referendum(state, ns, loader, verdict)
+		_settle_referendum(state, ns, loader, Referendum.resolve_due(ns))
 
 		# V1.1e. The held-bill countdown, HERE and adding no new call anywhere, for
 		# the exact reason the referendum countdown above is here: this function is
@@ -166,8 +164,14 @@ static func tick_month(state, loader) -> void:
 static func _settle_referendum(state, ns, loader, verdict: Dictionary) -> void:
 	var law = Bills.by_id(loader, String(verdict.get("law_id", "")))
 	# The constitution can change while the country votes (V5.0d): a law it no
-	# longer allows lapses, the held-bill release's rule below.
+	# longer allows lapses, the held-bill release's rule below, and a carried vote is
+	# recorded as that lapse (the tier review's B5: it returned silent, and the
+	# result read passed for a law that never applied). The keys the held lapse's
+	# record carries, so its readers say LAPSED and draw no tally. A null law is also
+	# the empty verdict of a month no vote settled.
 	if law == null or not LawGate.constitution_allows(ns, law):
+		if law != null and bool(verdict.get("passed", false)):
+			ns.last_law_result = {"law_id": law.id, "passed": false, "released": true, "lapsed": true, "referendum": true}
 		return
 	if bool(verdict.get("passed", false)):
 		apply(state, ns, law, loader)
@@ -181,8 +185,7 @@ static func _settle_referendum(state, ns, loader, verdict: Dictionary) -> void:
 ## it off beat losing it -- the free hedge referendum.gd's own header rules out.
 static func withdraw_referendum(state, ns, loader) -> Dictionary:
 	var verdict := Referendum.withdraw(ns)
-	if not verdict.is_empty():
-		_settle_referendum(state, ns, loader, verdict)
+	_settle_referendum(state, ns, loader, verdict)
 	return verdict
 
 

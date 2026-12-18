@@ -74,6 +74,7 @@ func _init() -> void:
 	_check_a_bargain_won_is_the_buyer_and_writes_no_word()
 	_check_a_promise_is_not_an_approach_on_a_firm()
 	_check_grant_is_closed_once_the_plant_is_past_answering()
+	_check_a_bargain_on_a_plant_answered_since_writes_nothing()
 
 	_check_the_region_grammar()
 	_check_the_loader_resolves_a_region()
@@ -329,6 +330,32 @@ func _check_grant_is_closed_once_the_plant_is_past_answering() -> void:
 	f["session"]["ask"] = ask
 	if bool(Deal.grant(f["state"], f["ns"], _loader, f["session"]).get("ok", false)):
 		_fail("Grant went through on a closed plant")
+
+
+## The tier review's B1: the ask is read at the audience's open, and the plant answered from
+## the Industry card since (the session's ask left as it was). A won roll used to strike the
+## chief's silence for a plant no longer waiting, the player paying nothing; the bargain is
+## refused before the roll, as Grant is, and writes nothing.
+func _check_a_bargain_on_a_plant_answered_since_writes_nothing() -> void:
+	var f := _held_chief()
+	if f.is_empty():
+		return
+	Closures.answer(f["state"], f["ns"], _loader, String(f["closure"]["id"]), "close")
+	_seed_for(f, "argue", true)
+	var attempts := int(f["session"]["attempts_left"])
+	var before := _prices(f)
+	var done: Dictionary = Deal.bargain(f["state"], f["ns"], _loader, f["session"], "argue")
+	if bool(done.get("ok", false)) or bool(done.get("success", false)):
+		_fail("a bargain went through on a plant answered since the audience opened: %s" % [done])
+	if int(f["session"]["attempts_left"]) != attempts or _prices(f) != before:
+		_fail("a refused bargain spent something: attempts %d -> %d, %s -> %s" % [
+			attempts, int(f["session"]["attempts_left"]), before, _prices(f)])
+	if President.keeps_silent(f["ns"], f["chief"]) or not President.commitments(f["ns"]).is_empty():
+		_fail("a refused bargain struck the chief's silence or a word")
+	if String(f["closure"]["answer"]) != "close":
+		_fail("a refused bargain re-answered the plant: %s" % [f["closure"]])
+	if bool(Deal.grant(f["state"], f["ns"], _loader, f["session"]).get("ok", false)):
+		_fail("Grant went through on the open session's stale ask")
 
 
 # --- The region --------------------------------------------------------------------------

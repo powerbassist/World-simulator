@@ -273,9 +273,14 @@ func _check_held_amendment_lapses_after_a_transition() -> void:
 	if bool(ns.last_law_result.get("passed", true)):
 		_fail("the lapsed release is recorded as passed")
 
+	ns.last_law_result = {}
 	Legislature._settle_referendum(state, ns, _loader, {"law_id": reform.id, "passed": true})
 	if ns.dissolution_rule != dissolution_after_transition:
 		_fail("a referendum settling a monarchy amendment under %s wrote dissolution_rule '%s'" % [ns.system_id, ns.dissolution_rule])
+	# The tier review's B5: the carried vote returned silent, so nothing said the law lapsed.
+	if bool(ns.last_law_result.get("passed", true)) or not bool(ns.last_law_result.get("lapsed", false)) \
+			or String(ns.last_law_result.get("law_id", "")) != reform.id:
+		_fail("a referendum carried on a law the constitution no longer allows is not recorded as lapsed: %s" % [ns.last_law_result])
 
 
 func _fail(message: String) -> void:

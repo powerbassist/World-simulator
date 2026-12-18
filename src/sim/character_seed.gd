@@ -39,31 +39,43 @@ static func standing(person) -> float:
 ## seats put there instead.
 static func regard(ns, loader) -> void:
 	var by_id := {}
-	var led := {}
+	var leaders := {}
 	for party in loader.parties.get(ns.id, []):
 		by_id[party.id] = party
-		if party.leader_person_id != "":
-			led[party.leader_person_id] = party.id
+		leaders[party.id] = party.leader_person_id
 	var leader := President.leader_id(ns)
-	var own = by_id.get(_party_id(loader, leader, led))
+	var own = by_id.get(_party_id(ns, loader, leader, leaders))
 	var authored_leader_sits: bool = leader == String(loader.nations[ns.id].leader_person_id)
 	for person in Staff.cast(loader, ns.id):
 		if person.id == leader:
 			continue
-		var value := _ideas(by_id.get(_party_id(loader, person.id, led)), own, ns.coalition_party_ids)
+		var value := _ideas(by_id.get(_party_id(ns, loader, person.id, leaders)), own, ns.coalition_party_ids)
 		if authored_leader_sits:
 			value += float(person.start_regard_offset)
 		if value != 0.0:
 			President.seed_rapport(ns, person.id, value)
 
 
-## A person's party at a new game: the authored edge, else the party they lead. A
-## leader carries no party_id, the party names them, and they are the opponents the
-## player meets first. No override to read: Characters.init_nation has just cleared them.
-static func _party_id(loader, person_id: String, led: Dictionary) -> String:
+static func _party_id(ns, loader, person_id: String, leaders: Dictionary) -> String:
 	var person = loader.person_by_id.get(person_id)
-	var authored := "" if person == null else String(person.party_id)
-	return authored if authored != "" else String(led.get(person_id, ""))
+	return "" if person == null else party_of(ns, person, leaders)
+
+
+## A person's party: a defection's override, else the authored edge, else the party whose
+## AUTHORED leader they are (`leaders`, party id -> person id, WantTerms.authored_leaders). A
+## leader carries no party_id, the party names them, and they are the opponents the player
+## meets first. The authored edge and not today's leadership: a leader ousted by a challenge
+## still sits in the party. The one reading for the new game's regard (no override yet:
+## Characters.init_nation has just cleared them) and the month's wants and acts.
+static func party_of(ns, person, leaders: Dictionary) -> String:
+	if ns.person_party_override.has(person.id):
+		return String(ns.person_party_override[person.id])
+	if String(person.party_id) != "":
+		return String(person.party_id)
+	for party_id in leaders:
+		if String(leaders[party_id]) == String(person.id):
+			return String(party_id)
+	return ""
 
 
 ## The first part: no party on either side has no slot to measure from; the
