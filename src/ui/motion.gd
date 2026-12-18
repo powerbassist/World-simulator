@@ -16,22 +16,44 @@ extends RefCounted
 
 const SettingsPanel = preload("res://src/ui/settings_panel.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const Strings = preload("res://src/ui/strings.gd")
 
 ## Durations, in seconds, and why each is that long. Under ~0.1 s a fade reads
 ## as a flicker; over ~0.25 s a window the player asked for feels slow to come.
 const OPEN_S := 0.16
-## A card is news, not a request: a touch longer than a window so the eye is
-## drawn to it, still well under the time it takes to read its title.
-const ARRIVE_S := 0.24
-## A figure rolling: long enough to see the direction of travel, short enough
-## to have settled before the next day tick at the fastest speed.
-const ROLL_S := 0.3
+## A card is news, not a request: longer than a window so the eye is drawn to
+## it, still well under the time it takes to read its title. V5.3-0 gate G8 (the
+## author saw no motion in thirty minutes): 0.24 s was over before the eye got
+## there; measured fade 0.21 s before, 0.36 s after.
+const ARRIVE_S := 0.4
+## A figure rolling: long enough to watch the digits travel. G8: 0.3 s landed
+## the text at 0.17 s (cubic ease-out), too fast to see; 0.7 s lands it at ~0.45 s.
+## The strip's figures move on the month, not the day, so a roll this long is
+## not cut short by the next day's refresh (and the same reading lets it land).
+const ROLL_S := 0.7
+## G8: the figure's status flash HOLDS its tone, then fades back -- 0.09 s of
+## visible tint before, a beat the eye could not catch; ~0.8 s after.
+const FLASH_HOLD_S := 0.4
+const FLASH_FADE_S := 0.5
+## G8: a result tag pops from 60 % with an overshoot (TRANS_BACK) -- it went
+## 0.98 to 1.0 before, an invisible 2 %. Small and brief: a word, not a banner.
+const POP_SCALE := 0.6
+const POP_S := 0.35
+## Long enough to cover the container sort's frame, short enough that the pop
+## is seen growing rather than fading.
+const POP_FADE_S := 0.1
+## G8: a card lands with the pulse tint and lets it go, so a new row reads as
+## new for a moment after its fade (no tint at all before).
+const LAND_S := 0.8
 ## The day pulse decays inside one day at speed 3, so consecutive pulses stay
 ## separate beats rather than a steady glow.
 const PULSE_S := 0.22
 ## The scale a window grows from. 0.97 is the smallest step that reads as
 ## "opening" at 1080p without the content visibly swimming.
 const OPEN_SCALE := 0.97
+## V5.3-0 4.5: the gap between two staggered arrivals (the briefing's priorities).
+## G8: 0.06 s read as all at once; 0.15 s reads as three beats.
+const STAGGER_S := 0.15
 ## The pulse's tint: the brass accent over the text colour, so the beat is in
 ## the game's one accent and no second colour enters.
 const PULSE_TINT := Color(1.0, 0.86, 0.42)
@@ -52,8 +74,15 @@ const LAYER_S := 0.3
 ## Germany's sixteen, after which the beats shorten instead.
 const DECLARE_S := 0.28
 const NIGHT_MAX_S := 4.5
+## G3 S2, the Diary's booking: a bookable place grows into its appointment (MORPH_S, a
+## TRANS_BACK overshoot), and the accent leaves the fresh appointment over DRAIN_S -- the two
+## beats a player must see (the gate's G8: under about 0.2 s went unseen).
+const MORPH_S := 0.28
+const DRAIN_S := 0.6
 
 const _META := &"motion_tween"
+## The text a running roll_text() is heading for (its flash included).
+const _ROLL_TO := &"motion_roll_to"
 
 ## -1 follows the setting (and is off under --headless, which draws nothing:
 ## motion there only makes label reads depend on timing, and every test reads
@@ -186,22 +215,63 @@ static func open(control: Control) -> void:
 
 ## A card arriving in a container: fade only, because the container owns its
 ## position and size.
-static func arrive(control: Control) -> void:
+## `delay_s` staggers a list (V5.3-0 4.5: the briefing's priorities, STAGGER_S apart).
+static func arrive(control: Control, delay_s := 0.0) -> void:
 	if not enabled():
 		return
 	control.modulate.a = 0.0
 	var tween := _tween(control)
 	tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	if delay_s > 0.0:
+		tween.tween_interval(delay_s)
 	tween.tween_property(control, "modulate:a", 1.0, ARRIVE_S)
+
+
+## A result tag popping in (G8): from POP_SCALE past full size and back, eased
+## with an overshoot. The pivot is read each step, because a tag that has just
+## appeared has no size until its container sorts it. That sort also resets the
+## scale to 1 before the first frame is drawn (#236 pass 1: full size, shrink,
+## pop), so the tag starts transparent and fades in over POP_FADE_S: the frame
+## the sort reset is not seen, the next step writes the pop again.
+static func pop(control: Control) -> void:
+	if not enabled():
+		return
+	control.scale = Vector2(POP_SCALE, POP_SCALE)
+	control.modulate.a = 0.0
+	var tween := _tween(control)
+	tween.set_parallel(true)
+	tween.tween_property(control, "modulate:a", 1.0, POP_FADE_S)
+	tween.tween_method(func(s: float):
+		control.pivot_offset = control.size * 0.5
+		control.scale = Vector2(s, s), POP_SCALE, 1.0, POP_S).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+
+
+## A card landing in a list (G8): arrive()'s fade, starting in the pulse tint and
+## letting it go over LAND_S (eased in, so the tint stays a moment, then clears).
+static func land(control: Control) -> void:
+	if not enabled():
+		return
+	control.modulate = Color(PULSE_TINT.r, PULSE_TINT.g, PULSE_TINT.b, 0.0)
+	var tween := _tween(control)
+	tween.set_parallel(true)
+	tween.tween_property(control, "modulate:a", 1.0, ARRIVE_S).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	for channel in ["modulate:r", "modulate:g", "modulate:b"]:
+		tween.tween_property(control, channel, 1.0, LAND_S).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 
 
 ## One beat on a label, brass to its own colour. The three colour channels
 ## only: alpha stays the caller's (the clock dims a paused date through it), so
 ## a refresh setting alpha mid-beat neither cancels the beat nor is undone by it.
 static func pulse(item: CanvasItem) -> void:
+	flash(item, PULSE_TINT)
+
+
+## One beat from `tone` back to the item's own colour (V5.3-0 4.5: a figure that
+## moved flashes in its status tone, GOOD or BAD by its good direction).
+static func flash(item: CanvasItem, tone: Color) -> void:
 	if not enabled():
 		return
-	item.modulate = Color(PULSE_TINT.r, PULSE_TINT.g, PULSE_TINT.b, item.modulate.a)
+	item.modulate = Color(tone.r, tone.g, tone.b, item.modulate.a)
 	var tween := _tween(item)
 	tween.set_parallel(true)
 	tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
@@ -214,11 +284,19 @@ static func pulse(item: CanvasItem) -> void:
 ## decimals). Anything else -- a reading that changed shape, motion off -- is
 ## set at once. The label's text is final the moment the tween finishes or is
 ## finished; mid-roll it is a real intermediate value, never a garbled one.
-static func roll_text(label: Label, text: String) -> void:
+## `tone` (alpha > 0) flashes the label once the roll lands (V5.3-0 4.5).
+static func roll_text(label: Label, text: String, tone := Color(0, 0, 0, 0)) -> void:
+	# The same reading again while its roll or flash still runs: let it land. The
+	# HUD refreshes every day, and at speed 3 a day is shorter than ROLL_S + PULSE_S,
+	# so stopping here killed every strip flash before it showed (#222 QA TAKE B).
+	if label.has_meta(_META) and String(label.get_meta(_ROLL_TO, "")) == text:
+		return
 	# A roll still running is STOPPED where it is, not finished: finishing would
 	# land it on its old target, and a new reading equal to the value now shown
 	# would then return below with that stale target on screen.
 	_stop(label)
+	# A flash stopped mid-beat would leave its tint: the colour is the label's own again.
+	label.modulate = Color(1, 1, 1, label.modulate.a)
 	var from := label.text
 	if from == text:
 		return
@@ -227,9 +305,16 @@ static func roll_text(label: Label, text: String) -> void:
 		label.text = text
 		return
 	var tween := _tween(label)
+	label.set_meta(_ROLL_TO, text)
 	tween.set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	tween.tween_method(func(t: float): label.text = interpolate_text(from, text, t), 0.0, 1.0, ROLL_S)
 	tween.tween_callback(func(): label.text = text)
+	if tone.a > 0.0:
+		tween.tween_callback(func(): label.modulate = Color(tone.r, tone.g, tone.b, label.modulate.a))
+		tween.tween_interval(FLASH_HOLD_S)
+		tween.tween_property(label, "modulate:r", 1.0, FLASH_FADE_S)
+		tween.parallel().tween_property(label, "modulate:g", 1.0, FLASH_FADE_S)
+		tween.parallel().tween_property(label, "modulate:b", 1.0, FLASH_FADE_S)
 
 
 static var _number_re: RegEx
@@ -248,6 +333,8 @@ static func _numbers() -> RegEx:
 ## True when `a` and `b` differ only in the values of their numbers, each
 ## number keeping its count of decimals.
 static func same_template(a: String, b: String) -> bool:
+	a = _canon(a)
+	b = _canon(b)
 	# A grouped figure ("1,234") would roll group by group, through values it
 	# never takes; the strip prints none, and one that appears snaps instead.
 	if _grouped(a) or _grouped(b):
@@ -266,16 +353,40 @@ static func same_template(a: String, b: String) -> bool:
 
 ## `a` with every number moved fraction `t` of the way to `b`'s, printed at
 ## its own decimals. Pure: tests/test_motion.gd pins it.
+## Which way a reading's first number moved from `a` to `b`: 1 up, -1 down, 0 for
+## no move or two readings of different shape (V5.3-0 4.5). A minus sign before
+## it turns the sense: "-3.1" to "-4.0" is down.
+static func moved(a: String, b: String) -> int:
+	if not same_template(a, b):
+		return 0
+	a = _canon(a)
+	b = _canon(b)
+	var ma := _numbers().search(a)
+	var va := ma.get_string().to_float()
+	var vb := _numbers().search(b).get_string().to_float()
+	if is_equal_approx(va, vb):
+		return 0
+	var before := a.substr(0, ma.get_start()).strip_edges()
+	var sign := -1 if before.ends_with("-") or before.ends_with("−") else 1
+	return sign if vb > va else -sign
+
+
 static func interpolate_text(a: String, b: String, t: float) -> String:
 	if not same_template(a, b):
 		return b if t >= 1.0 else a
+	# The numbers are read with a point as the decimal mark whatever the language prints
+	# ("7,40" in French) and written back with the language's own; the text between them
+	# is `a`'s, untouched (the canonical form is the same length).
+	var original := a
+	a = _canon(a)
+	b = _canon(b)
 	var ma := _numbers().search_all(a)
 	var mb := _numbers().search_all(b)
 	var out := ""
 	var cursor := 0
 	for i in ma.size():
 		var m: RegExMatch = ma[i]
-		out += a.substr(cursor, m.get_start() - cursor)
+		out += original.substr(cursor, m.get_start() - cursor)
 		var va := m.get_string().to_float()
 		var vb := mb[i].get_string().to_float()
 		var places := _decimals(m.get_string())
@@ -285,10 +396,16 @@ static func interpolate_text(a: String, b: String, t: float) -> String:
 		var width := m.get_string().length() - (places + 1 if places > 0 else 0)
 		if m.get_string().begins_with("0") and width > 1:
 			digits = digits.pad_zeros(width)
-		out += digits
+		out += digits.replace(".", Strings.decimal())
 		cursor = m.get_end()
-	out += a.substr(cursor)
+	out += original.substr(cursor)
 	return out
+
+
+## `text` with the language's decimal mark written as a point, for reading its numbers.
+static func _canon(text: String) -> String:
+	var mark := Strings.decimal()
+	return text if mark == "." else text.replace(mark, ".")
 
 
 static var _grouped_re: RegEx

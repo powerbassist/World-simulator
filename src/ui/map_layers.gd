@@ -16,10 +16,13 @@ extends RefCounted
 ## is the control the player is looking at.
 
 const Trade = preload("res://src/sim/trade.gd")
+const GoodsRead = preload("res://src/sim/goods_read.gd")
 const ForeignPolicy = preload("res://src/sim/foreign_policy.gd")
 const Diplomacy = preload("res://src/sim/diplomacy.gd")
 const Coercion = preload("res://src/sim/coercion.gd")
 const Relations = preload("res://src/core/relations.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const Num = preload("res://src/ui/num.gd")
 
 const POLITICAL := "political"
 const RELATIONS := "relations"
@@ -135,49 +138,49 @@ const IMPORT_MID_SHOWN := 0.25
 const LAYERS: Array[Dictionary] = [
 	{
 		"id": POLITICAL,
-		"label": "Political",
+		"label": "Political",  # i18n: msgid
 		"alpha": 0.20,
 		"stops": [],
-		"caption": "Roster nations in their own colour; outlines as borders, read on hover.",
+		"caption": "Roster nations in their own colour; outlines as borders, read on hover.",  # i18n: msgid
 	},
 	{
 		"id": RELATIONS,
-		"label": "Relations",
+		"label": "Relations",  # i18n: msgid
 		"alpha": 0.50,
 		"stops": [
-			{"at": 45.0, "text": "45  no ties"},
-			{"at": 53.0, "text": "53  border only"},
-			{"at": 60.0, "text": "60  bloc only"},
-			{"at": 68.0, "text": "68  bloc and border"},
+			{"at": 45.0, "text": "45  no ties"},  # i18n: msgid
+			{"at": 53.0, "text": "53  border only"},  # i18n: msgid
+			{"at": 60.0, "text": "60  bloc only"},  # i18n: msgid
+			{"at": 68.0, "text": "68  bloc and border"},  # i18n: msgid
 		],
-		"caption": "Your pair score with each nation.",
+		"caption": "Your pair score with each nation.",  # i18n: msgid
 	},
 	{
 		"id": TRADE,
-		"label": "Trade",
+		"label": "Trade",  # i18n: msgid
 		"alpha": 0.50,
 		# The trade stops are DERIVED -- trade_stops(even) -- because their scale
 		# is the viewer's own partner count. map_legend.gd branches to it; keeping
 		# literals here is how the legend ended up promising "an even ninth" on a
 		# twenty-eight-partner roster.
 		"stops": [],
-		"caption": "Share of your external demand. Arcs show direction; convoys ride the roads when you zoom in.",
+		"caption": "Share of your external demand. Arcs show direction; convoys ride the roads when you zoom in.",  # i18n: msgid
 	},
 	{
 		"id": COERCION,
-		"label": "Coercion",
+		"label": "Coercion",  # i18n: msgid
 		"alpha": 0.50,
 		"stops": [
-			{"at": 0.0, "text": "—  nothing in force"},
-			{"at": 0.625, "text": "0.6  tariffs one way"},
-			{"at": 1.0, "text": "1.0  tariffs answered"},
-			{"at": 2.0, "text": "2.0  mutual embargo"},
+			{"at": 0.0, "text": "—  nothing in force"},  # i18n: msgid
+			{"at": 0.625, "text": "0.6  tariffs one way"},  # i18n: msgid
+			{"at": 1.0, "text": "1.0  tariffs answered"},  # i18n: msgid
+			{"at": 2.0, "text": "2.0  mutual embargo"},  # i18n: msgid
 		],
-		"caption": "Tariffs and sanctions on the pair, both ways.",
+		"caption": "Tariffs and sanctions on the pair, both ways.",  # i18n: msgid
 	},
 	{
 		"id": PRODUCTION,
-		"label": "Production",
+		"label": "Production",  # i18n: msgid
 		"alpha": 0.50,
 		# Signed at zero, because a nation with no output at all reads 0.0 and its
 		# cheap fill is the ramp's own low end -- unlike the pair layers, an entry
@@ -191,24 +194,23 @@ const LAYERS: Array[Dictionary] = [
 		# it the same way, so a literal left here would be shadowed on every live
 		# path and drift from the rows actually drawn.
 		"stops": [],
-		"caption": "Share of the world's commodity value added, this month.",
+		"caption": "Share of the world's commodity value added, this month.",  # i18n: msgid
 	},
 	{
 		"id": IMPORT_DEPENDENCY,
-		"label": "Import dep.",
+		"label": "Import dep.",  # i18n: msgid
 		"alpha": 0.50,
 		"stops": [
-			# Plain text and NOT format strings: only the third stop runs through a
-			# format operator, so a doubled percent here is never collapsed and the
-			# legend printed the literal "%%. (The first draft had both doubled --
-			# the shape of a format literal carried over to two stops that are not
-			# one. The test now reads the RENDERED stop text, not just the swatch
-			# colour, so this class cannot ship silently again.)
-			{"at": 0.0, "text": "0%  self-sufficient"},
-			{"at": 0.25, "text": "25%  a quarter bought in"},
-			{"at": IMPORT_MAX_SHOWN, "text": "%d%%  dependent" % roundi(100.0 * IMPORT_MAX_SHOWN)},
+			# Plain text and NOT format strings, all three: a doubled percent here is
+			# never collapsed (the first draft printed a literal "%%"), and a stop
+			# formatted inside the const is looked up by its formatted text, which no
+			# table holds (V5.1b3). So the top stop names IMPORT_MAX_SHOWN's 60 % as a
+			# literal; tests/test_commodities_panel.gd fails a retune that leaves it.
+			{"at": 0.0, "text": "0%  self-sufficient"},  # i18n: msgid
+			{"at": 0.25, "text": "25%  a quarter bought in"},  # i18n: msgid
+			{"at": IMPORT_MAX_SHOWN, "text": "60%  dependent"},  # i18n: msgid
 		],
-		"caption": "Share of what a nation wants that it buys from abroad.",
+		"caption": "Share of what a nation wants that it buys from abroad.",  # i18n: msgid
 	},
 ]
 
@@ -218,9 +220,15 @@ const LAYERS: Array[Dictionary] = [
 ## than the GOOD/BAD red-to-green the theme already owns, because those two are
 ## the game's semantic pair for a *delta* and this is a level, and because
 ## red-green is the one diverging ramp a colour-blind player cannot read.
-const REL_COLD := Color(0.851, 0.267, 0.298)
-const REL_NEUTRAL := Color(0.847, 0.827, 0.729)
-const REL_WARM := Color(0.196, 0.722, 0.678)
+##
+## V5.1-d2 ("no map layer reads by colour alone"): it diverges in HUE but rises in
+## LIGHTNESS, dark red through a mid neutral to pale teal. The first ramp went red,
+## PALE neutral, teal -- both ends darker than the middle, so "53 border only" and
+## "68 bloc and border" were one lightness apart from a hue; a player who cannot
+## tell the hues apart now still reads warmer as lighter (tests/test_map_layers.gd).
+const REL_COLD := Color(0.55, 0.12, 0.16)
+const REL_NEUTRAL := Color(0.62, 0.60, 0.54)
+const REL_WARM := Color(0.55, 0.92, 0.85)
 
 ## Trade: sequential along the brass axis, dark to pale gold. Quantity, so one
 ## hue rather than two directions -- the same reasoning ui_theme.gd's ProgressBar
@@ -242,7 +250,9 @@ const TRADE_HIGH := Color(0.976, 0.898, 0.639)
 ## wrong -- which on this layer is exactly what the colour means.
 const COERCE_NONE := Color(0.129, 0.196, 0.310)
 const COERCE_MID := Color(0.706, 0.325, 0.180)
-const COERCE_HIGH := Color(0.918, 0.243, 0.208)
+## Lifted toward coral at V5.1-d2: the first hot red sat barely above the ember in
+## lightness (1.24:1), so "mutual embargo" read from "tariffs answered" by hue alone.
+const COERCE_HIGH := Color(0.96, 0.42, 0.36)
 
 ## Production: sequential, and deliberately the TEAL axis the relations ramp's warm
 ## end already uses, because it answers the inverse question about the same kind of
@@ -270,9 +280,14 @@ const PROD_HIGH := Color(0.694, 0.949, 0.925)
 ## the theme's SLATE toward brass rather than from NO_VALUE's navy, so the two
 ## "empty" ends of the two commodity ramps are distinct colours as well as distinct
 ## from the no-data colour.
+##
+## V5.1-d2: the middle was brass gold, LIGHTER than the red above it, so the top of
+## the ramp darkened as dependency rose -- "dependent" read as less than "a quarter
+## bought in" to anyone reading lightness. The middle is a darker ember now and the
+## top is the coercion ramp's own coral, so both read as rising.
 const DEP_LOW := Color(0.231, 0.243, 0.337)
-const DEP_MID := Color(0.788, 0.635, 0.153)
-const DEP_HIGH := Color(0.918, 0.243, 0.208)
+const DEP_MID := Color(0.66, 0.40, 0.09)
+const DEP_HIGH := COERCE_HIGH
 
 ## Ten land tones for the political layer, cycled by hash so neighbours rarely
 ## collide. Moved here from map_view.gd at U5c with its argument intact.
@@ -322,15 +337,20 @@ static func alpha(layer_id: String) -> float:
 
 
 static func label(layer_id: String) -> String:
-	return String(layer(layer_id)["label"])
+	return Strings.t(String(layer(layer_id)["label"]))  # i18n: row-ok a marked msgid, translated here
 
 
 static func caption(layer_id: String) -> String:
-	return String(layer(layer_id)["caption"])
+	return Strings.t(String(layer(layer_id)["caption"]))
 
 
+## A layer's legend stops in the current language: every stop source -- these, and the
+## derived trade and production stops -- hands the legend finished text.
 static func stops(layer_id: String) -> Array:
-	return layer(layer_id)["stops"]
+	var out: Array = []
+	for stop in layer(layer_id)["stops"]:
+		out.append({"at": stop["at"], "text": Strings.t(String(stop["text"]))})
+	return out
 
 
 ## True when this nation is the one doing the viewing. THE VIEWER'S VALUE IS
@@ -339,7 +359,7 @@ static func stops(layer_id: String) -> Array:
 ## IMPORT_DEPENDENCY the two commodity layers are the first on this map where the
 ## viewer's own nation carries a real value -- it is one of the world's producers
 ## and buyers like any other, so swatch()/value()/value_text() fall through to the
-## ramp for it (pinned in tests/test_commodities_panel.gd). Its own function rather
+## ramp for it (pinned in tests/test_commodities_panel.gd, the layer's pins). Its own function rather
 ## than an `==` at the seven call sites in this file because map_view.gd draws it
 ## differently as well as filling it differently.
 static func is_viewer(viewer_id: String, nation_id: String) -> bool:
@@ -438,6 +458,16 @@ static func fills(layer_id: String, state, viewer_id: String, nation_ids: Array)
 	return out
 
 
+## The layers read as a PAIR with the viewer (a nation has no pair with itself, so the
+## viewer's own fill is NO_VALUE there). One list, so swatch(), value_text() and the
+## legend's "(you)" row cannot disagree.
+const PAIR_LAYERS := [RELATIONS, TRADE, COERCION]
+
+
+static func is_pair_layer(layer_id: String) -> bool:
+	return layer_id in PAIR_LAYERS
+
+
 ## The same colour at full opacity -- what a legend swatch and a test compare.
 ## Split from color_for() so a stop's swatch is provably the colour the map draws
 ## rather than a second table someone has to keep in step.
@@ -447,7 +477,7 @@ static func swatch(layer_id: String, state, viewer_id: String, nation_id: String
 	# NO_VALUE is the answer for the viewer's own nation on the PAIR layers only --
 	# a nation has no pair with itself. On the two commodity layers "you" is a real
 	# reading and falls through to the ramp.
-	if is_viewer(viewer_id, nation_id) and layer_id in [RELATIONS, TRADE, COERCION]:
+	if is_viewer(viewer_id, nation_id) and is_pair_layer(layer_id):
 		return NO_VALUE
 	var v := value(layer_id, state, viewer_id, nation_id)
 	if is_nan(v):
@@ -474,9 +504,11 @@ static func production_even_share(state) -> float:
 ## promise a scale the colours do not use -- trade_stops()'s rule, one layer over.
 static func production_stops(even: float) -> Array:
 	return [
-		{"at": 0.0, "text": "0.0  nothing made"},
-		{"at": even, "text": "%.3f  an even share" % even},
-		{"at": PRODUCTION_MAX_SHOWN, "text": "%.2f  industrial core" % PRODUCTION_MAX_SHOWN},
+		# Shares as percents, the unit of the hover readout and of trade_stops(): the layer's
+		# caption is a tooltip now, so the stops are what names the unit.
+		{"at": 0.0, "text": Strings.t("0%  nothing made")},
+		{"at": even, "text": Strings.t("%s%%  an even share") % Num.f(100.0 * even, 1)},
+		{"at": PRODUCTION_MAX_SHOWN, "text": Strings.t("%s%%  industrial core") % Num.f(100.0 * PRODUCTION_MAX_SHOWN, 0)},
 	]
 
 
@@ -499,9 +531,9 @@ static func ramp_trade(v: float, even: float) -> Color:
 ## a scale the colours do not use.
 static func trade_stops(even: float) -> Array:
 	return [
-		{"at": even / 3.0, "text": "%d%%  marginal" % roundi(100.0 * even / 3.0)},
-		{"at": even, "text": "%d%%  an even share" % roundi(100.0 * even)},
-		{"at": 3.0 * even, "text": "%d%%  dominant" % roundi(300.0 * even)},
+		{"at": even / 3.0, "text": Strings.t("%d%%  marginal") % roundi(100.0 * even / 3.0)},
+		{"at": even, "text": Strings.t("%d%%  an even share") % roundi(100.0 * even)},
+		{"at": 3.0 * even, "text": Strings.t("%d%%  dominant") % roundi(300.0 * even)},
 	]
 
 
@@ -567,7 +599,7 @@ static func value(layer_id: String, state, viewer_id: String, nation_id: String)
 	# per-layer now. Production and import dependency are properties of a nation
 	# and not of a pair: "you" is a real reading on both, which is also why
 	# swatch() does not send them to NO_VALUE.
-	if is_viewer(viewer_id, nation_id) and layer_id in [RELATIONS, TRADE, COERCION]:
+	if is_viewer(viewer_id, nation_id) and is_pair_layer(layer_id):
 		return NAN
 	match layer_id:
 		RELATIONS:
@@ -605,31 +637,11 @@ static func production_share(state, nation_id: String) -> float:
 	return float(_value_added(state.nations[nation_id])) / world
 
 
-## The value of what a nation buys from abroad over the value of everything it
-## wants, both at the live price. VALUE rather than a unit count, and that is a
-## measurement's call: a tonne of ore and a tonne of semiconductors are not
-## comparable quantities, and an unweighted count of units would report a nation
-## that imports only cheap ore perfectly as dependent as one that imports only
-## aircraft. The live price is what makes the two commensurable.
-##
-## Defined on what the nation BOUGHT (the positive half of `trade`) rather than on
-## what it wants and did not make, so the figure answers the question the layer's
-## name asks: what actually crossed a border to get here. `maxf(0.0, ...)` because
-## `trade` is signed -- a negative entry is a sale and belongs on the export side
-## of the panel, not in a dependency reading.
+## The value of what a nation buys from abroad over the value of everything it wants,
+## at the live price: the sim's read (src/sim/goods_read.gd, V5.3 e PR B), which the
+## goods screen shares.
 static func import_dependency(state, nation_id: String) -> float:
-	var cs: Dictionary = state.nations[nation_id].commodity_state
-	if cs.is_empty():
-		return 0.0
-	var want := 0.0
-	var bought := 0.0
-	for good_id in (cs["demand"] as Dictionary).keys():
-		var price := float(cs["price"].get(String(good_id), 0.0))
-		want += float(cs["demand"][good_id]) * price
-		bought += maxf(0.0, float(cs["trade"].get(String(good_id), 0.0))) * price
-	if want <= 0.0:
-		return 0.0
-	return clampf(bought / want, 0.0, 1.0)
+	return GoodsRead.import_dependency(state, nation_id)
 
 
 static func _value_added(ns) -> float:
@@ -645,8 +657,8 @@ static func _value_added(ns) -> float:
 ## the viewer alone and claiming DEU's side would need a second number this
 ## layer does not show.
 static func value_text(layer_id: String, state, viewer_id: String, nation_id: String) -> String:
-	if is_viewer(viewer_id, nation_id) and layer_id in [RELATIONS, TRADE, COERCION]:
-		return "%s — you" % nation_id
+	if is_viewer(viewer_id, nation_id) and is_pair_layer(layer_id):
+		return Strings.t("%s — you") % nation_id
 	var v := value(layer_id, state, viewer_id, nation_id)
 	if is_nan(v):
 		return nation_id
@@ -654,21 +666,21 @@ static func value_text(layer_id: String, state, viewer_id: String, nation_id: St
 		RELATIONS:
 			return "%s–%s  %.0f / 100" % [viewer_id, nation_id, v]
 		TRADE:
-			return "%s  %.1f%% of %s's demand" % [nation_id, 100.0 * v, viewer_id]
+			return Strings.t("%s  %s%% of %s's demand") % [nation_id, Num.f(100.0 * v, 1), viewer_id]
 		PRODUCTION:
 			# "you" in the tail rather than the bare "— you" the pair layers print,
 			# because the number is real here: the planet's supply tells you your
 			# own weight exactly as well as it tells you anybody else's.
-			var mark := " (you)" if is_viewer(viewer_id, nation_id) else ""
-			return "%s  %.1f%% of world output%s" % [nation_id, 100.0 * v, mark]
+			return (Strings.t("%s  %s%% of world output (you)") if is_viewer(viewer_id, nation_id)
+				else Strings.t("%s  %s%% of world output")) % [nation_id, Num.f(100.0 * v, 1)]
 		IMPORT_DEPENDENCY:
 			# A nation at zero buys nothing, and a 0.0 that could also be a NAN
 			# should say which it is -- the layer's own flat-bottom finding.
 			if is_zero_approx(v):
-				return "%s  is self-sufficient%s" % [
-					nation_id, " (you)" if is_viewer(viewer_id, nation_id) else ""]
-			return "%s  %.0f%% of its demand imported%s" % [
-				nation_id, 100.0 * v, " (you)" if is_viewer(viewer_id, nation_id) else ""]
+				return (Strings.t("%s  is self-sufficient (you)") if is_viewer(viewer_id, nation_id)
+					else Strings.t("%s  is self-sufficient")) % nation_id
+			return (Strings.t("%s  %.0f%% of its demand imported (you)") if is_viewer(viewer_id, nation_id)
+				else Strings.t("%s  %.0f%% of its demand imported")) % [nation_id, 100.0 * v]
 		COERCION:
 			# The one readout on this map that names BOTH sides of a pair, and it
 			# may: the colour is a sum, so direction has to be recoverable
@@ -677,8 +689,8 @@ static func value_text(layer_id: String, state, viewer_id: String, nation_id: St
 			# U5c's rule is about what a readout may CLAIM, and it claims nothing
 			# here that the player is not party to.
 			if is_zero_approx(v):
-				return "%s  nothing in force" % nation_id
-			return "%s  you %s, them %s" % [
+				return Strings.t("%s  nothing in force") % nation_id
+			return Strings.t("%s  you %s, them %s") % [
 				nation_id,
 				_measure_text(state, viewer_id, nation_id),
 				_measure_text(state, nation_id, viewer_id),
@@ -693,7 +705,7 @@ static func _measure_text(state, from_id: String, to_id: String) -> String:
 	var terms = state.measures.get(Relations.directed_key(from_id, to_id))
 	if terms == null:
 		return "—"
-	return "%s %.2f" % [String(terms.get("kind", "")), float(terms.get("severity", 0.0))]
+	return "%s %s" % [String(terms.get("kind", "")), Num.f(float(terms.get("severity", 0.0)), 2)]
 
 
 ## Clamped, so a value outside the shown domain saturates at the end of the ramp

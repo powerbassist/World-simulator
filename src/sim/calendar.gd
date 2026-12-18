@@ -102,33 +102,46 @@ static func make_entry(
 ## --- booking ---------------------------------------------------------------
 
 static func can_book(state, entry: Dictionary) -> bool:
-	return refusal_reason(state, entry).is_empty()
+	return refusal(state, entry).is_empty()
 
 
-## The can_book()/refusal_reason() pair dissolution.gd established, so a panel
-## never re-derives the rule it is greying a button for.
+## Today's day of the month. The month can advance before the day does (main.gd moves the
+## month at the close and the day on the next tick), so a stale day past this month's end
+## reads as its last day -- the date the player is actually on. The one copy (#431 R13).
+static func today(state) -> int:
+	return mini(int(state.day), days_in_month(int(state.year), int(state.month)))
+
+
+## The refusal's code alone, "" when the day books.
 static func refusal_reason(state, entry: Dictionary) -> String:
-	if not K.KINDS.has(String(entry.get("kind", ""))):
-		return "not a bookable kind of act"
+	return String(refusal(state, entry).get("code", ""))
 
-	var now := ordinal(state.year, state.month, int(state.day))
+
+## Why `entry` cannot be booked, {} when it can: {"code": K.REFUSE_*}, with "date" or "months"
+## where the sentence needs one. Data, never words (src/ui/booking_words.gd words it), and the
+## one rule, so a panel never re-derives what it is greying a button for.
+static func refusal(state, entry: Dictionary) -> Dictionary:
+	if not K.KINDS.has(String(entry.get("kind", ""))):
+		return {"code": K.REFUSE_KIND}
+
+	var now := ordinal(state.year, state.month, today(state))
 	var when := entry_ordinal(entry)
 	if when < now:
-		return "that date has passed"
+		return {"code": K.REFUSE_PASSED}
 
 	var horizon := _add_months(state.year, state.month, K.BOOKING_HORIZON_MONTHS)
 	if when > ordinal(int(horizon["year"]), int(horizon["month"]), 31):
-		return "further ahead than %d months" % K.BOOKING_HORIZON_MONTHS
+		return {"code": K.REFUSE_HORIZON, "months": K.BOOKING_HORIZON_MONTHS}
 
 	var key := verb_key(entry)
 	for e in state.appointments:
 		if String(e.get("status", "")) != K.STATUS_BOOKED:
 			continue
 		if verb_key(e) == key:
-			return "already booked for %s" % _date_text(e)
+			return {"code": K.REFUSE_BOOKED, "date": _date_of(e)}
 
 	if state.appointments.size() >= K.MAX_APPOINTMENTS:
-		return "the diary is full"
+		return {"code": K.REFUSE_FULL}
 
 	# V2.4a. The block checks need real day numbers on BOTH sides. A state with
 	# no date on it (new_game() leaves year/month at 0 -- the clock owns the
@@ -144,18 +157,33 @@ static func refusal_reason(state, entry: Dictionary) -> String:
 		# actually choose. Day numbers rather than raw ordinals, because
 		# subtracting from an ordinal is a decimal lie the day it crosses a
 		# month boundary.
-		var now_dn := _to_day_number(state.year, state.month, int(state.day))
+		var now_dn := _to_day_number(state.year, state.month, today(state))
 		var meet_dn := _to_day_number(
 			int(entry.get("year", 0)), int(entry.get("month", 0)), int(entry.get("day", 1))
 		)
 		if meet_dn - int(entry.get("travel_days", 0)) < now_dn:
-			return "the journey would have to leave in the past"
+			return {"code": K.REFUSE_DEPARTURE}
 
 		# One thing at a time. The refusal IS the scarcity: U6a cut the day
 		# budget because a ceiling priced against legality binds in every
 		# month, and an overlap is not priced against legality -- two blocks
 		# cannot share a day for the same reason two presidents cannot share a
 		# train. This, not a constant, is what makes the day a resource.
+		# The host's side of a verb (diplomacy_cooldowns.gd): Diplomacy refuses an
+		# act whose target received it within its host interval, so the diary
+		# refuses it here and names the first day it would carry. A plain-field
+		# read -- this file still preloads nothing. The register is counted down in
+		# the month tick, which runs before that month's first day resolves, so a
+		# host with N months left is free from the 1st of the month N on.
+		if String(entry.get("kind", "")) == K.KIND_DIPLOMATIC:
+			var host = state.nations.get(String(entry.get("target_id", "")))
+			var left: int = int(host.diplo_hosted_months.get(String(entry.get("action_id", "")), 0)) if host != null else 0
+			if left > 0:
+				var free := _add_months(state.year, state.month, left)
+				var first := {"year": int(free["year"]), "month": int(free["month"]), "day": 1}
+				if when < entry_ordinal(first):
+					return {"code": K.REFUSE_HOST, "date": first}
+
 		var start_dn := meet_dn - int(entry.get("travel_days", 0))
 		var end_dn := meet_dn + int(entry.get("travel_days", 0))
 		for e in state.appointments:
@@ -166,20 +194,27 @@ static func refusal_reason(state, entry: Dictionary) -> String:
 			)
 			var other_travel := int(e.get("travel_days", 0))
 			if start_dn <= other_meet + other_travel and other_meet - other_travel <= end_dn:
-				return "those days are already taken -- %s" % _date_text(e)
+				return {"code": K.REFUSE_TAKEN, "date": _date_of(e)}
 
-	return ""
+	return {}
 
 
 ## The player command, the Budget.commit() / Legislature.propose() shape.
 ## Returns {"ok": bool, "error": String} rather than pushing an error, because
-## the panel prints the reason and the headless tests assert on it.
+## the panel prints the reason and the headless tests assert on it. A refusal's
+## "error" is the code; "refusal" is refusal()'s data, for the UI to word.
 static func book(state, entry: Dictionary) -> Dictionary:
-	var reason := refusal_reason(state, entry)
-	if not reason.is_empty():
-		return {"ok": false, "error": reason}
+	var why := refusal(state, entry)
+	if not why.is_empty():
+		return {"ok": false, "error": why["code"], "refusal": why}
 	state.appointments.append(entry.duplicate(true))
 	return {"ok": true, "error": ""}
+
+
+## What the diary lets be taken back: a booking still ahead. Not an audience, booked from its
+## request, nor an address, given when booked: taking its row back would refund the day alone.
+static func can_cancel(entry: Dictionary) -> bool:
+	return String(entry.get("status", "")) == K.STATUS_BOOKED and not [K.KIND_AUDIENCE, K.KIND_ADDRESS].has(String(entry.get("kind", "")))
 
 
 ## Cancelling is free and leaves no trace. A cancelled booking is REMOVED rather
@@ -214,11 +249,22 @@ static func due(state, year: int, month: int, day: int) -> Array:
 ## The orchestrator reports back what the verb did. Kept separate from due() so
 ## that firing and recording are two steps -- a system that marked an entry done
 ## before the command ran would lose the act on any failure inside it.
-static func resolve(state, key: String, ok: bool) -> void:
+## V5.2 b+ R2: `tabled` holds a booked law that was tabled on its day, neither done
+## nor refused, until its division settles it (settle_tabled below).
+static func resolve(state, key: String, ok: bool, tabled := false) -> void:
 	for e in state.appointments:
 		if String(e.get("status", "")) == K.STATUS_BOOKED and verb_key(e) == key:
-			e["status"] = K.STATUS_DONE if ok else K.STATUS_REFUSED
+			e["status"] = K.STATUS_TABLED if tabled else (K.STATUS_DONE if ok else K.STATUS_REFUSED)
 			return
+
+
+## The division reports back: the tabled booking of `law_id`, done if it carried.
+## Called by WorldMonth's Division step, the orchestrator, as resolve() is by the
+## diary's driver.
+static func settle_tabled(state, law_id: String, ok: bool) -> void:
+	for e in state.appointments:
+		if String(e.get("status", "")) == K.STATUS_TABLED and String(e.get("law_id", "")) == law_id:
+			e["status"] = K.STATUS_DONE if ok else K.STATUS_REFUSED
 
 
 ## Prunes resolved entries older than the window the strip can reach. The
@@ -237,6 +283,11 @@ static func tick_month(state) -> void:
 		elif entry_ordinal(e) >= floor_ord:
 			kept.append(e)
 	state.appointments = kept
+
+
+## A date's day number, for a span counted in days (a poll's weeks).
+static func day_number(year: int, month: int, day: int) -> int:
+	return _to_day_number(year, month, day)
 
 
 ## --- reading ---------------------------------------------------------------
@@ -279,14 +330,14 @@ static func departure(entry: Dictionary) -> Dictionary:
 	var dn := _to_day_number(
 		int(entry.get("year", 0)), int(entry.get("month", 0)), int(entry.get("day", 1))
 	) - int(entry.get("travel_days", 0))
-	return _from_day_number(dn)
+	return from_day_number(dn)
 
 
 static func arrival_home(entry: Dictionary) -> Dictionary:
 	var dn := _to_day_number(
 		int(entry.get("year", 0)), int(entry.get("month", 0)), int(entry.get("day", 1))
 	) + int(entry.get("travel_days", 0))
-	return _from_day_number(dn)
+	return from_day_number(dn)
 
 
 ## One row per day of one month, classifying what occupies it: {"day", "travel",
@@ -360,7 +411,7 @@ static func _first_of_next_month(year: int, month: int) -> int:
 	return _to_day_number(year, month + 1, 1)
 
 
-static func _from_day_number(n: int) -> Dictionary:
+static func from_day_number(n: int) -> Dictionary:
 	var d := Time.get_datetime_dict_from_unix_time(n * 86400)
 	return {"year": int(d["year"]), "month": int(d["month"]), "day": int(d["day"])}
 
@@ -564,7 +615,5 @@ static func _add_months(year: int, month: int, delta: int) -> Dictionary:
 	return {"year": total / 12, "month": total % 12 + 1}
 
 
-static func _date_text(entry: Dictionary) -> String:
-	return "%02d/%02d/%d" % [
-		int(entry.get("day", 1)), int(entry.get("month", 1)), int(entry.get("year", 0)),
-	]
+static func _date_of(entry: Dictionary) -> Dictionary:
+	return {"year": int(entry.get("year", 0)), "month": int(entry.get("month", 1)), "day": int(entry.get("day", 1))}

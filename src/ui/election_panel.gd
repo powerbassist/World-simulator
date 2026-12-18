@@ -13,17 +13,18 @@ const PanelKit = preload("res://src/ui/panel_kit.gd")
 const K = preload("res://src/sim/election_constants.gd")
 const OpinionK = preload("res://src/sim/opinion_constants.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
-const Sting = preload("res://src/ui/sting.gd")
+const Music = preload("res://src/ui/music.gd")
 const Sound = preload("res://src/ui/sound.gd")
 const Motion = preload("res://src/ui/motion.gd")
 const ElectionNight = preload("res://src/ui/election_night.gd")
+const ElectionVerdict = preload("res://src/ui/election_verdict.gd")
 
 signal dismissed
 
 ## What the plate is titled while the count runs: the verdict is the last
 ## thing the night shows, so the title cannot be it yet.
-const NIGHT_TITLE := "ELECTION NIGHT"
-const SKIP_LABEL := "Skip count"
+const NIGHT_TITLE := "ELECTION NIGHT"  # i18n: msgid
+const SKIP_LABEL := "Skip count"  # i18n: msgid
 ## How long after a skip the footer button ignores presses: a double click's
 ## second press lands well inside it, a deliberate second press does not.
 const SKIP_GUARD_MS := 400
@@ -34,7 +35,7 @@ const SKIP_GUARD_MS := 400
 ## vote follows the outcomes with a lag. Measured, not opinion: the V3.0
 ## probe's table (budget-spend approval 38.1 vs idle 49.4; unemployment 6.95
 ## vs 7.58; deficit halved). Copy pinned by the author at the plan gate.
-const TOLD_LINE := "The vote follows the economy with a lag. A term that ran the country better can poll worse than one that did nothing."
+const TOLD_LINE := "The vote follows the economy with a lag. A term that ran the country better can poll worse than one that did nothing."  # i18n: msgid
 
 var _state
 var _loader
@@ -51,7 +52,9 @@ var _footer: Control
 var _night
 var _cells: Array = []
 var _verdict_nodes: Array = []
-var _verdict_title := ""
+## ElectionVerdict.read() of the count: its title shows at the reveal, and whether
+## the player was defeated picks the reveal's sting (V5.3-0 (d)).
+var _verdict := {}
 var _ticker: Label
 ## Bumped by every rebuild: a count still running for a plate that was
 ## replaced steps into nothing rather than revealing (and sounding) a verdict
@@ -66,7 +69,7 @@ var _ticked := 0
 
 
 func _ready() -> void:
-	# Placement is the owner's job — see the note in budget_panel.gd. Same bug
+	# Placement is the owner's job (window_manager.gd's register()). Same bug
 	# class: a preset in _ready() lands this in the corner before it has a size.
 	# 860x600, V2.9: this is the one result screen in the game, carrying the
 	# verdict, the attribution and the seat bars -- 640 was the budget panel's
@@ -113,7 +116,32 @@ func setup(state, loader) -> void:
 ## one or two Dictionaries, each shaped by Elections.resolve(). Builds the whole
 ## panel fresh; there is no partial-refresh path because this only ever shows
 ## once per election, not every frame like the other two panels.
-func show_results(results: Array) -> void:
+## V5.1-d1b2 (G4, the play gate: "when this is election time, the time should be
+## paused, with a continue button to make suspense"; the author's answer on where:
+## "Oui, un temps avant"). Election day stops on the polls closing, BEFORE the
+## count: the plate says so and shows nothing of the result, and its Continue is
+## what starts the night. It holds the clock as the result does -- a scene, so no
+## door runs it -- and nothing is dismissed until the verdict has been shown.
+## The month end calls this; show_results() stays the count itself.
+func show_polls_closed(results: Array) -> void:
+	_clear_plate()
+	_title.text = tr("POLLS CLOSED")
+	PanelKit.line(_sections, tr("The polls have closed. The count is about to begin."), PanelKit.Tone.PLAIN)
+	_cont = Button.new()
+	_cont.text = tr("Continue")
+	_cont.pressed.connect(_begin_count.bind(results))
+	_footer.add_child(_cont)
+
+
+## The beat's Continue. The count's own button takes its place, so a double
+## click's second half lands on it: guarded as a skip is (QA on #70).
+func _begin_count(results: Array) -> void:
+	_guard_until = Time.get_ticks_msec() + SKIP_GUARD_MS
+	show_results(results)
+
+
+## A plate emptied for a new night: the last one's count, verdict and buttons gone.
+func _clear_plate() -> void:
 	_night_id += 1
 	Motion.finish(self)
 	_cells.clear()
@@ -124,63 +152,29 @@ func show_results(results: Array) -> void:
 	for child in _footer.get_children():
 		child.queue_free()
 
+
+func show_results(results: Array) -> void:
+	_clear_plate()
+
 	var ns = _state.player()
-	var national = null
-	var eu_result = null
-	var executive = null
-	for r in results:
-		if r["kind"] == "national":
-			national = r
-		elif r["kind"] == "eu_parliament":
-			eu_result = r
-		elif r["kind"] == "executive":
-			executive = r
-		elif r["kind"] == "termed_out":
-			# Read as the executive verdict for every purpose on this screen -- it
-			# ends the term exactly as a lost election does -- while staying a
-			# distinct kind everywhere else. See elections.gd.
-			executive = r
-
-	# Only an executive election can end the player's term. Where the executive
-	# is drawn from the chamber there is no separate executive result and the
-	# national one carries the verdict, exactly as before V1.1a.
-	var verdict_result = executive if executive != null else national
-	var defeated: bool = verdict_result != null and not verdict_result["incumbent_largest"] and not ns.in_government
-	# V1.6 audit, V1. A term limit ends the run whatever the vote said, so the
-	# defeat test above misses it -- the incumbent's PARTY may well have won.
-	var termed_out: bool = verdict_result != null and bool(verdict_result.get("termed_out", false))
-	if termed_out:
-		defeated = true
-
-	var snap: bool = national != null and bool(national.get("snap", false))
-
-	if executive != null:
-		_verdict_title = "TERM LIMIT" if termed_out else ("DEFEATED" if defeated else "RE-ELECTED")
-	elif national != null:
-		# A legislative election under a separately elected executive does not
-		# end the term. It decides whether the player still commands a majority.
-		if ns.has_executive:
-			if ns.is_cohabitation:
-				_verdict_title = "COHABITATION"
-			elif snap:
-				_verdict_title = "SNAP ELECTION"
-			else:
-				_verdict_title = "NEW ASSEMBLY"
-		else:
-			_verdict_title = "DEFEATED" if defeated else "RE-ELECTED"
-	else:
-		_verdict_title = "EUROPEAN PARLIAMENT ELECTION"
-	_title.text = _verdict_title
+	var read: Dictionary = ElectionVerdict.read(results, ns)
+	var national = read["national"]
+	var eu_result = read["eu_result"]
+	var executive = read["executive"]
+	var defeated: bool = read["defeated"]
+	var termed_out: bool = read["termed_out"]
+	_verdict = read
+	ElectionVerdict.show_title(_title, read)  # RF7: the title in its tone
 
 	_night = ElectionNight.new(_state, results)
-	_ticker = PanelKit.line(_sections, "", PanelKit.Tone.DIM)
+	_ticker = PanelKit.plain_line(_sections, "", PanelKit.Tone.DIM)
 
 	# A termed-out notice carries no vote, so there is no table to draw -- see
 	# elections.gd. It still gets a sentence: a plate carrying nothing but a title
 	# and a footer reads like a screen that failed to load, which is too close to
 	# the bug this branch exists to fix.
 	if termed_out:
-		PanelKit.line(_sections, "%s has served %d terms as %s, the most the constitution allows, and cannot stand again. The office passes to whoever wins the election you are not in." % [
+		PanelKit.line(_sections, tr("%s has served %d terms as %s, the most the constitution allows, and cannot stand again. The office passes to whoever wins the election you are not in.") % [
 			_loader.person_name(ns.head_of_state_person_id),
 			ns.terms_served,
 			_loader.nations[ns.id].executive_title,
@@ -198,18 +192,18 @@ func show_results(results: Array) -> void:
 	if national != null and ns.has_executive and not defeated:
 		var gov := ""
 		if ns.is_cohabitation:
-			gov = "The new Assembly is against you. %s %s leads a government you did not choose." % [
-				ns.head_of_government_title, _loader.person_name(ns.pm_person_id)
+			gov = tr("The new Assembly is against you. %s %s leads a government you did not choose.") % [
+				ns.head_of_government_title, PanelKit.person(ns.pm_person_id, _loader.person_name(ns.pm_person_id))
 			]
 		elif ns.is_minority:
-			gov = "%s %s heads a minority government: %d of %d seats." % [
-				ns.head_of_government_title, _loader.person_name(ns.pm_person_id), ns.coalition_seats, ns.assembly_seats
+			gov = tr("%s %s heads a minority government: %d of %d seats.") % [
+				ns.head_of_government_title, PanelKit.person(ns.pm_person_id, _loader.person_name(ns.pm_person_id)), ns.coalition_seats, ns.assembly_seats
 			]
 		else:
-			gov = "%s %s forms a government with %d of %d seats." % [
-				ns.head_of_government_title, _loader.person_name(ns.pm_person_id), ns.coalition_seats, ns.assembly_seats
+			gov = tr("%s %s forms a government with %d of %d seats.") % [
+				ns.head_of_government_title, PanelKit.person(ns.pm_person_id, _loader.person_name(ns.pm_person_id)), ns.coalition_seats, ns.assembly_seats
 			]
-		_verdict_nodes.append(PanelKit.line(_sections, gov, PanelKit.Tone.PLAIN))
+		_verdict_nodes.append(PanelKit.rich(_sections, gov, PanelKit.Tone.PLAIN))
 
 	# V1.6 audit, V2. The footer gets a control in BOTH branches. It used to build
 	# the button only on the winning side, and main.gd unpauses only on `dismissed`
@@ -224,9 +218,9 @@ func show_results(results: Array) -> void:
 	# and while the footer bug crushed this copy to a column the duplication
 	# was invisible -- one sentence per verdict now that both render.
 	if defeated and not termed_out:
-		_verdict_nodes.append(PanelKit.line(_sections, "You have lost your office. This term is over.", PanelKit.Tone.PLAIN))
+		_verdict_nodes.append(PanelKit.line(_sections, tr("You have lost your office. This term is over."), PanelKit.Tone.PLAIN))
 
-	_dismiss_label = "Leave office" if defeated else "Continue"
+	_dismiss_label = tr("Leave office") if defeated else tr("Continue")
 	_cont = Button.new()
 	_cont.text = _dismiss_label
 	_cont.pressed.connect(_on_footer_pressed)
@@ -246,8 +240,8 @@ func _start_night() -> void:
 		_apply_count(float(n))
 		_reveal()
 		return
-	_title.text = NIGHT_TITLE
-	_cont.text = SKIP_LABEL
+	_title.text = tr(NIGHT_TITLE)
+	_cont.text = tr(SKIP_LABEL)
 	# Hidden, not transparent: a transparent verdict kept its space, and the
 	# windowed capture showed the count under a ~200 px hole where the
 	# attribution would be. The verdict lands on top of the table instead.
@@ -282,7 +276,7 @@ func _apply_count(counted: float) -> void:
 	var w: float = _night.counted_weight(counted)
 	for cell in _cells:
 		var shares: Dictionary = _night.shares_at(int(cell["result"]), counted)
-		cell["share"].text = "%.1f%%" % (float(shares.get(cell["party"], 0.0)) * 100.0)
+		cell["share"].text = "%s%%" % PanelKit.Num.f((float(shares.get(cell["party"], 0.0)) * 100.0), 1)
 		if cell["seats"] != null:
 			cell["seats"].text = str(roundi(float(cell["final_seats"]) * w))
 		if cell["bar"] != null:
@@ -292,11 +286,11 @@ func _apply_count(counted: float) -> void:
 	if n == 0 or _cells.is_empty():
 		_ticker.visible = false
 	elif counted >= float(n):
-		_ticker.text = "All %d regions declared." % n
+		_ticker.text = tr("All %d regions declared.") % n
 	elif _night.declared(counted) == 0:
-		_ticker.text = "Polls closed. The count begins."
+		_ticker.text = tr("Polls closed. The count begins.")
 	else:
-		_ticker.text = "%d of %d regions declared -- latest, %s." % [
+		_ticker.text = tr("%d of %d regions declared -- latest, %s.") % [
 			_night.declared(counted), n, _night.latest(counted)]
 
 
@@ -304,13 +298,15 @@ func _reveal() -> void:
 	if _revealed:
 		return
 	_revealed = true
-	_title.text = _verdict_title
+	_title.text = String(_verdict.get("title", ""))
 	_cont.text = _dismiss_label
 	Motion.pulse(_title)
 	for node in _verdict_nodes:
 		node.visible = true
 		Motion.arrive(node)
-	Sting.play(self)
+	# V5.3-0 (d): a term limit is "defeated" for the run but neutral in tone, so it
+	# keeps the night's toll rather than the losing sting (#223 pass 1).
+	Music.moment(self, "election_lost" if bool(_verdict.get("defeated", false)) and not bool(_verdict.get("termed_out", false)) else "election_won")
 
 
 ## Any click on the plate ends the count at once, verdict and all. A click,
@@ -332,11 +328,11 @@ func _gui_input(event: InputEvent) -> void:
 ## SKIP_GUARD_MS of a skip, so the second half of a double click on Skip count
 ## cannot dismiss a verdict that has been on screen for a tenth of a second.
 func _on_footer_pressed() -> void:
+	if Time.get_ticks_msec() < _guard_until:
+		return
 	if not _revealed:
 		skip()
 		_guard_until = Time.get_ticks_msec() + SKIP_GUARD_MS
-		return
-	if Time.get_ticks_msec() < _guard_until:
 		return
 	hide()
 	dismissed.emit()
@@ -357,25 +353,25 @@ func _build_section(result: Dictionary, index: int, chamber_label: String, verdi
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 
-	var kind_label := "European Parliament election"
+	var kind_label := tr("European Parliament election")
 	if result["kind"] == "national":
-		kind_label = "Snap legislative election" if bool(result.get("snap", false)) else "Legislative election"
+		kind_label = tr("Snap legislative election") if bool(result.get("snap", false)) else tr("Legislative election")
 	elif result["kind"] == "executive":
-		kind_label = "Presidential election"
+		kind_label = tr("Presidential election")
 	PanelKit.line(box, "%s — %s" % [kind_label, chamber_label] if chamber_label != "" else kind_label, PanelKit.Tone.PLAIN)
 
 	if result["kind"] == "executive":
 		var winner_name := _party_name(result["largest_party_id"])
 		_verdict_nodes.append(PanelKit.line(box, (
-			"%s holds the office on %.1f%% of the vote." if result["incumbent_largest"]
-			else "%s takes the office; you polled %.1f%%."
-		) % [winner_name, float(result["incumbent_vote_share"]) * 100.0], PanelKit.Tone.PLAIN))
+			tr("%s holds the office, first in the vote with %s%%.") if result["incumbent_largest"]
+			else tr("%s takes the office; you polled %s%%.")
+		) % [winner_name, PanelKit.Num.f(float(result["incumbent_vote_share"]) * 100.0, 1)], PanelKit.Tone.PLAIN))
 
 	if result["kind"] == "national":
 		var incumbent_name := _party_name(result["incumbent_party_id"])
 		_verdict_nodes.append(PanelKit.line(box, (
-			"%s remains the largest party: %d of %d seats." if result["incumbent_largest"]
-			else "%s is no longer the largest party: %d of %d seats."
+			tr("%s remains the largest party: %d of %d seats.") if result["incumbent_largest"]
+			else tr("%s is no longer the largest party: %d of %d seats.")
 		) % [incumbent_name, result["incumbent_seats"], result["seats_total"]], PanelKit.Tone.PLAIN))
 
 	# The verdict's own section reads verdict, then why, then the numbers -- a
@@ -412,14 +408,14 @@ func _build_party_table(result: Dictionary, index: int) -> Control:
 	# allocates no seats, and a column of em dashes stacked in a ~20px gutter is
 	# how the playtest read "orphaned letters" down the side of the modal.
 	var has_seats: bool = not seats.is_empty()
-	var rows: Array = [["party", "vote share"] + (["seats"] if has_seats else [])]
+	var rows: Array = [[tr("party"), tr("vote share")] + ([tr("seats")] if has_seats else [])]
 	for party_id in ordered:
 		var name_text := _party_name(party_id)
 		if party_id == result["incumbent_party_id"]:
-			name_text += "  (incumbent)"
+			name_text = tr("%s  (incumbent)") % name_text
 		var row: Array = [
 			name_text,
-			"%.1f%%" % (float(shares.get(party_id, 0.0)) * 100.0),
+			"%s%%" % PanelKit.Num.f((float(shares.get(party_id, 0.0)) * 100.0), 1),
 		]
 		if has_seats:
 			row.append(str(seats[party_id]))
@@ -481,20 +477,18 @@ func _build_party_table(result: Dictionary, index: int) -> Control:
 func _build_attribution(result: Dictionary, is_verdict := false) -> Control:
 	var box := VBoxContainer.new()
 
-	PanelKit.line(box, "What decided it", PanelKit.Tone.PLAIN)
+	PanelKit.line(box, tr("What decided it"), PanelKit.Tone.PLAIN)
 
 	for entry in result["attribution"]:
 		var issue: String = entry["issue"]
 		var satisfaction: float = entry["satisfaction"]
-		var mood := "helped" if satisfaction > 0.05 else ("hurt" if satisfaction < -0.05 else "was neutral")
-		PanelKit.line(box, "%s — %s (salience %.0f%%)" % [
-			OpinionK.ISSUE_LABEL[issue], mood, entry["salience"] * 100.0,
-		], PanelKit.Tone.PLAIN)
+		var line := tr("%s — helped (salience %.0f%%)") if satisfaction > 0.05 else (tr("%s — hurt (salience %.0f%%)") if satisfaction < -0.05 else tr("%s — was neutral (salience %.0f%%)"))
+		PanelKit.line(box, line % [OpinionK.ISSUE_LABEL[issue], entry["salience"] * 100.0], PanelKit.Tone.PLAIN)
 
 	# Once, on the verdict's attribution only -- a sentence printed under every
 	# table on a double-election panel is wallpaper, not a message.
 	if is_verdict:
-		PanelKit.line(box, TOLD_LINE, PanelKit.Tone.DIM)
+		PanelKit.line(box, tr(TOLD_LINE), PanelKit.Tone.DIM)
 
 	return box
 

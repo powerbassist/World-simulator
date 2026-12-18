@@ -128,6 +128,70 @@ const EVENTS := [
 	},
 ]
 
+## V5.2d. The Voices ladder's levels (settings_panel.gd's row, index 0 is Off and
+## never played). The clips are normalised to -16 LUFS with -1.5 dBTP of headroom
+## (tools/voice_pipeline.py), so Loud is the clip as made and nothing goes above
+## it; Normal sits a step under the critical sting's -11 dB peak so the line reads
+## as speech beside the cues rather than over them.
+## V5.3-0 (d): the two losing stings, synthesized on the ELECTION precedent because
+## no losing sting with a clean licence exists (docs/design/v5.3-0-music-sourcing.md).
+## Both are a low, string-like tone (a fundamental under two soft harmonics) and
+## both stay under the election toll, the loudest thing the game plays.
+const STINGS := {
+	# V5.3-0 spec 4.3: the front page's headline, synthesized on the losing stings'
+	# precedent (no recorded sting yet; a manifest row still wins). About 1.5 s: a
+	# short low thud, the press coming down, then a bright rising fourth, G4 to a
+	# C5 major chord, quick to ring and quick to clear. News, not a verdict: above
+	# the UI cues, under the failed vote, the quietest of the stings.
+	"front_page": {
+		"rate": RATE, "duration_s": 1.5, "attack_s": 0.005, "env_decay": 1.6,
+		"level_db": -19.0,
+		"partials": [
+			[98.0, 0.22, 14.0, 0.0],
+			[392.0, 0.20, 7.0, 0.0], [784.0, 0.06, 10.0, 0.0],
+			[523.25, 0.22, 2.6, 0.16], [659.26, 0.12, 3.0, 0.16], [1046.5, 0.06, 4.5, 0.16],
+		],
+	},
+	# About 2 s: E3 falling a minor third to C#3, no resolution, a short dry tail.
+	# A bill lost is a setback, not a death: sober, and quieter than election night.
+	"vote_failed": {
+		"rate": RATE, "duration_s": 2.0, "attack_s": 0.03, "env_decay": 1.2,
+		"level_db": -16.0,
+		"partials": [
+			[164.81, 0.30, 4.0, 0.0], [329.63, 0.10, 6.0, 0.0], [494.44, 0.05, 8.0, 0.0],
+			[138.59, 0.32, 1.4, 0.45], [277.18, 0.10, 2.4, 0.45], [415.77, 0.05, 3.4, 0.45],
+		],
+	},
+	# About 4 s: A3, F3, E3 falling slowly, coming to rest on an open fifth (D3 and
+	# A3) over a low D2 drone that fades. Grave and final, no game-over cliche;
+	# louder and longer than the failed vote, so the two never sound alike.
+	"election_lost": {
+		"rate": RATE, "duration_s": 4.0, "attack_s": 0.05, "env_decay": 0.6,
+		"level_db": -11.0,
+		"partials": [
+			[73.42, 0.20, 0.4, 0.0],
+			[220.0, 0.26, 3.0, 0.0], [440.0, 0.06, 5.0, 0.0],
+			[174.61, 0.26, 3.0, 0.6], [349.23, 0.06, 5.0, 0.6],
+			[164.81, 0.26, 3.0, 1.2], [329.63, 0.06, 5.0, 1.2],
+			[146.83, 0.26, 0.8, 1.8], [220.0, 0.18, 0.8, 1.8],
+		],
+	},
+}
+
+## V5.3-0 (d): the Music setting's steps (Off, Quiet, Normal, Loud), far under
+## the voices: music is a floor the speech sits on.
+const MUSIC_DB := [-80.0, -30.0, -24.0, -18.0]
+## How far the music drops while a voice line plays, and how fast it moves.
+const DUCK_DB := 12.0
+const DUCK_DB_PER_S := 30.0
+## Spec 4.3's fatigue rules (music_flow.gd): a bed change crossfades over 4 s; after
+## two plays through, the bed rests a minute under the ambient bed alone.
+const MUSIC_CROSSFADE_S := 4.0
+const MUSIC_PLAYS_BEFORE_REST := 2
+const MUSIC_REST_S := 60.0
+
+const VOICE_DB := [-80.0, -12.0, -6.0, 0.0]
+
 ## Ambient beds, one per screen. 16 s loops: long enough that the swells do not
 ## read as a pattern, and every frequency sits on the 1/16 Hz grid that makes
 ## the loop seamless (D2 is 73.4375 here rather than 73.42 -- 0.02 Hz off pitch

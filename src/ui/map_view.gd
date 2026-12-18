@@ -45,10 +45,11 @@ extends Control
 ## (nation_at_screen_point, pan_by, zoom_by, center_on_lonlat,
 ## visible_lonlat_rect) rather than only reachable through _gui_input, so a
 ## headless test and the minimap can drive them directly -- the same reason
-## law_panel.gd exposes _on_propose() instead of only a button signal.
+## law_panel.gd exposes run_proposal() instead of only a button signal.
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Motion = preload("res://src/ui/motion.gd")
+const PlacementReticle = preload("res://src/ui/placement_reticle.gd")
 const MapRaster = preload("res://src/ui/map_raster.gd")
 const MapGround = preload("res://src/ui/map_ground.gd")
 const Roster = preload("res://src/core/roster.gd")
@@ -57,9 +58,10 @@ const MapLabels = preload("res://src/ui/map_labels.gd")
 const MapLayers = preload("res://src/ui/map_layers.gd")
 const MapMarkers = preload("res://src/ui/map_markers.gd")
 const MapOutlines = preload("res://src/ui/map_outlines.gd")
+const MapOutlineLod = preload("res://src/ui/map_outline_lod.gd")
 const MapCities = preload("res://src/ui/map_cities.gd")
 const MapPlants = preload("res://src/ui/map_plants.gd")
-const MapNetwork = preload("res://src/ui/map_network.gd")
+const MapNet = preload("res://src/ui/map_net.gd")
 const MapFillMesh = preload("res://src/ui/map_fill_mesh.gd")
 const MapDrawLayer = preload("res://src/ui/map_draw_layer.gd")
 const MapLineMesh = preload("res://src/ui/map_line_mesh.gd")
@@ -86,32 +88,29 @@ signal city_clicked(city_id: String)
 ## can only read to the nearest legend stop is a ramp they cannot read.
 signal nation_hovered(nation_id: String)
 
-## V2.8. The point the player picked, in lon/lat. NOT a region id: this file holds no
-## geometry lookup and must not learn one -- src/ui/main.gd resolves it through
-## Region.region_at_lonlat(), which is also what keeps _plant_at_screen_point() free
-## of region_rings and tests/test_map_plants.gd able to say so from the source.
-signal map_point_picked(lon: float, lat: float)
-
 ## A plant glyph was clicked -- V2.8. main.gd opens the Energy window on it, the
 ## project marker's route one pass over.
 signal plant_clicked(plant_id: String)
+## Screen 6: a region of the player's clicked while region_picker answers for the point.
+signal region_clicked(region_id: String)
+## lon/lat -> region id or "": set by the regions shell while the Regions tab is open.
+var region_picker := Callable()
 
-## PLACEMENT MODE IS EXCLUSIVE AND SINGLE-SHOT. Exclusive because a click meant to
-## site a station must not also open the nation panel -- one press, one thing.
-## Single-shot because an armed mode that survives its own click is a mode the player
-## has to remember to leave, and the one thing worse than a station in the wrong
-## region is a second station in it.
+## Whether a station is being placed: the reticle at the pointer, and the panels that must
+## not open over it read is_placing(). The clicks are station_layer.gd's.
 var _placing: bool = false
 
 
 func begin_placement() -> void:
 	_placing = true
+	$Reticle.show()
 	mouse_default_cursor_shape = Control.CURSOR_CROSS
 	queue_redraw()
 
 
 func end_placement() -> void:
 	_placing = false
+	$Reticle.hide()
 	mouse_default_cursor_shape = Control.CURSOR_ARROW
 	queue_redraw()
 
@@ -121,7 +120,10 @@ func is_placing() -> bool:
 
 const BASE_SCALE := 12.0  # screen pixels per degree, before zoom
 
-const MAX_ZOOM := 8.0
+## V5.4b: 32, four times the 8 the map stopped at. The road file is honest to about
+## 290 m a pixel, which is 32 (Diane's "How deep can the map zoom?"); the hillshade
+## ground is not at that depth, so it carries finer tiles (ground_pyramid.gd) to 32.
+const MAX_ZOOM := 32.0
 const DRAG_THRESHOLD := 6.0
 
 ## The furthest zoom out is no longer a constant. U2 picked 1.0 and U5a lowered it
@@ -185,6 +187,9 @@ var _pass_off: Dictionary = {}
 ## the old single pass drew them in. The three meshes are built once in setup()
 ## and never re-recorded: colour and width live in palettes the shaders read.
 var _raster_node: Node2D
+## The hillshade ground, its own layer so the flatten shader never reads the photograph
+## (a shallow sea is as bright as land there): only this node wears _ground_material.
+var _ground_node: Node2D
 var _world_node: Node2D
 var _fill_node: Node2D
 var _lines_node: Node2D
@@ -273,17 +278,17 @@ var _hovered_city := ""
 ## entered it -- the readout draws there rather than at a centroid, which for
 ## Russia or Canada can sit off-screen.
 var _hovered_outline := ""
+## V5.2 b+ (R1): the plant under the cursor, [nation id, plant id], read out like an
+## outline (MapPlants.readout_lines) at the point the cursor entered it.
+var _hovered_plant: Array = []
 var _hover_screen := Vector2.ZERO
 
-## Built once in setup() from content that never mutates -- the graph, and each
-## region's cities[0]. Not rebuilt on the monthly hook the way _cities is: a
-## city's population is live state and a road's endpoints are not.
-var _spines: Array = []
-
-## How many spines the last _draw() SUBMITTED after the cull -- not how many
-## landed visible pixels, which is the distinction map_network.gd's own doc
-## draws. Read by tests/test_map_view.gd, which asserts the cull by number.
-var _spines_drawn: int = 0
+## V5.4b. The real network (src/ui/map_net.gd): five mesh layers behind this draw and
+## the port and airport badges in it. Built once in setup().
+var _net = MapNet.new()
+var _outline = MapOutlineLod.new()
+## The raster layer's material: past zoom 8 it flattens the hillshade to plain paper.
+var _ground_material: ShaderMaterial
 
 var _dragging := false
 var _drag_moved := 0.0
@@ -456,6 +461,7 @@ func _ready() -> void:
 	# photograph has no mipmaps and falls back to plain linear, as before.
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_ensure_layers()
+	add_child(PlacementReticle.new())
 
 
 ## The projected layers, built on first need: menu.gd calls setup() BEFORE
@@ -465,6 +471,7 @@ func _ensure_layers() -> void:
 	if _raster_node != null:
 		return
 	_raster_node = _add_layer("RasterLayer", _draw_raster)
+	_ground_node = _add_layer("GroundLayer", _draw_ground)
 	_world_node = _add_layer("WorldLines", _draw_world_borders)
 	_fill_node = _add_layer("RosterFills", _draw_roster_fills)
 	_lines_node = _add_layer("RosterLines", _draw_roster_lines)
@@ -477,6 +484,10 @@ func _ensure_layers() -> void:
 	_roster_line_material = ShaderMaterial.new()
 	_roster_line_material.shader = LINE_SHADER
 	_lines_node.material = _roster_line_material
+	_ground_material = MapGround.material()
+	_ground_node.material = _ground_material
+	_net.attach(self, _lines_node)
+	_outline.attach(self, _lines_node, _roster_line_material, _net.layer_node("road"))
 
 
 ## Behind this control's own draw, in the order they are added (see _raster_node).
@@ -502,12 +513,13 @@ func _notification(what: int) -> void:
 		_zoom = clampf(_zoom, min_zoom(), MAX_ZOOM)
 		_clamp_pan()
 		queue_redraw()
-	elif what == NOTIFICATION_MOUSE_EXIT and _hovered_outline != "":
+	elif what == NOTIFICATION_MOUSE_EXIT and (_hovered_outline != "" or not _hovered_plant.is_empty()):
 		# V4.11c. The readout is a plate of text, not a brighter stroke: when the
 		# cursor leaves for a window or the HUD no further motion reaches this
 		# control, so without this it stays on screen until the cursor comes back
 		# (the V4.11 review). Godot 4 sends the exit when a window occludes the map.
 		_hovered_outline = ""
+		_hovered_plant = []
 		queue_redraw()
 
 
@@ -557,7 +569,7 @@ func setup(loader, state) -> void:
 	# walks: the rings are content, so a box and its ring cannot disagree.
 	_ring_boxes_world.clear()
 	for id in _world_polygons.keys():
-		_ring_boxes_world[id] = _ring_boxes_for(_world_polygons[id])
+		_ring_boxes_world[id] = MapOutlines.ring_boxes(_world_polygons[id])
 	_build_layers(loader, ids)
 
 	_capitals = MapGlyphs.capitals(loader)
@@ -565,11 +577,6 @@ func setup(loader, state) -> void:
 	# Built here for _refresh_markers()'s reason: a hit test can happen before the
 	# first frame is drawn, and an empty list would answer it with "nothing here".
 	refresh_cities()
-
-	# Built here rather than in _draw() for the reason the city list is: content
-	# that never mutates is built once, and a first frame that finds an empty
-	# list draws a map with no roads on it.
-	_spines = MapNetwork.spines(loader)
 
 	# Built here as well as in _draw() for the reason _fit_zoom() is hooked in
 	# _notification(): a hit test can happen before the first frame is drawn, and
@@ -697,22 +704,8 @@ func _control_center() -> Vector2:
 	return size / 2.0
 
 
-## Per-ring bounding boxes, index-aligned with the outline rings the hover test
-## walks. A negative-size Rect2 marks a ring under three points, which never drew.
+## Per-ring boxes for the outline hover test (MapOutlines.ring_boxes).
 var _ring_boxes_world: Dictionary = {}
-
-
-func _ring_boxes_for(polys: Array) -> Array:
-	var out: Array = []
-	for ring: PackedVector2Array in polys:
-		if ring.size() < 3:
-			out.append(Rect2(0, 0, -1, -1))
-			continue
-		var box := Rect2(ring[0], Vector2.ZERO)
-		for i in range(1, ring.size()):
-			box = box.expand(ring[i])
-		out.append(box)
-	return out
 
 
 ## The per-draw expansion of _lonlat_to_screen()'s affine: screen =
@@ -760,17 +753,12 @@ func nation_at_screen_point(screen_pos: Vector2) -> String:
 ## outline can be read but never clicked or selected. The per-ring boxes are
 ## built in setup() from the same arrays.
 func _outline_at_lonlat(pt: Vector2) -> String:
-	for id in _world_polygons.keys():
-		var polys: Array = _world_polygons[id]
-		var boxes: Array = _ring_boxes_world[id]
-		for r in range(polys.size()):
-			var box: Rect2 = boxes[r]
-			if box.size.x < 0.0 or not box.has_point(pt):
-				continue
-			var ring: PackedVector2Array = polys[r]
-			if ring.size() >= 3 and Geometry2D.is_point_in_polygon(pt, ring):
-				return id
-	return ""
+	return MapOutlines.at_lonlat(_world_polygons, _ring_boxes_world, pt)
+
+
+## Screen 6 (map_regions.gd): the map's own transform for an overlay drawn in lon/lat.
+func lonlat_to_screen(lon: float, lat: float) -> Vector2:
+	return _lonlat_to_screen(lon, lat)
 
 
 ## V2.6b1. The city list is NOT static, and the comment that used to sit on it said
@@ -814,22 +802,8 @@ func _refresh_markers() -> void:
 ## fixed number of pixels at every zoom, so a degree-radius target would shrink as
 ## the player zoomed out to look for it.
 func _plant_at_screen_point(screen_pos: Vector2) -> String:
-	var best: String = ""
-	var best_d: float = MapPlants.RADIUS + 3.0
-	var nation_ids: Array = _state.nations.keys()
-	nation_ids.sort()
-	for nation_id in nation_ids:
-		var ns = _state.nations[nation_id]
-		var plant_ids: Array = ns.plants.keys()
-		plant_ids.sort()
-		for plant_id in plant_ids:
-			var entry: Dictionary = ns.plants[plant_id]
-			var at := _lonlat_to_screen(float(entry.get("lon", 0.0)), float(entry.get("lat", 0.0)))
-			var d := at.distance_to(screen_pos)
-			if d <= best_d:
-				best_d = d
-				best = String(plant_id)
-	return best
+	var hit := MapPlants.hit(_state, _lonlat_to_screen, screen_pos)
+	return String(hit[1]) if not hit.is_empty() else ""
 
 
 func _project_at_screen_point(screen_pos: Vector2) -> String:
@@ -888,15 +862,14 @@ func zoom() -> float:
 	return _zoom
 
 
-func spines_drawn() -> int:
-	return _spines_drawn
+## The network's seam: the legend's switches and the tests read and write it here.
+func net() -> RefCounted:
+	return _net
 
 
-## The whole list's size, so a cull test can state its bound as a FRACTION of
-## the roster rather than as a figure that silently becomes a test of the
-## window size the day anyone changes it.
-func spine_count() -> int:
-	return _spines.size()
+func set_network_row(id: String, on: bool) -> void:
+	_net.set_row(id, on)
+	queue_redraw()
 
 
 ## Sets the zoom directly, for tests and probes. zoom_by() is the player's route
@@ -962,14 +935,6 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
-				# PLACEMENT MODE INTERCEPTS THE PRESS ITSELF, before the drag
-				# bookkeeping: a click that sites a station is not the first half
-				# of a pan, and the test drives exactly this event.
-				if _placing:
-					var pt := _screen_to_lonlat(event.position)
-					end_placement()
-					map_point_picked.emit(pt.x, pt.y)
-					return
 				_dragging = true
 				_drag_moved = 0.0
 				_last_mouse_pos = event.position
@@ -992,11 +957,16 @@ func _gui_input(event: InputEvent) -> void:
 							if city != "":
 								city_clicked.emit(city)
 							else:
-								var id := nation_at_screen_point(event.position)
-								if id != "":
+								# Screen 6: while the Regions tab is open, a region of the player's answers
+								# before its nation (region_picker is the regions shell's, "" when off).
+								var region := String(region_picker.call(_screen_to_lonlat(event.position))) if region_picker.is_valid() else ""
+								var id := nation_at_screen_point(event.position) if region == "" else ""
+								if region != "":
+									region_clicked.emit(region)
+								elif id != "":
 									nation_clicked.emit(id)
 				# CLEARED UNCONDITIONALLY, outside the click branch above --
-				# window_frame.gd's own release does the same. Nested one tab deeper
+				# U5a's window frame did the same with its drag. Nested one tab deeper
 				# until the V2.8 review, it ran only when the press had been short
 				# enough to count as a click, so a real pan left _dragging true on
 				# release and the motion branch below kept calling pan_by() with no
@@ -1018,6 +988,7 @@ func _gui_input(event: InputEvent) -> void:
 			# The readout sits at a screen point, so a pan would leave it floating
 			# over whatever slid under it; it returns on the next free move.
 			_hovered_outline = ""
+			_hovered_plant = []
 		else:
 			var id := nation_at_screen_point(event.position)
 			if id != _hovered_id:
@@ -1044,8 +1015,10 @@ func _gui_input(event: InputEvent) -> void:
 			# Redrawn on a CHANGE only, as the nation hover is: a readout that
 			# followed the cursor would re-record the whole map on every move
 			# (~73 ms at the opening fit), so it anchors where the cursor entered.
-			if outline != _hovered_outline:
+			var plant := MapPlants.hit(_state, _lonlat_to_screen, event.position)
+			if outline != _hovered_outline or plant != _hovered_plant:
 				_hovered_outline = outline
+				_hovered_plant = plant
 				_hover_screen = event.position
 				queue_redraw()
 
@@ -1073,8 +1046,6 @@ func _draw() -> void:
 	# tools/frame_probe.gd turns them off one at a time to ATTRIBUTE the map's
 	# cost by pass (map-platform-model §11). Nothing in the game sets _pass_off.
 	_project_layers()
-	if _on("spines"):
-		_draw_spines()
 	# Labels above city crosses: a brass cross over near-white text buried the
 	# name (B6), and text is what the cross points at. _refresh_markers() is a
 	# state read, not a draw, so the pins still draw last and stay on top.
@@ -1086,18 +1057,9 @@ func _draw() -> void:
 	if _on("markers"):
 		_draw_markers()
 	if _on("plants"):
-		MapPlants.draw_plants(self, _state, func(lon: float, lat: float) -> Vector2:
-			return _lonlat_to_screen(lon, lat))
+		MapPlants.draw_plants(self, _state, _lonlat_to_screen, _loader)
 	# Frontmost: a readout is text the player asked for with the cursor.
 	_draw_outline_readout()
-	if _placing:
-		# A brass reticle at the cursor. The state's own material marks what is
-		# waiting on the player -- V2.1c's rule, reused rather than joined by a
-		# second visual language for "we are waiting on you".
-		var at := get_local_mouse_position()
-		draw_arc(at, 14.0, 0.0, TAU, 32, UiTheme.ACCENT, 1.5)
-		draw_line(at - Vector2(20, 0), at + Vector2(20, 0), UiTheme.ACCENT, 1.0)
-		draw_line(at - Vector2(0, 20), at + Vector2(0, 20), UiTheme.ACCENT, 1.0)
 
 
 ## V4.10a. How much of the ground is drawn over the photograph at this zoom: 0
@@ -1136,10 +1098,11 @@ func _draw_raster(canvas: CanvasItem) -> void:
 			var top_left := _lonlat_to_screen(MapRaster.LON_MIN, MapRaster.LAT_MAX)
 			var bottom_right := _lonlat_to_screen(MapRaster.LON_MAX, MapRaster.LAT_MIN)
 			canvas.draw_texture_rect(_texture, Rect2(top_left, bottom_right - top_left), false)
-	if a > 0.0:
-		var g_tl := _lonlat_to_screen(_ground_bounds.position.x, _ground_bounds.end.y)
-		var g_br := _lonlat_to_screen(_ground_bounds.end.x, _ground_bounds.position.y)
-		canvas.draw_texture_rect(_ground, Rect2(g_tl, g_br - g_tl), false, Color(1.0, 1.0, 1.0, a))
+
+
+## The hillshade over the photograph (the finer tiles and the land-cover wash ride on it).
+func _draw_ground(canvas: CanvasItem) -> void:
+	MapGround.draw(canvas, _ground, _ground_material, _ground_bounds, _zoom, ground_alpha(), _lonlat_to_screen, visible_lonlat_rect())
 
 
 ## The content behind the layers, built once per setup(): the fill mesh, the two
@@ -1176,21 +1139,21 @@ func _build_layers(loader, ids: Array) -> void:
 	_world_line_texture = ImageTexture.create_from_image(_world_line_image)
 	_world_line_material.set_shader_parameter("palette", _world_line_texture)
 
-	# The roster, in the old draw order: per nation its regional hairlines (the
-	# one shared index past the nations), then its national stroke (its own).
+	# The roster's regional hairlines (the one shared index past the nations); the
+	# national strokes are MapOutlineLod's, drawn over all of them by zoom band.
 	var regional := ids.size()
 	var roster_rings: Array = []
 	for n in ids.size():
 		for region in loader.regions.get(ids[n], []):
 			for ring: PackedVector2Array in loader.region_features.get(region.id, []):
 				roster_rings.append([regional, ring])
-		for ring: PackedVector2Array in _polygons[ids[n]]:
-			roster_rings.append([n, ring])
 	_roster_line_mesh = MapLineMesh.build(roster_rings)
 	_roster_line_image = Image.create(ids.size() + 1, 2, false, Image.FORMAT_RGBAF)
 	_roster_line_texture = ImageTexture.create_from_image(_roster_line_image)
 	_roster_line_material.set_shader_parameter("palette", _roster_line_texture)
 
+	_outline.build(ids.map(func(id): return _polygons[id]), BASE_SCALE)
+	_net.build()
 	_line_key = []
 	_fill_node.queue_redraw()
 	_world_node.queue_redraw()
@@ -1216,11 +1179,15 @@ func _project_layers() -> void:
 	_world_node.transform = t
 	_fill_node.transform = t
 	_lines_node.transform = t
+	_net.project(t, _kx, _zoom, ground_alpha(), _on("net"))
+	_outline.project(t, _zoom, _palette_ids.find(viewer_id()), _on("roster") and _on("roster_line"))
 	_raster_node.visible = _on("raster")
+	_ground_node.visible = _on("raster")
 	_world_node.visible = _on("world")
 	_fill_node.visible = _on("roster") and _on("roster_fill")
 	_lines_node.visible = _on("roster") and _on("roster_line")
 	_raster_node.queue_redraw()
+	_ground_node.queue_redraw()
 	if _loader == null:
 		return
 	_sync_fill_palette()
@@ -1250,16 +1217,19 @@ func _draw_world_borders(canvas: CanvasItem) -> void:
 ## the city label's bare shadowed text and the windowed screenshot showed why a
 ## plate: over snow and the roster's own labels the line could not be read.
 ## Clamped inside the control so a hover near the right edge still reads.
+## V5.2 b+ (R1): a hovered plant reads out on the same plate, its lines first.
 func _draw_outline_readout() -> void:
-	if _hovered_outline == "" or _loader == null:
-		return
-	var font := get_theme_default_font()
-	if font == null:
+	var font := UiTheme.map_face()
+	if _loader == null or font == null:
 		return
 	var lines := [
 		[MapOutlines.name_of(_loader, _hovered_outline), UiTheme.SIZE_SMALL],
 		[MapOutlines.profile_of(_loader, _hovered_outline), UiTheme.SIZE_MICRO],
-	]
+	] if _hovered_outline != "" else []
+	if not _hovered_plant.is_empty():
+		lines = MapPlants.readout_lines(_state, _loader, String(_hovered_plant[0]), String(_hovered_plant[1]))
+	if lines.is_empty():
+		return
 	var width := 0.0
 	for line in lines:
 		width = maxf(width, font.get_string_size(String(line[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, int(line[1])).x)
@@ -1268,7 +1238,7 @@ func _draw_outline_readout() -> void:
 	corner.x = clampf(corner.x, 4.0, maxf(4.0, size.x - plate_size.x - 4.0))
 	corner.y = clampf(corner.y, 4.0, maxf(4.0, size.y - plate_size.y - 4.0))
 	draw_rect(Rect2(corner, plate_size), OUTLINE_READOUT_PLATE)
-	draw_line(corner, corner + Vector2(plate_size.x, 0.0), UiTheme.ACCENT, 1.0)
+	draw_line(corner, corner + Vector2(plate_size.x, 0.0), UiTheme.accent(), 1.0)
 	var at := corner + Vector2(OUTLINE_READOUT_PAD, OUTLINE_READOUT_GAP - 2.0)
 	for i in lines.size():
 		var text := String(lines[i][0])
@@ -1338,8 +1308,8 @@ func _sync_fill_palette() -> void:
 		_palette_texture.update(_palette_image)
 
 
-## The RosterLines layer: per nation its regional hairlines, then its national
-## stroke, one mesh. ALL fills sit below ALL of these (the fill layer is under
+## The RosterLines layer: every regional hairline, one mesh, with the national
+## strokes as its children (MapOutlineLod). ALL fills sit below ALL of these (the fill layer is under
 ## this one), which is the order the enclaves need: with holes dropped a host
 ## region's outer ring covers its enclave, and the roster carries one enclave of
 ## EACH direction (Berlin outpopulates its host Brandenburg, Bremen is a third of
@@ -1394,7 +1364,7 @@ func _sync_line_palettes() -> void:
 			stroke = Color(kind_colors["playable"], 1.0)
 			width = HOVER_WIDTH
 		if MapLayers.is_viewer(viewer, id):
-			stroke = UiTheme.ACCENT
+			stroke = UiTheme.accent()
 			width = HOME_WIDTH
 		_roster_line_image.set_pixel(n, 0, stroke)
 		_roster_line_image.set_pixel(n, 1, Color(width, 0, 0, 1))
@@ -1404,42 +1374,15 @@ func _sync_line_palettes() -> void:
 	_roster_line_texture.update(_roster_line_image)
 
 
-## The spine pass -- V3.4, between the roster fills and the labels. Over the land
-## it crosses and under every name and mark, which is where a road belongs on a
-## political map: it is the thing the marks sit ON.
-##
-## GATED ON CITY_MIN_ZOOM, the same number _draw_cities() uses rather than a
-## second one. A spine ends on two principal cities, so a spine drawn while
-## neither glyph is drawn is a line from nowhere to nowhere. Nothing was swept
-## for this -- the reason is structural, not a volume measurement, which is the
-## difference from the sweep that set CITY_MIN_POP.
-##
-## Culled in DEGREES against the view before anything is projected, which is
-## docs/map-platform-model.md §7's "cull first, transform second" in its own
-## words. The list is static content, so reading live lon/lat bounds carries no
-## staleness class: the spines are content, read once.
-func _draw_spines() -> void:
-	_spines_drawn = 0
-	if _zoom < CITY_MIN_ZOOM:
-		return
-	var pad := CULL_PAD_PX / (BASE_SCALE * _zoom)
-	var view := visible_lonlat_rect().grow(pad)
-	_spines_drawn = MapNetwork.draw_spines(
-		self, _spines, view,
-		func(lon: float, lat: float) -> Vector2: return _lonlat_to_screen(lon, lat),
-		size, ground_alpha()
-	)
-
-
 ## Every permanent name on the map, nation and (since V4.10b) city, drawn from
 ## one placement -- see _place_labels() for who is named and in what order.
 func _draw_labels() -> void:
 	if not _labels_enabled:
 		return
-	var font := get_theme_default_font()
+	var font := UiTheme.map_face()
 	if font == null:
 		return
-	var font_size := UiTheme.SIZE_MICRO
+	var font_size := UiTheme.SIZE_MAP
 	var ascent := font.get_ascent(font_size)
 	for p in _place_labels():
 		var at: Vector2 = (p["rect"] as Rect2).position + Vector2(0.0, ascent)
@@ -1490,10 +1433,10 @@ func _measure_text(font: Font, font_size: int, text: String) -> Vector2:
 func _place_labels(max_tier := -1) -> Array:
 	_last_placed = []
 	_label_onscreen = {1: 0, 2: 0, 3: 0}
-	var font := get_theme_default_font()
+	var font := UiTheme.map_face()
 	if font == null:
 		return _last_placed
-	var font_size := UiTheme.SIZE_MICRO
+	var font_size := UiTheme.SIZE_MAP
 	var view := Rect2(Vector2.ZERO, size)
 	var measure := func(text: String) -> Vector2: return _measure_text(font, font_size, text)
 	var candidates: Array = []
@@ -1544,7 +1487,7 @@ func _place_labels(max_tier := -1) -> Array:
 			if city_id == _hovered_city:
 				continue
 			candidates.append({
-				"id": "city:%s" % city_id, "text": String(city["name"]), "at": at,
+				"id": "city:%s" % city_id, "text": String(city["name"]), "at": at,  # i18n: row-ok a city's name, a proper noun
 				"gap": glyph.size.x * 0.5 + MapLabels.PAD_PX,
 				"rank": [tier, -float(city["population"]), city_id],
 			})
@@ -1563,7 +1506,7 @@ func _place_labels(max_tier := -1) -> Array:
 func _hover_label_rect() -> Rect2:
 	if _hovered_city == "" or _zoom < CITY_MIN_ZOOM:
 		return Rect2()
-	var font := get_theme_default_font()
+	var font := UiTheme.map_face()
 	if font == null:
 		return Rect2()
 	# The hovered city's record, found once per hover rather than by walking all
@@ -1607,7 +1550,7 @@ func _hover_label_rect() -> Rect2:
 func _draw_cities() -> void:
 	if _zoom < CITY_MIN_ZOOM:
 		return
-	var font := get_theme_default_font()
+	var font := UiTheme.map_face()
 	for city in _cities:
 		var lonlat: Vector2 = city["lonlat"]
 		var at := _lonlat_to_screen(lonlat.x, lonlat.y)
@@ -1675,7 +1618,7 @@ func _draw_cities() -> void:
 ## crowd is their NAMES -- which is why the text is drawn on hover alone rather
 ## than under LABEL_MIN_ZOOM's rule.
 func _draw_markers() -> void:
-	var font := get_theme_default_font()
+	var font := UiTheme.map_face()
 	for marker in _markers:
 		var lonlat: Vector2 = marker["lonlat"]
 		var at := _lonlat_to_screen(lonlat.x, lonlat.y)

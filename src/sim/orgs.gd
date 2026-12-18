@@ -45,6 +45,7 @@ const RK = preload("res://src/core/relations.gd")
 ## not here. Nothing preloads orgs.gd except budget.gd.
 const FP = preload("res://src/sim/foreign_policy.gd")
 const CK = preload("res://src/sim/coercion_constants.gd")
+const Coercion = preload("res://src/sim/coercion.gd")
 const Referendum = preload("res://src/sim/referendum.gd")
 ## V4.5a. A leaf: council.gd preloads nothing of this file's.
 const Council = preload("res://src/sim/council.gd")
@@ -87,10 +88,7 @@ static func init_state(state, loader) -> void:
 				"aid": [],
 				"debts": [],
 			}
-		state.org_effects[org.id] = {
-			"relations_bonus": org.relations_bonus,
-			"trade_bonus": org.trade_bonus,
-		}
+		state.org_effects[org.id] = static_effects(org)
 
 	for ns in state.nations.values():
 		ns.orgs = []
@@ -120,20 +118,20 @@ static func init_state(state, loader) -> void:
 
 
 ## The load path's OTHER half, and the fight machine's save-safety net. A fight
-## in its referendum phase advances by reading `ns.last_referendum_result`,
-## which is deliberately NOT serialised -- `last_project_result`'s case, a
-## display record of something that has already happened. So a game saved in
-## the one-month window after a vote resolved but before this machine consumed
-## it reloads with the pending register empty and the answer gone. The honest
-## resolution is the failed vote's: end the fight with membership unchanged.
-## The domestic price was charged at the resolve, before the save; no outcome
-## is invented; the player is not stranded -- the review's critical finding
+## in its referendum phase advances by reading `ns.last_referendum_result`.
+## V3.2 left that record unsaved and ended every such fight here, which threw
+## away a referendum WON in the month before the save; since V5.0d the record
+## travels, so a fight whose answer is still unconsumed reloads intact and this
+## machine consumes it next month exactly as it would have. What is still ended
+## is a fight with NO recoverable answer -- an older save, or a result already
+## consumed or overwritten: the failed vote's reading, membership unchanged, no
+## outcome invented, and the player not stranded (the V3.2 review's critical
 ## had `phase` dropped at load, which left fights matching NOTHING and every
-## membership verb refused forever. A fight in negotiation reloads intact: its
+## membership verb refused forever). A fight in negotiation reloads intact: its
 ## countdown is serialised state and needs no result to advance.
 static func reconcile_on_load(state, loader) -> void:
-	var doomed := []
-	for i in state.accessions.size():
+	# Backwards, so a removal never shifts an index still to be read.
+	for i in range(state.accessions.size() - 1, -1, -1):
 		var fight: Dictionary = state.accessions[i]
 		if String(fight.get("phase", "")) != "referendum":
 			continue
@@ -143,9 +141,10 @@ static func reconcile_on_load(state, loader) -> void:
 		# not happened yet. Leave it alone.
 		if ns != null and String(ns.referendum_pending.get("law_id", "")) == question:
 			continue
-		doomed.append(i)
-	doomed.reverse()
-	for i in doomed:
+		# Resolved but not yet consumed -- the answer travelled with the save.
+		var answer: Dictionary = ns.last_referendum_result if ns != null else {}
+		if String(answer.get("law_id", "")) == question and not bool(answer.get("org_fight_consumed", false)):
+			continue
 		state.accessions.remove_at(i)
 
 
@@ -157,10 +156,14 @@ static func reconcile_on_load(state, loader) -> void:
 static func rebuild_static(state, loader) -> void:
 	state.org_effects = {}
 	for org in loader.orgs:
-		state.org_effects[org.id] = {
-			"relations_bonus": org.relations_bonus,
-			"trade_bonus": org.trade_bonus,
-		}
+		state.org_effects[org.id] = static_effects(org)
+
+
+## One org's entry in GameState.org_effects, built in ONE place for new-game and
+## the load re-derive alike: a key added to one copy and not the other would make
+## a reloaded game read differently from the one that was saved (R10's flag).
+static func static_effects(org) -> Dictionary:
+	return {"relations_bonus": org.relations_bonus, "trade_bonus": org.trade_bonus, "customs_union": org.customs_union}
 
 
 ## Each member's standing net contribution as a percent of its own GDP,
@@ -426,6 +429,12 @@ static func _tick_council(state, loader, org_id: String) -> void:
 			if not state.nations[id].has_budget:
 				supports[id] = support(state, state.nations[id], proposal)
 		register["pending"]["lobbied"] = Council.lobby(state, loader, sponsor, supports)
+	# V5.3 B7: whether the player's vote decides this division, on the opening's books
+	# and its lobbying -- the stamp the quiet-month call and the council card read
+	# (absent on an older save's division: read as false). The books can move before
+	# the division three months on, so it is the opening's answer, as the card is.
+	register["pending"]["player_swings"] = Council.player_swings(loader, proposal, state.player_nation_id, members(state, org_id),
+		func(id: String) -> Array: return [live_seats(state, org_id, id), _vote_of(state, id, proposal, register["pending"])])
 	register["months_to_next"] = K.PROPOSAL_INTERVAL_MONTHS
 
 
@@ -595,10 +604,10 @@ static func _resolve(state, loader, org_id: String) -> void:
 	# to the denominator and blocks, and abstaining removes you from both and lets
 	# it through on a smaller base. That is constructive abstention, and it is what
 	# the real Council does.
-	var cast: int = seats_for + seats_against
+	# The arithmetic is Council.passes (moved there at V5.3 B7, unchanged), so the
+	# swing stamp at the opening divides exactly as this does.
 	var decision: String = Council.decision_of(loader, proposal)
 	var vetoed_by: Array = []
-	var passed: bool
 	if decision == CouncilK.DECISION_UNANIMITY:
 		# Any member against is a veto; an abstention is not -- the real
 		# Council's constructive abstention, and the only reason the player's
@@ -607,9 +616,7 @@ static func _resolve(state, loader, org_id: String) -> void:
 			if by_nation[id] == VOTE_AGAINST:
 				vetoed_by.append(id)
 		vetoed_by.sort()
-		passed = seats_for > 0 and vetoed_by.is_empty()
-	else:
-		passed = cast > 0 and float(seats_for) >= K.PASS_SEAT_FRACTION * float(cast)
+	var passed: bool = Council.passes(decision, seats_for, seats_against, not vetoed_by.is_empty())
 
 	register["last_vote"] = {
 		"proposal_id": proposal.id,
@@ -1148,17 +1155,11 @@ static func _flip_membership(state, loader, ns, fight) -> void:
 		# the review's second-class-member finding, fixed at the write rather
 		# than patched at each reader.
 		ns.org_seats[org_id] = org.accession_seats
-		# Membership ends the org's collective measures aimed AT this nation:
-		# the common external tariff cannot keep levying on a fellow member,
-		# and there is no repeal path that would ever lift it otherwise. The
-		# mirror of the withdrawal cleanup below -- one direction each.
-		var doomed := []
-		for directed in state.measures.keys():
-			var terms: Dictionary = state.measures[directed]
-			if String(terms.get("org", "")) == org_id and String(directed).ends_with(">" + ns.id):
-				doomed.append(directed)
-		for directed in doomed:
-			state.measures.erase(directed)
+		# Membership ends the org's collective measures aimed AT this nation and,
+		# inside a customs union, every tariff between it and a fellow member
+		# (Coercion.clear_on_accession, R10b). The mirror of the withdrawal
+		# cleanup below -- one direction each.
+		Coercion.clear_on_accession(state, org_id, ns.id)
 		var parl = parliament(loader)
 		if parl != null and String(parl.id) == org_id:
 			# Joining the parliament org picks up its clock -- rolled forward in

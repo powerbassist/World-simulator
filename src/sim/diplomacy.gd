@@ -19,7 +19,7 @@ extends RefCounted
 ## > partner can refuse a treaty outright.
 ## >
 ## > What was still missing after V1.3e is that all of it was REACTIVE -- the nine
-## > answered and never spoke first. _tick_agenda() below is V1.3f, and it is the
+## > answered and never spoke first. _actor_turn() below is V1.3f, and it is the
 ## > last piece: a nation choosing a target and a verb with nobody having acted on
 ## > it. There is no declared stopgap left in this file.
 
@@ -37,6 +37,11 @@ const CK = preload("res://src/sim/coercion_constants.gd")
 ## below already owned the loop, so the decision belongs here and Coercion keeps
 ## only the terms it builds.
 const FP = preload("res://src/sim/foreign_policy.gd")
+const Verbs = preload("res://src/sim/diplomacy_verbs.gd")
+const Agenda = preload("res://src/sim/diplomacy_agenda.gd")
+const Travel = preload("res://src/sim/diplomacy_travel.gd")
+const Embassies = preload("res://src/sim/diplomacy_embassies.gd")
+const Cooldowns = preload("res://src/sim/diplomacy_cooldowns.gd")
 const Trade = preload("res://src/sim/trade.gd")
 const FPK = preload("res://src/sim/foreign_policy_constants.gd")
 const Defence = preload("res://src/sim/defence.gd")
@@ -48,7 +53,7 @@ const DFK = preload("res://src/sim/defence_constants.gd")
 ## this nation has recently DONE, not the relations themselves, which are
 ## pair-keyed on GameState.
 static func init_nation(ns) -> void:
-	ns.diplo_cooldown_months = {}
+	Cooldowns.reset(ns)
 	ns.last_diplomatic_result = {}
 	ns.diplo_months_to_act = 0
 
@@ -81,6 +86,9 @@ static func seed_relations(state, loader) -> void:
 		var a = loader.nations[pair[0]]
 		var b = loader.nations[pair[1]]
 		state.relations[RK.key(pair[0], pair[1])] = resting(a, b, Org.shared_bonus(state, pair[0], pair[1], "relations_bonus"))
+	# V5.1-0d: the embassies the pairs already hold, seeded with the pairs for the
+	# same reason -- it needs every nation to exist -- and from content, not live state.
+	Embassies.seed_register(state, loader)
 
 
 ## Stagger the nine across the agenda cycle. Called once by GameState.new_game(),
@@ -136,6 +144,43 @@ static func score(state, a: String, b: String) -> float:
 ## are the entire content of the derivation. The same not-defaulted reasoning
 ## Legislature.apply() gives for its own loader argument.
 static func tick_month(state, loader) -> void:
+	for unit in month_units(state, loader):
+		(unit as Callable).call()
+
+
+## V5.1-0a. The tick in units, for src/sim/world_month.gd's cursor: the settling
+## pass, one unit per nation in the agenda's sorted order, and the memo's close.
+## tick_month() runs the same units in the same order. The memo stays open ACROSS
+## them (V5.0c's reason, below) and a unit run between two frames cannot change
+## membership either; anything else asking Org meanwhile misses its identity check.
+##
+## Every actor's turn comes AFTER _settle(), and both halves of that placement are
+## load-bearing.
+##
+## After the retaliations, because an answer is not an initiative: a nation
+## weighing an act should be looking at a world that already contains this
+## month's answers rather than last month's, which is the ordering failure
+## docs/trade-model.md records the trade probe catching in the impulse.
+##
+## After the cooldown countdown, because execute() sets a cooldown and running
+## the agenda first would have Cooldowns.tick() decrement it immediately -- an AI
+## verb locked for eleven months where the player's identical verb is locked for
+## twelve. A silent one-month asymmetry between the player and the nine, in a
+## session whose whole subject is that they use the same verbs.
+static func month_units(state, loader) -> Array:
+	var ids: Array = state.nations.keys()
+	ids.sort()
+	var units: Array = [func() -> void: _settle(state, loader)]
+	for actor_id in ids:
+		units.append(func() -> void: _actor_turn(state, loader, actor_id, ids))
+	units.append(func() -> void: Org.memo_close())
+	return units
+
+
+static func _settle(state, loader) -> void:
+	# V5.0c: membership cannot change inside this tick, so Org.shared_bonus() is
+	# memoised for it (see memo_open()); closed by the tick's last unit.
+	Org.memo_open(state)
 	for pair_key in state.relations.keys():
 		# Explicitly String()-wrapped: Dictionary.keys() is untyped, and `:=`
 		# cannot infer a type through it.
@@ -155,33 +200,8 @@ static func tick_month(state, loader) -> void:
 
 	_tick_retaliation(state)
 
-	# Cooldowns tick for every nation, not just the player's -- V1.3e will have
-	# the other nine acting through this same path, and a counter that only
-	# counts down for one nation would be a bug that only surfaced then.
-	for ns in state.nations.values():
-		var expired: Array = []
-		for cooldown_key in ns.diplo_cooldown_months:
-			var remaining: int = int(ns.diplo_cooldown_months[cooldown_key]) - 1
-			if remaining <= 0:
-				expired.append(cooldown_key)
-			else:
-				ns.diplo_cooldown_months[cooldown_key] = remaining
-		for cooldown_key in expired:
-			ns.diplo_cooldown_months.erase(cooldown_key)
-
-	# LAST, and both halves of that placement are load-bearing.
-	#
-	# After the retaliations, because an answer is not an initiative: a nation
-	# weighing an act should be looking at a world that already contains this
-	# month's answers rather than last month's, which is the ordering failure
-	# docs/trade-model.md records the trade probe catching in the impulse.
-	#
-	# After the cooldown countdown, because execute() sets a cooldown and running
-	# the agenda first would have this same loop decrement it immediately -- an AI
-	# verb locked for eleven months where the player's identical verb is locked for
-	# twelve. A silent one-month asymmetry between the player and the nine, in a
-	# session whose whole subject is that they use the same verbs.
-	_tick_agenda(state, loader)
+	# Every nation's cooldowns, not just the player's (diplomacy_cooldowns.gd).
+	Cooldowns.tick(state)
 
 
 ## Answer every measure that has been in force long enough and has not yet been
@@ -279,165 +299,65 @@ static func _tick_retaliation(state) -> void:
 ## third_party_effects() and Relations.all_pairs() already hold.
 ##
 ## No rand(), like everything else in this file.
-static func _tick_agenda(state, loader) -> void:
-	var ids: Array = state.nations.keys()
-	ids.sort()
+static func _actor_turn(state, loader, actor_id: String, ids: Array) -> void:
+	var ns = state.nations[actor_id]
 
-	for actor_id in ids:
-		var ns = state.nations[actor_id]
+	# The one place in the project this flag is read the other way round:
+	# has_budget means a human decides here, so the agenda skips exactly the
+	# nation the player is governing.
+	if ns.has_budget:
+		return
 
-		# The one place in the project this flag is read the other way round:
-		# has_budget means a human decides here, so the agenda skips exactly the
-		# nation the player is governing.
-		if ns.has_budget:
-			continue
+	ns.diplo_months_to_act -= 1
+	if ns.diplo_months_to_act > 0:
+		return
 
-		ns.diplo_months_to_act -= 1
-		if ns.diplo_months_to_act > 0:
-			continue
+	# Reset WHETHER OR NOT it acts. A nation that declines and retried every
+	# month would make AGENDA_ACT_MIN a delay rather than a gate, and the model
+	# would lose the ability to say nothing at all -- which is the job
+	# RETALIATION_MIN_SEVERITY does for an answer.
+	ns.diplo_months_to_act = FPK.AGENDA_INTERVAL_MONTHS
 
-		# Reset WHETHER OR NOT it acts. A nation that declines and retried every
-		# month would make AGENDA_ACT_MIN a delay rather than a gate, and the model
-		# would lose the ability to say nothing at all -- which is the job
-		# RETALIATION_MIN_SEVERITY does for an answer.
-		ns.diplo_months_to_act = FPK.AGENDA_INTERVAL_MONTHS
+	# One actor's turn, scored and executed against one state: its trade
+	# vectors are memoised for it (Trade.turn_open()) and execute() closes the
+	# memo before its first write; closed again here whichever way it left.
+	Trade.turn_open(state)
+	var choice := _best_act(state, loader, actor_id, ids)
+	if choice.is_empty():
+		Trade.turn_close()
+		return
 
-		var choice := _best_act(state, loader, actor_id, ids)
-		if choice.is_empty():
-			continue
+	var result := execute(
+		state, loader.diplomatic_actions, choice["action"], actor_id, choice["target_id"]
+	)
+	Trade.turn_close()
+	if not bool(result.get("applied", false)):
+		return
 
-		var result := execute(
-			state, loader.diplomatic_actions, choice["action"], actor_id, choice["target_id"]
-		)
-		if not bool(result.get("applied", false)):
-			continue
-
-		# A DISPLAY RECORD, not a grievance ledger. Nothing in src/sim/ reads this
-		# back and tests/test_foreign_policy.gd asserts so: the relations number is
-		# the memory, which is the property that let V1.3e ship an interest model
-		# with no serialised state at all.
-		state.foreign_acts.push_front({
-			"year": state.year,
-			"month": state.month,
-			"actor_id": actor_id,
-			"target_id": choice["target_id"],
-			"action_id": choice["action"].id,
-			"action_name": choice["action"].action_name,
-			"reason": choice["reason"],
-		})
-		while state.foreign_acts.size() > FPK.AGENDA_ACTS_KEPT:
-			state.foreign_acts.remove_at(state.foreign_acts.size() - 1)
+	# A DISPLAY RECORD, not a grievance ledger. Nothing in src/sim/ reads this
+	# back and tests/test_foreign_policy.gd asserts so: the relations number is
+	# the memory, which is the property that let V1.3e ship an interest model
+	# with no serialised state at all.
+	state.foreign_acts.push_front({
+		"year": state.year,
+		"month": state.month,
+		"actor_id": actor_id,
+		"target_id": choice["target_id"],
+		"action_id": choice["action"].id,
+		"action_name": choice["action"].action_name,
+		"reason": choice["reason"],
+	})
+	while state.foreign_acts.size() > FPK.AGENDA_ACTS_KEPT:
+		state.foreign_acts.remove_at(state.foreign_acts.size() - 1)
 
 
 ## The best (action, target) `actor_id` could take right now, or {} if nothing
-## clears AGENDA_ACT_MIN.
-##
-## One ForeignPolicy.target_terms() per target rather than per candidate: the pair
-## terms cost a trade-weight read each and the verbs do not move them. See that
-## function for why the split is not a micro-optimisation.
+## clears AGENDA_ACT_MIN. The scoring lives in src/sim/diplomacy_agenda.gd since
+## V5.0c2, where each target is scored on a worker thread; it reaches this file's
+## available() only through the callable handed to it here.
 static func _best_act(state, loader, actor_id: String, ids: Array) -> Dictionary:
-	var best_score: float = FPK.AGENDA_ACT_MIN
-	var best: Dictionary = {}
-
-	# Once per acting nation, not once per target: the stake vector and the
-	# actor's own before-measures weights are invariant across this loop, and
-	# rebuilding them per target was ~112 full trade-vector builds per acting
-	# nation at the 29-nation roster -- the largest single line in the month
-	# tick's measured budget. target_terms() carries the same reasoning.
-	var sv: Dictionary = FP.stake_vector(state, actor_id)
-	var wbm: Dictionary = Trade.weights_before_measures(state, actor_id)
-	var even: float = FP.even_share(state, actor_id)
-
-	for target_id in ids:
-		if target_id == actor_id:
-			continue
-
-		var offers: Array = available(state, loader.diplomatic_actions, actor_id, target_id)
-		if offers.is_empty():
-			continue
-
-		var terms := FP.target_terms(state, actor_id, target_id, sv, wbm, even)
-
-		for action in offers:
-			# Agreements between an AI and the PLAYER are out of scope, and the
-			# reason is that there is nobody to ask. would_accept_agreement() is the
-			# COUNTERPARTY's decision -- so an AI proposing to the player would have
-			# the interest model answer on the player's behalf, which is the one
-			# thing a single-player game must not do with the player's own foreign
-			# policy. An offer the player answers needs pending state, an expiry and
-			# an accept/refuse surface: a second machine, and the split V1.3e's own
-			# machine-count test would have caught. AI-to-AI agreements are unaffected
-			# and do run.
-			if _is_agreement_verb(action) and state.nations[target_id].has_budget:
-				continue
-
-			# V1.3g inherits that exclusion exactly, for the same reason and with the
-			# narrower test _is_pact_signing_verb() explains: would_accept_pact() is
-			# the COUNTERPARTY's decision, so an AI offering the player an alliance
-			# would have the interest model answer on the player's behalf. AI-to-AI
-			# pacts are unaffected and do run, and an AI can still abandon a pact with
-			# the player -- which is the half the agreement version gets wrong.
-			if _is_pact_signing_verb(action) and state.nations[target_id].has_budget:
-				continue
-
-			var score_v: float = FP.desire_from(terms, action.effects)
-			# Strictly greater, so the sorted iteration order breaks ties and the
-			# answer is reproducible.
-			if score_v > best_score:
-				best_score = score_v
-				best = {
-					"action": action,
-					"target_id": target_id,
-					"reason": FP.act_reason(terms, action.effects),
-				}
-	return best
-
-
-## Which counterparty said no, and why. One place rather than a ternary at the call
-## site, so a sixth channel with a gate of its own has somewhere obvious to go.
-static func _refusal_reason_for(
-	state, actor_id: String, target_id: String, terms: Dictionary, pact_terms: Dictionary
-) -> String:
-	if String(pact_terms.get("op", "")) == "sign":
-		return FP.pact_refusal_reason(state, actor_id, target_id)
-	return refusal_reason(state, actor_id, target_id, terms)
-
-
-## Whether an action asks a counterparty to SIGN a pact -- read off the op rather
-## than off the channel being non-empty, which is where _is_agreement_verb() sits.
-##
-## The distinction is load-bearing rather than tidy. Only signing needs consent:
-## abandoning is unilateral, and deploying happens under a pact already agreed. Read
-## as "the channel is non-empty", the _best_act() exclusion below would mean an AI
-## can never ABANDON a pact with the player -- a human locked into an alliance the
-## other side hates, permanently, with no exit on its own side.
-##
-## > [!note] An existing consequence this uncovered, recorded rather than fixed here
-## > _is_agreement_verb() DOES have the non-empty shape, so `withdraw_from_compact`
-## > is skipped whenever the target is the player: an AI can never withdraw from a
-## > trade agreement with the player. Out of V1.3g's scope; written down so it is
-## > not rediscovered as new.
-static func _is_pact_signing_verb(action) -> bool:
-	var pact: Dictionary = action.effects.get("pact", {})
-	return String(pact.get("op", "")) == "sign"
-
-
-## Whether an action writes GameState.agreements in either direction. Read off the
-## effects rather than off a list of action ids, so a new agreement verb in
-## data/diplomatic-actions/ is covered without an edit here -- the data-not-code
-## rule docs/engine-decision.md states first.
-static func _is_agreement_verb(action) -> bool:
-	return not (action.effects.get("agreement", {}) as Dictionary).is_empty()
-
-
-## The kind of measure `actor` has in force against `target`, or "" for none.
-## The register's own read, kept in one place so the three precondition fields
-## above cannot drift apart.
-static func _measure_kind(state, actor_id: String, target_id: String) -> String:
-	var terms = state.measures.get(RK.directed_key(actor_id, target_id))
-	if terms == null:
-		return ""
-	return String(terms.get("kind", ""))
+	return Agenda.best_act(state, actor_id, ids, func(target_id: String) -> Array:
+		return Cooldowns.unreserved(state, target_id, available(state, loader.diplomatic_actions, actor_id, target_id)))
 
 
 ## The cooldown key for one verb pointed at one counterparty. Per pair, not per
@@ -464,17 +384,12 @@ static func cooldown_key(action_id: String, target_id: String) -> String:
 ## spans travel out + the meeting + travel back, so a state visit occupies
 ## 2 * travel_days + 1 days of the diary.
 ##
-## A capital missing from its own nation's cities is a register gap nothing else
-## has ever hit (all ten capitals are far above CITY_MIN_POP), so it errors loudly
-## and prices the journey at the CEILING — a gap must never make travel free.
-static func travel_days(loader, from_id: String, to_id: String) -> int:
-	var from_lonlat: Variant = _capital_lonlat(loader, from_id)
-	var to_lonlat: Variant = _capital_lonlat(loader, to_id)
-	if from_lonlat == null or to_lonlat == null:
-		return DK.TRAVEL_DAYS_MAX
-	var km := _haversine_km(from_lonlat, to_lonlat)
-	var days := int(ceil(km / DK.TRAVEL_KM_PER_DAY))
-	return clampi(days, DK.TRAVEL_DAYS_MIN, DK.TRAVEL_DAYS_MAX)
+## A capital is src/core/capital.gd's rule, the map's own (G1, V5.1-0d: MDA and
+## MLT were missed by an exact match and priced at the ceiling). A nation with no
+## city at all errors loudly and prices at the CEILING — a gap must never make
+## travel free. The body is Travel.days(), moved for the size baseline.
+static func travel_days(loader, graph: Dictionary, from_id: String, to_id: String) -> int:
+	return Travel.days(loader, graph, from_id, to_id)
 
 
 ## Whether the two leaders have met within the window — the reader half of
@@ -488,40 +403,6 @@ static func met(state, a: String, b: String) -> bool:
 	return (state.year * 12 + state.month) - int(stamp) <= DK.MEETING_WINDOW_MONTHS
 
 
-## A nation's capital as a lon/lat, or null. The register keys cities by region,
-## so this scans the nation's own cities for the one named nation.capital — a
-## per-nation scan over a handful of regions, called once at booking time.
-## Variant rather than Vector2 because null is the not-found answer.
-static func _capital_lonlat(loader, nation_id: String) -> Variant:
-	var nation = loader.nations.get(nation_id)
-	if nation == null:
-		push_error("diplomacy: no nation '%s' to read a capital from" % nation_id)
-		return null
-	var wanted := String(nation.capital)
-	for region in loader.regions.get(nation_id, []):
-		for city in region.cities:
-			if String(city.city_name) == wanted:
-				return city.lonlat
-	push_error("diplomacy: capital '%s' of %s is not in the city register" % [wanted, nation_id])
-	return null
-
-
-## Great-circle distance in kilometres. Half the haversine, on a mean-earth
-## radius; the precision is beside the point when the answer is rounded up to
-## whole days against a 280 km rate.
-static func _haversine_km(a: Vector2, b: Vector2) -> float:
-	const EARTH_RADIUS_KM := 6371.0
-	var lon1 := deg_to_rad(a.x)
-	var lat1 := deg_to_rad(a.y)
-	var lon2 := deg_to_rad(b.x)
-	var lat2 := deg_to_rad(b.y)
-	var dlat := lat2 - lat1
-	var dlon := lon2 - lon1
-	var h := sin(dlat * 0.5) * sin(dlat * 0.5) \
-		+ cos(lat1) * cos(lat2) * sin(dlon * 0.5) * sin(dlon * 0.5)
-	return 2.0 * EARTH_RADIUS_KM * asin(minf(1.0, sqrt(h)))
-
-
 ## Every action in `all_actions` that `actor_id` may currently take against
 ## `target_id`: preconditions met, and not on cooldown against that target.
 ## Mirrors Legislature.available().
@@ -533,19 +414,40 @@ static func available(state, all_actions: Array, actor_id: String, target_id: St
 	if ns == null:
 		return out
 
+	# V5.0c: no key is built while nothing is cooling down -- an empty register
+	# answers "no" to every key, so the result is the same list.
+	var cooling: bool = not ns.diplo_cooldown_months.is_empty()
+	# The host's side (the state-visit cadence): a verb the TARGET received within
+	# its host_interval_months is offered by nobody, the player included.
+	var hosted: Dictionary = Cooldowns.hosted(state, target_id)
+	# Each field read once per call, however many verbs name it (met_recently gates
+	# five): since G2b this loop runs on the calling thread for every target, which
+	# #44's tick A/B priced at +6.7 ms a month before this memo. _read_field() only
+	# reads, so a memo for one (actor, target) returns the list it always did. Keyed
+	# by the field ALONE, which holds because a precondition is exactly {field, op,
+	# value} (DiplomaticAction._extract_preconditions() builds nothing else) and the
+	# read depends on (state, actor, field, target) only: a precondition that
+	# carried a parameter of its own would have to join the key.
+	var reads: Dictionary = {}
 	for action in all_actions:
 		if action.id == "":
 			continue
-		if ns.diplo_cooldown_months.has(cooldown_key(action.id, target_id)):
+		if (cooling and ns.diplo_cooldown_months.has(cooldown_key(action.id, target_id))) or hosted.has(action.id):
 			continue
-		if _preconditions_met(state, ns, action, target_id):
+		if _preconditions_met(state, ns, action, target_id, reads):
 			out.append(action)
 	return out
 
 
-static func _preconditions_met(state, ns, action, target_id: String) -> bool:
+static func _preconditions_met(state, ns, action, target_id: String, reads: Dictionary) -> bool:
 	for cond in action.preconditions:
-		var actual: float = _read_field(state, ns, cond["field"], target_id)
+		var field: String = cond["field"]
+		# One lookup on a hit. NAN marks a miss: no field reads as NaN, and one that
+		# did would only be read again, to the same value.
+		var actual: float = reads.get(field, NAN)
+		if is_nan(actual):
+			actual = _read_field(state, ns, field, target_id)
+			reads[field] = actual
 		var value: float = cond["value"]
 		var ok: bool
 		match cond["op"]:
@@ -572,14 +474,10 @@ static func _read_field(state, ns, field: String, target_id: String) -> float:
 		# gate themselves with no trade knowledge in this module at all: an enter
 		# verb asks for 0, an exit verb asks for 1.
 		"agreement_active": return 1.0 if state.agreements.has(RK.key(ns.id, target_id)) else 0.0
-		# The third piece of pair state and the first DIRECTED one: this nation's own
-		# measure against this target, not the target's against it. An impose verb
-		# asks measure_active for 0; a lift verb asks its OWN kind for 1, because
-		# one measure per pair means "something is in force" cannot tell a tariff
-		# from an embargo and a single field would let either lift clear either.
-		"measure_active": return 1.0 if _measure_kind(state, ns.id, target_id) != "" else 0.0
-		"tariff_active": return 1.0 if _measure_kind(state, ns.id, target_id) == "tariff" else 0.0
-		"sanction_active": return 1.0 if _measure_kind(state, ns.id, target_id) == "sanction" else 0.0
+		# The third piece of pair state and the first DIRECTED one, plus R10's
+		# customs union: read beside the measure register in diplomacy_verbs.gd.
+		"measure_active", "tariff_active", "sanction_active", "customs_union_shared":
+			return Verbs.pair_field(state, ns.id, field, target_id)
 		# V1.3g's five, over its two registers. FOUR of them are about the pair for
 		# the reason the three measure fields above are three: `deployment_active`
 		# cannot tell a commitment the player chose from one an alliance imposed, so
@@ -598,6 +496,11 @@ static func _read_field(state, ns, field: String, target_id: String) -> float:
 		# the state visit that grants it is a different verb in the same content
 		# directory.
 		"met_recently": return 1.0 if met(state, ns.id, target_id) else 0.0
+		# V5.1-0d, the seventh piece of pair state and DIRECTED like a measure: this
+		# nation's own mission in the target's capital (src/sim/diplomacy_embassies.gd).
+		"embassy_held": return 1.0 if ns.embassies.has(target_id) else 0.0
+		# Pass 2: the pairs data/world/embassies.json says have no relations at all.
+		"relations_exist": return 0.0 if ns.no_relations.has(target_id) else 1.0
 		"overall_approval_pct": return ns.overall_approval_pct
 		"debt_to_gdp_pct": return ns.debt_to_gdp_pct()
 		"unemployment_pct": return ns.unemployment_pct
@@ -648,7 +551,7 @@ static func execute(state, all_actions: Array, action, actor_id: String, target_
 			# V1.3b shipped `refused_by_partner` and nothing in src/ui/ ever read
 			# it, so a partner declining a treaty was silent to the player. Now
 			# there is a reason to show, this carries it.
-			"refusal_reason": _refusal_reason_for(state, actor_id, target_id, terms, pact_terms) if blocked_by_partner else "",
+			"refusal_reason": Verbs.refusal_reason_for(state, actor_id, target_id, terms, pact_terms) if blocked_by_partner else "",
 			"relations_before": score(state, actor_id, target_id),
 			"relations_after": score(state, actor_id, target_id),
 		}
@@ -668,7 +571,9 @@ static func execute(state, all_actions: Array, action, actor_id: String, target_
 	# depended on Dictionary iteration order -- the ordering bug docs/trade-model.md
 	# records the trade probe catching in the impulse, which was invisible until
 	# something finally perturbed a partner.
-	var third_party: Array = FP.third_party_effects(state, actor_id, target_id, delta)
+	var third_party: Array = Agenda.third_party_effects(state, actor_id, target_id, delta)
+	# The last read of the turn: everything below writes (V5.0c's turn memo).
+	Trade.turn_close()
 
 	var after := RK.adjust(
 		state, actor_id, target_id, delta, DK.RELATIONS_MIN, DK.RELATIONS_MAX
@@ -686,10 +591,7 @@ static func execute(state, all_actions: Array, action, actor_id: String, target_
 	# whole BLOC_SALIENCE_BASE measurement. See ROADMAP.md (retired 2026-10-05 -- the tier docs carry the build order now).
 	var offsets: Dictionary = action.effects.get("bloc_offset", {})
 	for bloc in offsets:
-		ns.bloc_offset[bloc] = clampf(
-			float(ns.bloc_offset.get(bloc, 0.0)) + float(offsets[bloc]),
-			LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX
-		)
+		ns.add_bloc_offset(bloc, float(offsets[bloc]), "diplomacy", LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX)
 
 	# The third effect channel, added at V1.3b. Diplomacy owns this register
 	# because it is pair state written by a player command, exactly like relations;
@@ -757,8 +659,11 @@ static func execute(state, all_actions: Array, action, actor_id: String, target_
 		"withdraw":
 			Defence.close_deployment(state, actor_id, target_id)
 
-	if action.cooldown_months > 0:
-		ns.diplo_cooldown_months[cooldown_key(action.id, target_id)] = action.cooldown_months
+	# The actor's cooldown against this target, and the target's host interval.
+	Cooldowns.stamp(state, ns, action, target_id, cooldown_key(action.id, target_id))
+
+	# V5.1-0d, the sixth effect channel (src/sim/diplomacy_embassies.gd).
+	Embassies.apply(ns, action.effects, target_id)
 
 	# V2.4a, and it is a stamp rather than an effect: the one pair fact this verb
 	# writes that nobody negotiated over. Either direction across the pair opens

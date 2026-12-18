@@ -35,6 +35,8 @@ extends RefCounted
 ## exists anywhere in src/ (the warning box in docs/tiers/v2.md §3). Person
 ## 214 either has art -- or does not, and shows the silhouette until they do.
 
+const Grade = preload("res://src/ui/grade.gd")
+
 const PORTRAITS_DIR := "res://assets/portraits/"
 const SCENES_DIR := "res://assets/portrait_scenes/"
 
@@ -123,7 +125,7 @@ static func control_for(person_id: String, size: Vector2,
 		# it is here so a caller with a differently-shaped slot degrades to a
 		# centered crop rather than a squash.
 		rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		return rect
+		return Grade.apply(rect)
 	var bust := Bust.new()
 	bust.custom_minimum_size = size
 	return bust
@@ -173,6 +175,7 @@ static func _stage(person_id: String, size: Vector2,
 	backdrop.texture = backdrop_tex
 	backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	Grade.apply(backdrop)
 	var bust := control_for(person_id, size, emotion)
 	var staged := Staged.new(backdrop, bust, SCENE_GRADE[scene_name])
 	staged.custom_minimum_size = size
@@ -197,6 +200,13 @@ static func _djb2(s: String) -> int:
 	for b in s.to_utf8_buffer():
 		h = ((h * 33) + b) & 0xFFFFFFFF
 	return h
+
+
+## V5.3-0 R15: the generic `scene_name` backdrop (flag-free, so it reads as
+## nowhere in particular), its variant picked by `key` so one story keeps one
+## picture; null when the library has none.
+static func backdrop(scene_name: String, key: String) -> ImageTexture:
+	return _scene_texture(SCENES_DIR.path_join("%s_%d.webp" % [scene_name, _djb2(key + ":" + scene_name) % 3]))
 
 
 ## WebP bytes -> texture, or null. Kept as its own function so both the bust
@@ -324,7 +334,7 @@ class Bust extends Control:
 		# The brass hairline the plate carries on its top edge, repeated along
 		# the bottom of the frame so the bust reads as inset rather than as a
 		# hole punched in the card.
-		draw_line(Vector2(0, h - 1), Vector2(w, h - 1), UiTheme.ACCENT, 1.0)
+		draw_line(Vector2(0, h - 1), Vector2(w, h - 1), UiTheme.accent(), 1.0)
 
 	func _draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
 		var points := PackedVector2Array()

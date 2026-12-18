@@ -86,6 +86,24 @@ const EVENT_PRECONDITION_REFUSED := ["overall_approval_pct"]
 ## construction. src/ui/main.gd resolves the label at card time.
 const SUBJECT_OFFICES := ["head_of_government", "head_of_state", "largest_party_leader"]
 
+## V5.2d (docs/design/v5.2-d-spec.md section 3). Who brings an event to the
+## president: an event's optional `speaker` is exactly one of these forms -- a
+## person KIND (character_constants.KIND_KEYS, optionally with a PICK), an
+## OFFICE (SUBJECT_OFFICES), the exposure's witness, or a foreign head -- and the
+## sim resolves it to a person at delivery (src/sim/speakers.gd). Kinds and
+## offices, never ids: rule 1.
+const SPEAKER_FORMS := ["kind", "office", "evidence_person", "foreign_head"]
+## `pick` rides only on `kind`: the lowest or the highest rapport with the
+## president instead of the seeded draw over the top three by standing.
+const SPEAKER_PICKS := ["hostile", "friendly"]
+## A kind's speaker is drawn from this many of its people with the highest
+## standing: few enough that faces recur and the player learns them, more than
+## one so a single person does not voice every strike of a term (the spec's
+## monoculture point).
+const SPEAKER_POOL := 3
+## The kind draw's own salt (I1): a stream no other draw shares.
+const SPEAKER_SALT := "speaker"
+
 ## ============================================================================
 ## V4.4 — events at scale. Everything below this line is new at V4.4 and the model
 ## doc is docs/events-model.md's V4.4 sections (rewritten in the same commits as the
@@ -163,6 +181,9 @@ const ARMS_DELAY_MAX_MONTHS := 18
 const ON_ACTIONS := [
 	"law_passed", "law_repealed", "member_bill_passed", "minister_resigned",
 	"takeover_bid", "firm_failed", "commodity_price_high", "accession_won",
+	# V5.2c: delivered ONLY when the exposure machine arms it (Events.arm); the hook
+	# door never fires it and the standing hazard skips every on_action event.
+	"exposure",
 ]
 
 ## How many months after a delivery or resolution a CATEGORY may draw again. The
@@ -199,3 +220,11 @@ const CHOOSER_UNREST_FLOOR := 10.0
 const CHOOSER_FISCAL_WEIGHT := 0.5
 const CHOOSER_CORRUPTION_WEIGHT := 2.0
 const CHOOSER_UNREST_WEIGHT := 0.25
+
+## V5.3 B7, the quiet-month call (docs/design/v5.3-b7-density.md; the author's calls 2
+## and 3, 2026-11-10). The event it calls is a minor one (SEVERITY_NAMES' first, a
+## severity of 1) whose answers differ on a bloc arrow or on money by at least this
+## much, EUR bn a year: the probe's own MONEY_BN (tools/density_count.gd), pinned
+## equal by tests/test_quiet_month.gd, so the called event is one the band counts.
+const QUIET_SEVERITY := 1
+const QUIET_MONEY_BN := 0.5

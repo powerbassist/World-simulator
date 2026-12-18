@@ -31,49 +31,47 @@ signal closed
 ## do.
 signal acted(before, label)
 
+const Labels = preload("res://src/ui/labels.gd")
 const Campaign = preload("res://src/sim/campaign.gd")
 const CampaignK = preload("res://src/sim/campaign_constants.gd")
 const Pledges = preload("res://src/sim/pledges.gd")
-const Programme = preload("res://src/sim/programme.gd")
-const ProgrammeK = preload("res://src/sim/programme_constants.gd")
 const ElectionK = preload("res://src/sim/election_constants.gd")
 const OpinionK = preload("res://src/sim/opinion_constants.gd")
-const Budget = preload("res://src/sim/budget.gd")
+const Trends = preload("res://src/ui/trends.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const Num = preload("res://src/ui/num.gd")
+const CampaignChest = preload("res://src/ui/campaign_chest.gd")
+const CampaignProgramme = preload("res://src/ui/campaign_programme.gd")
+const Events = preload("res://src/sim/events.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## The six blocs as a player thinks of them. election_constants.gd and
 ## opinion_constants.gd both key on the bare ids and neither carries a display name;
 ## polling_panel.gd capitalises them in place, which is what this follows.
-const BLOC_LABEL := {
-	"workers": "Workers",
-	"pensioners": "Pensioners",
-	"urban": "Urban",
-	"rural": "Rural",
-	"business": "Business",
-	"students": "Students",
-}
+const BLOC_LABEL := Labels.BLOC
 
 ## The promisable fields as a player thinks of them. Beside BLOC_LABEL for its reason:
 ## src/sim/pledges_constants.gd keys on the bare field names and carries no display
 ## text, because a constants file naming things in English is a constants file the
 ## content has to agree with in two places.
 const FIELD_LABEL := {
-	"unemployment_pct": "Unemployment",
-	"deficit_pct_gdp": "The deficit",
-	"debt_to_gdp_pct": "The debt",
-	"growth_annual_pct": "Growth",
-	"unrest_pct": "Unrest",
-	"tax_income_pct": "Income tax",
-	"tax_corporate_pct": "Corporation tax",
+	"unemployment_pct": "Unemployment",  # i18n: msgid
+	"deficit_pct_gdp": "The deficit",  # i18n: msgid
+	"debt_to_gdp_pct": "The debt",  # i18n: msgid
+	"growth_annual_pct": "Growth",  # i18n: msgid
+	"unrest_pct": "Unrest",  # i18n: msgid
+	"tax_income_pct": "Income tax",  # i18n: msgid
+	"tax_corporate_pct": "Corporation tax",  # i18n: msgid
 	"tax_vat_pct": "VAT",
-	"tax_capital_gains_pct": "Capital gains tax",
-	"tax_wealth_pct": "The wealth tax",
-	"spending_health_pct_gdp": "Health spending",
-	"spending_education_pct_gdp": "Education spending",
-	"spending_defence_pct_gdp": "Defence spending",
-	"spending_pensions_pct_gdp": "Pension spending",
-	"spending_infrastructure_pct_gdp": "Infrastructure spending",
+	"tax_capital_gains_pct": "Capital gains tax",  # i18n: msgid
+	"tax_wealth_pct": "The wealth tax",  # i18n: msgid
+	"spending_health_pct_gdp": "Health spending",  # i18n: msgid
+	"spending_education_pct_gdp": "Education spending",  # i18n: msgid
+	"spending_defence_pct_gdp": "Defence spending",  # i18n: msgid
+	"spending_pensions_pct_gdp": "Pension spending",  # i18n: msgid
+	"spending_infrastructure_pct_gdp": "Infrastructure spending",  # i18n: msgid
 }
 
 var _state
@@ -89,6 +87,10 @@ var _site_region := ""
 ## the BOTTOM, so the scroll is per-flag rather than per-panel. V1.6e's correction has
 ## a direction as well as a subject.
 var _pin_bottom := false
+## The promises on offer are shown (the "Make a promise" toggle).
+var promises_open := false
+## "Make a promise" was just pressed: the rebuild refocuses it.
+var _refocus := false
 
 var _title: Label
 var _body: VBoxContainer
@@ -106,7 +108,7 @@ var _primary: Control = null
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(520, 560)
+	custom_minimum_size = Vector2(520, 0)  # the dock sets the height (tab_page.gd wanted_height)
 
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -141,7 +143,7 @@ func _ready() -> void:
 	gutter.add_child(_body)
 
 	_close_button = Button.new()
-	_close_button.text = "Close"
+	_close_button.text = tr("Close")
 	_close_button.pressed.connect(func(): closed.emit())
 	root.add_child(_close_button)
 
@@ -169,7 +171,7 @@ func hide_close_button() -> void:
 
 
 func _process(_delta: float) -> void:
-	if not _dirty or not visible or _state == null:
+	if not _dirty or not is_visible_in_tree() or _state == null:
 		return
 	_dirty = false
 	_refresh()
@@ -185,12 +187,13 @@ func _refresh() -> void:
 		return
 	_primary = null
 
-	_title.text = "Campaign"
+	_title.text = tr("Campaign")
 
 	for child in _body.get_children():
 		child.queue_free()
 
 	_build_clock(ns)
+	CampaignChest.build(_body, ns, _loader)  # V5.2 C6: the party pays, so its money shows
 	_build_turnout(ns)
 	_build_running(ns)
 	_build_site(ns)
@@ -211,26 +214,17 @@ func _refresh() -> void:
 ## lever is a decision about TIMING: start early and buy more at more, start late and
 ## buy less at less.
 func _build_clock(ns) -> void:
-	PanelKit.heading(_body, "The vote")
+	PanelKit.heading(_body, tr("The vote"))
 	var months := Campaign.months_to_election(_state, ns)
 	if months < 0:
-		PanelKit.line(_body, "No vote is scheduled.")
+		PanelKit.line(_body, tr("No vote is scheduled."))
 		return
 
-	PanelKit.row(_body, "Months to the vote", "%d" % months)
-	if Campaign.is_open(_state, ns):
-		PanelKit.row(_body, "Campaign bill", "%.3f %% of GDP" % ns.campaign_bill_pct_gdp)
-		PanelKit.line(_body, 
-			"The run-up is open. Every effort in the field reaches more voters each"
-			+ " month it runs and costs its price each month it runs, and all of it"
-			+ " ends at the vote whatever happens."
-		)
-	else:
-		PanelKit.line(_body, 
-			"The run-up opens %d months from now, %d months before the vote. Nothing"
-			% [months - CampaignK.CAMPAIGN_WINDOW_MONTHS, CampaignK.CAMPAIGN_WINDOW_MONTHS]
-			+ " can be put in the field until then."
-		)
+	PanelKit.row(_body, tr("Months to the vote"), "%d" % months)
+	# V5.3-0 (b): an open run-up needs no line, each effort's own says its cost and reach.
+	if not Campaign.is_open(_state, ns):
+		PanelKit.line(_body, tr_n("The run-up opens in %d month.", "The run-up opens in %d months.", months - CampaignK.CAMPAIGN_WINDOW_MONTHS)
+			% (months - CampaignK.CAMPAIGN_WINDOW_MONTHS))
 
 
 ## Who is going to turn out, bloc by bloc, against who would have without a campaign.
@@ -241,7 +235,7 @@ func _build_clock(ns) -> void:
 ## students at 0.45 have very different room, and that asymmetry is the model rather
 ## than a table -- see Campaign.turnout_of().
 func _build_turnout(ns) -> void:
-	PanelKit.heading(_body, "Expected turnout")
+	PanelKit.heading(_body, tr("Expected turnout"))
 	var moved := false
 	for bloc in OpinionK.BLOC_KEYS:
 		var base: float = float(ElectionK.BLOC_TURNOUT[bloc])
@@ -250,18 +244,18 @@ func _build_turnout(ns) -> void:
 		if not is_zero_approx(delta):
 			moved = true
 		PanelKit.row(_body, 
-			String(BLOC_LABEL.get(bloc, bloc)),
-			"%.1f %%   %s" % [now * 100.0, "—" if is_zero_approx(delta) else "%+.1f" % (delta * 100.0)],
+			tr(String(BLOC_LABEL.get(bloc, bloc))),
+			"%s   %s" % [Strings.t("%s%%") % Num.f(now * 100.0, 1), "—" if is_zero_approx(delta) else Num.fs((delta * 100.0), 1)],
 		)
 	if not moved:
-		PanelKit.line(_body, "Nobody has been mobilised. These are the figures an ordinary election gets.")
+		PanelKit.line(_body, tr("Nobody mobilised yet."))
 
 
 func _build_running(ns) -> void:
 	var live := Campaign.running(ns)
 	if live.is_empty():
 		return
-	PanelKit.heading(_body, "In the field")
+	PanelKit.heading(_body, tr("In the field"))
 	for eid in live:
 		_build_live(ns, String(eid))
 
@@ -271,11 +265,9 @@ func _build_live(ns, effort_id: String) -> void:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 2)
 
-	PanelKit.line(block, Campaign.name_of(_loader, effort_id), PanelKit.Tone.PLAIN)
+	PanelKit.line(block, Strings.noun("campaign-actions", _loader.campaign_actions, "campaign", "effort_id", effort_id, "effort_name", Campaign.name_of(_loader, effort_id)), PanelKit.Tone.PLAIN)
 
-	PanelKit.line(block, "%.3f %% of GDP a year · %s" % [
-		float(terms.get("cost_pct_gdp", 0.0)), _reach_text(terms),
-	], PanelKit.Tone.GOOD)
+	PanelKit.line(block, "%s · %s" % [EffectsStrip.millions_text(Campaign.price_eur_m(ns, _loader, effort_id) / 1000.0), _reach_text(terms)], PanelKit.Tone.GOOD)
 
 	PanelKit.line(block, _site_text(ns, effort_id), PanelKit.Tone.PLAIN)
 
@@ -296,26 +288,28 @@ func _build_live(ns, effort_id: String) -> void:
 ## a region is picked. No default -- a defaulted site would silently ship the capital's
 ## dominance as the model's answer rather than the player's choice.
 func _build_site(ns) -> void:
-	PanelKit.heading(_body, "Meetings in")
+	PanelKit.heading(_body, tr("Meetings in"))
 	var picker := OptionButton.new()
 	var region_ids: Array = []
 	for region in _loader.regions.get(ns.id, []):
 		region_ids.append(String(region.id))
 		picker.add_item("%s — %s" % [region.region_name, Campaign.site_city_name(_loader, ns, String(region.id))])
-	var selected := region_ids.find(_site_region)
-	picker.select(selected)
+	picker.select(region_ids.find(_site_region))
+	if _site_region == "":
+		picker.text = tr("Choose a region")  # after select(), which empties the box
 	picker.item_selected.connect(func(idx: int): _site_region = String(region_ids[idx]); _dirty = true)
-	_body.add_child(picker)
+	picker.tooltip_text = tr("Travel and repeat visits cut the reach.")
+	# Final pre-gate TAKE 1: with no site picked, every effort is disabled, so the
+	# picker is the run-up's first verb for either vote's Go -- inside the run-up
+	# only: outside it a far vote's Go lands on "Make a promise", as before.
+	_body.add_child(preload("res://src/ui/acts_on.gd").tag(picker, ["national", "ep"] if Campaign.is_open(_state, ns) else []))
 
 	if _site_region == "":
-		PanelKit.line(_body,
-			"Choose where the meetings are held. Reach falls with the journey's travel" +
-			" days, and a region already spoken to gives less the second time.")
 		return
-	var days := Campaign.travel_days_to(ns, _loader, _site_region)
-	PanelKit.line(_body, "%d day%s' travel · reach ×%.2f a month · %d%% spoken to" % [
-		days, "" if days == 1 else "s",
-		Campaign.factor_of(ns, _loader, _site_region),
+	var days := Campaign.travel_days_to(ns, _loader, _state.region_graph, _site_region)
+	PanelKit.line(_body, tr_n("%d day's travel · reach ×%s a month · %d%% spoken to", "%d days' travel · reach ×%s a month · %d%% spoken to", days) % [
+		days,
+		Num.f(Campaign.factor_of(ns, _loader, _state.region_graph, _site_region), 2),
 		roundi(Campaign.spoken(ns, _site_region) * 100.0),
 	])
 
@@ -331,20 +325,13 @@ func _build_site(ns) -> void:
 func _site_text(ns, effort_id: String) -> String:
 	var site := Campaign.site_of(ns, effort_id)
 	if site == "":
-		return "no meetings on the schedule -- the effort is reaching nobody"
+		return tr("no meetings on the schedule -- the effort is reaching nobody")
 	var city := Campaign.site_city_name(_loader, ns, site)
-	var days := Campaign.travel_days_to(ns, _loader, site)
-	return "meeting in %s (%s) · %d day%s · %d%% spoken to" % [
-		_region_name(ns, site), city, days, "" if days == 1 else "s",
+	var days := Campaign.travel_days_to(ns, _loader, _state.region_graph, site)
+	return tr_n("meeting in %s (%s) · %d day · %d%% spoken to", "meeting in %s (%s) · %d days · %d%% spoken to", days) % [
+		Events.region_names(ns, _loader).get(site, site), city, days,
 		roundi(Campaign.spoken(ns, site) * 100.0),
 	]
-
-
-func _region_name(ns, region_id: String) -> String:
-	for region in _loader.regions.get(ns.id, []):
-		if String(region.id) == region_id:
-			return String(region.region_name)
-	return region_id
 
 
 ## Everything that could be put in the field now. Outside the run-up
@@ -353,7 +340,7 @@ func _region_name(ns, region_id: String) -> String:
 ## out needs to know what it will cost, and a panel that showed a blank list until June
 ## would be the decorative axis docs/scenario-model.md records.
 func _build_available(ns) -> void:
-	PanelKit.heading(_body, "Efforts")
+	PanelKit.heading(_body, tr("Efforts"))
 	var live: Array = Campaign.running(ns)
 	var offered := Campaign.available(_state, ns, _loader.campaign_actions)
 
@@ -370,11 +357,9 @@ func _build_offer(ns, action, terms: Dictionary, can_act: bool) -> void:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 2)
 
-	PanelKit.line(block, String(terms.get("effort_name", "")), PanelKit.Tone.PLAIN)
+	PanelKit.line(block, Strings.row("campaign-actions", String(action.id), "effects.campaign.effort_name", String(terms.get("effort_name", ""))), PanelKit.Tone.PLAIN)
 
-	PanelKit.line(block, "%.3f %% of GDP a year · %s" % [
-		float(terms.get("cost_pct_gdp", 0.0)), _reach_text(terms),
-	])
+	CampaignChest.offer_lines(block, ns, _loader, String(terms.get("effort_id", "")), _reach_text(terms))
 
 	if can_act:
 		block.add_child(_button(ns, action))
@@ -399,35 +384,41 @@ func _reach_text(terms: Dictionary) -> String:
 		var base: float = float(ElectionK.BLOC_TURNOUT[bloc])
 		var odds: float = base / (1.0 - base) * exp(float(mobilisation[bloc]))
 		var moved: float = odds / (1.0 + odds) - base
-		parts.append("%s %+.1f" % [String(BLOC_LABEL.get(bloc, bloc)), moved * 100.0])
+		parts.append("%s %s" % [tr(String(BLOC_LABEL.get(bloc, bloc))), Num.fs(moved * 100.0, 1)])
 	if parts.is_empty():
-		return "reaches nobody"
-	return "a month: " + ", ".join(parts)
+		return tr("reaches nobody")
+	return tr("a month: %s") % ", ".join(parts)
 
 
 func _button(ns, action) -> Button:
-	var button := Button.new()
-	button.text = action.action_name
-	button.tooltip_text = action.summary
-	if String(action.effects.get("campaign", {}).get("op", "")) == "start" and _site_region == "":
+	var button := PanelKit.sized(Button.new())
+	button.text = Strings.row_name("campaign-actions", action)
+	var lasts := CampaignChest.lasts_text(ns, _loader, String(action.effects.get("campaign", {}).get("effort_id", "")))
+	button.tooltip_text = Strings.row_summary("campaign-actions", action) + ("\n" + lasts if lasts != "" else "")
+	# The site, then the money (C6): a start the chest cannot pay for says so, figures and all.
+	var why := CampaignChest.why_not(ns, _loader, action, _site_region)
+	if why != "":
 		button.disabled = true
-		button.tooltip_text = "choose where the meetings are held first"
+		button.tooltip_text = why
 	button.pressed.connect(func(): _on_act(ns, action))
 	if _primary == null and not button.disabled:
 		_primary = button
-	return button
+	# V5.3-0 RF3: an effort acts on the coming national vote (the briefing's election
+	# Go), and on a European one in the run-up: both read the turnout it moves.
+	return preload("res://src/ui/acts_on.gd").tag(button, ["national", "ep"]) as Button
 
 
 ## U4's contract, projects_panel._on_act()'s shape exactly: the baseline is captured
 ## BEFORE the command, so the delta measures the month the effort began against the
 ## month before it.
 func _on_act(ns, action) -> void:
-	var before := Budget.snapshot(_state)
-	var result := Campaign.execute(_state, ns, _loader.campaign_actions, action, _site_region)
+	var before := Trends.snapshot_now(_state)
+	var result := Campaign.execute(_state, ns, _loader, action, _site_region)
 	if not result.get("applied", false):
+		CampaignChest.tell_refused(self, ns, _loader, action, _site_region)
 		return
 	_dirty = true
-	acted.emit(before, action.action_name)
+	acted.emit(before, Strings.row_name("campaign-actions", action))
 
 
 # --- Campaign promises (V1.7b) ---------------------------------------------------------
@@ -442,20 +433,27 @@ func _on_act(ns, action) -> void:
 ## in -- docs/projects-model.md's months-remaining rule, which is that a panel must not
 ## print a second unit for a fact the model already has one for.
 func _build_promises(ns) -> void:
-	PanelKit.heading(_body, "Promises")
+	PanelKit.heading(_body, tr("Promises"))
 
-	_build_programme(ns)
+	CampaignProgramme.build(_body, _state, _loader)
 
 	var books: Array = Pledges.on_the_books(ns)
-	if books.is_empty():
-		PanelKit.line(_body, 
-			"Nothing has been promised. A promise is made in the run-up and binds the"
-			+ " whole of the term it wins: the blocs that want to hear it pay you for"
-			+ " saying it now, and every month it stands broken costs you more."
-		)
 	for entry in books:
 		_build_promise_row(ns, entry)
-
+	# The promises on offer fold behind one toggle (spec 3.5's campaign diet):
+	# they are looked up once a run-up, the efforts above are read every month.
+	var toggle := PanelKit.sized(Button.new())
+	toggle.text = tr("Make a promise")
+	PanelKit.toggle(toggle)
+	toggle.button_pressed = promises_open
+	toggle.pressed.connect(func() -> void: promises_open = not promises_open; _refocus = true; _dirty = true)
+	# RF3: it opens the promises, which act on the coming vote (the election Go).
+	PanelKit.buttons(_body).add_child(preload("res://src/ui/acts_on.gd").tag(toggle, ["national"]))
+	if _refocus:
+		_refocus = false
+		toggle.call_deferred("grab_focus")
+	if not promises_open:
+		return
 	var offered := Pledges.available(_state, ns, _loader.pledges)
 	for action in _loader.pledges:
 		var terms: Dictionary = action.effects.get("pledge", {})
@@ -464,59 +462,18 @@ func _build_promises(ns) -> void:
 		_build_promise_offer(ns, action, terms, offered.has(action))
 
 
-## The term's programme as a READ-ONLY line, docs/programme-model.md section 4's
-## mitigation: pledges and programmes are kept apart, but "apart" must not rot
-## into two lists the player reconciles by hand -- so the Promises section opens
-## on the programme, read through the same Programme.this_term() /
-## progress_of() / PanelKit.progress_fraction() trio the Agenda and the Overview
-## read. Never a second answer to one read, and never a write: the choice
-## happens on the Agenda or nowhere. A concluded entry prints its verdict rather
-## than a fraction -- a bar over a delivered programme would be a lie about a
-## term that is already priced.
-func _build_programme(ns) -> void:
-	var this_term: Array = Programme.this_term(ns)
-	if this_term.is_empty():
-		if Programme.is_term_start(ns):
-			PanelKit.line(_body, "The term's programme is unset -- the Agenda (K) holds the offer.", PanelKit.Tone.DIM)
-		else:
-			PanelKit.line(_body, "No programme was set this term.", PanelKit.Tone.DIM)
-		return
-	for entry in this_term:
-		var terms: Dictionary = Programme.terms_of(_loader, String(entry["entry_id"]))
-		if terms.is_empty():
-			# Content the loader no longer defines: the id stands in rather
-			# than a bar over nothing, agenda_panel.gd's rule.
-			PanelKit.line(_body, "%s -- the content behind it is gone; it concludes on the next tick." % String(entry["entry_id"]), PanelKit.Tone.DIM)
-			continue
-		var name_text := String(terms["name"])
-		match String(entry["status"]):
-			ProgrammeK.STATUS_ACTIVE:
-				var read: Dictionary = Programme.progress_of(ns, terms)
-				var fraction: float = PanelKit.progress_fraction(
-					float(read["current_value"]), float(read["goal_value"]), String(read["progressbar"]))
-				PanelKit.line(_body, "%s · %.2f now against a %.2f goal · %d%% there" % [
-					name_text, float(read["current_value"]), float(read["goal_value"]), roundi(fraction * 100.0),
-				], PanelKit.Tone.PLAIN)
-			ProgrammeK.STATUS_COMPLETE:
-				PanelKit.line(_body, "%s · Delivered." % name_text, PanelKit.Tone.GOOD)
-			ProgrammeK.STATUS_FAIL:
-				PanelKit.line(_body, "%s · Missed." % name_text, PanelKit.Tone.BAD)
-			_:
-				PanelKit.line(_body, "%s · Overtaken by the world." % name_text, PanelKit.Tone.DIM)
-
-
 func _build_promise_row(ns, entry: Dictionary) -> void:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 2)
 
-	PanelKit.line(block, Pledges.name_of(_loader, String(entry["pledge_id"])), PanelKit.Tone.PLAIN)
+	PanelKit.line(block, Strings.noun("pledges", _loader.pledges, "pledge", "pledge_id", String(entry["pledge_id"]), "pledge_name", Pledges.name_of(_loader, String(entry["pledge_id"]))), PanelKit.Tone.PLAIN)
 
 	var live: bool = Pledges.is_live(_state, entry)
 	var broken: bool = live and Pledges.in_breach(_state, ns, entry)
 
 	var state_label := Label.new()
 	if not live:
-		state_label.text = "%s · binds the term beginning %02d/%04d" % [
+		state_label.text = tr("%s · binds the term beginning %02d/%04d") % [
 			_promise_text(entry), int(entry["from_month"]), int(entry["from_year"])]
 		state_label.theme_type_variation = UiTheme.CAPTION
 	else:
@@ -526,11 +483,10 @@ func _build_promise_row(ns, entry: Dictionary) -> void:
 		# already made was costing -- the one figure this section exists to be a ledger
 		# of. docs/projects-model.md's months-remaining rule from the other side: the
 		# count is the unit the model charges in, and the total is what the count is for.
-		state_label.text = "%s · %s · broken %d of %d months, %.2f approval" % [
+		state_label.text = (tr("%s · BEING BROKEN · broken %d of %d months, %s approval") if broken else tr("%s · being kept · broken %d of %d months, %s approval")) % [
 			_promise_text(entry),
-			"BEING BROKEN" if broken else "being kept",
 			int(entry["breach_months"]), int(entry["months_live"]),
-			-_charged_so_far(entry),
+			Num.f(-_charged_so_far(entry), 2),
 		]
 		state_label.theme_type_variation = UiTheme.BAD_TEXT if broken else UiTheme.GOOD_TEXT
 	block.add_child(state_label)
@@ -542,12 +498,10 @@ func _build_promise_offer(ns, action, terms: Dictionary, can_act: bool) -> void:
 	var block := VBoxContainer.new()
 	block.add_theme_constant_override("separation", 2)
 
-	PanelKit.line(block, String(terms.get("pledge_name", "")), PanelKit.Tone.PLAIN)
+	PanelKit.line(block, Strings.row("pledges", String(action.id), "effects.pledge.pledge_name", String(terms.get("pledge_name", ""))), PanelKit.Tone.PLAIN)
 
-	PanelKit.line(block, "%s · %s" % [
-		_promise_text({"field": terms.get("field", ""), "op": terms.get("op", ""), "value": terms.get("value", 0.0)}),
-		_breach_text(terms),
-	])
+	PanelKit.line(block, _promise_text({"field": terms.get("field", ""), "op": terms.get("op", ""), "value": terms.get("value", 0.0)}))
+	PanelKit.line(block, _breach_text(terms))
 
 	if can_act:
 		block.add_child(_pledge_button(ns, action))
@@ -560,16 +514,17 @@ func _build_promise_offer(ns, action, terms: Dictionary, can_act: bool) -> void:
 ## triple is what the model compares and it is not what anybody says out loud.
 func _promise_text(entry: Dictionary) -> String:
 	var value: float = float(entry.get("value", 0.0))
-	var bound: String = "no more than" if String(entry.get("op", "")) == "<=" else "no less than"
-	return "%s %s %s" % [FIELD_LABEL.get(String(entry.get("field", "")), String(entry.get("field", ""))), bound, _field_value(String(entry.get("field", "")), value)]
+	var field_label: String = tr(FIELD_LABEL.get(String(entry.get("field", "")), String(entry.get("field", ""))))
+	var shown := _field_value(String(entry.get("field", "")), value)
+	return (tr("%s no more than %s") if String(entry.get("op", "")) == "<=" else tr("%s no less than %s")) % [field_label, shown]
 
 
 func _field_value(field: String, value: float) -> String:
 	if field.begins_with("tax_") or field.begins_with("spending_"):
-		return "%.1f %%" % value
+		return Strings.t("%s%%") % Num.f(value, 1)
 	if field == "debt_to_gdp_pct" or field == "deficit_pct_gdp":
-		return "%.1f %% of GDP" % value
-	return "%.1f %%" % value
+		return tr("%s%% of GDP") % Num.f(value, 1)
+	return Strings.t("%s%%") % Num.f(value, 1)
 
 
 ## What standing broken costs, per month, in the same points of approval every other
@@ -580,16 +535,16 @@ func _breach_text(terms: Dictionary) -> String:
 	for bloc in OpinionK.BLOC_KEYS:
 		if not offsets.has(bloc):
 			continue
-		parts.append("%s %.2f" % [
+		parts.append("%s %s" % [
 			String(BLOC_LABEL.get(bloc, bloc)),
-			-float(offsets[bloc]) * OpinionK.APPROVAL_SPAN,
+			Num.f(-float(offsets[bloc]) * OpinionK.APPROVAL_SPAN, 2),
 		])
 	if parts.is_empty():
-		return "costs nothing to break"
+		return tr("costs nothing to break")
 	# Signed and with the unit named ONCE at the end. The first captured frame printed
 	# "a month broken: Pensioners 0.14, Rural 0.10" -- four bare numbers in no unit,
 	# against an effort row two lines above printing points of TURNOUT in the same shape.
-	return "each month broken: " + ", ".join(parts) + " approval"
+	return tr("broken: %s approval/mo") % ", ".join(parts)
 
 
 ## What a promise has taken off the headline so far, in points of approval: the months
@@ -607,22 +562,20 @@ func _charged_so_far(entry: Dictionary) -> float:
 	return per_month * float(entry["breach_months"])
 
 func _pledge_button(ns, action) -> Button:
-	var button := Button.new()
-	button.text = action.action_name
-	button.tooltip_text = action.summary
+	var button := PanelKit.sized(Button.new())
+	button.text = Strings.row_name("pledges", action)
+	button.tooltip_text = PanelKit.TermText.plain(Strings.row_summary("pledges", action))
 	button.pressed.connect(func(): _on_promise(ns, action))
 	if _primary == null and not button.disabled:
 		_primary = button
-	return button
+	return preload("res://src/ui/acts_on.gd").tag(button, ["national"]) as Button
 
 
 func _on_promise(ns, action) -> void:
-	var before := Budget.snapshot(_state)
-	var result := Pledges.execute(_state, ns, _loader.pledges, action)
-	if not result.get("applied", false):
-		return
-	_dirty = true
-	acted.emit(before, action.action_name)
+	var before := Trends.snapshot_now(_state)
+	if CampaignChest.promise(self, _state, ns, _loader, action):
+		_dirty = true
+		acted.emit(before, Strings.row_name("pledges", action))
 
 
 ## The control this panel exists to let the player press -- V2.1a's fold contract,

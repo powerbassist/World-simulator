@@ -20,12 +20,21 @@ extends PanelContainer
 ## broken image. docs/tiers/v2.md §3's warning box owns the reasoning.
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const ApprovalCard = preload("res://src/ui/approval_card.gd")
+const ScreenStack = preload("res://src/ui/screen_stack.gd")
 const Flag = preload("res://src/ui/flag.gd")
 const Portrait = preload("res://src/ui/portrait.gd")
 const PollNoise = preload("res://src/ui/poll_noise.gd")
 const PollingPanel = preload("res://src/ui/polling_panel.gd")
+const MoodIcon = preload("res://src/ui/mood_icon.gd")
+const PanelKit = preload("res://src/ui/panel_kit.gd")
+const President = preload("res://src/sim/president.gd")
+const StripReadings = preload("res://src/ui/strip_readings.gd")
 
-const CARD_SIZE := Vector2(268, 96)
+## Its height only since V5.1-c2.3: the card heads the sidebar and takes the
+## sidebar's width, and its 268 px floor would have widened the sidebar past the
+## workspace's edge. The leader's line wraps instead.
+const CARD_SIZE := Vector2(0, 96)
 const FLAG_SIZE := Vector2(30, 20)
 
 var _state
@@ -35,9 +44,14 @@ var _emotion: int = -1  # Portrait.Emotion; -1 forces the first swap
 
 var _bust: Control
 var _approval_label: Label
-var _leader_label: Label
+var _leader_label: RichTextLabel
 var _nation_label: Label
 var _flag: Control
+var _mood_icon: Control
+var _open: Callable
+## The figure is the door to the approval card (approval_card.gd), made at setup() on the stack.
+var approval_button: Button
+var card: ApprovalCard
 
 
 func _ready() -> void:
@@ -66,15 +80,40 @@ func _ready() -> void:
 
 	_approval_label = Label.new()
 	_approval_label.theme_type_variation = UiTheme.HERO
+	# V5.3 (the bar rebuild): approval left the figure strip, and its reason -- which issues
+	# weigh on it -- left with it, so the card keeps the tip. Read on hover, not every day.
+	_approval_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	approval_row.add_child(_approval_label)
 
+	# A button behind the figure, over its whole rect: the tip, and the click that opens the card.
+	approval_button = Button.new()
+	approval_button.theme_type_variation = UiTheme.GHOST
+	approval_button.show_behind_parent = true
+	approval_button.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	approval_button.accessibility_name = tr("Approval card")
+	approval_button.mouse_entered.connect(func() -> void:
+		if _state != null and _state.player() != null:
+			var tip := String(StripReadings.read("approval", _state, _loader)["tip"])
+			var click := tr("Click: open or close the approval card")
+			approval_button.tooltip_text = "%s\n%s" % [tip, click])
+	approval_button.pressed.connect(func() -> void:
+		if card != null:
+			card.toggle())
+	_approval_label.add_child(approval_button)
+
+	# V5.1-0c. The mood, beside the number it reads from.
+	_mood_icon = MoodIcon.new()
+	_mood_icon.mouse_filter = Control.MOUSE_FILTER_PASS
+	approval_row.add_child(_mood_icon)
+
 	var approval_caption := Label.new()
-	approval_caption.text = "APPROVAL"
+	approval_caption.text = tr("APPROVAL")
 	approval_caption.theme_type_variation = UiTheme.MICRO
 	column.add_child(approval_caption)
 
-	_leader_label = Label.new()
-	_leader_label.theme_type_variation = UiTheme.CAPTION
+	# A rich line since V5.1-d1b2 (G9): the president's own name opens their card.
+	_leader_label = PanelKit.TermText.new()
+	_leader_label.theme_type_variation = UiTheme.RICH_CAPTION
 	column.add_child(_leader_label)
 
 	var nation_row := HBoxContainer.new()
@@ -91,25 +130,44 @@ func _ready() -> void:
 	nation_row.add_child(_nation_label)
 
 
-## Called once at startup. The name, title, flag and portrait are static content
-## -- they are read here rather than in refresh() so the per-day path stays three
-## label writes. The bust slot holds the silhouette from _ready() until this
-## call, because the leader's id is nation content and _ready() has no loader.
-func setup(state, loader) -> void:
+## Called at startup and on a load. The name, title, flag and portrait are read
+## here rather than in refresh() so the per-day path stays three label writes; the
+## leader is the SIM's (President.leader_id), not the nation file's. The bust slot
+## holds the silhouette from _ready() until this call, since _ready() has no state.
+## `open` opens a window by id, for the approval card's doors; a load keeps the one it has.
+func setup(state, loader, open := Callable()) -> void:
 	_state = state
 	_loader = loader
+	if open.is_valid():
+		_open = open
+	_setup_card()
 
 	var nation = loader.nations.get(state.player_nation_id, null)
 	if nation == null:
 		return
+	var ns = state.player()
+	_leader_id = President.leader_id(ns)
 	_nation_label.text = nation.nation_name
-	_leader_label.text = "%s, %s" % [loader.person_name(nation.leader_person_id), nation.leader_title]
+	_leader_label.set_marked("%s, %s" % [PanelKit.person(_leader_id, loader.person_name(_leader_id)), President.leader_title(ns)])
 	_flag.setup(nation.flag_bands, nation.flag_layout)
-	_leader_id = nation.leader_person_id
 	_emotion = -1
 	_set_bust(Portrait.framed_for(_leader_id, Vector2(54, 74),
 		Portrait.Emotion.NEUTRAL, Portrait.Scene.OFFICE))
 	refresh()
+
+
+## The approval card is the screen stack's child, under its scenes; a card shown alone
+## (a test) has no stack and no approval card.
+func _setup_card() -> void:
+	var stack = get_tree().get_first_node_in_group(ScreenStack.GROUP) if is_inside_tree() else null
+	if stack == null:
+		return
+	if card == null:
+		card = ApprovalCard.new()
+		stack.add_child(card)
+		stack.move_child(card, 0)
+		stack.watch(ScreenStack.INBOX, card, card.close)
+	card.setup(_state, _open, self, approval_button)
 
 
 ## Swaps the bust slot in place, keeping its position in the row. The one-frame
@@ -134,13 +192,16 @@ func refresh() -> void:
 		PollNoise.poll_id(_state.year, _state.month), PollingPanel.HEADLINE_KEY, ns.overall_approval_pct
 	)
 	_approval_label.text = "%.0f%%" % shown
-	_update_bust(_emotion_for(shown))
+	_emotion = _emotion_for(shown)
+	_mood_icon.emotion = _emotion
+	if card != null:
+		card.refresh()
 
 
-## The card's face IS the mood read now -- the V2.9-era emoji face beside the
-## number is gone, because a face that cannot change expression is exactly why
-## the emoji existed. Bands either side of 50 so a government hovering at the
-## neutral point does not flicker between two portraits on poll noise alone.
+## The mood band for an approval figure -- the icon beside the number, since
+## V5.1-0c; the face itself no longer changes (the author's "sometimes the
+## president portrait changes"). Bands either side of 50 so a government hovering
+## at the neutral point does not flicker between two icons on poll noise alone.
 ## STERN has no approval slot: it is the dismissal/clash face, held for later
 ## content rather than shaved off the neutral band.
 func _emotion_for(approval: float) -> int:
@@ -151,13 +212,3 @@ func _emotion_for(approval: float) -> int:
 	if approval >= 35.0:
 		return Portrait.Emotion.WORRIED
 	return Portrait.Emotion.WEARY
-
-
-## Re-stages the bust only when the emotion band actually changes -- a monthly
-## TextureRect churn over poll noise is the rasterise-on-the-clock-path class
-## V2.3 already paid for once.
-func _update_bust(emotion: int) -> void:
-	if emotion == _emotion or _leader_id == "":
-		return
-	_emotion = emotion
-	_set_bust(Portrait.framed_for(_leader_id, Vector2(54, 74), emotion, Portrait.Scene.OFFICE))

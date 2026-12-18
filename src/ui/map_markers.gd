@@ -24,6 +24,7 @@ extends RefCounted
 
 const Projects = preload("res://src/sim/projects.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const Strings = preload("res://src/ui/strings.gd")
 
 ## Screen pixels, not degrees. A marker is a UI mark rather than geography -- the
 ## nation labels already work this way -- so zooming in does not grow the dot,
@@ -78,10 +79,11 @@ static func markers(loader, state) -> Array:
 			out.append({
 				"nation_id": String(id),
 				"project_id": project_id,
-				"name": Projects.name_of(loader, project_id),
+				"name": Strings.noun("project-actions", loader.project_actions, "project", "project_id", project_id, "project_name", Projects.name_of(loader, project_id)),
 				"lonlat": nation.project_sites[project_id],
 				"built": Projects.is_done(ns, project_id),
 				"months_left": Projects.months_left(ns, project_id),
+				"own": String(id) == String(state.player_nation_id),
 			})
 	return out
 
@@ -93,8 +95,8 @@ static func is_filled(marker: Dictionary) -> bool:
 	return bool(marker.get("built", false))
 
 
-static func color_of(_marker: Dictionary) -> Color:
-	return UiTheme.ACCENT
+static func color_of(marker: Dictionary) -> Color:
+	return UiTheme.accent() if bool(marker.get("own", false)) else UiTheme.MAP_NEUTRAL
 
 
 ## What the marker says when the cursor is on it. Drawn on hover alone: the dots
@@ -102,14 +104,14 @@ static func color_of(_marker: Dictionary) -> Color:
 ## on a France 60 pixels wide at the world view.
 static func label_of(marker: Dictionary, loader) -> String:
 	if is_filled(marker):
-		return "%s  --  finished" % String(marker.get("name", ""))
+		return Strings.t("%s  --  finished") % String(marker.get("name", ""))  # i18n: row-ok routed through Strings.noun where the marker is built
 	var left := int(marker.get("months_left", 0))
 	var terms := Projects.terms_of(loader, String(marker.get("project_id", "")))
 	var total := int(terms.get("build_months", 0))
 	if total <= 0:
-		return "%s  --  %d months remaining" % [String(marker.get("name", "")), left]
+		return Strings.t("%s  --  %d months remaining") % [String(marker.get("name", "")), left]  # i18n: row-ok routed through Strings.noun where the marker is built
 	# "remaining" is not decoration and the screenshot pass is what said so: the
 	# frame read "12 of 96 months", which a player reads as twelve months DONE
 	# when it is twelve to go. Worded exactly as projects_panel.gd words it, so
 	# two surfaces on one register cannot disagree about which number that is.
-	return "%s  --  %d of %d months remaining" % [String(marker.get("name", "")), left, total]
+	return Strings.t("%s  --  %d of %d months remaining") % [String(marker.get("name", "")), left, total]  # i18n: row-ok routed through Strings.noun where the marker is built

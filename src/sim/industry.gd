@@ -43,12 +43,13 @@ const IK = preload("res://src/sim/industry_constants.gd")
 const CK = preload("res://src/sim/companies_constants.gd")
 const Cycle = preload("res://src/sim/cycle.gd")
 const Companies = preload("res://src/sim/companies.gd")
+const Processes = preload("res://src/sim/processes.gd")
 const Net = preload("res://src/sim/network.gd")
 const EK = preload("res://src/sim/economy_constants.gd")
 
-## The relocation distance tables are a pure function of loader content: the
-## graph is built once by _load_region_graph, never mutated after (only
-## clear()ed by the next load_all), and duplicate_state()'s deep copy
+## The relocation distance tables are a pure function of the state's graph (content,
+## plus the open lines' links since V5.4e S3a: a new graph, never a written one), and
+## duplicate_state()'s deep copy
 ## duplicates content. One memo therefore serves every graph the process
 ## holds, keyed on the graph's structural hash -- any content difference
 ## clears it, so a stale table is not reachable. BEFORE the memo the machine
@@ -66,6 +67,11 @@ static var _dist_memo_graph := 0
 ## pass-14 perf find -- the argmin over the nation's regions re-ran per
 ## major per month (~317 scans/tick) and x48 on the budget-refresh path.
 static var _best_region_memo: Dictionary = {}
+## D14 (A'): each nation's city -> region map and its set of regions, which
+## _relocate() rebuilt from ~33 cities and ~13 regions every nation-month. Content,
+## remembered against the region list it came from (is_same) and that list's size,
+## so a different loader's list is a miss; nothing writes a loaded region or city.
+static var _region_maps: Dictionary = {}
 
 
 static func tick_month(state, loader) -> void:
@@ -75,7 +81,7 @@ static func tick_month(state, loader) -> void:
 	# machine's 17 ms month, and multiplied ~1,400x on a budget-panel refresh
 	# (two 24-month projections through the machine, the pass-4 fleet's
 	# measured find).
-	var graph_key: int = loader.region_graph.hash()
+	var graph_key: int = state.region_graph.hash()
 	var ids: Array = state.nations.keys()
 	ids.sort()
 	for id in ids:
@@ -97,14 +103,15 @@ static func _tick_nation(state, ns, loader, graph_key: int) -> void:
 	_failures(ns, majors, month)
 	_bids(state, ns, loader, majors, month)
 	_invest(ns, loader, majors, month)
-	_relocate(ns, loader, majors, month, graph_key)
+	_relocate(ns, loader, state.region_graph, majors, month, graph_key)
 
 
 # --- Investment drift -----------------------------------------------------------
 
 ## One month's autonomous drift: in a growing sector, firms that draw intent
-## take INVEST_STEP from their rivals' spare (each rival's live share above
-## half its authored position -- the subsidy pool's own floor idiom, with the
+## take their step (INVEST_STEP, relative to the firm under the reference) from
+## their rivals' spare (CK.can_give: each rival's live share above half its authored
+## position, at most 4 % of itself -- the subsidy pool's own idiom, with the
 ## pool's joint-drain scaling); in a declining one, drawing firms shed
 ## INVEST_STEP onto the others pro-rata by SHARE_HEADROOM, so the shed lands
 ## under any caps. Zero-sum across the sector's majors by construction, and
@@ -145,7 +152,7 @@ static func _invest(ns, loader, majors: Array, month: int) -> void:
 			var acts: bool = Cycle.unit("industry|%s|invest" % company.id, month) < IK.INVEST_PROBABILITY_MONTHLY
 			if not acts:
 				continue
-			var step: float = IK.INVEST_STEP
+			var step: float = CK.relative_step(IK.INVEST_STEP, float(before[company.id]))
 			if declining:
 				# Shedding is bounded by what the firm still holds above zero.
 				step = minf(step, float(before[company.id]))
@@ -185,7 +192,7 @@ static func _invest(ns, loader, majors: Array, month: int) -> void:
 				var spare := 0.0
 				for other in firms:
 					if other.id != company.id:
-						spare += maxf(float(before[other.id]) - CK.RIVAL_FLOOR_FRACTION * other.share, 0.0)
+						spare += CK.can_give(float(before[other.id]), other.share)
 				if spare <= 0.0:
 					continue
 				var headroom: float = maxf(CK.SHARE_MAX - float(before[company.id]) - float(deltas[company.id]), 0.0)
@@ -204,7 +211,7 @@ static func _invest(ns, loader, majors: Array, month: int) -> void:
 			for other in firms:
 				if other.id == company_id:
 					continue
-				var supply: float = maxf(float(before[other.id]) - CK.RIVAL_FLOOR_FRACTION * other.share, 0.0)
+				var supply: float = CK.can_give(float(before[other.id]), other.share)
 				deltas[other.id] = float(deltas[other.id]) - want * supply / spare
 		for company in firms:
 			# EXACT zero, deliberately not is_equal_approx: Godot's approximate
@@ -234,14 +241,10 @@ static func _invest(ns, loader, majors: Array, month: int) -> void:
 ## one transform -- no second distance invented), and the move lands on that
 ## nearest region: a firm relocates next door when it relocates at all. The
 ## register's `city` is the override; the authored city stays content.
-static func _relocate(ns, loader, majors: Array, month: int, graph_key: int) -> void:
-	var city_region := {}
-	var region_cities := {}
-	for region in loader.regions.get(ns.id, []):
-		region_cities[region.id] = true
-		for city in region.cities:
-			city_region[city.id] = region.id
-	var graph: Dictionary = loader.region_graph
+static func _relocate(ns, loader, graph: Dictionary, majors: Array, month: int, graph_key: int) -> void:
+	var maps: Array = _maps_of(loader, ns.id)
+	var city_region: Dictionary = maps[0]
+	var region_cities: Dictionary = maps[1]
 	if _dist_memo_graph != graph_key:
 		_dist_memo.clear()
 		_best_region_memo.clear()
@@ -273,7 +276,7 @@ static func _relocate(ns, loader, majors: Array, month: int, graph_key: int) -> 
 		var memo_key: String = ns.id + "|" + current_region
 		if not _best_region_memo.has(memo_key):
 			if not _dist_memo.has(current_region):
-				_dist_memo[current_region] = Net.distances_from(graph, current_region)
+				_dist_memo[current_region] = Net.distance_row(graph, current_region)
 			var rows: Dictionary = _dist_memo[current_region]
 			var best_km := INF
 			var best_region := ""
@@ -314,6 +317,23 @@ static func _relocate(ns, loader, majors: Array, month: int, graph_key: int) -> 
 		if target == "":
 			continue
 		entry["city"] = target
+
+
+## [city -> region, region -> true] for one nation; read-only to its caller.
+static func _maps_of(loader, nation_id: String) -> Array:
+	var regions: Array = loader.regions.get(nation_id, [])
+	var hit = _region_maps.get(nation_id)
+	if hit != null and is_same(hit[0], regions) and int(hit[1]) == regions.size():
+		return hit[2]
+	var city_region := {}
+	var region_cities := {}
+	for region in regions:
+		region_cities[region.id] = true
+		for city in region.cities:
+			city_region[city.id] = region.id
+	var maps: Array = [city_region, region_cities]
+	_region_maps[nation_id] = [regions, regions.size(), maps]
+	return maps
 
 
 # --- Failure --------------------------------------------------------------------
@@ -450,6 +470,10 @@ static func _bids(state, ns, loader, majors: Array, month: int) -> void:
 			continue
 		if _failed(ns, company.id):
 			continue
+		# V5.3 a (parent pass 2 on #244): no bid opens on a firm with a live process --
+		# its allow is greyed while the process runs, so the bid would be a dead card.
+		if not Processes.live(ns, String(company.id)).is_empty():
+			continue
 		# A courted firm draws interest at the multiplier the verb bought:
 		# court_investor's flag is the player asking for exposure, and the
 		# exposure is exactly that the takeover verbs become live.
@@ -514,4 +538,7 @@ static func pending_bid(state, ns, loader = null) -> Dictionary:
 ## pass-13 hoist moved the LIVE-city read to companies.live_city_of, where
 ## headcount_in_city, the machine and the city panel share it.)
 static func _failed(ns, company_id: String) -> bool:
-	return bool(ns.companies.get(company_id, {}).get("failed", false))
+	# D14 (A'): no default Dictionary -- one was allocated per call, four calls a
+	# major a month.
+	var entry = ns.companies.get(company_id)
+	return entry != null and bool(entry.get("failed", false))

@@ -3,81 +3,82 @@ extends PanelContainer
 ## The government panel V1.1a adds -- who is in the government, how close it is
 ## to the line that can bring it down, and how dependable each partner is.
 ##
+## Rework 1, slice 2: Parliament > Majority (the window id "majority"). The cabinet
+## left for People's office rows (roster_rows.gd), where its verbs sit on each office;
+## this tab keeps the seats, the majority, censure and 49.3, the partners and the
+## opposition, the folded constitution, and Dissolve -- its one home (Bills carried a
+## twin until then: the author's "button disolve should be in parliament ?").
+##
 ## Reads simulation state and never writes it. There is no player command here
 ## yet: forming a government is something Elections and Government do at a
 ## schedule boundary, and the censure motion and Article 49.3 are the next
 ## session's work. See docs/government-model.md.
 ##
-## Built in code, like the other panels -- see budget_panel.gd's placement note.
+## Built in code, like the other panels; placement is the owner's (window_manager.gd's register()).
 
 signal closed
 
-## Carries the pre-command baseline, the same shape budget_panel.gd's
+## Carries the pre-command baseline, the same shape finances_panel.gd's
 ## `committed` and law_panel.gd's `proposed` use, so main.gd's effect-queueing
 ## treats a dissolution the same way it treats any other player command.
 signal dissolved(before: Dictionary)
-
-## Carries the pre-command baseline for a cabinet reassignment -- the same
-## shape `dissolved` above uses, so main.gd's effect-queueing treats a
-## reshuffle the same way it treats any other player command.
-signal reassigned(before: Dictionary)
+## A partner's line pressed: its offices, in People, where the cabinet's verbs live
+## (the parent's ruling on #389: the majority has one home, this tab, and a line to the verb).
+signal offices_requested(party_id: String)
 
 const Government = preload("res://src/sim/government.gd")
 const Discipline = preload("res://src/sim/discipline.gd")
-const Dissolution = preload("res://src/sim/dissolution.gd")
+const DissolveButton = preload("res://src/ui/dissolve_button.gd")
+const ActsOn = preload("res://src/ui/acts_on.gd")
 const Judiciary = preload("res://src/sim/judiciary.gd")
 const JudiciaryK = preload("res://src/sim/judiciary_constants.gd")
 const ChambersK = preload("res://src/sim/chambers_constants.gd")
-const Cabinet = preload("res://src/sim/cabinet.gd")
-const CK = preload("res://src/sim/cabinet_constants.gd")
 const GK = preload("res://src/sim/government_constants.gd")
 const K = preload("res://src/sim/election_constants.gd")
 const LK = preload("res://src/sim/legislature_constants.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
-const Trends = preload("res://src/ui/trends.gd")
-
-## Longest human label for a portfolio -- the panel names the spending line the
-## player already knows from the Budget tab, not the internal key.
-const PORTFOLIO_LABEL := {
-	"health": "Health", "education": "Education", "defence": "Defence",
-	"pensions": "Pensions", "infrastructure": "Infrastructure",
-}
+const Labels = preload("res://src/ui/labels.gd")
+const RepublicPlate = preload("res://src/ui/republic_plate.gd")
+const ChartKit = preload("res://src/ui/chart_kit.gd")
+const ChartStyle = preload("res://src/ui/chart_style.gd")
+const Num = preload("res://src/ui/num.gd")
+const MajorityMargins = preload("res://src/ui/majority_margins.gd")
 
 ## Longest human label for each formation method. The panel names the rule the
 ## player is actually governing under rather than the enum, so a Frenchman is
 ## told there is no investiture vote instead of reading
 ## "presidential_appointment".
 const METHOD_LABEL := {
-	"presidential_appointment": "appointed by the President; no investiture vote",
-	"chancellor_election": "elected by the chamber on an absolute majority",
-	"investiture": "confirmed by an investiture vote",
-	"coalition_negotiation": "formed by coalition negotiation",
-	"largest_party": "formed by the largest party; no investiture vote",
-	"directorial": "seated by formula; the executive cannot fall",
+	"presidential_appointment": "appointed by the President; no investiture vote",  # i18n: msgid
+	"chancellor_election": "elected by the chamber on an absolute majority",  # i18n: msgid
+	"investiture": "confirmed by an investiture vote",  # i18n: msgid
+	"coalition_negotiation": "formed by coalition negotiation",  # i18n: msgid
+	"largest_party": "formed by the largest party; no investiture vote",  # i18n: msgid
+	"directorial": "seated by formula; the executive cannot fall",  # i18n: msgid
 }
 
 const CENSURE_LABEL := {
-	"absolute_members": "an absolute majority of all members",
-	"constructive_absolute": "an absolute majority, naming a successor",
-	"simple_present": "a simple majority of those voting",
-	"none": "no censure motion exists",
+	"absolute_members": "an absolute majority of all members",  # i18n: msgid
+	"constructive_absolute": "an absolute majority, naming a successor",  # i18n: msgid
+	"simple_present": "a simple majority of those voting",  # i18n: msgid
+	"none": "no censure motion exists",  # i18n: msgid
 }
 
 const DISSOLUTION_LABEL := {
-	"executive_discretion": "may be dissolved at will",
-	"head_of_state_limited": "may be dissolved, except near the head of state's own term limit",
-	"confidence_failure": "may be dissolved only after a lost confidence vote",
-	"self_dissolution": "may only dissolve itself, by simple law",
-	"none": "cannot be dissolved",
+	"executive_discretion": "may be dissolved at will",  # i18n: msgid
+	"head_of_state_limited": "may be dissolved, except near the head of state's own term limit",  # i18n: msgid
+	"confidence_failure": "may be dissolved only after a lost confidence vote",  # i18n: msgid
+	"self_dissolution": "may only dissolve itself, by simple law",  # i18n: msgid
+	"none": "cannot be dissolved",  # i18n: msgid
 }
 
 const AMENDMENT_LABEL := {
-	"ordinary_law": "an ordinary majority, like any other law",
-	"three_fifths": "3/5 of the assembly",
-	"two_thirds": "2/3 of the assembly",
-	"three_quarters": "3/4 of the assembly",
-	"referendum_required": "an ordinary majority of the assembly, and then a referendum",
+	"ordinary_law": "an ordinary majority, like any other law",  # i18n: msgid
+	"three_fifths": "3/5 of the assembly",  # i18n: msgid
+	"two_thirds": "2/3 of the assembly",  # i18n: msgid
+	"three_quarters": "3/4 of the assembly",  # i18n: msgid
+	"referendum_required": "an ordinary majority of the assembly, and then a referendum",  # i18n: msgid
 }
 
 ## V1.7c. Silent under `none`, which is six of the ten: a line saying a country has
@@ -87,14 +88,14 @@ const AMENDMENT_LABEL := {
 ## procedure: `suspensive` reads as a delay because that is what it costs, and
 ## `absolute` reads as a veto because that is what it is.
 const VERDICT_LABEL := {
-	ChambersK.VERDICT_NONE: "does not see",
-	ChambersK.VERDICT_SUSPENSIVE: "can delay",
-	ChambersK.VERDICT_ABSOLUTE: "can block",
+	ChambersK.VERDICT_NONE: "does not see",  # i18n: msgid
+	ChambersK.VERDICT_SUSPENSIVE: "can delay",  # i18n: msgid
+	ChambersK.VERDICT_ABSOLUTE: "can block",  # i18n: msgid
 }
 
 const REFERENDUM_LABEL := {
-	"optional": "The head of state may put an amendment to the country instead, on an ordinary majority here.",
-	"mandatory": "Every amendment goes to the country; there is no path through the assembly alone.",
+	"optional": "The head of state may put an amendment to the country instead, on an ordinary majority here.",  # i18n: msgid
+	"mandatory": "Every amendment goes to the country; there is no path through the assembly alone.",  # i18n: msgid
 }
 
 ## V1.7c, and this line exists because the SCREENSHOT PASS found it missing. The
@@ -108,83 +109,82 @@ const REFERENDUM_LABEL := {
 ## a constitution that most nations simply do not have, where every assembly in the
 ## world is elected somehow. What it says is how, not whether.
 const ELECTION_SYSTEM_LABEL := {
-	"pr_dhondt": "proportional representation, D'Hondt",
-	"pr_national": "national proportional representation",
-	"fptp": "single-member seats, one round",
-	"two_round": "single-member seats over two rounds",
-	"parallel": "a parallel mix of list and single-member seats",
+	"pr_dhondt": "proportional representation, D'Hondt",  # i18n: msgid
+	"pr_national": "national proportional representation",  # i18n: msgid
+	"fptp": "single-member seats, one round",  # i18n: msgid
+	"two_round": "single-member seats over two rounds",  # i18n: msgid
+	"parallel": "a parallel mix of list and single-member seats",  # i18n: msgid
 }
+
+## The constitution plate's label tables (republic_plate.gd reads them, no copy).
+const PLATE_LABELS := {"censure": CENSURE_LABEL, "dissolution": DISSOLUTION_LABEL, "method": METHOD_LABEL,
+	"amendment": AMENDMENT_LABEL, "referendum": REFERENDUM_LABEL, "election": ELECTION_SYSTEM_LABEL}
+
+## The chamber's height on its own sheet (the picked picture's half circle, about 280 at 1.0).
+const CHAMBER_HEIGHT := 280.0
 
 var _state
 var _loader
-var _title: Label
+var _status: Label
+var _title: RichTextLabel
+## G3 S5: the page's own sheets -- the chamber, what the numbers allow, the parties.
+var _chamber: VBoxContainer
+var _margins: VBoxContainer
 var _body: VBoxContainer
 var _dirty := true
 var _close_button: Button
-var _dissolve_button: Button
-var _portfolio_option: OptionButton
-var _party_option: OptionButton
-var _reassign_button: Button
-var _reassign_status: Label
-var _party_option_ids: Array[String] = []
+var _dissolve_button: DissolveButton
+## The constitution's folded plate (V5.2-0b); kept across refreshes so it stays open.
+var _plate := RepublicPlate.new()
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(560, 420)
-
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 16)
-	add_child(margin)
-
+	custom_minimum_size = Vector2(560, 0)  # the dock sets the height (tab_page.gd wanted_height)
+	theme_type_variation = UiTheme.BARE  # the page lays out its own sheets (window_manager OWN_SHEETS)
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 10)
-	margin.add_child(root)
+	root.add_theme_constant_override("separation", UiTheme.GAP_PANE)
+	add_child(root)
 
-	_title = Label.new()
-	root.add_child(_title)
+	# G3 S5 (the author's pick, Majority A with B's two margins): the head sheet carries the
+	# state of the government, the one sentence the page is about, the folded constitution and
+	# Dissolve -- the verb first, as V2.1b set it, so it never falls under the fold.
+	var head_sheet := PanelKit.sheet(root)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 16)
+	head_sheet.add_child(head)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(words)
+	_status = Label.new()
+	_status.theme_type_variation = UiTheme.MICRO
+	words.add_child(_status)
+	# A rich line since V5.1-d1b2 (G9): the head of government's name opens their card.
+	_title = PanelKit.TermText.new()
+	words.add_child(_title)
+	# The constitution's fold sits in the head row; its sentences unfold under the head.
+	var fold := _plate.toggle()
+	_plate.remove_child(fold)
+	fold.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(fold)
+	head_sheet.add_child(_plate)
+	# V5.2 b+ (R3): the one Dissolve button (dissolve_button.gd); its one home since rework 1.
+	_dissolve_button = DissolveButton.new()
+	_dissolve_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_dissolve_button.dissolved.connect(_on_dissolved)
+	head.add_child(_dissolve_button)
 
-	# THE VERBS COME BEFORE THE READOUT -- V2.1b, and it is the fold contract's own
-	# remedy rather than a preference. This panel's body runs to about 945px of
-	# assembly arithmetic against a usable band of 826, so with the buttons under it
-	# Dissolve sat 39px below the fold and no height could lift it: the band is the
-	# ceiling and the content is taller than the band, which is V1.3g's finding
-	# exactly. Ordering can, and it fixes it structurally -- the verb stays reachable
-	# whatever the body grows to, where 39px of headroom would have been one added
-	# row from failing again.
-	_dissolve_button = Button.new()
-	_dissolve_button.text = "Dissolve"
-	_dissolve_button.pressed.connect(_on_dissolve)
-	root.add_child(_dissolve_button)
+	var middle := HBoxContainer.new()
+	middle.add_theme_constant_override("separation", UiTheme.GAP_PANE)
+	root.add_child(middle)
+	_chamber = PanelKit.sheet(middle)
+	_chamber.get_parent().size_flags_stretch_ratio = 1.3
+	_margins = PanelKit.sheet(middle)
 
-	var reassign_row := HBoxContainer.new()
-	reassign_row.add_theme_constant_override("separation", 8)
-	root.add_child(reassign_row)
-
-	_portfolio_option = OptionButton.new()
-	for f in CK.PORTFOLIO_KEYS:
-		_portfolio_option.add_item(PORTFOLIO_LABEL.get(f, f))
-	reassign_row.add_child(_portfolio_option)
-
-	_party_option = OptionButton.new()
-	reassign_row.add_child(_party_option)
-
-	_reassign_button = Button.new()
-	_reassign_button.text = "Reassign"
-	_reassign_button.pressed.connect(_on_reassign)
-	reassign_row.add_child(_reassign_button)
-
-	_reassign_status = Label.new()
-	_reassign_status.theme_type_variation = UiTheme.CAPTION
-	root.add_child(_reassign_status)
-
-
-	_body = VBoxContainer.new()
+	_body = PanelKit.sheet(root)
 	_body.add_theme_constant_override("separation", 4)
-	root.add_child(_body)
 
 	_close_button = Button.new()
-	_close_button.text = "Close"
+	_close_button.text = tr("Close")
 	_close_button.pressed.connect(func():
 		hide()
 		closed.emit()
@@ -198,13 +198,13 @@ func setup(state, loader) -> void:
 	_dirty = true
 
 
-## Docked-tab mode -- see budget_panel.gd's hide_close_button() for why.
+## Docked-tab mode: the docking frame's X is the real close (window_manager.gd's register()).
 func hide_close_button() -> void:
 	_close_button.hide()
 
 
 func _process(_delta: float) -> void:
-	if not _dirty or not visible or _state == null:
+	if not _dirty or not is_visible_in_tree() or _state == null:
 		return
 	_dirty = false
 	_refresh()
@@ -222,132 +222,38 @@ func _refresh() -> void:
 	if n == null:
 		return
 
-	_title.text = "%s %s — %s" % [ns.head_of_government_title, _loader.person_name(ns.pm_person_id), n.chamber_name]
+	var standing: String = tr("COHABITATION — the assembly majority is against you") if ns.is_cohabitation 		else (tr("MINORITY GOVERNMENT") if ns.is_minority else tr("Majority government"))
+	_status.text = "%s · %s" % [n.chamber_name, standing]
+	_title.set_marked(tr("%s %s holds %d of %d seats; a majority needs %d.") % [ns.head_of_government_title,
+		PanelKit.person(ns.pm_person_id, _loader.person_name(ns.pm_person_id)), ns.coalition_seats, ns.assembly_seats,
+		Government.majority_seats(ns) + 1])
 
-	for child in _body.get_children():
-		child.queue_free()
+	# The partner lines are rebuilt below: the keyboard on one goes back to it (#389 pass 2).
+	var focus = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	var had_party: String = String(focus.get_meta("party")) if focus != null and is_ancestor_of(focus) and focus.has_meta("party") else ""
+	for box in [_chamber, _margins, _body]:
+		for child in box.get_children():
+			child.queue_free()
 
-	var system = _loader.political_systems.get(ns.system_id)
-	PanelKit.line(_body, "%s." % (system.display_name if system != null else ns.system_id), PanelKit.Tone.PLAIN)
-	if ns.head_of_state_kind != "executive_president":
-		PanelKit.line(_body, "Head of state: %s %s." % [ns.head_of_state_title, _loader.person_name(ns.head_of_state_person_id)], PanelKit.Tone.PLAIN)
-	if ns.term_limit > 0:
-		PanelKit.line(_body, "Term limit: %d of %d served." % [ns.terms_served, ns.term_limit], PanelKit.Tone.PLAIN)
-
-	var standing := "Majority government"
-	if ns.is_cohabitation:
-		standing = "COHABITATION — the assembly majority is against you"
-	elif ns.is_minority:
-		standing = "MINORITY GOVERNMENT"
-	PanelKit.line(_body, standing, PanelKit.Tone.PLAIN)
-
-	var majority := Government.majority_seats(ns)
-	PanelKit.line(_body, "%d of %d seats; a majority needs more than %d." % [
-		ns.coalition_seats, ns.assembly_seats, majority
-	], PanelKit.Tone.PLAIN)
-
-	# The V1.1b reading, and the one that makes the line above less comforting
-	# than it looks: seats a party holds are not seats it necessarily delivers.
-	var breakable := _worst_case_rebels(ns)
-	if breakable > 0:
-		PanelKit.line(_body, "Up to %d of those break ranks on a bill their own party dislikes, leaving %d." % [
-			breakable, ns.coalition_seats - breakable
-		], PanelKit.Tone.PLAIN)
-
-	if ns.censure_rule == "none":
-		PanelKit.line(_body, "Censure: %s." % CENSURE_LABEL[ns.censure_rule], PanelKit.Tone.PLAIN)
-	else:
-		var needed := Government.censure_seats(ns)
-		var against: int = int(ns.assembly_seats) - int(ns.coalition_seats)
-		PanelKit.line(_body, "Censure needs %d seats — %s. The opposition holds %d." % [
-			needed, CENSURE_LABEL.get(ns.censure_rule, ns.censure_rule), against
-		], PanelKit.Tone.PLAIN)
-		# The honest reading of a French minority government: the opposition can
-		# only ever remove you if it votes together, which is why so few do.
-		#
-		# Both phrasings say "on its own" since V1.1b, because coalition seats
-		# move too now -- without that, this line and the 49.3 tally below read
-		# as a flat contradiction whenever discipline has eroded.
-		if against >= needed:
-			PanelKit.line(_body, "The opposition could bring this government down on its own.", PanelKit.Tone.PLAIN)
-		else:
-			PanelKit.line(_body, "The opposition cannot reach that threshold on its own, even united.", PanelKit.Tone.PLAIN)
-
-		# What a censure motion would actually do right now, at the hostility a
-		# forced bill would provoke. This is the number Article 49.3 gambles on,
-		# so it is shown before the player gambles rather than after.
-		#
-		# Resolved through the real resolver rather than counted party by party:
-		# since V1.1b a motion collects seats from parties whose line is against
-		# it, and a tally that missed those would read safer than the vote is.
-		var forced := Government.resolve_censure(ns, _loader.parties.get(ns.id, []), true)
-		var rebels := 0
-		for pid in forced["party_rebels"]:
-			rebels += int(forced["party_rebels"][pid])
-		PanelKit.line(_body, "Under Article 49.3 today: %d seats would move to censure%s." % [
-			forced["for_seats"],
-			", %d of them against their own party's line" % rebels if rebels > 0 else "",
-		], PanelKit.Tone.PLAIN)
-		if ns.formation_method == "presidential_appointment":
-			if ns.force_cooldown_months > 0:
-				PanelKit.line(_body, "Article 49.3 unavailable for %d months." % ns.force_cooldown_months, PanelKit.Tone.PLAIN)
-			elif forced["carried"]:
-				PanelKit.line(_body, "Forcing a bill now would bring the government down.", PanelKit.Tone.PLAIN)
-			else:
-				PanelKit.line(_body, "A forced bill would survive censure.", PanelKit.Tone.PLAIN)
-
+	# G3 S5: the chamber large on its own sheet; the margins beside it, each a figure with its strip
+	# (majority_margins.gd: the live arithmetic V5.2-0b set, in the same sentences); the constitution
+	# folds into its plate (the author's "Une plaque repliée"); the parties' table under them.
+	var parts := MajorityMargins.chamber_parts(ns, _loader.parties.get(ns.id, []))
+	_seat_chart(ns, parts)
+	MajorityMargins.build(_margins, ns, _loader.parties.get(ns.id, []), parts, _worst_case_rebels(ns))
 	if ns.governments_fallen > 0:
-		PanelKit.line(_body, "Governments censured out of office this run: %d." % ns.governments_fallen, PanelKit.Tone.PLAIN)
+		PanelKit.line(_margins, tr("Governments censured out of office this run: %d.") % ns.governments_fallen, PanelKit.Tone.PLAIN)
 
-	PanelKit.line(_body, "", PanelKit.Tone.PLAIN)
-	PanelKit.line(_body, "%s %s." % [n.chamber_name, DISSOLUTION_LABEL.get(ns.dissolution_rule, ns.dissolution_rule)], PanelKit.Tone.PLAIN)
-	if ns.dissolution_rule == "executive_discretion" or ns.dissolution_rule == "head_of_state_limited":
-		PanelKit.line(_body, "Costs public patience on every call, and locks out further use for %d months once the new assembly is seated." % ns.dissolution_lockout_months, PanelKit.Tone.PLAIN)
-	if ns.dissolutions_called > 0:
-		PanelKit.line(_body, "Dissolutions called this run: %d." % ns.dissolutions_called, PanelKit.Tone.PLAIN)
+	_dissolve_button.sync(_state, ns)
+	_plate.fill(ns, _loader, PLATE_LABELS, _upper_phrase(ns), _court_phrase(ns))
 
-	var can_dissolve := Dissolution.can_dissolve(_state, ns)
-	_dissolve_button.visible = ns.dissolution_rule != "none" and ns.dissolution_rule != "confidence_failure" and ns.dissolution_rule != "self_dissolution"
-	_dissolve_button.disabled = not can_dissolve
-	if not can_dissolve:
-		_dissolve_button.tooltip_text = Dissolution.refusal_reason(_state, ns)
-	else:
-		_dissolve_button.tooltip_text = "Call a snap election. No seat forecast -- read the polls, not a projection."
+	PanelKit.heading(_body, tr("In government"))
+	var partners := _build_partner_table(ns)
+	_body.add_child(partners)
+	for line in partners.get_children():
+		if had_party != "" and line.has_meta("party") and String(line.get_meta("party")) == had_party:
+			(line as Control).grab_focus()
 
-	PanelKit.line(_body, "", PanelKit.Tone.PLAIN)
-	PanelKit.line(_body, "Formation: %s." % METHOD_LABEL.get(ns.formation_method, ns.formation_method), PanelKit.Tone.PLAIN)
-	PanelKit.line(_body, "Agreed position: economic %+.2f, social %+.2f." % [
-		ns.coalition_position["economic"], ns.coalition_position["social"]
-	], PanelKit.Tone.PLAIN)
-	PanelKit.line(_body, "A constitutional amendment needs %s." % AMENDMENT_LABEL.get(ns.amendment_rule, ns.amendment_rule), PanelKit.Tone.PLAIN)
-	if REFERENDUM_LABEL.has(ns.referendum_mode):
-		PanelKit.line(_body, REFERENDUM_LABEL[ns.referendum_mode], PanelKit.Tone.PLAIN)
-	var method: String = String(ELECTION_SYSTEM_LABEL.get(ns.election_system, ns.election_system))
-	if ns.election_threshold_pct > 0.0:
-		PanelKit.line(_body, "The assembly is elected by %s, with a %.1f%% threshold." % [
-			method, ns.election_threshold_pct
-		], PanelKit.Tone.PLAIN)
-	else:
-		PanelKit.line(_body, "The assembly is elected by %s, with no threshold." % method, PanelKit.Tone.PLAIN)
-
-	# V1.1e. The second chamber and the court, and both are NEVER SILENT for a nation
-	# that has them -- docs/referendum-model.md's V1.7c finding, that a lever whose only
-	# feedback is a wait has no readout at all. A player who passes a court-weakening Act
-	# must be able to read what it did on the frame it did it, not three years later.
-	if ns.has_upper_house:
-		PanelKit.line(_body, "The %s holds %d seats and %s." % [
-			ns.upper_chamber_name, ns.upper_seats, _upper_phrase(ns)], PanelKit.Tone.PLAIN)
-	else:
-		PanelKit.line(_body, "There is no second chamber.", PanelKit.Tone.PLAIN)
-	PanelKit.line(_body, _court_phrase(ns), PanelKit.Tone.PLAIN)
-
-	PanelKit.line(_body, "", PanelKit.Tone.PLAIN)
-	PanelKit.line(_body, "In government", PanelKit.Tone.PLAIN)
-	_body.add_child(_build_partner_table(ns))
-
-	PanelKit.line(_body, "", PanelKit.Tone.PLAIN)
-	PanelKit.line(_body, "Cabinet", PanelKit.Tone.PLAIN)
-	_body.add_child(_build_cabinet_table(ns))
 	if ns.resignations_count > 0:
 		var last: Dictionary = ns.last_resignation
 		var last_party := ""
@@ -355,18 +261,46 @@ func _refresh() -> void:
 			for party in _loader.parties.get(ns.id, []):
 				if party.id == String(last.get("party_id", "")):
 					last_party = party.party_name
-		PanelKit.line(_body, "Ministers resigned this run: %d (last: %s over %s)" % [
-			ns.resignations_count, last_party, PORTFOLIO_LABEL.get(last.get("portfolio", ""), last.get("portfolio", ""))
+		PanelKit.line(_body, tr("Ministers resigned this run: %d (last: %s over %s)") % [
+			ns.resignations_count, last_party, Labels.portfolio(String(last.get("portfolio", "")))
 		], PanelKit.Tone.PLAIN)
-	_refresh_party_option(ns)
 
-	var outside: Array[String] = []
+	var outside := HFlowContainer.new()
+	outside.add_theme_constant_override("h_separation", 18)
 	for party in _loader.parties.get(ns.id, []):
 		if not ns.coalition_party_ids.has(party.id) and int(ns.seats_by_party.get(party.id, 0)) > 0:
-			outside.append("%s (%d)" % [party.party_name, int(ns.seats_by_party.get(party.id, 0))])
-	if not outside.is_empty():
-		PanelKit.line(_body, "", PanelKit.Tone.PLAIN)
-		PanelKit.line(_body, "In opposition: %s" % ", ".join(outside), PanelKit.Tone.PLAIN)
+			var item := HBoxContainer.new()
+			item.add_child(_swatch(MajorityMargins.party_colour(_loader.parties.get(ns.id, []), party.id)))
+			PanelKit.plain_line(item, "%s  %d" % [party.party_name, int(ns.seats_by_party.get(party.id, 0))], PanelKit.Tone.PLAIN).autowrap_mode = TextServer.AUTOWRAP_OFF
+			outside.add_child(item)
+	if outside.get_child_count() > 0:
+		PanelKit.heading(_body, tr("In opposition"))
+		_body.add_child(outside)
+	else:
+		outside.free()
+
+
+## The assembly as a hemicycle (V5.2 b+ R6), the page's large chart since S5: the majority's line
+## and, where censure takes another count, the censure line.
+func _seat_chart(ns, parts: Array) -> void:
+	var colors: Array = []
+	for part in parts:
+		colors.append(part["color"])
+	var marks := [float(Government.majority_seats(ns) + 1) / maxf(float(ns.assembly_seats), 1.0)]
+	if ns.censure_rule != "none" and Government.censure_seats(ns) != Government.majority_seats(ns) + 1:
+		marks.append(float(Government.censure_seats(ns)) / maxf(float(ns.assembly_seats), 1.0))
+	ChartKit.hemicycle(_chamber, tr("Government, then opposition"), parts,
+		{"markers": marks, "colors": colors, "places": 0, "unit": tr(" seats"), "height": CHAMBER_HEIGHT,
+		"marker_labels": [tr("a majority, %d") % (Government.majority_seats(ns) + 1)]})
+
+
+func _swatch(color: Color) -> ColorRect:
+	var swatch := ColorRect.new()
+	swatch.color = color
+	swatch.custom_minimum_size = Vector2(ChartStyle.SWATCH, ChartStyle.SWATCH)
+	swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	swatch.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	return swatch
 
 
 ## One row per coalition partner: seats, distance from the agreed position, the
@@ -382,36 +316,36 @@ func _refresh() -> void:
 ## between second chambers -- France's Senat delays the first under Art. 45 and cannot
 ## be overridden on the second under Art. 89.
 func _upper_phrase(ns) -> String:
-	var ordinary: String = VERDICT_LABEL.get(ns.upper_ordinary, ns.upper_ordinary)
-	var amendment: String = VERDICT_LABEL.get(ns.upper_amendment, ns.upper_amendment)
+	var ordinary: String = tr(VERDICT_LABEL.get(ns.upper_ordinary, ns.upper_ordinary))
+	var amendment: String = tr(VERDICT_LABEL.get(ns.upper_amendment, ns.upper_amendment))
 	if ns.upper_ordinary == ns.upper_amendment:
-		return "%s any bill" % ordinary
-	return "%s an ordinary bill and %s an amendment" % [ordinary, amendment]
+		return tr("%s any bill") % ordinary
+	return tr("%s an ordinary bill and %s an amendment") % [ordinary, amendment]
 
 
 ## The court, with the ARITHMETIC and not just the label. A rule the player cannot read
 ## is not a check on their power, it is a trap -- docs/judiciary-model.md.
 func _court_phrase(ns) -> String:
 	if ns.judicial_review == JudiciaryK.REVIEW_NONE:
-		return "No court may strike down an Act of the legislature."
+		return tr("No court may strike down an Act of the legislature.")
 	var drift: float = Judiciary.independence_deviation(ns)
-	var text := "Rule of law %.1f; the court strikes a bill reaching past %.2f." % [
-		ns.judicial_independence, Judiciary.tolerance(ns)]
+	var text := tr("Rule of law %s; the court strikes a bill reaching past %s.") % [
+		Num.f(ns.judicial_independence, 1), Num.f(Judiciary.tolerance(ns), 2)]
 	if absf(drift) >= 0.05:
-		text += "  %+.1f since the start." % drift
+		text += tr("  %s since the start.") % Num.fs(drift, 1)
 	return text
 
 
 func _build_partner_table(ns) -> Control:
 	var grid := GridContainer.new()
-	grid.columns = 6
+	grid.columns = 7
 	grid.add_theme_constant_override("h_separation", 16)
 
-	for header in ["party", "seats", "distance", "reliability", "discipline", "rebels"]:
+	for header in ["", "party", "seats", "distance", "reliability", "discipline", "rebels"]:
 		var label := Label.new()
 		label.text = header
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if header == "party" else HORIZONTAL_ALIGNMENT_RIGHT
-		label.custom_minimum_size.x = 200 if header == "party" else 84
+		label.custom_minimum_size.x = 200 if header == "party" else (0 if header == "" else 84)
 		label.theme_type_variation = UiTheme.CAPTION
 		grid.add_child(label)
 
@@ -429,10 +363,23 @@ func _build_partner_table(ns) -> Control:
 			continue
 		var party = by_id[pid]
 
-		var name_label := Label.new()
-		name_label.text = party.party_name
+		grid.add_child(_swatch(MajorityMargins.party_colour(_loader.parties.get(ns.id, []), pid)))
+		var name_label := Button.new()
+		name_label.theme_type_variation = UiTheme.SUBROW_BUTTON
+		name_label.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		name_label.text = party.party_name  # i18n: row-ok a party's shown name
+		name_label.add_theme_color_override("font_color", UiTheme.TEXT)  # a name in a table is TEXT (Design's T11 on #449)
 		if pid == ns.pm_party_id:
 			name_label.text += "  (%s)" % ns.head_of_government_title
+		name_label.tooltip_text = tr("Its offices, in People: reshuffle there.")
+		# A partner holding no office has no line in People to lead to: greyed, saying so.
+		if not ns.cabinet.values().has(pid):
+			name_label.disabled = true
+			name_label.tooltip_text = tr("It holds no office in the government.")
+		name_label.set_meta("party", String(pid))
+		# The briefing's majority Go lands on this tab: a partner's line leads to the verb.
+		ActsOn.tag(name_label, ["seats"])
+		name_label.pressed.connect(offices_requested.emit.bind(String(pid)))
 		grid.add_child(name_label)
 
 		grid.add_child(_right(str(int(ns.seats_by_party.get(pid, 0)))))
@@ -440,129 +387,38 @@ func _build_partner_table(ns) -> Control:
 		var pos: Dictionary = K.SLOT_POSITION.get(party.ideology_slot, {"economic": 0.0, "social": 0.0})
 		var d_econ: float = float(pos["economic"]) - float(ns.coalition_position["economic"])
 		var d_social: float = float(pos["social"]) - float(ns.coalition_position["social"])
-		grid.add_child(_right("%.2f" % sqrt(d_econ * d_econ + d_social * d_social)))
+		grid.add_child(_right(Num.f(sqrt(d_econ * d_econ + d_social * d_social), 2)))
 
 		var bonus := Government.coalition_bonus(ns, party)
-		grid.add_child(_right("%.0f%%" % (bonus / GK.COALITION_BONUS_MAX * 100.0)))
+		# The share as a bar beside its figure (S5): partners compare down the column.
+		var reliability := HBoxContainer.new()
+		reliability.add_theme_constant_override("separation", 8)
+		var meter := PanelKit.meter(reliability, bonus, GK.COALITION_BONUS_MAX, -1.0)
+		meter.custom_minimum_size.x = 120.0 * UiTheme.text_scale()
+		meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		reliability.add_child(_right("%.0f%%" % (bonus / GK.COALITION_BONUS_MAX * 100.0)))
+		grid.add_child(reliability)
 
 		# Live against authored, because the drift is the story. A party sitting
 		# at its own ceiling prints one number; one that has slipped prints both.
 		var live := Discipline.of(ns, party)
 		var base := Discipline.base_of(party)
-		var discipline_cell := _right("%.2f" % live)
+		var discipline_cell := _right(Num.f(live, 2))
 		if live < base - 0.005:
-			discipline_cell.text = "%.2f of %.2f" % [live, base]
+			discipline_cell.text = tr("%s of %s") % [Num.f(live, 2), Num.f(base, 2)]
 			discipline_cell.theme_type_variation = UiTheme.BAD_TEXT
 		grid.add_child(discipline_cell)
 
 		# The worst a bill can cost this party: the whip's full pull IS the
 		# coalition bonus, so that bonus is the strain, measured against members
 		# who would otherwise vote the other way.
-		grid.add_child(_right(str(Discipline.rebel_seats(ns, party, bonus, 0.0))))
+		# The members who may break ranks, counted and drawn one dot each (B's dashed box, seat by seat).
+		var rebels := Discipline.rebel_seats(ns, party, bonus, 0.0)
+		var dots := _right(("%d  " % rebels) + "• ".repeat(mini(rebels, 20)).strip_edges() if rebels > 0 else "0")
+		dots.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		grid.add_child(dots)
 
 	return grid
-
-
-## One row per portfolio: holder, effectiveness against the neutral 100% a
-## party of average skill and perfect affinity would deliver, and whether the
-## holder is short of its d'Hondt entitlement -- the condition that makes a
-## resignation reachable. See docs/cabinet-model.md.
-func _build_cabinet_table(ns) -> Control:
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 16)
-
-	for header in ["portfolio", "holder", "effectiveness", "entitlement"]:
-		var label := Label.new()
-		label.text = header
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if header in ["portfolio", "holder"] else HORIZONTAL_ALIGNMENT_RIGHT
-		label.custom_minimum_size.x = 140 if header in ["portfolio", "holder"] else 100
-		label.theme_type_variation = UiTheme.CAPTION
-		grid.add_child(label)
-
-	var by_id := {}
-	for party in _loader.parties.get(ns.id, []):
-		by_id[party.id] = party
-
-	var held := {}
-	for f in ns.cabinet:
-		var pid: String = String(ns.cabinet[f])
-		if pid != "":
-			held[pid] = int(held.get(pid, 0)) + 1
-
-	for f in CK.PORTFOLIO_KEYS:
-		PanelKit.line(grid, PORTFOLIO_LABEL.get(f, f), PanelKit.Tone.PLAIN)
-
-		var pid: String = String(ns.cabinet.get(f, ""))
-		var holder_label := Label.new()
-		if pid == "" or not by_id.has(pid):
-			holder_label.text = "VACANT"
-			holder_label.theme_type_variation = UiTheme.BAD_TEXT
-		else:
-			holder_label.text = by_id[pid].party_name
-		grid.add_child(holder_label)
-
-		var eff := Cabinet.effectiveness(ns, f)
-		var eff_cell := _right("%.0f%%" % (eff * 100.0))
-		if eff > 1.0:
-			eff_cell.theme_type_variation = UiTheme.GOOD_TEXT
-		elif eff < 1.0:
-			eff_cell.theme_type_variation = UiTheme.BAD_TEXT
-		grid.add_child(eff_cell)
-
-		var entitlement_cell := _right("")
-		if pid != "" and by_id.has(pid):
-			var ent := int(ns.cabinet_entitlement.get(pid, 0))
-			var h := int(held.get(pid, 0))
-			if h < ent:
-				entitlement_cell.text = "%d of %d" % [h, ent]
-				entitlement_cell.theme_type_variation = UiTheme.BAD_TEXT
-		grid.add_child(entitlement_cell)
-
-	return grid
-
-
-## Coalition parties only -- can_assign() refuses everything else. Rebuilt on
-## every refresh because the coalition itself can change under the panel
-## between one election and the next.
-func _refresh_party_option(ns) -> void:
-	_party_option.clear()
-	_party_option_ids.clear()
-	var by_id := {}
-	for party in _loader.parties.get(ns.id, []):
-		by_id[party.id] = party
-	var ordered: Array = ns.coalition_party_ids.duplicate()
-	ordered.sort_custom(func(a, b): return int(ns.seats_by_party.get(a, 0)) > int(ns.seats_by_party.get(b, 0)))
-	for pid in ordered:
-		if not by_id.has(pid):
-			continue
-		_party_option.add_item(by_id[pid].party_name)
-		_party_option_ids.append(pid)
-
-
-func _on_reassign() -> void:
-	var ns = _state.player()
-	if ns == null:
-		return
-	var idx := _portfolio_option.selected
-	if idx < 0 or idx >= CK.PORTFOLIO_KEYS.size():
-		return
-	var party_idx := _party_option.selected
-	if party_idx < 0 or party_idx >= _party_option_ids.size():
-		return
-
-	var portfolio: String = CK.PORTFOLIO_KEYS[idx]
-	var party_id: String = _party_option_ids[party_idx]
-	if not Cabinet.can_assign(ns, portfolio, party_id):
-		_reassign_status.text = Cabinet.refusal_reason(ns, portfolio, party_id)
-		_reassign_status.theme_type_variation = UiTheme.BAD_TEXT
-		return
-
-	var before := Trends.snapshot_now(_state)
-	Cabinet.assign(_state, portfolio, party_id, _loader.parties.get(ns.id, []))
-	_reassign_status.text = ""
-	reassigned.emit(before)
-	_dirty = true
 
 
 ## Seats the coalition would lose on the worst bill for it -- one its partners
@@ -577,12 +433,7 @@ func _worst_case_rebels(ns) -> int:
 	return total
 
 
-func _on_dissolve() -> void:
-	var ns = _state.player()
-	if ns == null:
-		return
-	var before := Trends.snapshot_now(_state)
-	Dissolution.dissolve(_state, ns)
+func _on_dissolved(before: Dictionary) -> void:
 	dissolved.emit(before)
 	_dirty = true
 
@@ -594,18 +445,11 @@ func _right(text: String) -> Label:
 	return label
 
 
-## The control this panel exists to let the player press -- V2.1a's fold contract.
-##
-## Both verbs are built once in _ready() and live for the session, so unlike the
-## action panels there is nothing to re-find on a refresh. Dissolve first because
-## it is first in the layout and the rule is "the first verb", not "the most
-## important one" -- a panel whose FIRST verb has scrolled off is already a panel
-## whose verbs are hidden, and deciding which of two is more important is a
-## judgement this contract does not need to make.
-##
-## Falls through to Reassign where the nation's dissolution rule hides Dissolve
-## outright, which is six of the ten.
+## The control this panel exists to let the player press -- V2.1a's fold contract:
+## Dissolve, built once in _ready() above the readout. None where the nation's rule
+## hides it outright (six of the ten); the cabinet's Reassign, the old fallback, is an
+## office row's verb in People since rework 1.
 func primary_action() -> Control:
 	if _dissolve_button != null and _dissolve_button.visible:
 		return _dissolve_button
-	return _reassign_button
+	return null

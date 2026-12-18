@@ -22,6 +22,7 @@ const NationSelectPanel = preload("res://src/ui/nation_select_panel.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const LoadingScreen = preload("res://src/ui/loading_screen.gd")
 const SoundBed = preload("res://src/ui/sound_bed.gd")
+const BuildInfo = preload("res://src/core/build_info.gd")
 
 ## The nation the menu plate builds its throwaway month-0 state around. FRA is
 ## the premise nation, and the plate reads only content that is identical for
@@ -85,6 +86,7 @@ func _ready() -> void:
 	_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_build_scrim())
 	add_child(_build_menu())
+	add_child(_build_version_line())
 	# V4.9c. The front door's bed. Rendered on a worker, so the menu's first
 	# frame (tools/menu_boot_probe.gd's number) pays nothing for it.
 	_bed = SoundBed.start(self, "menu")
@@ -160,7 +162,7 @@ func _build_menu() -> Control:
 	center.add_child(column)
 
 	var title := Label.new()
-	title.text = "NATION SIMULATOR"
+	title.text = tr("NATION SIMULATOR")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
 
@@ -172,23 +174,40 @@ func _build_menu() -> Control:
 	# is the entry most launches want and a menu that makes you find the newest
 	# slot yourself is a menu that wastes a click every session.
 	var slots := SaveManager.list_slots()
-	_continue_button = _add_entry(column, "Continue", func(): _start_game(slots[0]))
+	_continue_button = _add_entry(column, tr("Continue"), func(): _start_game(slots[0]))
 	_continue_button.disabled = slots.is_empty()
 
-	_new_game_button = _add_entry(column, "New Game", func(): _show(_nation_select_panel))
+	_new_game_button = _add_entry(column, tr("New Game"), func(): _show(_nation_select_panel))
 	_new_game_button.disabled = _playable_nations().is_empty()
-	_add_entry(column, "Load Game", func(): _show(_load_panel))
-	_add_entry(column, "Settings", func(): _show(_settings_panel))
-	_add_entry(column, "Credits", func(): _show(_credits_panel))
-	_add_entry(column, "Quit", func(): get_tree().quit())
+	_add_entry(column, tr("Load Game"), func(): _show(_load_panel))
+	_add_entry(column, tr("Settings"), func(): _show(_settings_panel))
+	_add_entry(column, tr("Credits"), func(): _show(_credits_panel))
+	_add_entry(column, tr("Quit"), func(): get_tree().quit())
 
 	return center
+
+
+## The build a player is running, bottom-right: what a play-gate note quotes so a report
+## names its build (AGENTS.md, "Versions and changelog"). A version string, not prose, so
+## it is never translated.
+func _build_version_line() -> Label:
+	var label := Label.new()
+	label.name = "BuildVersion"
+	label.text = BuildInfo.text()
+	label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	label.theme_type_variation = UiTheme.CAPTION
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
+	label.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	label.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	return label
 
 
 func _add_entry(column: VBoxContainer, text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(260, 34)
+	button.theme_type_variation = UiTheme.MENU_ENTRY
 	button.pressed.connect(action)
 	column.add_child(button)
 	return button
@@ -198,12 +217,11 @@ func _add_entry(column: VBoxContainer, text: String, action: Callable) -> Button
 ## that is shown and hidden rather than the panel -- a hidden holder cannot eat
 ## clicks meant for the menu buttons underneath it.
 ##
-## main.gd's _add_centered() does nearly the same thing and is deliberately not
-## shared. U2 docked five of main.gd's nine overlays as dashboard tabs, but the
-## other four -- election results, pause, settings, save/load -- are genuinely
-## modal and still use _add_centered(), so both this copy and that one keep a
-## caller. Extracting ten lines of node plumbing into a module shared by two
-## call sites is not worth the indirection.
+## The game's ScreenStack.add() (V5.1-c2.1, once main.gd's _add_centered()) does
+## nearly the same thing and is deliberately not shared: the stack also ranks its
+## panels and follows them for Escape and the keys, and the menu has one modal
+## and no hotkeys to rank it against. Ten lines of node plumbing are not worth
+## the stack on a screen that has no stack.
 func _add_overlay(panel: Control) -> void:
 	var holder := CenterContainer.new()
 	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

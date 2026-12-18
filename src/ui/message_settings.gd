@@ -3,7 +3,7 @@ extends RefCounted
 ## V4.8c. Message settings -- Victoria 3's shape, wired to severity.
 ##
 ## Per event category, four switches: NOTIFY (the action-bar mark, pending.gd),
-## FEED (the Dispatches ledger's record), POPUP (the message_stack decision card)
+## FEED (the Dispatches ledger's record), POPUP (the inbox decision card)
 ## and PAUSE (the arrival pause). Each switch holds a SEVERITY THRESHOLD, not a
 ## boolean: it fires for an event at or above it. A category carries no severity of
 ## its own -- its events do (`ev.severity`, 1..3) -- so a per-category on/off could
@@ -33,14 +33,14 @@ const SECTION := "messages"
 const SWITCHES := ["notify", "feed", "popup", "pause"]
 
 ## The player-facing column names, in SWITCHES order.
-const SWITCH_LABELS := ["Notify", "Feed", "Popup", "Pause"]
+const SWITCH_LABELS := ["Notify", "Feed", "Popup", "Pause"]  # i18n: msgid
 
 ## One past critical: no severity reaches it.
 const OFF := EventsK.SEVERITY_MAX + 1
 
 ## The bands a switch can sit at, index = threshold - 1, so the settings screen's
 ## OptionButton index and the stored value are one subtraction apart.
-const BAND_LABELS := ["All", "Major+", "Critical", "Off"]
+const BAND_LABELS := ["All", "Major+", "Critical", "Off"]  # i18n: msgid
 
 ## The defaults, one band per switch and the same for every category -- banded by
 ## severity, not by taste: nothing here says scandals matter less than disasters.
@@ -49,6 +49,28 @@ const BAND_LABELS := ["All", "Major+", "Critical", "Off"]
 ## keeps the clock running and is caught by the lapse guard in its last month; a
 ## major or critical one still stops the world on arrival as it always has.
 const DEFAULTS := {"notify": 1, "feed": 1, "popup": 1, "pause": 2}
+
+
+## V5.1-0c. Whether acts between two OTHER nations get a card at all. A separate
+## scalar rather than a category: it is about WHO the news concerns, not how severe
+## it is, and the author did not want to be told what other countries do to each
+## other. Off by default; an act aimed at the player cards regardless. Stored in
+## the same section, so save_to() (which edits keys in place) keeps it.
+const FOREIGN_NEWS_KEY := "foreign_news"
+const DEFAULT_FOREIGN_NEWS := false
+
+
+static func foreign_news(path: String) -> bool:
+	var cfg := ConfigFile.new()
+	cfg.load(path)
+	return bool(cfg.get_value(SECTION, FOREIGN_NEWS_KEY, DEFAULT_FOREIGN_NEWS))
+
+
+static func set_foreign_news(on: bool, path: String) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(path)
+	cfg.set_value(SECTION, FOREIGN_NEWS_KEY, on)
+	cfg.save(path)
 
 
 ## Every category, every switch, at its default.

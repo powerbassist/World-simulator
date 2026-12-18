@@ -7,16 +7,15 @@ extends PanelContainer
 ## putting what the player presses where the plate can always see it rather than
 ## by tuning a height.
 ##
-## PRESSING AN ORDER BUTTON DOES NOT COMMIT. It arms placement mode -- the map
-## click is the commit -- and the section's own line says so. There is
-## deliberately NO region OptionButton fallback: two routes to one verb is two
-## things to keep in step, and this block exists to make the click the way you
-## build. `decommission` is the exception and takes a plant OptionButton,
+## PRESSING AN ORDER BUTTON DOES NOT COMMIT. It opens the station's sheet
+## (station_mode.gd): a click on the map picks the place, the sheet's button orders.
+## There is deliberately NO region OptionButton fallback: two routes to one verb is
+## two things to keep in step. `decommission` is the exception and takes a plant OptionButton,
 ## because a station that already exists is picked from a list rather than
 ## pointed at twice.
 ##
 ## The panel never learns that a map exists: it emits `order_armed` and
-## main.gd holds the map, resolves the click and executes -- Budget.commit()'s
+## station_mode.gd holds the map, resolves the click and executes -- Budget.commit()'s
 ## boundary for player intent, one window over.
 
 signal closed
@@ -25,30 +24,35 @@ signal order_armed(action_id: String)
 
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
-const Budget = preload("res://src/sim/budget.gd")
+const ChartKit = preload("res://src/ui/chart_kit.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const ResultTone = preload("res://src/ui/result_tone.gd")
+const Labels = preload("res://src/ui/labels.gd")
+const Trends = preload("res://src/ui/trends.gd")
 const Energy = preload("res://src/sim/energy.gd")
+const Num = preload("res://src/ui/num.gd")
 
 var _state
 var _loader
 var _dirty := true
 
-## The action the player has armed but not yet placed. "" is nothing armed.
-var _armed_id := ""
-
 var _title: Label
 var _body: VBoxContainer
 var _close_button: Button
-var _status: Label
 var _primary: Control
 
 ## The fleet section's own container, kept so a map click on a glyph can bring it
 ## above the fold -- the project marker's route into Public Works, one pass over.
 var _fleet_group: Control = null
+## V5.1-0a. The map's route asked for the fleet section. A panel builds only while
+## its window shows, and the route opens the window and asks in the same frame --
+## so the ask waits for the section to exist and be laid out (_process()).
+var _fleet_wanted := false
 var _scroll: ScrollContainer = null
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(600, 720)
+	custom_minimum_size = Vector2(600, 0)  # the dock sets the height (tab_page.gd wanted_height)
 
 	var margin := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
@@ -77,7 +81,7 @@ func _ready() -> void:
 	scroll.add_child(_body)
 
 	_close_button = Button.new()
-	_close_button.text = "Close"
+	_close_button.text = tr("Close")
 	_close_button.pressed.connect(func(): closed.emit())
 	root.add_child(_close_button)
 
@@ -88,13 +92,17 @@ func setup(state, loader) -> void:
 	_dirty = true
 
 
-## Docked-tab mode -- see budget_panel.gd's hide_close_button() for why.
+## Docked-tab mode: the docking frame's X is the real close (window_manager.gd's register()).
 func hide_close_button() -> void:
 	_close_button.hide()
 
 
 func _process(_delta: float) -> void:
-	if not _dirty or not visible or _state == null:
+	# A frame after the build, so the containers have laid the section out.
+	if _fleet_wanted and not _dirty and _fleet_group != null and is_instance_valid(_fleet_group):
+		_fleet_wanted = false
+		_scroll.ensure_control_visible(_fleet_group)
+	if not _dirty or not is_visible_in_tree() or _state == null:
 		return
 	_dirty = false
 	_refresh()
@@ -104,16 +112,8 @@ func mark_dirty() -> void:
 	_dirty = true
 
 
-## main.gd's answer to a pick, a cancel or an Escape: the armed action is
-## un-armed and the section's line goes back to its rest state.
-func clear_armed() -> void:
-	if _armed_id != "":
-		_armed_id = ""
-		_dirty = true
-
-
 ## The control this panel exists to let the player press -- V2.1a's fold contract.
-## Duck-typed: window_frame.gd asks through has_method(), so a panel with nothing
+## Duck-typed: tab_page.gd asks through has_method(), so a panel with nothing
 ## to press simply does not implement this and never draws the fold mark. The
 ## FIRST enabled order is the answer rather than the last, because a panel whose
 ## first verb has scrolled off is already a panel whose verbs are hidden.
@@ -132,9 +132,10 @@ func _refresh() -> void:
 	if nation == null:
 		return
 
-	_title.text = "The electricity of %s" % nation.nation_name
+	_title.text = tr("The electricity of %s") % nation.nation_name
 
 	_primary = null
+	_build_refusal(ns)
 	_build_order(ns)
 	_build_mix(ns)
 	_build_dependency(ns)
@@ -143,32 +144,29 @@ func _refresh() -> void:
 
 
 func _build_order(ns) -> void:
-	var group := PanelKit.section(_body, "Order")
+	var group := PanelKit.section(_body, tr("Order"))
 
-	_status = PanelKit.line(group, _armed_line(), PanelKit.Tone.PLAIN)
-
-	var offered := 0
+	# V5.2-0b: the technologies as one table (Gameplay's cut: six sixteen-word
+	# captions, the same numbers as columns), the verbs in one row under it.
+	var rows: Array = [["", tr("kind"), tr("build time"), tr("to build, % GDP/yr"), tr("to run, % GDP/yr")]]
+	var verbs := PanelKit.buttons(group)
 	for action in Energy.available(_state, ns, _loader.energy_actions):
 		var terms: Dictionary = action.effects.get("energy", {})
-		if String(terms.get("op", "")) != "order":
-			continue
 		var source = _loader.energy_sources.get(String(terms.get("source_id", "")))
-		if source == null:
+		if String(terms.get("op", "")) != "order" or source == null:
 			continue
-		offered += 1
-		PanelKit.line(group, "%s · %s · %d months · %.3f %% of GDP a year to build, %.3f %% of GDP a year to run" % [
-			source.source_name, source.branch, source.build_months,
-			source.build_cost_pct_gdp, source.run_cost_pct_gdp,
-		])
+		rows.append([Strings.row_name("energy-sources", source), Labels.energy_branch(source.branch), tr("%d mo") % source.build_months,
+			Num.f(source.build_cost_pct_gdp, 3), Num.f(source.run_cost_pct_gdp, 3)])
 		var button := Button.new()
-		button.text = action.action_name
-		button.tooltip_text = action.summary
+		button.text = Strings.row_name("energy-actions", action)
+		button.tooltip_text = Strings.row_summary("energy-actions", action)
 		button.pressed.connect(func(): _on_order(action.id))
 		if _primary == null:
 			_primary = button
-		group.add_child(button)
-	if offered == 0:
-		PanelKit.line(group, "Nothing can be ordered right now -- the deficit precondition is not met.")
+		verbs.add_child(button)
+	group.move_child(PanelKit.ledger(group, rows), verbs.get_index())
+	if rows.size() == 1:
+		PanelKit.line(group, tr("Nothing can be ordered: the deficit precondition is not met."))
 
 	# DECOMMISSION IS THE EXCEPTION AND TAKES A LIST. A station that exists is
 	# picked from the fleet; the run cost stops when it closes, which is the whole
@@ -182,7 +180,7 @@ func _build_order(ns) -> void:
 	for plant_id in built:
 		pick.add_item(plant_label(ns, plant_id, _loader))
 	var close := Button.new()
-	close.text = "Close a station"
+	close.text = tr("Close a power station")
 	close.pressed.connect(func(): _on_decommission(ns, String(built[pick.get_selected_id()])))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -191,15 +189,7 @@ func _build_order(ns) -> void:
 	group.add_child(row)
 
 
-func _armed_line() -> String:
-	if _armed_id == "":
-		return "Pick a technology. The next click on the map places it."
-	return "Click where it goes. Escape to cancel."
-
-
 func _on_order(action_id: String) -> void:
-	_armed_id = action_id
-	_dirty = true
 	order_armed.emit(action_id)
 
 
@@ -210,48 +200,63 @@ func _on_decommission(ns, plant_id: String) -> void:
 			action = a
 	if action == null or not ns.plants.has(plant_id):
 		return
-	var before := Budget.snapshot(_state)
+	var before := Trends.snapshot_now(_state)
 	var entry: Dictionary = ns.plants[plant_id]
 	# A close reads no geography: the connection was a build-time fact and the
 	# siting price was charged once, when the station was ordered.
 	var result := Energy.execute(_state, ns, _loader, _loader.energy_actions, action,
 		Vector2(float(entry.get("lon", 0.0)), float(entry.get("lat", 0.0))),
 		String(entry.get("region_id", "")), plant_id, {}, {})
-	if not bool(result.get("applied", false)):
-		return
-	_dirty = true
-	acted.emit(before, action.action_name)
+	_dirty = true  # a refusal is drawn too: _build_refusal()
+	if bool(result.get("applied", false)):
+		acted.emit(before, Strings.row_name("energy-actions", action))
+
+
+## The last verb the sim refused -- its display record, ns.last_energy_result -- as a
+## BLOCKED line at the top, so a stale button pressed is never a silent click
+## (V5.3-0 RF7, the parent's call on #222: energy, project and investment results).
+## The sim gives no reason beyond "not available", so the line says that.
+## It covers the map's order too: station_mode.gd places the station and marks this dirty.
+func _build_refusal(ns) -> void:
+	var last: Dictionary = ns.last_energy_result
+	for action in (_loader.energy_actions if bool(last.get("refused", false)) else []):
+		if String(action.id) == String(last.get("action_id", "")):
+			ResultTone.tint(PanelKit.line(_body, tr("%s refused -- it is no longer on offer.") % Strings.row_name("energy-actions", action)), ResultTone.BLOCKED)
 
 
 func _build_mix(ns) -> void:
-	var group := PanelKit.section(_body, "The mix")
+	var group := PanelKit.section(_body, tr("The mix"))
 	var live: Dictionary = Energy.mix(ns, _loader)
+	var parts: Array = []
+	for branch in ["fossil", "nuclear", "renewable"]:
+		parts.append({"label": Labels.energy_branch(branch), "value": float(live.get(branch, 0.0)) * 100.0})
+	ChartKit.stack(group, tr("Share of the electricity, %"), parts)
 	var rows: Array = []
 	for branch in ["fossil", "nuclear", "renewable"]:
 		var now: float = float(live.get(branch, 0.0))
 		var start: float = float(ns.start_energy_mix.get(branch, 0.0))
 		rows.append([
-			branch.capitalize(),
-			"%.2f%%" % (now * 100.0),
-			PanelKit.delta((now - start) * 100.0, " pts", 2),
+			Labels.energy_branch(branch),
+			"%s%%" % Num.f((now * 100.0), 2),
+			PanelKit.delta((now - start) * 100.0, tr(" pts"), 2),
 		])
 	PanelKit.ledger(group, rows)
 
 
 func _build_dependency(ns) -> void:
-	var group := PanelKit.section(_body, "Import dependency")
+	var group := PanelKit.section(_body, tr("Import dependency"))
 	# NEVER SILENT, V1.7c's electoral-method line: every country in Europe imports
 	# energy, so a line that disappeared at zero would only ever appear when
 	# something was wrong -- the opposite of a readout.
 	var moved: float = Energy.dependency_deviation_pct(ns, _loader)
-	PanelKit.figure(group, "%.1f%%" % ns.import_dependency_pct, "of the energy the country uses, it buys abroad")
-	PanelKit.row(group, "Since the term began", PanelKit.delta(moved, " pts", 2),
+	# The model's caveat rides the figure's hover (it waits for a glossary term).
+	PanelKit.figure(group, "%s%%" % Num.f(ns.import_dependency_pct, 1), tr("of its energy, bought abroad")).tooltip_text = 		tr("Above 100 is possible: a country that re-exports fuel buys more than it burns.")
+	PanelKit.row(group, tr("Since the term began"), PanelKit.delta(moved, tr(" pts"), 2),
 		PanelKit.tone_for(moved, true))
-	PanelKit.line(group, "Above 100 is possible: a country that re-exports fuel buys more than it burns.")
 
 
 func _build_emissions(ns) -> void:
-	var group := PanelKit.section(_body, "Emissions")
+	var group := PanelKit.section(_body, tr("Emissions"))
 	# NEVER SILENT, the dependency figure's rule one section over: at an empty
 	# fleet this prints the measured baseline and that is the truth the panel
 	# exists for -- a line that appeared only once the mix had moved would be a
@@ -259,23 +264,23 @@ func _build_emissions(ns) -> void:
 	# rather than printed raw: a national total in tonnes is six zeroes the eye
 	# cannot read, and %.1f Mt is one digit of headroom the fleet cannot exhaust
 	# (the dirtiest plausible fleet moves France by single Mt, not hundreds).
-	PanelKit.figure(group, "%.1f Mt" % (Energy.emissions_tonnes(ns, _loader) / 1.0e6),
-		"of CO2e the country emits in a year, every gas on one scale")
-	PanelKit.row(group, "Per head", "%.1f t" % ns.co2e_per_capita_t)
+	PanelKit.figure(group, tr("%s Mt") % Num.f((Energy.emissions_tonnes(ns, _loader) / 1.0e6), 1),
+		tr("of CO2e a year"))
+	PanelKit.row(group, tr("Per head"), "%s t" % Num.f(ns.co2e_per_capita_t, 1))
 	# The delta rides the PER-CAPITA form, not the national total, because the
 	# per-capita figure is the one the accord's ceiling constrains -- a row about
 	# a different quantity than the one the politics reads would be a second
 	# answer to the same question (V1.6d's class, at panel scale).
 	var moved: float = ns.co2e_per_capita_t - ns.start_co2e_per_capita_t
-	PanelKit.row(group, "Since the term began", PanelKit.delta(moved, " t", 2),
+	PanelKit.row(group, tr("Since the term began"), PanelKit.delta(moved, " t", 2),
 		PanelKit.tone_for(moved, true))
 
 
 func _build_fleet(ns) -> void:
-	var group := PanelKit.section(_body, "The fleet")
+	var group := PanelKit.section(_body, tr("The fleet"))
 	_fleet_group = group
 	if ns.plants.is_empty():
-		PanelKit.line(group, "Nothing ordered. The mix above is the measured one.")
+		PanelKit.line(group, tr("Nothing ordered."))
 		return
 	var base: float = Energy.national_twh(ns)
 	var built: Dictionary = Energy.built_twh(ns, _loader)
@@ -294,8 +299,8 @@ func _build_fleet(ns) -> void:
 		rows.append([
 			plant_label(ns, String(plant_id), _loader),
 			region_name(ns, String(ns.plants[plant_id].get("region_id", ""))),
-			"running" if bool(ns.plants[plant_id].get("done", false)) else "%d months left" % months_left,
-			"%.2f%%" % share,
+			tr("running") if bool(ns.plants[plant_id].get("done", false)) else tr_n("%d month left", "%d months left", months_left) % months_left,
+			"%s%%" % Num.f(share, 2),
 		])
 	PanelKit.ledger(group, rows)
 
@@ -306,7 +311,7 @@ func _build_fleet(ns) -> void:
 static func plant_label(ns, plant_id: String, loader) -> String:
 	var entry: Dictionary = ns.plants.get(plant_id, {})
 	var source = loader.energy_sources.get(String(entry.get("source_id", "")))
-	var name: String = source.source_name if source != null else String(plant_id)
+	var name: String = Strings.row_name("energy-sources", source) if source != null else String(plant_id)
 	var seq: int = int(String(plant_id).get_slice("#", 1)) if String(plant_id).contains("#") else 0
 	return "%s #%d" % [name, seq] if seq > 0 else name
 
@@ -318,10 +323,8 @@ func scroll_to_fleet() -> void:
 	# V2.8 review -- a method that exists on nothing in Godot 4 -- so every click on
 	# a plant glyph raised, and the window opened at the top with the fleet section,
 	# the entire point of that route, never brought into view.
-	if _scroll == null or not is_instance_valid(_scroll):
-		return
-	if _fleet_group != null and is_instance_valid(_fleet_group):
-		_scroll.ensure_control_visible(_fleet_group)
+	if _scroll != null and is_instance_valid(_scroll):
+		_fleet_wanted = true
 
 
 func region_name(ns, region_id: String) -> String:

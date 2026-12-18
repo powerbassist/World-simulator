@@ -72,6 +72,10 @@ const LK = preload("res://src/sim/legislature_constants.gd")
 const Relations = preload("res://src/core/relations.gd")
 const DK = preload("res://src/sim/diplomacy_constants.gd")
 const Cycle = preload("res://src/sim/cycle.gd")
+const Walk = preload("res://src/sim/companies_walk.gd")
+const Roster = preload("res://src/sim/companies_roster.gd")
+## V5.3 PR 3: what aid costs, priced by the firm (the subsidy bill's writer reads it).
+const Aid = preload("res://src/sim/companies_aid.gd")
 
 
 ## Seeds the live register from content: every MAJOR starts at its authored share
@@ -146,42 +150,32 @@ static func _seed_missing_majors(ns, loader) -> void:
 
 
 # --- Content -------------------------------------------------------------------
+# The roster reads live in companies_roster.gd since D14 (A'); these names stay
+# so that no caller moved.
 
 static func firms_of(loader, nation_id: String) -> Array:
-	if loader == null:
-		return []
-	return loader.companies.get(nation_id, [])
+	return Roster.firms_of(loader, nation_id)
 
 
+## The nation's majors in roster order, a fresh copy per call (remembered: see
+## companies_roster.gd).
 static func majors_of(loader, nation_id: String) -> Array:
-	var out: Array = []
-	for company in firms_of(loader, nation_id):
-		if is_major(company): out.append(company)
-	return out
+	return Roster.majors_of(loader, nation_id)
 
 
 static func body_of(loader, nation_id: String) -> Array:
-	var out: Array = []
-	for company in firms_of(loader, nation_id):
-		if not is_major(company): out.append(company)
-	return out
+	return Roster.body_of(loader, nation_id)
 
 
 static func is_major(company) -> bool:
-	# Company.tier defaults "major" (from_dict sets it only when the field is
-	# present), so the legacy files read as majors through the typed default.
-	return String(company.tier) == "major"
+	return Roster.is_major(company)
 
 
 ## The firms of one nation in one sector, in authored order. The draw below is
 ## pro-rata by share, so order changes nothing -- but the panel reads this too,
 ## and there authored order is the order the player sees.
 static func firms_in_sector(loader, nation_id: String, sector: String) -> Array:
-	var out: Array = []
-	for company in firms_of(loader, nation_id):
-		if company.sector == sector:
-			out.append(company)
-	return out
+	return Roster.firms_in_sector(loader, nation_id, sector)
 
 
 # --- Reading one firm ----------------------------------------------------------
@@ -194,6 +188,18 @@ static func share_of(ns, company_id: String) -> float:
 static func share_of_company(ns, company) -> float:
 	var entry = ns.companies.get(company.id)
 	return float(entry.get("share", company.share)) if entry != null else float(company.share)
+
+
+## The firm's weight among its sector's live majors, 0.0 to 1.0: its live share over
+## its own plus the break-up's absorbers' (_absorbers, the arm's one definition), so
+## the door and the arm read one set. The break-up's gate and the ruling's odds read
+## it (V5.3 majors, the parent's call): at the real shares a major holds 0.3 to 4 % of
+## its sector, so an absolute gate (the old 10 %) was never reached, and a firm's
+## dominance is its weight among the named rivals, not the sector's size. A lone live
+## major reads 1.0: the door offers it, and refusal_reason() names the missing absorber.
+static func major_share(ns, loader, company) -> float:
+	var own := share_of_company(ns, company)
+	return own / (own + _absorbed_share(ns, _absorbers(ns, loader, company.id))) if own > 0.0 else 0.0
 
 
 static func subsidy_of(ns, company_id: String) -> float:
@@ -275,8 +281,20 @@ static func headcount(ns, company) -> float:
 	# industry.gd's header keeps -- the machine commits failures, execute()
 	# commits rescues and break-ups -- and this read is the payroll's own
 	# arithmetic on the register both systems already meet in.
-	if bool(ns.companies.get(company.id, {}).get("failed", false)):
-		return 0.0
+	#
+	# D14 (A'): ONE register read, where this was four and an empty Dictionary
+	# allocated for every body firm (which has no entry) -- the leaf runs for every
+	# firm of every nation in Migration's jobs map and in firm_jobs_offset_pct(),
+	# each month of the game and of every projection. `live` and `held` are exactly
+	# what share_of_company() and state_share_of() return, so the floats are theirs.
+	var entry = ns.companies.get(company.id)
+	var live: float = float(company.share)
+	var held: float = 0.0
+	if entry != null:
+		if bool(entry.get("failed", false)):
+			return 0.0
+		live = float(entry.get("share", company.share))
+		held = float(entry.get("state_share", 0.0))
 	# The RATIO is computed first, deliberately: (h * s) / s is not exactly h
 	# for every float pair -- the A3 roster's generated headcounts found the
 	# unlucky ones, and the residue showed up as a 1e-18 drift in
@@ -285,13 +303,13 @@ static func headcount(ns, company) -> float:
 	# file's own invariant -- the deviation channels read EXACTLY 0.0 while
 	# every firm sits at its authored share -- by construction rather than by
 	# bit luck.
-	var reallocated: float = company.headcount * (share_of_company(ns, company) / company.share)
+	var reallocated: float = company.headcount * (live / company.share)
 	# Signed, so a deregulation law lets the same firms carry more staff. Floored at
 	# zero rather than trusted to the burden clamp: a later session raising
 	# REGULATION_JOBS_BETA past 1/REGULATION_BURDEN_MAX would otherwise produce a
 	# negative headcount and a positive employment effect from a rule that closed
 	# the sector.
-	var exposure: float = 1.0 - state_share_of(ns, company.id)
+	var exposure: float = 1.0 - held
 	var compliance: float = maxf(
 		1.0 - K.REGULATION_JOBS_BETA * regulation_burden_of(ns, company.sector) * exposure, 0.0
 	)
@@ -348,7 +366,8 @@ static func live_city_of(ns, company) -> String:
 ## commit moves a named share to the residual and the rescue RE-AUTHORS the firm's
 ## CONTENT share (the drifted live share does not survive the death), moving the
 ## named sum by (authored - live) per rescue; break_up's split conserves the sum
-## by its own pro-rata form. The header ledger names the writers.
+## by its own pro-rata form; and since V5.3 a a plant closure (closures.gd) moves its
+## cut of a firm's share to the residual. The header ledger names the writers.
 ##
 ## Every draw is computed against the shares as they stood at the start of the
 ## month and applied afterwards, so the result does not depend on the order firms
@@ -445,14 +464,12 @@ static func _tick_shares(ns, loader) -> void:
 			for rival in majors:
 				if rival.id == company.id:
 					continue
-				available += maxf(
-					float(before[rival.id]) - K.RIVAL_FLOOR_FRACTION * rival.share, 0.0
-				)
+				available += K.can_give(float(before[rival.id]), rival.share)
 			if available <= 0.0:
 				continue
 
 			var want: float = minf(
-				K.SHARE_SHIFT_PER_MONTH * intensity,
+				K.relative_step(K.SHARE_SHIFT_PER_MONTH, float(before[company.id])) * intensity,
 				minf(available, maxf(K.SHARE_MAX - float(before[company.id]), 0.0))
 			)
 			if want <= 0.0:
@@ -472,9 +489,7 @@ static func _tick_shares(ns, loader) -> void:
 			for rival in majors:
 				if rival.id == company.id:
 					continue
-				var supply: float = maxf(
-					float(before[rival.id]) - K.RIVAL_FLOOR_FRACTION * rival.share, 0.0
-				)
+				var supply: float = K.can_give(float(before[rival.id]), rival.share)
 				deltas[rival.id] = float(deltas[rival.id]) - gain * supply / available
 
 		# Majors only, because the pool only ever moved majors (A3's amended
@@ -492,18 +507,6 @@ static func _tick_shares(ns, loader) -> void:
 
 
 # --- The two channels into the economy ------------------------------------------
-
-## Points of GDP per year. Read by Budget.recompute() as a computed spending line,
-## NOT as a sixth entry in economy_constants.SPENDING_KEYS -- that list is keyed
-## 1:1 to cabinet portfolios, so a sixth line is a sixth minister, and
-## docs/tiers/v1.md section 6 rules it out. V1.3c's tariff revenue and V1.3g's
-## deployment bill both took this route first.
-static func subsidy_bill_pct_gdp(ns) -> float:
-	var bill := 0.0
-	for company_id in ns.companies.keys():
-		bill += K.SUBSIDY_COST_PCT_GDP * subsidy_of(ns, String(company_id))
-	return minf(bill, K.SUBSIDY_BILL_MAX_PCT_GDP)
-
 
 ## The fifth additive term in the growth equation, %/yr. Scaled by the firm's own
 ## weight in the economy, which is what makes WHICH FIRM a decision rather than a
@@ -532,25 +535,34 @@ static func subsidy_bill_pct_gdp(ns) -> float:
 ## Exactly 0.0 for every nation in every month with no subsidy standing and no
 ## burden on any sector.
 static func firm_impulse_pct(ns, loader) -> float:
+	# V5.3 PR 3: aid's growth follows the money, the budget's own spending path. Economy's
+	# growth_terms splits this sum by that same product, so a change here changes it there.
+	return clampf(EK.GAP_CLOSE * EK.MULT_SPENDING * Aid.subsidy_bill_pct_gdp(ns, loader) + regulation_impulse_pct(ns, loader), -K.FIRM_IMPULSE_MAX_PCT, K.FIRM_IMPULSE_MAX_PCT)
+
+
+## The burden's half of firm_impulse_pct, %/yr, unclamped: what the sector rules in
+## force (laws, and the burdens an event choice wrote) cost growth, never the aid. Its
+## own query so Economy's growth_terms can name it apart from aid (a law's burden read
+## as "Your aid to firms" in the 2026-12-05 replay) and a page can price a rule with the
+## term's own expression. Exactly 0.0 with no burden on any sector. `added` ({sector:
+## burden}) prices the register as a law would leave it (Legislature.apply()'s clamp), so
+## a page reads a rule's cost as this minus the bare call; the month passes none.
+static func regulation_impulse_pct(ns, loader, added := {}) -> float:
 	if ns.gdp_eur_bn <= 0.0:
 		return 0.0
-	var subsidised := 0.0
 	var burdened := 0.0
-	for company in firms_of(loader, ns.id):
-		var intensity := subsidy_of(ns, company.id)
-		var burden := regulation_burden_of(ns, company.sector)
-		if intensity == 0.0 and burden == 0.0:
+	# Walk.priced(): the firms this walk could price, in roster order; every one it
+	# leaves out adds exactly 0.0 (V5.0c2, the argument is that file's header) -- with
+	# no burden yet standing, so a priced addition walks the whole roster.
+	for company in (Walk.priced(ns, firms_of(loader, ns.id)) if added.is_empty() else firms_of(loader, ns.id)):
+		var burden := clampf(regulation_burden_of(ns, company.sector) + float(added.get(company.sector, 0.0)), -K.REGULATION_BURDEN_MAX, K.REGULATION_BURDEN_MAX)
+		if burden == 0.0:
 			continue
 		# Read through the LIVE share, so a subsidy that grew a firm also raises what
 		# regulating its sector costs. That interaction is the point of running both
 		# verbs against one register rather than two.
-		var gdp_share: float = output_eur_bn(ns, company) / ns.gdp_eur_bn
-		subsidised += intensity * gdp_share / K.GDP_SHARE_REFERENCE
-		burdened += burden * gdp_share / K.GDP_SHARE_REFERENCE
-	return clampf(
-		K.SUBSIDY_GROWTH_BETA * subsidised - K.REGULATION_GROWTH_BETA * burdened,
-		-K.FIRM_IMPULSE_MAX_PCT, K.FIRM_IMPULSE_MAX_PCT
-	)
+		burdened += burden * (output_eur_bn(ns, company) / ns.gdp_eur_bn) / K.GDP_SHARE_REFERENCE
+	return -K.REGULATION_GROWTH_BETA * burdened
 
 
 ## Points ADDED to structural unemployment by the firm layer -- negative when the
@@ -577,7 +589,7 @@ static func firm_jobs_offset_pct(ns, loader) -> float:
 		return 0.0
 
 	var net_jobs := 0.0
-	for company in firms_of(loader, ns.id):
+	for company in Walk.priced(ns, firms_of(loader, ns.id)):
 		net_jobs += headcount(ns, company) - company.headcount
 	if net_jobs == 0.0:
 		return 0.0
@@ -604,7 +616,7 @@ static func dividend_revenue_pct_gdp(ns, loader) -> float:
 	if ns.gdp_eur_bn <= 0.0:
 		return 0.0
 	var paid := 0.0
-	for company in firms_of(loader, ns.id):
+	for company in Walk.priced(ns, firms_of(loader, ns.id)):
 		var held := state_share_of(ns, company.id)
 		if held <= 0.0:
 			continue
@@ -625,7 +637,7 @@ static func dividend_revenue_pct_gdp(ns, loader) -> float:
 ## content already enforces -- and it would hide a bug rather than prevent one if a
 ## later session lets the nine hold firms.
 static func _recompute_prices(ns, loader) -> void:
-	ns.subsidy_bill_pct_gdp = subsidy_bill_pct_gdp(ns)
+	ns.subsidy_bill_pct_gdp = Aid.subsidy_bill_pct_gdp(ns, loader)
 	ns.firm_impulse_pct = firm_impulse_pct(ns, loader)
 	ns.firm_jobs_offset_pct = firm_jobs_offset_pct(ns, loader)
 	ns.dividend_revenue_pct_gdp = dividend_revenue_pct_gdp(ns, loader)
@@ -647,7 +659,7 @@ static func _recompute_prices(ns, loader) -> void:
 ## pinned) -- but if a later block's body market writes one, its existence
 ## must not make the tier a verb target. The gate stands for the register the
 ## design does not yet have.
-static func available(state, ns, all_actions: Array, company_id: String, loader) -> Array:
+static func available(state, ns, all_actions: Array, company_id: String, loader, by_law := false) -> Array:
 	var out: Array = []
 	if not ns.companies.has(company_id):
 		return out
@@ -684,14 +696,17 @@ static func available(state, ns, all_actions: Array, company_id: String, loader)
 		# preconditions cannot demand `failing` without losing its V1.4
 		# healthy-firm form, so the door names the verb. Renaming the id in
 		# data/ needs the same rename here and in the tests, which pin it.
-		if int(failed_entry.get("rescue_months_left", 0)) > 0:
+		# The rescue is an executive verb: the law's door (by_law, R14) offers it never.
+		if not by_law and int(failed_entry.get("rescue_months_left", 0)) > 0:
 			for action in all_actions:
 				if String(action.id) == "strategic_rescue":
 					out.append(action)
 					break
 		return out
 	for action in all_actions:
-		if action.id == "":
+		# V5.2 b+ R14: a requires_law verb is offered only through the law's door
+		# (src/sim/bills.gd, `by_law`), and the law's door offers nothing else.
+		if action.id == "" or action.requires_law != by_law:
 			continue
 		if _preconditions_met(state, ns, action, company_id, loader):
 			out.append(action)
@@ -723,30 +738,27 @@ static func _read_field(state, ns, field: String, company_id: String, loader) ->
 	match field:
 		"subsidy_active": return 1.0 if subsidy_of(ns, company_id) > 0.0 else 0.0
 		"subsidy_count": return float(subsidised_count(ns))
-		"state_owned": return 1.0 if state_share_of(ns, company_id) > 0.0 else 0.0
+		"state_share": return state_share_of(ns, company_id)
 		"state_owned_count": return float(state_owned_count(ns))
 		"deficit_pct_gdp": return ns.deficit_pct_gdp
 		"debt_to_gdp_pct": return ns.debt_to_gdp_pct()
 		"unemployment_pct": return ns.unemployment_pct
 		"overall_approval_pct": return ns.overall_approval_pct
 		# V4.7b: the autonomy machine's state. A failing firm is one inside its
-		# rescue window (the flag with time left, not a committed failure); the
-		# live share needs the loader firm for its authored fallback.
-		"bid_pending":
-			return 1.0 if String(ns.companies.get(company_id, {}).get("bid_bidder", "")) != "" else 0.0
+		# rescue window (the flag with time left, not a committed failure).
+		"bid_pending": return 1.0 if String(ns.companies.get(company_id, {}).get("bid_bidder", "")) != "" else 0.0
 		"failing":
 			var fentry: Dictionary = ns.companies.get(company_id, {})
 			return 1.0 if (bool(fentry.get("failed", false)) and int(fentry.get("rescue_months_left", 0)) > 0) else 0.0
-		"courted":
-			# The courtship flag: 1.0 from the moment the verb fires until a
-			# bid is ANSWERED -- the gate that keeps a courtship from being
-			# re-bought click by click.
-			return float(ns.companies.get(company_id, {}).get("courted", 0.0))
-		"firm_share":
-			for company in firms_of(loader, ns.id):
-				if company.id == company_id:
-					return share_of_company(ns, company)
-			return 0.0
+		# The courtship flag: 1.0 from the moment the verb fires until a bid is
+		# ANSWERED -- the gate that keeps a courtship from being re-bought click by click.
+		"courted": return float(ns.companies.get(company_id, {}).get("courted", 0.0))
+		# The break-up's and the courtship's gates read the firm's weight among its
+		# sector's majors (the live share needs the loader firm for its authored
+		# fallback). The absolute firm_share went with the last gate that read it.
+		"major_share":
+			var firm = _firm_of(ns, loader, company_id)
+			return major_share(ns, loader, firm) if firm != null else 0.0
 		_:
 			push_error("companies: unknown precondition field '%s'" % field)
 			return 0.0
@@ -789,16 +801,14 @@ static func state_owned_count(ns) -> int:
 ## Takes the loader, last, as every content-reading function in this file does. It
 ## is required rather than defaulted: a null loader would silently value every firm
 ## at zero and hand the player a free nationalisation.
-static func execute(state, ns, all_actions: Array, action, company_id: String, loader) -> Dictionary:
-	if not available(state, ns, all_actions, company_id, loader).has(action):
-		var refused := {
-			"action_id": action.id,
-			"company_id": company_id,
-			"applied": false,
-			"refused": true,
-		}
-		ns.last_company_result = refused
-		return refused
+static func execute(state, ns, all_actions: Array, action, company_id: String, loader, by_law := false) -> Dictionary:
+	if not available(state, ns, all_actions, company_id, loader, by_law).has(action):
+		return _refused(ns, action, company_id, "")
+	# An offered verb the arm cannot carry out: refused here, before any write,
+	# through the query the panel reads first -- the door and the arm cannot disagree.
+	var why := refusal_reason(state, ns, action, company_id, loader)
+	if why != "":
+		return _refused(ns, action, company_id, why)
 
 	var terms: Dictionary = action.effects.get("company", {})
 	var entry: Dictionary = ns.companies[company_id]
@@ -834,10 +844,14 @@ static func execute(state, ns, all_actions: Array, action, company_id: String, l
 		# The memory resets with the rescue; a REAL withdrawal stamps again on
 		# its own (the pass-6 fleet's merged find).
 		entry["subsidy_lapsed_month"] = -1
-		for company in firms_of(loader, ns.id):
-			if company.id == company_id:
-				entry["share"] = company.share
-				break
+		# The authored share, capped at the sector's headroom: rivals may still
+		# hold what a subsidy drained from this firm before it failed, and the
+		# named firms never out-produce their sector (docs/companies-model.md 3).
+		# Nothing drained, nothing capped. The sum takes in this firm's own
+		# share too, which a failure set to 0.0, so it adds nothing.
+		var company = _firm_of(ns, loader, company_id)
+		var others: float = firms_in_sector(loader, ns.id, company.sector).reduce(func(sum: float, other) -> float: return sum + share_of_company(ns, other), 0.0)
+		entry["share"] = minf(company.share, maxf(0.0, 1.0 - others))
 		price = K.RESCUE_BAILOUT_PRICE_SHARE * _value_of(ns, loader, company_id)
 
 	match String(terms.get("op", "")):
@@ -889,38 +903,8 @@ static func execute(state, ns, all_actions: Array, action, company_id: String, l
 			# the standing chair would be an appointment that removed a face
 			# while still pricing the blocs, patronage backwards (the ultra's
 			# find; the exhausted pool is the draw's own bound).
-			var unseated: Array = []
-			# The seated scan counts only LOADER majors' chairs: an orphan
-			# entry (a save written before a content edit removed the firm)
-			# is unactionable -- no verb reaches it, so its chair would drain
-			# the appointable pool forever, the pass-8 defect re-entering
-			# through the one register walk left unskipped (the pass-9
-			# fleet's find).
-			var loader_majors := {}
-			for company in majors_of(loader, ns.id):
-				loader_majors[company.id] = true
-			for person in loader.people.get(ns.id, []):
-				if String(person.kind) != "executive":
-					continue
-				var seated := false
-				for other_id in ns.companies.keys():
-					if not loader_majors.has(other_id):
-						continue
-					if String(ns.companies[other_id].get("board_chair", "")) == String(person.id):
-						seated = true
-						break
-				if not seated:
-					unseated.append(String(person.id))
-			if unseated.is_empty():
-				var refused_chair := {
-					"action_id": action.id,
-					"company_id": company_id,
-					"applied": false,
-					"refused": true,
-					"reason": "every executive already holds a chair",
-				}
-				ns.last_company_result = refused_chair
-				return refused_chair
+			# An empty pool was refused above (refusal_reason).
+			var unseated: Array = _unseated_executives(ns, loader)
 			unseated.sort()
 			var pick_index := int(Cycle.unit(
 				"companies|%s|chair" % company_id, int(state.year) * 12 + int(state.month))
@@ -939,34 +923,19 @@ static func execute(state, ns, all_actions: Array, action, company_id: String, l
 			# share -- its rivals divide the market. The first draft split to
 			# the body tier and the pin caught it: pro-rata body receipts push
 			# body firms past BODY_SHARE_MAX, the exact escalation the tier
-			# boundary exists to make impossible. Majors-only keeps every
-			# invariant: body unchanged, sum conserved, no new ids.
-			var major_absorber := 0.0
-			for other in majors_of(loader, ns.id):
-				if other.id != company_id and other.sector == _sector_of_id(ns, loader, company_id) and not bool(ns.companies.get(other.id, {}).get("failed", false)):
-					major_absorber += share_of_company(ns, other)
-			if major_absorber <= 0.0:
-				# A sector whose only major is the target has no absorber:
-				# the split would silently fall to the residual -- the verb
-				# as a sector lever wearing a firm's name. Refused, and the
-				# refusal is the panel's to show.
-				var refused_split := {
-					"action_id": action.id,
-					"company_id": company_id,
-					"applied": false,
-					"refused": true,
-					"reason": "no other major in the sector can absorb the split",
-				}
-				ns.last_company_result = refused_split
-				return refused_split
-			if major_absorber > 0.0:
-				for other in majors_of(loader, ns.id):
-					if other.id == company_id or other.sector != _sector_of_id(ns, loader, company_id) or bool(ns.companies.get(other.id, {}).get("failed", false)):
-						continue
-					var other_entry: Dictionary = ns.companies.get(other.id, {})
-					if other_entry.is_empty():
-						continue
-					other_entry["share"] = float(other_entry.get("share", other.share)) + split_share * (share_of_company(ns, other) / major_absorber)
+			# boundary exists to make impossible. Majors-only keeps body
+			# unchanged and mints no ids. V5.3 a (the remedy, processes.gd):
+			# the rivals absorb BREAK_UP_ABSORBED of the split and the rest
+			# falls to the unnamed residual, which employs nobody -- the
+			# spec's jobs lost, so the named sum drops by design.
+			# No absorber was refused above (refusal_reason).
+			var absorbers: Array = _absorbers(ns, loader, company_id)
+			var major_absorber := _absorbed_share(ns, absorbers)
+			for other in absorbers:
+				var other_entry: Dictionary = ns.companies.get(other.id, {})
+				if other_entry.is_empty():
+					continue
+				other_entry["share"] = float(other_entry.get("share", other.share)) + split_share * K.BREAK_UP_ABSORBED * (share_of_company(ns, other) / major_absorber)
 			entry["failed"] = true
 			entry["rescue_months_left"] = 0
 			entry["share"] = 0.0
@@ -1007,17 +976,16 @@ static func execute(state, ns, all_actions: Array, action, company_id: String, l
 	# subsidy bill's one-month lag exists to avoid.
 	ns.debt_eur_bn += price
 
+	# V5.3 PR 3, the author's answer (2): an aid verb's credit follows the firm's jobs.
+	var credit := Aid.bloc_credit(ns, loader, company_id, entry, String(terms.get("op", "")))
 	for bloc_id in action.effects.get("bloc_offset", {}).keys():
 		# CLAMPED, like every other writer of this register (legislature.gd,
 		# diplomacy.gd, government.gd, pledges.gd, referendum.gd). Written bare until
 		# the V2.8 review, so an offset already at the bound could be pushed past it --
 		# and _op_legal()'s own comment reasons about the exploit it fixed in terms of
 		# BLOC_OFFSET_MAX, i.e. it assumes a bound this line did not enforce.
-		ns.bloc_offset[bloc_id] = clampf(
-			float(ns.bloc_offset.get(bloc_id, 0.0))
-			+ float(action.effects["bloc_offset"][bloc_id]),
-			LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX
-		)
+		ns.add_bloc_offset(bloc_id, credit * float(action.effects["bloc_offset"][bloc_id]), "firms",
+			LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX)
 
 	var result := {
 		"action_id": action.id,
@@ -1033,6 +1001,68 @@ static func execute(state, ns, all_actions: Array, action, company_id: String, l
 	}
 	ns.last_company_result = result
 	return result
+
+
+## Why an OFFERED verb would still be refused, "" when it would land -- read by
+## execute() before any write and by the panel before the click (V5.3-0 gate G1:
+## France's second break-up in a sector was offered, refused, and the refusal
+## landed above the fold, so the button looked dead). Two arms refuse past the
+## door. A break-up with no other live major in the sector has no absorber: the
+## split would silently fall to the residual -- the verb as a sector lever
+## wearing a firm's name. An appointment with every executive already seated
+## would clear a chair while still pricing the blocs -- patronage backwards.
+## English, the msgid the panel shows it through. Not the door: available() is.
+static func refusal_reason(state, ns, action, company_id: String, loader) -> String:
+	match String(action.effects.get("company", {}).get("op", "")):
+		"break_up":
+			if _absorbed_share(ns, _absorbers(ns, loader, company_id)) <= 0.0:
+				return "no other major in the sector can absorb the split"
+		"appoint_board":
+			if _unseated_executives(ns, loader).is_empty():
+				return "every executive already holds a chair"
+	return ""
+
+
+## What a verb would do, run on a COPY of the nation -- the budget projection's
+## way: [the copy, execute()'s result]. The confirm card's figures (V5.3-0 gate
+## G1), so the card cannot disagree with the click. `ns` is never written; only
+## for a verb whose arm writes the nation alone (a bid's answer pulses relations
+## on `state`, and is not one the card asks about).
+static func preview(state, ns, all_actions: Array, action, company_id: String, loader) -> Array:
+	var copy = ns.duplicate_state()
+	return [copy, execute(state, copy, all_actions, action, company_id, loader)]
+
+
+static func _refused(ns, action, company_id: String, reason: String) -> Dictionary:
+	var refused := {"action_id": action.id, "company_id": company_id, "applied": false, "refused": true}
+	if reason != "":
+		refused["reason"] = reason
+	ns.last_company_result = refused
+	return refused
+
+
+## A break-up's absorbers: the sector's OTHER live majors.
+static func _absorbers(ns, loader, company_id: String) -> Array:
+	var sector := _sector_of_id(ns, loader, company_id)
+	return majors_of(loader, ns.id).filter(func(other) -> bool:
+		return other.id != company_id and other.sector == sector and not bool(ns.companies.get(other.id, {}).get("failed", false)))
+
+
+static func _absorbed_share(ns, absorbers: Array) -> float:
+	return absorbers.reduce(func(total: float, other) -> float: return total + share_of_company(ns, other), 0.0)
+
+
+## The executives no LOADER major names as its chair. Only loader majors count:
+## an orphan entry (a save written before a content edit removed the firm) is
+## unactionable -- no verb reaches it, so its chair would drain the appointable
+## pool forever, the pass-8 defect re-entering through the one register walk
+## left unskipped (the pass-9 fleet's find).
+static func _unseated_executives(ns, loader) -> Array:
+	var seated := {}
+	for company in majors_of(loader, ns.id):
+		seated[String(ns.companies.get(company.id, {}).get("board_chair", ""))] = true
+	return loader.people.get(ns.id, []).filter(func(person) -> bool:
+		return String(person.kind) == "executive" and not seated.has(String(person.id))).map(func(person) -> String: return String(person.id))
 
 
 ## V4.7b: the ONE relations writer outside diplomacy.gd, for the one company
@@ -1060,7 +1090,5 @@ static func _sector_of_id(ns, loader, company_id: String) -> String:
 
 
 static func _value_of(ns, loader, company_id: String) -> float:
-	for company in firms_of(loader, ns.id):
-		if company.id == company_id:
-			return value_eur_bn(ns, company)
-	return 0.0
+	var firm = _firm_of(ns, loader, company_id)
+	return value_eur_bn(ns, firm) if firm != null else 0.0

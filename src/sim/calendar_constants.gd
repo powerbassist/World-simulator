@@ -47,6 +47,10 @@ const STATUS_BOOKED := "booked"
 const STATUS_DONE := "done"
 const STATUS_REFUSED := "refused"
 const STATUS_CANCELLED := "cancelled"
+## V5.2 b+ R2: a booked law that was tabled on its day and waits for its division,
+## which resolves it done or refused (Calendar.settle_tabled). Not `booked`, so due()
+## never fires it twice -- a second firing would meet the one-bill refusal.
+const STATUS_TABLED := "tabled"
 
 ## The three bookable verbs. A booking is a scheduling skin over a command that
 ## already exists, so this list is exactly the set of player commands worth
@@ -56,8 +60,30 @@ const STATUS_CANCELLED := "cancelled"
 const KIND_DIPLOMATIC := "diplomatic"
 const KIND_LAW := "law"
 const KIND_RESHUFFLE := "reshuffle"
+## V5.2b. An audience a person asked for (src/sim/audiences.gd): the entry's
+## action_id is the request id, its target the person, and its day is the one
+## thing the president does that day -- no travel, the person comes to them.
+## The fourth kind is a request's answer rather than a deferred verb: it
+## exists only because someone asked, and the scene it opens is the verb.
+const KIND_AUDIENCE := "audience"
 
-const KINDS := [KIND_DIPLOMATIC, KIND_LAW, KIND_RESHUFFLE]
+## V5.3 b. An address to the nation (src/sim/address.gd): given when it is booked, so its
+## row holds the day and nothing is left to do when the day comes.
+const KIND_ADDRESS := "address"
+
+const KINDS := [KIND_DIPLOMATIC, KIND_LAW, KIND_RESHUFFLE, KIND_AUDIENCE, KIND_ADDRESS]
+
+## Why the diary refuses a day (Calendar.refusal's "code"): ids, never words. src/ui/booking_words.gd
+## has the sentence for each, and tests/test_date_text.gd walks every REFUSE_ const, so a new one
+## cannot ship without it. "date" is {year, month, day}.
+const REFUSE_KIND := "unbookable_kind"
+const REFUSE_PASSED := "date_passed"
+const REFUSE_HORIZON := "past_horizon"  # carries "months"
+const REFUSE_BOOKED := "already_booked"  # carries "date", the verb's own booking
+const REFUSE_FULL := "diary_full"
+const REFUSE_DEPARTURE := "departure_passed"
+const REFUSE_HOST := "host_too_recent"  # carries "date", the first day it would carry
+const REFUSE_TAKEN := "days_taken"  # carries "date", the booking in the way
 
 ## Kinds of fixed date the diary reads off state the game already carries. These
 ## are labels for a surface, not behaviour: nothing in src/sim/ branches on them.

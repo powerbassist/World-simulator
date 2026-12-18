@@ -134,14 +134,19 @@ extends RefCounted
 const K = preload("res://src/sim/campaign_constants.gd")
 const OpinionK = preload("res://src/sim/opinion_constants.gd")
 const ElectionK = preload("res://src/sim/election_constants.gd")
-## The travel rate and clamps only. The pricing is this file's own -- a campaign
-## meeting prices capital-to-principal-city, a journey Diplomacy.travel_days() has no
-## shape for -- so the formula is repeated here rather than borrowed, with the rate
-## still owned by the one constants file. (The alternative, a shared geo leaf, would
-## need tests/test_campaign.gd's leaf check widened past `_constants.gd` preloads;
-## eight lines of haversine is the cheaper contract to keep.)
+## The travel clamps. The pricing is diplomacy_travel.gd's (V5.4c rule A), shared
+## rather than quoted since the network priced it: a stateless leaf over network.gd, a
+## leaf too, so tests/test_campaign.gd's leaf check names it.
 const DK = preload("res://src/sim/diplomacy_constants.gd")
+const Travel = preload("res://src/sim/diplomacy_travel.gd")
 const LK = preload("res://src/sim/legislature_constants.gd")
+## V5.1-0d (G1): which city is the capital, the map's and the diary's one rule. A
+## src/core reader rather than a system, so the leaf check lets it through.
+const Capital = preload("res://src/core/capital.gd")
+## V5.2 C6: the governing party pays for the campaign. A leaf of its own (president.gd
+## and constants), so this file stays a leaf in the sense that matters: no path back
+## to elections.gd, which preloads this one.
+const PartyMoney = preload("res://src/sim/party_money.gd")
 
 
 ## Seeds the live register: nothing in the field and nobody mobilised.
@@ -154,36 +159,44 @@ static func init_nation(ns) -> void:
 	ns.campaign_running = []
 	ns.campaign_started = []
 	ns.campaign_mobilisation = {}
-	ns.campaign_bill_pct_gdp = 0.0
+	ns.campaign_spent_eur_m = 0.0
 	ns.campaign_sites = {}
 	ns.campaign_saturation = {}
 
 
-## Accrue, then price -- or clear, if the run-up is over.
+## Pay, then accrue -- or clear, if the run-up is over. Returns the efforts the party
+## could not pay this month, [{nation_id, effort_id}], each stopped as a player's stop
+## is (it keeps what it bought): a NOTE for the UI, never a hold.
 ##
-## Runs in src/ui/main.gd's order after Budget.tick_month() and before
-## Elections.tick_month(), and Budget.project() runs it in the same slot. The bill
-## therefore lags the economy by a month exactly as the subsidy bill, the deployment
-## bill, the bloc transfer, the investment bill and the project bill do, and for the
-## reason budget.gd's comment gives: `deficit_pct_gdp` is one of this verb's own
-## precondition fields, so a bill that widened the deficit inside the month would
-## close a loop.
+## Runs in WorldMonth's order after Budget and before Elections, and Budget.project()
+## runs it in the same slot -- on its copy, where the party's money is a DEEP field, so
+## a forecast never spends real money. V5.2 C6 retired the state's campaign bill (the
+## party pays, docs/design/v5.2-c6-party-campaigns.md), so nothing here reaches the
+## budget any more. The played nation's parties draw their month of public funding
+## first, every month, window or not; it nets to zero until an election.
 ##
 ## Running BEFORE Elections is what makes the month of the vote count: is_open() is
 ## true at zero months to go, so the last month of effort is accrued and read by the
 ## vote it was bought for.
-static func tick_month(state, loader) -> void:
+static func tick_month(state, loader) -> Array:
 	var terms := _terms_by_effort(loader)
+	var stopped: Array = []
 	var ids: Array = state.nations.keys()
 	ids.sort()
 	for id in ids:
 		var ns = state.nations[id]
 		_decay(ns)
+		if id == state.player_nation_id:
+			PartyMoney.tick_month(ns, loader)
 		if not is_open(state, ns):
 			_clear(ns)
 			continue
-		_accrue(ns, terms, loader)
-		ns.campaign_bill_pct_gdp = bill_pct_gdp(ns, loader)
+		for eid in PartyMoney.pay(state, ns, loader, terms):
+			ns.campaign_running.erase(eid)
+			ns.campaign_sites.erase(eid)
+			stopped.append({"nation_id": String(id), "effort_id": String(eid)})
+		_accrue(ns, terms, loader, state.region_graph)
+	return stopped
 
 
 ## One month of forgetting, for every nation whether or not anything is in the field.
@@ -207,14 +220,14 @@ static func _decay(ns) -> void:
 ##
 ## Sorted, because a Dictionary's key order is insertion order and two runs that reached
 ## the same state by different routes must tick alike.
-static func _accrue(ns, terms: Dictionary, loader) -> void:
+static func _accrue(ns, terms: Dictionary, loader, graph: Dictionary) -> void:
 	var running: Array = ns.campaign_running.duplicate()
 	running.sort()
 	for eid in running:
 		var site := site_of(ns, String(eid))
 		var factor := 1.0
 		if site != "":
-			factor = factor_of(ns, loader, site)
+			factor = factor_of(ns, loader, graph, site)
 			ns.campaign_saturation[site] = minf(1.0, float(ns.campaign_saturation.get(site, 0.0)) + 1.0)
 		var mobilisation: Dictionary = terms.get(String(eid), {}).get("mobilisation", {})
 		var blocs: Array = mobilisation.keys()
@@ -227,7 +240,7 @@ static func _accrue(ns, terms: Dictionary, loader) -> void:
 
 
 ## The run-up is over. Everything goes: the efforts are out of the field, the
-## mobilisation is spent at the ballot box, and the bill stops.
+## mobilisation is spent at the ballot box, and the window's spend starts again.
 ##
 ## Assigned rather than cleared in place, because NationState.copy() duplicates these
 ## and a shared reference surviving a Budget.project() would let a projection write
@@ -236,7 +249,7 @@ static func _clear(ns) -> void:
 	ns.campaign_running = []
 	ns.campaign_started = []
 	ns.campaign_mobilisation = {}
-	ns.campaign_bill_pct_gdp = 0.0
+	ns.campaign_spent_eur_m = 0.0
 	ns.campaign_sites = {}
 	## campaign_saturation is deliberately NOT cleared: it is attention, not campaign
 	## state, and it decays on its own half-life whether or not a run-up is on.
@@ -289,15 +302,19 @@ static func site_city_name(loader, ns, region_id: String) -> String:
 
 
 ## Days the journey from the capital to the region's principal city occupies -- the
-## same pricing Diplomacy.travel_days() applies between capitals, applied inside one
-## nation. The formula is quoted rather than borrowed (see the DK preload note).
-static func travel_days_to(ns, loader, region_id: String) -> int:
-	var from_lonlat = _capital_lonlat(loader, ns.id)
-	var city = principal_city(loader, ns, region_id)
-	if from_lonlat == null or city == null:
+## same pricing Diplomacy.travel_days() applies between capitals (rule A, V5.4c),
+## applied inside one nation.
+static func travel_days_to(ns, loader, graph: Dictionary, region_id: String) -> int:
+	return _days_to_city(loader, graph, ns.id, Capital.city(loader, ns.id), principal_city(loader, ns, region_id))
+
+
+static func _days_to_city(loader, graph: Dictionary, nation_id: String, capital, city) -> int:
+	if capital == null:
+		Travel.capital_lonlat(loader, nation_id)  # a nation with no city errors there
 		return int(DK.TRAVEL_DAYS_MAX)
-	var km := _haversine_km(from_lonlat, city.lonlat)
-	return clampi(int(ceil(km / DK.TRAVEL_KM_PER_DAY)), int(DK.TRAVEL_DAYS_MIN), int(DK.TRAVEL_DAYS_MAX))
+	if city == null:  # a region with no city: no site to travel to, content's own answer
+		return int(DK.TRAVEL_DAYS_MAX)
+	return Travel.days_for_hours(Travel.city_hours(loader, graph, nation_id, capital, nation_id, city))
 
 
 ## The site's reach factor for ONE month: fresh reach-per-day times the unspoken
@@ -305,8 +322,8 @@ static func travel_days_to(ns, loader, region_id: String) -> int:
 ## fresh half is mean-one in UNIFORM weights over the nation's regions, so the
 ## average CHOICE delivers the authored rate and only the choice varies it -- the
 ## property tests/test_campaign.gd asserts to 1e-12.
-static func factor_of(ns, loader, region_id: String) -> float:
-	return fresh_factor(ns, loader, region_id) * (1.0 - spoken(ns, region_id))
+static func factor_of(ns, loader, graph: Dictionary, region_id: String) -> float:
+	return fresh_factor(ns, loader, graph, region_id) * (1.0 - spoken(ns, region_id))
 
 
 ## Share of the nation / travel days, normalised mean-one in UNIFORM weights over
@@ -316,19 +333,20 @@ static func factor_of(ns, loader, region_id: String) -> float:
 ## calibration band EMPTY: with the capital at x2.37, the tour clauses and V1.7a's
 ## lower edge are jointly infeasible in every saturation strength and every window the
 ## emulator can express (tools/campaign_probe.gd's table (d), worst move 0.176 against
-## a 0.3415 edge). Uniform puts the capital at x6.63 and the band refits at [1, 10].
+## a 0.3415 edge). Uniform put the capital at x6.70 on the great-circle pace (x4.72 on
+## V5.4c's network hours) and the band refits at [1, 10].
 ## The idiom does not transfer, and the reason is worth stating: V2.6b1's output price
 ## is lost WHERE THE PEOPLE ARE, so population weights anchor it; reach is delivered
 ## WHERE THE PLAYER GOES, so the choice distribution anchors it. The cost, recorded:
 ## the population-weighted mean of the factor under uniform sits near 1.4, so a
 ## touring campaign runs hotter than V1.7a's expected price and the window pays for it
 ## by shrinking to 6.
-static func fresh_factor(ns, loader, region_id: String) -> float:
+static func fresh_factor(ns, loader, graph: Dictionary, region_id: String) -> float:
 	var weighted := 0.0
 	var weight_sum := 0.0
 	var fresh := 0.0
 	var found := false
-	var from_lonlat = _capital_lonlat(loader, ns.id)
+	var capital = Capital.city(loader, ns.id)
 	for region in loader.regions.get(ns.id, []):
 		var city = null
 		for candidate in region.cities:
@@ -338,10 +356,7 @@ static func fresh_factor(ns, loader, region_id: String) -> float:
 			continue
 		var share: float = float(ns.region_pop_share[String(region.id)]) \
 			* float(ns.city_pop_share[String(city.id)])
-		var days := int(DK.TRAVEL_DAYS_MAX)
-		if from_lonlat != null:
-			days = clampi(int(ceil(_haversine_km(from_lonlat, city.lonlat) / DK.TRAVEL_KM_PER_DAY)),
-				int(DK.TRAVEL_DAYS_MIN), int(DK.TRAVEL_DAYS_MAX))
+		var days := _days_to_city(loader, graph, ns.id, capital, city)
 		var value := share / float(days)
 		weighted += value * 1.0
 		weight_sum += 1.0
@@ -351,33 +366,6 @@ static func fresh_factor(ns, loader, region_id: String) -> float:
 	if not found or weight_sum <= 0.0:
 		return 1.0
 	return fresh / (weighted / weight_sum)
-
-
-static func _capital_lonlat(loader, nation_id: String) -> Variant:
-	var nation = loader.nations.get(nation_id)
-	if nation == null:
-		return null
-	var wanted := String(nation.capital)
-	for region in loader.regions.get(nation_id, []):
-		for city in region.cities:
-			if String(city.city_name) == wanted:
-				return city.lonlat
-	return null
-
-
-## Great-circle distance in kilometres, Diplomacy._haversine_km()'s formula quoted
-## (see the DK preload note above for why it is not preloaded from there).
-static func _haversine_km(a: Vector2, b: Vector2) -> float:
-	const EARTH_RADIUS_KM := 6371.0
-	var lon1 := deg_to_rad(a.x)
-	var lat1 := deg_to_rad(a.y)
-	var lon2 := deg_to_rad(b.x)
-	var lat2 := deg_to_rad(b.y)
-	var dlat := lat2 - lat1
-	var dlon := lon2 - lon1
-	var h := sin(dlat * 0.5) * sin(dlat * 0.5) \
-		+ cos(lat1) * cos(lat2) * sin(dlon * 0.5) * sin(dlon * 0.5)
-	return 2.0 * EARTH_RADIUS_KM * asin(minf(1.0, sqrt(h)))
 
 
 # --- The window ------------------------------------------------------------------
@@ -461,36 +449,25 @@ static func running_count(ns) -> int:
 	return ns.campaign_running.size()
 
 
-# --- The bill -------------------------------------------------------------------------
+# --- The terms -------------------------------------------------------------------------
 
-## Points of GDP per year, the sum of every running effort's own authored cost. Read by
-## Budget.recompute() as a computed spending line, NOT as a sixth entry in
-## economy_constants.SPENDING_KEYS -- that list is keyed 1:1 to cabinet portfolios, so a
-## sixth line is a sixth minister, and docs/tiers/v1.md section 6 rules it out. The
-## SIXTH line to take this route, after V1.3d's bloc transfer, V1.3g's deployment bill,
-## V1.4a's subsidy bill, V1.6e's investment bill and V1.6f's project bill.
-##
-## THE SECOND BILL IN THIS PROJECT THAT STOPS, and it stops harder than V1.6f's. A
-## project's bill ends when the work does, on a date the player chose by choosing the
-## project. This one ends on a date the constitution chose, and the player cannot move
-## it -- which is why the decision it poses is about TIMING and the project's is about
-## SIZE.
-##
-## NOT SCALED BY ANYTHING. V1.6e's bill had to be scaled by the sector's share of GDP
-## because one flat fee bought a 63:1 spread across three sectors. It does not transfer:
-## here the price and the reach are BOTH authored per effort, so there is no shared
-## constant that could make one row dominate another by arithmetic rather than by
-## choice. tools/campaign_probe.gd checks that no authored effort is dominated rather
-## than assuming it.
-static func bill_pct_gdp(ns, loader) -> float:
-	var terms := _terms_by_effort(loader)
-	var bill := 0.0
+## EUR m a month for one effort in this nation (party_money.gd's price per inhabitant).
+static func price_eur_m(ns, loader, effort_id: String) -> float:
+	return PartyMoney.price_eur_m(ns, terms_of(loader, effort_id))
+
+
+## Whole months the party's chest pays at the running rate -- plus `extra_effort` when
+## named, the panel's read before a start -- or -1 when the rate is zero.
+static func months_payable(ns, loader, extra_effort := "") -> int:
+	var rate := 0.0 if extra_effort == "" else price_eur_m(ns, loader, extra_effort)
 	for eid in running(ns):
-		bill += float(terms.get(eid, {}).get("cost_pct_gdp", 0.0))
-	return bill
+		rate += price_eur_m(ns, loader, eid)
+	if rate <= 0.0:
+		return -1
+	return maxi(0, int(floor(PartyMoney.money_eur_m(ns, loader) / rate)))
 
 
-## effort id -> the authored {cost_pct_gdp, mobilisation, effort_name} of its `start`
+## effort id -> the authored {cost_eur_per_k_pop_month, mobilisation, effort_name} of its `start`
 ## action. Built from the loader on every call rather than cached on NationState,
 ## because caching it would put content in the save -- the property
 ## tests/test_campaign.gd pins, and V1.4a's, V1.6e's and V1.6f's tests before it.
@@ -609,10 +586,9 @@ static func _read_field(state, ns, field: String) -> float:
 ##
 ## IT DOES NOT GO THROUGH Budget.commit(), AND THAT IS DELIBERATE RATHER THAN
 ## CONVENIENT -- V1.6e's and V1.6f's escape from docs/tax-model.md section 11's live
-## bug, inherited whole. budget_panel.gd refreshes from a `_pending` captured in
-## setup(), so anything committing a budget outside that panel's own sliders leaves it
-## stale and offering to undo the commit. Writing an own register and letting the cost
-## arrive as a computed line means this verb cannot meet that bug at all.
+## bug, inherited whole: this verb writes its own register and never a budget. Since
+## V5.2 C6 the price is the governing party's, paid month by month in tick_month()
+## (src/sim/party_money.gd), and a start needs one month of it in the chest.
 ##
 ## Refuses rather than half-applies when the action is not currently available, so a UI
 ## offering a stale button cannot produce the effect the window exists to prevent.
@@ -622,12 +598,12 @@ static func _read_field(state, ns, field: String) -> float:
 ## `withdraw` rather than src/sim/projects.gd's `abandon`, and the difference is the
 ## model: half a motorway is worth nothing and half a campaign is worth half a
 ## campaign.
-static func execute(state, ns, all_actions: Array, action, region_id := "") -> Dictionary:
+static func execute(state, ns, loader, action, region_id := "") -> Dictionary:
 	var terms: Dictionary = action.effects.get("campaign", {})
 	var eid := String(terms.get("effort_id", ""))
 	var campaign_op := String(terms.get("op", ""))
 
-	if not available(state, ns, all_actions).has(action):
+	if not available(state, ns, loader.campaign_actions).has(action):
 		var refused := {
 			"action_id": action.id,
 			"effort_id": eid,
@@ -648,6 +624,10 @@ static func execute(state, ns, all_actions: Array, action, region_id := "") -> D
 			reason = "choose where the meetings are held"
 		elif not ns.region_pop_share.has(region_id):
 			reason = "no such region in this nation"
+		# V5.2 C6: one month of the new effort alone, in the payer's chest. With another
+		# effort running the chest may pay both for fewer months; months_payable() says.
+		elif PartyMoney.money_eur_m(ns, loader) < PartyMoney.price_eur_m(ns, terms):
+			reason = "the party cannot pay for it"
 		if reason != "":
 			var refused := {
 				"action_id": action.id,
@@ -675,11 +655,8 @@ static func execute(state, ns, all_actions: Array, action, region_id := "") -> D
 		# the V2.8 review, so an offset already at the bound could be pushed past it --
 		# and _op_legal()'s own comment reasons about the exploit it fixed in terms of
 		# BLOC_OFFSET_MAX, i.e. it assumes a bound this line did not enforce.
-		ns.bloc_offset[bloc_id] = clampf(
-			float(ns.bloc_offset.get(bloc_id, 0.0))
-			+ float(action.effects["bloc_offset"][bloc_id]),
-			LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX
-		)
+		ns.add_bloc_offset(bloc_id, float(action.effects["bloc_offset"][bloc_id]), "campaign",
+			LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX)
 
 	var result := {
 		"action_id": action.id,

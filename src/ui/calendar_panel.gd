@@ -4,15 +4,14 @@ extends PanelContainer
 ## U2: it reads GameState and issues player intent back as an explicit command
 ## (Calendar.book / Calendar.cancel), never writing state itself.
 ##
-## A TWELVE-MONTH STRIP rather than a single month's page, and that is the
-## session's one surface call. U6a's probe measured the density of dates the game
-## already carries and found 31 % of months carrying one — so a classic
-## month-at-a-time grid opens EMPTY seven times in ten, which is a calendar that
-## teaches the player not to open it. The strip shows the year, so a sparse month
-## reads as sparse inside something rather than as an empty screen, and the
-## election eleven months out is visible from here instead of only from the month
-## it happens in. The mitigation the plan named for a thin diary was content or
-## shape rather than a constant; this is the shape.
+## A MONTH GRID since V5.2 b+ R8 (the author: "a full agenda grid";
+## diary_grid.gd), paged across the booking horizon. U6a had chosen a twelve-month
+## strip because a month page opened empty seven times in ten (31 % of months
+## carried a date then); V5.2 filled the diary -- requests offer days, promises
+## and delegations fall due, a request has a last day -- and the grid now marks
+## each on its day. What U6a's measurement still argues for stays: the "Next:"
+## line always on screen and the LATER footer, so a sparse page reads as sparse
+## inside a year rather than as an empty screen.
 ##
 ## Booking lives here and NOWHERE ELSE, which is a deviation from the plan taken
 ## on the plan's own evidence. Every verb row on nation_panel.gd, law_panel.gd and
@@ -22,9 +21,10 @@ extends PanelContainer
 ## twice (V1.3e, V1.3g). Owning booking in one place is also truer to the verb —
 ## you open your diary to schedule something.
 
+const ResultTone = preload("res://src/ui/result_tone.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
-const ClockCluster = preload("res://src/ui/clock_cluster.gd")
+const BookingWords = preload("res://src/ui/booking_words.gd")
 const Calendar = preload("res://src/sim/calendar.gd")
 const K = preload("res://src/sim/calendar_constants.gd")
 const Diplomacy = preload("res://src/sim/diplomacy.gd")
@@ -32,6 +32,14 @@ const Legislature = preload("res://src/sim/legislature.gd")
 const Projects = preload("res://src/sim/projects.gd")
 const Cabinet = preload("res://src/sim/cabinet.gd")
 const CabinetK = preload("res://src/sim/cabinet_constants.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const DateText = preload("res://src/ui/date_text.gd")
+const VisitBooking = preload("res://src/ui/visit_booking.gd")
+const DiaryBooking = preload("res://src/ui/diary_booking.gd")
+const DiaryGrid = preload("res://src/ui/diary_grid.gd")
+const DiaryPeople = preload("res://src/ui/diary_people.gd")
+const DiaryLabels = preload("res://src/ui/diary_labels.gd")
+const Furniture = preload("res://src/ui/diary_furniture.gd")
 
 signal closed
 
@@ -40,33 +48,18 @@ signal closed
 ## measure and no U4 decision delta to queue. main.gd listens only to repaint.
 signal diary_changed
 
-## What each fixed-date kind is called on screen. Presentation, so it lives here
-## rather than in calendar_constants.gd — src/sim/ names the kind, the panel says
-## it in English.
-const FIXED_LABEL := {
-	K.FIXED_ELECTION: "Legislative election",
-	K.FIXED_EP_ELECTION: "European election",
-	K.FIXED_EXECUTIVE: "Presidential election",
-	K.FIXED_HEAD_OF_STATE: "Head of state's term ends",
-	K.FIXED_COUNCIL_PROPOSAL: "Council proposes",
-	K.FIXED_COUNCIL_VOTE: "Council votes",
-	K.FIXED_COUNCIL_RATIFICATION: "Ratification deadline",
-	K.FIXED_DISSOLUTION: "Dissolution available again",
-	K.FIXED_COOLDOWN: "Available again",
-	K.FIXED_PROJECT: "Opens",
-	K.FIXED_REFERENDUM: "Referendum",
-	K.FIXED_EVENT: "Answer by",
-}
+## V5.3 b, step 6: a request's Go: its day picked, the keyboard on it.
+var booking := DiaryBooking.new()
+var _grid := DiaryGrid.new()
+## The month page's people column (picture A): audience_driver.gd feeds and wires it.
+var people := DiaryPeople.new()
 
-const KIND_LABEL := {
-	K.KIND_DIPLOMATIC: "Diplomatic act",
-	K.KIND_LAW: "Propose a law",
-	K.KIND_RESHUFFLE: "Reshuffle a portfolio",
-}
+## What each fixed-date kind and each bookable kind is called on screen (diary_labels.gd).
+const FIXED_LABEL = DiaryLabels.FIXED_LABEL
+const KIND_LABEL = DiaryLabels.KIND_LABEL
 
 var _state
 var _loader
-var _title: Label
 var _next_up: Label
 var _body: VBoxContainer
 var _kind_pick: OptionButton
@@ -79,30 +72,29 @@ var _day_spin: SpinBox
 var _travel_note: Label
 var _book_button: Button
 var _status: Label
+## The form's last refusal line and the entry just booked (_refresh_travel_note).
+var _refused := ""
+var _booked := {}
 var _dirty := true
 var _close_button: Button
 
 
 func _ready() -> void:
-	# 700, comfortably inside U5a's ~886px usable band. The strip is the only part
-	# whose length is driven by CONTENT COUNT rather than by a fixed list — a
-	# player with thirty bookings has thirty rows — so it is the one thing in this
-	# panel that could grow through the ceiling, and it is inside a ScrollContainer
-	# that takes the slack. Everything below it is a fixed number of rows.
-	custom_minimum_size = Vector2(520, 700)
+	# No height floor (#400 pass 2): it was the floating window's, raised each time a verb fell below
+	# a window that sized to it. The dock now sizes the plate to the content, up to the dock
+	# (tab_page.gd wanted_height), and the page scrolls past that with its fold mark.
+	custom_minimum_size = Vector2(520, 0)
 
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 16)
-	add_child(margin)
-
-	var root := VBoxContainer.new()
+	var page := HBoxContainer.new()
+	page.add_theme_constant_override("separation", 16)
+	# No margin round the sheets: they sit on the header sheet's grid, its edges and a gap under
+	# it (Design's gate T1 on #439; the page sheet that the margin belonged to is gone).
+	add_child(page)
+	# The month page (picture A): the grid and everything under it on the left, the people who
+	# want to see the president, and his own reach, on the right.
+	var root := PanelKit.sheet(page)  # G3 S2: the month is one sheet
 	root.add_theme_constant_override("separation", 10)
-	margin.add_child(root)
-
-	_title = Label.new()
-	_title.theme_type_variation = UiTheme.LEAD
-	root.add_child(_title)
+	page.add_child(people)
 
 	# Outside the scroll, and that is the point. A new game's next twelve months
 	# are empty -- the nearest dated event is sixteen months out -- so the one
@@ -114,21 +106,30 @@ func _ready() -> void:
 	_next_up.autowrap_mode = TextServer.AUTOWRAP_WORD
 	root.add_child(_next_up)
 
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# The grid above the scroll, its day list inside it: a list that changes height
+	# moves nothing below (the form's rule further down).
+	root.add_child(_grid)
+	booking.attach(_grid)
+	_grid.cancel_requested.connect(_on_cancel)
+
+	# The grid's: it keeps the day list a floor the growing rows above and below
+	# cannot squeeze away (#231's QA round).
+	var scroll := _grid.list_scroll()
 	root.add_child(scroll)
 
 	_body = VBoxContainer.new()
 	_body.add_theme_constant_override("separation", 4)
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_body)
+	_body.add_child(_grid.day_list)
 
-	root.add_child(HSeparator.new())
-	_build_form(root)
+	root.add_child(_grid.promise_slot)
+	# The month page has no form under its grid (picture A; the parent's ruling, 2026-11-21): a
+	# visit, a law or a reshuffle is booked behind one button that opens the same form.
+	_build_form(Furniture.folded(root, tr("Book an act")))
 
 	_close_button = Button.new()
-	_close_button.text = "Close"
+	_close_button.text = tr("Close")
 	_close_button.pressed.connect(func():
 		hide()
 		closed.emit()
@@ -141,10 +142,7 @@ func _ready() -> void:
 ## changes height when a dropdown changes moves every control under it — and the
 ## Book button is the control under it.
 func _build_form(root: VBoxContainer) -> void:
-	var heading := Label.new()
-	heading.theme_type_variation = UiTheme.HEADING
-	heading.text = "BOOK AN APPOINTMENT"
-	root.add_child(heading)
+	PanelKit.heading(root, tr("APPOINTMENTS"))
 
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -152,16 +150,16 @@ func _build_form(root: VBoxContainer) -> void:
 	grid.add_theme_constant_override("v_separation", 6)
 	root.add_child(grid)
 
-	PanelKit.line(grid, "Kind", PanelKit.Tone.PLAIN)
+	PanelKit.line(grid, tr("Kind"), PanelKit.Tone.PLAIN)
 	_kind_pick = OptionButton.new()
 	_kind_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for kind in K.KINDS:
-		_kind_pick.add_item(String(KIND_LABEL.get(kind, kind)))
+	for kind in K.KINDS.filter(func(k): return k != K.KIND_AUDIENCE and k != K.KIND_ADDRESS):  # an audience is booked from its request, an address given at once
+		_kind_pick.add_item(tr(String(KIND_LABEL.get(kind, kind))))
 	_kind_pick.item_selected.connect(func(_i: int): _refresh_form())
 	grid.add_child(_kind_pick)
 
 	_subject_label = Label.new()
-	_subject_label.text = "Partner"
+	_subject_label.text = tr("Partner")
 	grid.add_child(_subject_label)
 	_subject_pick = OptionButton.new()
 	_subject_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -169,7 +167,7 @@ func _build_form(root: VBoxContainer) -> void:
 	grid.add_child(_subject_pick)
 
 	_act_label = Label.new()
-	_act_label.text = "Act"
+	_act_label.text = tr("Act")
 	grid.add_child(_act_label)
 	_act_pick = OptionButton.new()
 	_act_pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -178,7 +176,7 @@ func _build_form(root: VBoxContainer) -> void:
 	_act_pick.item_selected.connect(func(_i: int): _refresh_travel_note())
 	grid.add_child(_act_pick)
 
-	PanelKit.line(grid, "Date", PanelKit.Tone.PLAIN)
+	PanelKit.line(grid, tr("Date"), PanelKit.Tone.PLAIN)
 	var when_row := HBoxContainer.new()
 	when_row.add_theme_constant_override("separation", 8)
 	_month_pick = OptionButton.new()
@@ -204,8 +202,8 @@ func _build_form(root: VBoxContainer) -> void:
 	_travel_note.autowrap_mode = TextServer.AUTOWRAP_WORD
 	root.add_child(_travel_note)
 
-	_book_button = Button.new()
-	_book_button.text = "Book it"
+	_book_button = PanelKit.sized(Button.new())
+	_book_button.text = tr("Book")
 	_book_button.pressed.connect(_on_book)
 	root.add_child(_book_button)
 
@@ -215,7 +213,7 @@ func _build_form(root: VBoxContainer) -> void:
 	root.add_child(_status)
 
 
-## Docked in a WindowFrame, whose X is the real close control. Without this the
+## Docked in the workspace, whose way back to the map is the real close. Without this the
 ## panel's own Close hides the CONTENT while window_manager.open() only ever shows
 ## the FRAME, so the window reopens permanently empty -- docs/playability-audit.md
 ## V3. The four panels that already had this method never had the bug.
@@ -233,7 +231,7 @@ func mark_dirty() -> void:
 
 
 func _process(_delta: float) -> void:
-	if not _dirty or not visible or _state == null:
+	if not _dirty or not is_visible_in_tree() or _state == null:
 		return
 	_dirty = false
 	_refresh()
@@ -247,43 +245,29 @@ func _refresh() -> void:
 	_refresh_form()
 
 
-## The strip. One block per month over the horizon, each carrying whatever the
-## game already knows falls in it plus whatever the player has booked into it.
-## A month with nothing still gets its heading — an empty month is information,
-## and hiding it would make the year look denser than it is.
+## The grid's entries: the register and the fixed dates over the horizon, each
+## named here (the grid adds what it reads itself). A booking still to come
+## carries its cancel, except an audience: that day is the asker's, kept through
+## Audiences, and the Diary's own cancel would leave the request booked for no day.
 func _refresh_strip() -> void:
 	for child in _body.get_children():
-		child.queue_free()
+		if child != _grid.day_list:
+			child.queue_free()
 
-	_title.text = "Diary — %s %d" % [
-		ClockCluster.MONTH_NAMES[_state.month - 1], _state.year,
-	]
+	# V5.3-0 (b): the month is the grid's own header and today is the title bar's;
+	# (b2): the tab and the header's title already say "Diary", so the panel does not.
 
-	var rows := Calendar.upcoming(_state, K.BOOKING_HORIZON_MONTHS)
+	var rows := DiaryLabels.announced(Calendar.upcoming(_state, K.BOOKING_HORIZON_MONTHS), _state, _loader)
 	_refresh_next_up(rows)
 
-	var by_month := {}
+	var items := []
 	for row in rows:
-		var key := "%d-%02d" % [int(row["year"]), int(row["month"])]
-		if not by_month.has(key):
-			by_month[key] = []
-		by_month[key].append(row)
-
-	for offset in range(K.BOOKING_HORIZON_MONTHS + 1):
-		var when := _month_at(offset)
-		var key := "%d-%02d" % [int(when["year"]), int(when["month"])]
-		var entries: Array = by_month.get(key, [])
-
-		PanelKit.heading(_body, "%s %d" % [
-			ClockCluster.MONTH_NAMES[int(when["month"]) - 1], int(when["year"]),
-		])
-
-		if entries.is_empty():
-			PanelKit.line(_body, "    —")
-			continue
-
-		for entry in entries:
-			_body.add_child(_entry_row(entry))
+		var booking: bool = row.has("status")
+		var live: bool = booking and Calendar.can_cancel(row)
+		items.append({"year": int(row["year"]), "month": int(row["month"]), "day": int(row.get("day", 1)),
+			"text": _booking_text(row) if booking else _fixed_text(row), "mark": "booking" if booking else "fixed",
+			"cancel": Calendar.verb_key(row) if live else "", "person": String(row.get("target_id", "")) if String(row.get("kind", "")) == K.KIND_AUDIENCE else "", "short": DiaryLabels.short(row, _loader)})
+	_grid.show_items(_state, _loader, items)
 
 	_refresh_later()
 
@@ -301,75 +285,41 @@ func _refresh_next_up(rows: Array) -> void:
 			continue
 		soonest.append(row)
 	if soonest.is_empty():
-		soonest = Calendar.later(_state, K.BOOKING_HORIZON_MONTHS, 1)
+		soonest = DiaryLabels.later(_state, _loader, 1)
 	if soonest.is_empty():
-		_next_up.text = "Nothing ahead."
+		_next_up.text = tr("Nothing ahead.")
 		return
 
 	var row: Dictionary = soonest[0]
 	var what := _booking_text(row) if row.has("status") else _fixed_text(row)
-	_next_up.text = "Next: %s — %02d %s %d." % [
-		what, int(row.get("day", 1)),
-		ClockCluster.MONTH_NAMES[int(row["month"]) - 1], int(row["year"]),
-	]
+	_next_up.text = tr("Next: %s — %s.") % [what, DateText.date_long(int(row.get("day", 1)), int(row["month"]), int(row["year"]))]
 
 
 ## The footer. Without it a new game's diary opens completely blank -- France's
 ## nearest dated event is sixteen months out, past the strip's own horizon, and
 ## cooldowns do not exist until the player has acted. Measured rather than
-## guessed; see Calendar.later().
+## guessed; see Calendar.later() and DiaryLabels.later().
 func _refresh_later() -> void:
-	var rows := Calendar.later(_state, K.BOOKING_HORIZON_MONTHS, K.LATER_SHOWN)
+	var rows := DiaryLabels.later(_state, _loader, K.LATER_SHOWN)
 	if rows.is_empty():
 		return
 
-	PanelKit.heading(_body, "LATER")
+	PanelKit.heading(_body, tr("LATER"))
 
 	for row in rows:
-		PanelKit.line(_body, "    %s %d — %s" % [
-			ClockCluster.MONTH_NAMES[int(row["month"]) - 1], int(row["year"]),
-			_fixed_text(row),
-		])
-
-
-## A booking carries a cancel button; a fixed date does not, because the game
-## owns it and the player cannot move an election.
-func _entry_row(entry: Dictionary) -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-
-	var text := Label.new()
-	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD
-	row.add_child(text)
-
-	if entry.has("status"):
-		var status := String(entry["status"])
-		text.text = "    %02d — %s" % [int(entry.get("day", 1)), _booking_text(entry)]
-		if status == K.STATUS_BOOKED:
-			var cancel := Button.new()
-			cancel.text = "Cancel"
-			cancel.pressed.connect(_on_cancel.bind(Calendar.verb_key(entry)))
-			row.add_child(cancel)
-		else:
-			text.theme_type_variation = UiTheme.CAPTION
-	else:
-		text.theme_type_variation = UiTheme.CAPTION
-		text.text = "    %02d — %s" % [int(entry.get("day", 1)), _fixed_text(entry)]
-
-	return row
+		PanelKit.line(_body, "    %s — %s" % [DateText.month_year(int(row["month"]), int(row["year"])), _fixed_text(row)])
 
 
 func _fixed_text(entry: Dictionary) -> String:
 	var kind := String(entry.get("kind", ""))
-	var label := String(FIXED_LABEL.get(kind, kind))
+	var label := tr(String(FIXED_LABEL.get(kind, kind)))
 	var ref := String(entry.get("ref", ""))
 	if ref.is_empty():
 		return label
 	if kind == K.FIXED_COOLDOWN:
 		return "%s: %s" % [label, _cooldown_name(ref)]
 	if kind == K.FIXED_PROJECT:
-		return "%s: %s" % [label, Projects.name_of(_loader, ref)]
+		return "%s: %s" % [label, Strings.noun("project-actions", _loader.project_actions, "project", "project_id", ref, "project_name", Projects.name_of(_loader, ref))]
 	if kind == K.FIXED_REFERENDUM:
 		return "%s: %s" % [label, _law_name(ref)]
 	# The event register carries its own name, so this row needs no lookup at all --
@@ -385,7 +335,7 @@ func _fixed_text(entry: Dictionary) -> String:
 func _cooldown_name(ref: String) -> String:
 	if ref.contains("|"):
 		var parts := ref.split("|")
-		return "%s with %s" % [_action_name(parts[0]), _nation_name(parts[1])]
+		return tr("%s with %s") % [_action_name(parts[0]), _nation_name(parts[1])]
 	return _law_name(ref)
 
 
@@ -395,7 +345,7 @@ func _booking_text(entry: Dictionary) -> String:
 			# The person is a LABEL on the act, never part of its identity -- so
 			# it is appended to the text and stays out of Calendar.verb_key().
 			var who: String = _loader.person_name(String(entry.get("person_id", "")))
-			var line := "%s with %s" % [
+			var line := tr("%s with %s") % [
 				_action_name(String(entry.get("action_id", ""))),
 				_nation_name(String(entry.get("target_id", ""))),
 			]
@@ -404,29 +354,14 @@ func _booking_text(entry: Dictionary) -> String:
 			# V2.4a: the block, not just the meeting. The row is anchored on the
 			# meeting day but the act occupies the journey either side, and a
 			# diary that hid the legs would disagree with the ribbon.
-			var travel := int(entry.get("travel_days", 0))
-			if travel > 0:
-				var depart: Dictionary = Calendar.departure(entry)
-				var home: Dictionary = Calendar.arrival_home(entry)
-				# One month prints once -- "MAR–MAR" is always a duplicate, and the
-				# playtest read it as broken text. Two months keep the span form.
-				var dm := ClockCluster.MONTH_NAMES[int(depart["month"]) - 1].substr(0, 3)
-				var hm := ClockCluster.MONTH_NAMES[int(home["month"]) - 1].substr(0, 3)
-				if dm == hm:
-					line += "  (away %02d–%02d %s)" % [int(depart["day"]), int(home["day"]), dm]
-				else:
-					line += "  (away %02d–%02d, %s–%s)" % [
-						int(depart["day"]), int(home["day"]), dm, hm,
-					]
-			return line
+			return line + VisitBooking.away_text(entry)
 		K.KIND_LAW:
-			return "Propose %s" % _law_name(String(entry.get("law_id", "")))
+			return tr("Propose %s") % _law_name(String(entry.get("law_id", "")))
+		K.KIND_ADDRESS:
+			return tr("Address to the nation: %s") % _law_name(String(entry.get("law_id", "")))
 		K.KIND_RESHUFFLE:
-			return "%s to %s" % [
-				String(entry.get("portfolio", "")).capitalize(),
-				_party_name(String(entry.get("party_id", ""))),
-			]
-	return String(entry.get("kind", ""))
+			return tr("%s to %s") % [PanelKit.Labels.portfolio(String(entry.get("portfolio", ""))), _party_name(String(entry.get("party_id", "")))]
+	return tr("Audience: %s") % _loader.person_name(String(entry.get("target_id", ""))) if String(entry.get("kind", "")) == K.KIND_AUDIENCE else String(entry.get("kind", ""))
 
 
 ## --- the form --------------------------------------------------------------
@@ -436,9 +371,7 @@ func _refresh_months() -> void:
 	_month_pick.clear()
 	for offset in range(K.BOOKING_HORIZON_MONTHS + 1):
 		var when := _month_at(offset)
-		_month_pick.add_item("%s %d" % [
-			ClockCluster.MONTH_NAMES[int(when["month"]) - 1], int(when["year"]),
-		])
+		_month_pick.add_item(DateText.month_year(int(when["month"]), int(when["year"])))
 	_month_pick.selected = mini(selected, _month_pick.item_count - 1)
 
 
@@ -446,12 +379,16 @@ func _refresh_form() -> void:
 	var kind := _selected_kind()
 	var player_id: String = _state.player_nation_id
 	var ns = _state.player()
+	# V5.1-d1b2: a refresh keeps what the player picked. The form was rebuilt on
+	# every refresh -- a day ticking with the Diary open -- and fell back to the
+	# first partner and the first act, a visit filled in from Diplomacy included.
+	var keep := _selected_subject()
 
 	_subject_pick.clear()
 	match kind:
 		K.KIND_DIPLOMATIC:
-			_subject_label.text = "Partner"
-			_act_label.text = "Act"
+			_subject_label.text = tr("Partner")
+			_act_label.text = tr("Act")
 			var ids: Array = _state.nations.keys()
 			ids.sort()
 			for id in ids:
@@ -459,28 +396,32 @@ func _refresh_form() -> void:
 					_subject_pick.add_item(_nation_name(String(id)))
 					_subject_pick.set_item_metadata(_subject_pick.item_count - 1, String(id))
 		K.KIND_LAW:
-			_subject_label.text = "Chamber"
-			_act_label.text = "Law"
-			_subject_pick.add_item("National Assembly")
+			_subject_label.text = tr("Chamber")
+			_act_label.text = tr("Law")
+			_subject_pick.add_item(tr("National Assembly"))
 			_subject_pick.set_item_metadata(0, "")
 		K.KIND_RESHUFFLE:
-			_subject_label.text = "Party"
-			_act_label.text = "Portfolio"
+			_subject_label.text = tr("Party")
+			_act_label.text = tr("Portfolio")
 			for party_id in ns.coalition_party_ids:
 				_subject_pick.add_item(_party_name(String(party_id)))
 				_subject_pick.set_item_metadata(_subject_pick.item_count - 1, String(party_id))
 
 	_subject_pick.disabled = _subject_pick.item_count <= 1
+	_select_meta(_subject_pick, keep)
 	_refresh_acts()
 
 
 ## The act list is what the SIM says is available, not the content's full
 ## catalogue: a verb the player could not fire today is a verb they should not be
 ## able to book, and re-deriving that rule here would be the second copy of it.
+## One exception, shared with the Diplomacy row (VisitBooking.bookable_acts, QA on
+## #76): a meeting the host refuses only until its free day -- the day check below
+## refuses the days before it.
 func _refresh_acts() -> void:
 	var kind := _selected_kind()
-	var player_id: String = _state.player_nation_id
 	var ns = _state.player()
+	var keep := String(_act_pick.get_item_metadata(_act_pick.selected)) if _act_pick.selected >= 0 else ""
 	_act_pick.clear()
 
 	match kind:
@@ -488,24 +429,32 @@ func _refresh_acts() -> void:
 			var target := _selected_subject()
 			if target.is_empty():
 				return
-			for action in Diplomacy.available(_state, _loader.diplomatic_actions, player_id, target):
-				_act_pick.add_item(String(action.action_name))
+			for action in VisitBooking.bookable_acts(_state, _loader, target):
+				_act_pick.add_item(Strings.row_name("diplomatic-actions", action))
 				_act_pick.set_item_metadata(_act_pick.item_count - 1, String(action.id))
 		K.KIND_LAW:
 			for law in Legislature.available(ns, _loader.laws):
-				_act_pick.add_item(String(law.law_name))
+				_act_pick.add_item(String(Strings.law_name(law)))
 				_act_pick.set_item_metadata(_act_pick.item_count - 1, String(law.id))
 		K.KIND_RESHUFFLE:
 			var party_id := _selected_subject()
 			for portfolio in CabinetK.PORTFOLIO_KEYS:
 				if Cabinet.can_assign(ns, String(portfolio), party_id):
-					_act_pick.add_item(String(portfolio).capitalize())
+					_act_pick.add_item(PanelKit.Labels.portfolio(String(portfolio)))
 					_act_pick.set_item_metadata(_act_pick.item_count - 1, String(portfolio))
 
+	_select_meta(_act_pick, keep)
 	_book_button.disabled = _act_pick.item_count == 0
 	if _act_pick.item_count == 0:
-		_status.text = "Nothing of that kind is available to book today."
+		ResultTone.say(_status, tr("Nothing of that kind is available to book today."))
 	_refresh_travel_note()
+
+
+## The item whose metadata is `value`, selected; the selection stands when none is.
+func _select_meta(pick: OptionButton, value: String) -> void:
+	for i in pick.item_count:
+		if String(pick.get_item_metadata(i)) == value:
+			pick.selected = i
 
 
 ## The day picker never offers a day the chosen month does not have. Called on
@@ -517,33 +466,46 @@ func _clamp_day_spin() -> void:
 	_refresh_travel_note()
 
 
-## V2.4a. Only the go-there verbs occupy travel days — the ones whose action
-## carries opens_meeting, which today is the state visit and is whatever later
-## content says it is. A treaty is signed in the wake of a meeting the window
-## already required, and a condemnation is delivered from Paris: neither books a
-## train. The note states the block before it is made, in the ribbon's own terms,
-## so the player agrees to the days they are about to see hatched.
+## V2.4a. Only the go-there verbs occupy travel days -- the ones whose action
+## carries opens_meeting. The note states the block before it is made, in the
+## ribbon's own terms, so the player agrees to the days they are about to see
+## hatched. V5.1-d1b2: and a day that cannot be booked says why, Book held, so an
+## invalid day reads as one before the press (VisitBooking.form_note).
 func _refresh_travel_note() -> void:
-	if _travel_note == null:
+	if _travel_note == null or _state == null:
 		return
-	var travel := _selected_travel_days()
-	if travel == 0:
-		_travel_note.text = ""
-		return
-	var meeting := _form_date()
-	var depart: Dictionary = Calendar.departure({
-		"year": int(meeting["year"]), "month": int(meeting["month"]),
-		"day": int(meeting["day"]), "travel_days": travel,
-	})
-	var home: Dictionary = Calendar.arrival_home({
-		"year": int(meeting["year"]), "month": int(meeting["month"]),
-		"day": int(meeting["day"]), "travel_days": travel,
-	})
-	_travel_note.text = "Away %d %s – %d %s (%d days' travel each way)." % [
-		int(depart["day"]), ClockCluster.MONTH_NAMES[int(depart["month"]) - 1].substr(0, 3),
-		int(home["day"]), ClockCluster.MONTH_NAMES[int(home["month"]) - 1].substr(0, 3),
-		travel,
-	]
+	var entry := _entry_from_form()
+	var note: Dictionary = VisitBooking.form_note(_state, entry)
+	_travel_note.text = String(note["travel"])
+	# QA on #70: the refusal is the player's while choosing -- cleared when the day
+	# turns valid, and never written over the booking just made ("Booked: ...").
+	var refusal := String(note["refusal"]) if entry != _booked else ""
+	if refusal != "" or _status.text == _refused:
+		ResultTone.say(_status, refusal, ResultTone.BLOCKED if refusal != "" else "")
+	_refused = refusal
+	_book_button.disabled = entry.is_empty() or String(note["refusal"]) != ""
+
+
+## V5.1-d1b2 (G13, the author: "on ne peut pas choisir la date dans l'agenda"). A
+## meeting verb pressed on the Diplomacy window opens this form on that visit --
+## partner, act and travel filled in, the earliest open day offered -- and the
+## player picks the day and books it here. Nothing is booked until they do.
+func fill_booking(action_id: String, target_id: String, windows) -> void:
+	Furniture.open_form(self, windows)
+	# Built now, not on the next frame's refresh: the month is picked below.
+	_refresh_months()
+	_kind_pick.selected = K.KINDS.find(K.KIND_DIPLOMATIC)
+	_refresh_form()
+	_select_meta(_subject_pick, target_id)
+	_refresh_acts()
+	_select_meta(_act_pick, action_id)
+	var first := VisitBooking.earliest_entry(_state, _loader, _action_by_id(action_id), target_id)
+	if not first.is_empty():
+		_month_pick.selected = (int(first["year"]) * 12 + int(first["month"])) - (int(_state.year) * 12 + int(_state.month))
+		_clamp_day_spin()
+		_day_spin.value = int(first["day"])
+	ResultTone.say(_status, "")
+	_refresh_travel_note()
 
 
 func _form_date() -> Dictionary:
@@ -560,7 +522,7 @@ func _selected_travel_days() -> int:
 	var action = _action_by_id(String(_act_pick.get_item_metadata(_act_pick.selected)))
 	if action == null or not action.opens_meeting:
 		return 0
-	return Diplomacy.travel_days(_loader, _state.player_nation_id, _selected_subject())
+	return Diplomacy.travel_days(_loader, _state.region_graph, _state.player_nation_id, _selected_subject())
 
 
 func _action_by_id(id: String):
@@ -574,31 +536,29 @@ func _on_book() -> void:
 	var entry := _entry_from_form()
 	if entry.is_empty():
 		return
-	var result: Dictionary = Calendar.book(_state, entry)
+	# V5.2 b+ R4: a Reassign the limit will refuse on its day is refused now (Removal.why_not).
+	var result: Dictionary = preload("res://src/ui/cabinet_verbs.gd").book(_state, entry)
 	if bool(result["ok"]):
-		_status.text = "Booked: %s, %02d %s %d." % [
-			_booking_text(entry), int(entry["day"]),
-			ClockCluster.MONTH_NAMES[int(entry["month"]) - 1], int(entry["year"]),
-		]
+		_booked = entry
+		ResultTone.say(_status, tr("Booked: %s, %s.") % [_booking_text(entry), DateText.date_long(int(entry["day"]), int(entry["month"]), int(entry["year"]))])
 		mark_dirty()
 		diary_changed.emit()
 	else:
 		# The refusal reason, printed rather than swallowed. A booking that
 		# refuses silently is docs/trade-model.md's unread `refused_by_partner`,
 		# which this project has now shipped twice.
-		_status.text = "Refused: %s." % String(result["error"])
+		ResultTone.say(_status, tr("Refused: %s.") % BookingWords.of(result, "error"), ResultTone.BLOCKED)
 
 
 func _on_cancel(key: String) -> void:
 	if Calendar.cancel(_state, key):
-		_status.text = "Cancelled."
+		ResultTone.say(_status, tr("Cancelled."))
 		mark_dirty()
 		diary_changed.emit()
 
 
 func _entry_from_form() -> Dictionary:
-	if _act_pick.selected < 0:
-		return {}
+	if _act_pick.selected < 0: return {}
 	var kind := _selected_kind()
 	var when := _month_at(maxi(_month_pick.selected, 0))
 	var day := int(_day_spin.value)
@@ -636,9 +596,7 @@ func _selected_kind() -> String:
 
 
 func _selected_subject() -> String:
-	if _subject_pick.selected < 0:
-		return ""
-	return String(_subject_pick.get_item_metadata(_subject_pick.selected))
+	return "" if _subject_pick.selected < 0 else String(_subject_pick.get_item_metadata(_subject_pick.selected))
 
 
 func _month_at(offset: int) -> Dictionary:
@@ -649,8 +607,7 @@ func _month_at(offset: int) -> Dictionary:
 ## --- naming ----------------------------------------------------------------
 
 func _nation_name(id: String) -> String:
-	var n = _loader.nations.get(id)
-	return String(n.nation_name) if n != null else id
+	return String(_loader.nations[id].nation_name) if _loader.nations.has(id) else id
 
 
 ## Whom a state visit to `nation_id` actually meets. Resolved at BOOKING time
@@ -658,22 +615,16 @@ func _nation_name(id: String) -> String:
 ## to see -- a foreign government that changes in the meantime is a thing the
 ## player should be able to notice, not something the entry rewrites behind them.
 func _leader_person_id(nation_id: String) -> String:
-	var n = _loader.nations.get(nation_id)
-	return String(n.leader_person_id) if n != null else ""
+	return VisitBooking.leader_of(_state, nation_id)
 
 
 func _action_name(id: String) -> String:
-	for action in _loader.diplomatic_actions:
-		if String(action.id) == id:
-			return String(action.action_name)
-	return id
+	var action = _action_by_id(id)
+	return Strings.row_name("diplomatic-actions", action) if action != null else id
 
 
 func _law_name(id: String) -> String:
-	for law in _loader.laws:
-		if String(law.id) == id:
-			return String(law.law_name)
-	return id
+	return Strings.law_name(DiaryLabels.law_of(_loader, _state.player(), id), id)
 
 
 func _party_name(id: String) -> String:
@@ -686,7 +637,7 @@ func _party_name(id: String) -> String:
 ## The control this panel exists to let the player press -- V2.1a's fold contract,
 ## declared here at V2.1b.
 ##
-## Book it, and it is the panel's only verb: the per-entry Cancel buttons sit
+## Book, and it is the panel's only verb: the per-entry Cancel buttons sit
 ## inside the strip's own scroll, which the frame cannot see past. Built once in
 ## _build_form() and alive for the session, so it is held rather than re-found --
 ## government_panel's shape. Disabled while nothing is bookable, and the contract
@@ -695,3 +646,4 @@ func primary_action() -> Control:
 	if _book_button != null and not _book_button.disabled:
 		return _book_button
 	return null
+

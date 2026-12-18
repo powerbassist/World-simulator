@@ -8,7 +8,8 @@ extends RefCounted
 ## distance is great-circle, the endowment is measured, and the sea-link count is
 ## the number of components adjacency leaves. What is genuinely a free parameter is
 ## how hard a region's position is allowed to move its growth, and that is
-## NETWORK_BETA alone.
+## NETWORK_BETA alone. V5.4c adds the mode paces below: measured or cited figures
+## (docs/design/v5.4c-network-spec.md 1.1), none swept against an outcome.
 
 
 ## How far a region's growth deviates, in points per year, per unit of
@@ -72,20 +73,50 @@ extends RefCounted
 const NETWORK_BETA := 10.0
 
 
-## The decay length of the market-potential sum, in endowment-adjusted km.
+## The decay length of the market-potential sum, in HOURS of travel -- V5.4c
+## (docs/design/v5.4c-network-spec.md 1.4). It replaced DECAY_KM (2924.9 endowment-
+## adjusted km) when an edge's cost became the hours of its best mode.
 ##
-## DERIVED, NOT SWEPT, and the derivation is the graph's own: the continental
-## component's diameter is 13 hops and its mean eccentricity 9.65, so a decay length
-## that puts a region's own weight at e^-1 by the mean eccentricity makes the index
-## read the CONTINENT rather than a region's own neighbours or the whole of Europe
-## flat. Measured at Task 8 as the mean shortest-path km at that hop count and
-## written here; it is a property of the roster, so a re-import that changes the
-## roster changes it and tools/network_probe.gd prints it every run.
-##
-## MEASURED at 9.65 -> the 10-hop row of the hop-count-to-km curve (probe table
-## "decay"): 300 ordered continental pairs, mean endowment-adjusted 2924.9 km. The
-## curve is smooth in the hops (250 km at one hop, 5 349 km at the diameter's far
-## end), so the exact hop count is not load-bearing: at 9 hops it is 2 686 and at
-## 11 it is 3 188, both inside the index's own e-folding, which is what makes this
-## a fit that converges rather than a band edge that moves.
-const DECAY_KM := 2924.9
+## DERIVED, NOT SWEPT, by docs/network-model.md section 6's own rule: the mean
+## shortest cost at the hop row nearest the continental component's mean
+## eccentricity. The component is the largest one over the land edges, the three
+## fixed links counted as land and the ferries left out: 260 of 277 regions, mean
+## eccentricity 18.91 hops, so the 19-hop row (558 pairs). Measured on the committed
+## data (`python tools/network_time_probe.py decay`, 2026-12-06, after the import):
+## 34.11 hours, about 2 509 km-equivalent, near the 2 925 the 112-region graph gave,
+## so the index still reads about a continent. A re-import moves it; the probe
+## prints it.
+const DECAY_H := 34.11
+
+
+## The km-equivalent's pace: the 638 edges' great-circle km over their network hours,
+## a ratio of sums (same probe, same day). The distance table holds hours x V_REF,
+## so industry's relocation read keeps reading kilometres from the ONE table; in the
+## index V_REF cancels, since the decay is DECAY_H x V_REF in the same unit.
+const V_REF := 73.57
+
+
+## An edge's hours, by mode (spec 1.1). Each is a property of a mode, not of a
+## nation; src/sim/network_time.gd applies them once, at load.
+const ROAD_KMH := 95.0
+## A train's MEAN RUNNING speed on a stretch of each line-speed band, not the line's
+## maximum. Keys are rail_speed_osm.json's band names; the order is the sum's order.
+const RAIL_BAND_KMH := {
+	"0-100": 70.0, "100-160": 115.0, "160-200": 160.0, "200-250": 200.0, ">=250": 250.0,
+}
+## One call at the far principal city, charged once per rail edge or express row.
+const RAIL_STOP_H := 0.10
+const FERRY_KMH := 30.0
+## Check-in, boarding, unloading.
+const FERRY_FIXED_H := 2.0
+## EGM roads' median detour over great-circle (docs/network-data-gate.md): a
+## ferry's sailing and an edge no mode carries are priced over it, never free.
+const DETOUR := 1.19
+## A bridge or tunnel with no road km in the data: rail km at road pace plus this.
+const FIXED_LINK_H := 0.5
+
+## The most edges the gap rule may price before the load errors (#537 pass 2). A header
+## edge keyed in the other order, or missing, prices silently at the gap rule; 8 of the
+## 638 edges fall to it at the V5.4c import, so twice that is a data fault, not a road
+## the data lacks.
+const GAP_EDGES_MAX := 16

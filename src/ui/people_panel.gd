@@ -1,127 +1,120 @@
 extends PanelContainer
 
-## Who the president actually deals with -- U6b's surface, rebuilt at V4.3
-## around the character layer (docs/people-model.md 14).
+## People -- rework 1 (Gameplay's people-cabinet brief; the author's direction A, "le
+## tableau"). The decision this page carries: WHO GETS MY DAYS THIS MONTH. One roster,
+## sorted by who needs the president (roster_rows.gd), a word before every figure, chips
+## and a search box to pick a group, and the government as the first group, one row per
+## portfolio, a vacant office marked with what a vacancy does.
 ##
-## Reads simulation state and content, and never writes either. **There is no
-## button on this panel and that is a design decision, not an omission.** Every
-## act involving a person already has a home: a state visit is on the Diplomacy
-## panel, a reshuffle on Politics, a booking on the Diary. A panel with no
-## interactive control also cannot repeat the fold nation_panel.gd has paid for
-## twice (V1.3e, V1.3g) -- a second button narrows an autowrapping label, the wrap
-## grows the row, and the panel walks off the bottom of the window.
+## V4.3's page had no button "by design": every act on a person lived elsewhere, and the
+## gate read it as "people panel is messy and unreadable" and "refusé m'a rien coûté en
+## apparence". The verbs now sit on the focused row, on a right click and on focus
+## (roster_verbs.gd), each greyed with the sim's own reason; after an act the row itself
+## changes (the request's date, a seat marked vacant).
 ##
-## V4.3's register is 1595 people and a flat list would be a wall nobody
-## scrolls, so the panel GROUPS BY KIND (the political cast, the bench by kind)
-## and inside a group sorts by STANDING -- the register's own weight, so the
-## people the player's decisions have moved sit at the top of their group
-## without a single hand-written name in this file. Wants print as one line
-## each with their DERIVED satisfaction read (never stored), which is the
-## whole point of a want: what it wants, and whether the world is giving it.
+## Only the open group is built: "Needs you" and the government by default, a chip's
+## group or a search's matches otherwise -- never the whole register.
 ##
-## Where it stops: People says WHO and WHAT THEY WANT, Politics says what
-## they do -- seats, effectiveness, standing, cohabitation. The single
-## overlap is the cabinet holder column, and both surfaces read `ns.cabinet`
-## so they cannot disagree. No competence, discipline or any other number
-## appears beside a name here: all of them belong to the PARTY, and printing
-## one next to a person would imply the person carries it. See
-## docs/people-model.md.
+## Reads simulation state; the commands are the sim's (Audiences.book through the Diary's
+## path, the phone, Removal through cabinet_verbs.gd).
 
 signal closed
+## A right click or the Call verb asks to call them (phone_driver.gd).
+signal call_requested(person_id: String)
+## See: book the request on its first free offered day, the Diary's own path.
+signal see_requested(request_id: String, date: Dictionary)
+## A reshuffle or a dismissal, carrying the pre-command baseline (the effect card).
+signal reassigned(before: Dictionary, title: String)
 
-const CK = preload("res://src/sim/cabinet_constants.gd")
-const CharacterK = preload("res://src/sim/character_constants.gd")
-const Judiciary = preload("res://src/sim/judiciary.gd")
-const Characters = preload("res://src/sim/characters.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
-const Portrait = preload("res://src/ui/portrait.gd")
-const PersonCard = preload("res://src/ui/person_card.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const TermText = preload("res://src/ui/term_text.gd")
+const Feelings = preload("res://src/ui/feelings.gd")
+const RosterRows = preload("res://src/ui/roster_rows.gd")
+const RosterLine = preload("res://src/ui/roster_line.gd")
+const RosterVerbs = preload("res://src/ui/roster_verbs.gd")
+const CabinetVerbs = preload("res://src/ui/cabinet_verbs.gd")
+const ActsOn = preload("res://src/ui/acts_on.gd")
+const VerbBlock = preload("res://src/ui/verb_block.gd")
+const CK = preload("res://src/sim/cabinet_constants.gd")
 
-## The face a row carries, at the row's own scale: 22px beside 14px captions
-## reads as a face, and 30px of height is under two rows of separation.
-const FACE_SIZE := Vector2(22, 30)
+const HEADS := ["Person", "Holds", "Feels", "Wants now", "You owe", "Known"]  # i18n: msgid
 
-## How many of each group's list the panel prints before the group folds
-## behind its count -- the bench is 47-49 per nation and a group that prints
-## itself whole is the wall the grouping exists to prevent. The top of the
-## group by STANDING prints first, so the visible head is the people the
-## game has actually moved.
-const GROUP_HEAD := 8
-
-## The kind groups in reading order, with the labels a player reads. The
-## order is the CAST's order: the political register first, then the bench
-## from closest to power (politicians, regional figures) outward (press,
-## unions, courts, activism).
-const KIND_ORDER := [
-	["politician", "The politicians"],
-	["regional_figure", "Regional figures"],
-	["press_owner", "Press owners"],
-	["union_leader", "Union leaders"],
-	["judge", "The bench"],
-	["activist", "Activists"],
-]
-
-## The want voice lives on person_card.gd (STANCE_LABEL / object_text) -- the
-## shared table this file's old comment promised and the card now supplies.
 var _state
 var _loader
 var _dirty := true
-
-var _title: Label
 var _body: VBoxContainer
+var _title: Label
+var _search: LineEdit
+var _chips: HFlowContainer
 var _close_button: Button
-var _ns
-var _card
-var _card_layer: CanvasLayer
+var _verbs := CabinetVerbs.new()
+var _chip := "needs"
+## The focused line: ["person" | "office", id], or [] for none.
+var _picked: Array = []
+## A right click asked to light the picked line's verbs once the roster is rebuilt.
+var _light := false
+## The focused line takes the keyboard back after the rebuild that freed it.
+var _refocus := false
+## The briefing's person Go lands on that person's first verb.
+var focused := ""
 
 
 func _ready() -> void:
-	# 700 for the register-growth reason the file's old comment carried: this
-	# panel has no verb, so the only affordance is the scrollbar, and a window
-	# short for no reason is one the player resizes by hand every time. Well
-	# inside U5a's ~886px band.
-	custom_minimum_size = Vector2(460, 700)
-
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 16)
-	add_child(margin)
-
-	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 10)
-	margin.add_child(root)
-
+	custom_minimum_size = Vector2(460, 0)  # the dock sets the height (tab_page.gd wanted_height)
+	var root := PanelKit.padded(self, 16, 10)
 	_title = Label.new()
 	_title.theme_type_variation = UiTheme.LEAD
+	_title.text = tr("Who gets your days this month?")
 	root.add_child(_title)
-
+	var tools := HBoxContainer.new()
+	tools.add_theme_constant_override("separation", 12)
+	root.add_child(tools)
+	_chips = HFlowContainer.new()
+	_chips.add_theme_constant_override("h_separation", 6)
+	_chips.add_theme_constant_override("v_separation", 6)
+	_chips.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tools.add_child(_chips)
+	for chip in RosterRows.CHIPS:
+		var button := PanelKit.sized(Button.new())
+		button.text = tr(String(chip[1]))
+		PanelKit.toggle(button)
+		button.set_meta("chip", String(chip[0]))
+		button.pressed.connect(_pick_chip.bind(String(chip[0])))
+		_chips.add_child(button)
+	_search = LineEdit.new()
+	_search.placeholder_text = tr("A name, a party, an office")
+	_search.custom_minimum_size.x = 240 * UiTheme.text_scale()
+	_search.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_search.clear_button_enabled = true
+	_search.text_changed.connect(func(_t: String) -> void: _dirty = true)
+	tools.add_child(_search)
+	var heads: Array = []
+	for head in HEADS:
+		heads.append(tr(head).to_upper())
+	RosterLine.heads(root, heads)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# A Go or a partner's line lands the keyboard on a line that may sit below view.
+	scroll.follow_focus = true
 	root.add_child(scroll)
-
 	_body = VBoxContainer.new()
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_body.add_theme_constant_override("separation", 4)
+	_body.add_theme_constant_override("separation", 2)
 	scroll.add_child(_body)
-
-	# The hover card rides its own CanvasLayer so it floats above the scroll
-	# and every sibling window -- the card's own contract (person_card.gd):
-	# built once, shown by whoever names the person, MOUSE_FILTER_IGNORE so it
-	# never eats the pointer the row is still tracking. Configured AFTER
-	# add_child -- a Control outside the tree is half-dead, its _ready unset.
-	_card_layer = CanvasLayer.new()
-	_card_layer.layer = 10
-	add_child(_card_layer)
-	_card = PersonCard.new()
-	_card_layer.add_child(_card)
-	# A card left open while the rows scroll away from under it would point at
-	# a row that moved; the scroll hides it the moment the content moves.
-	scroll.get_v_scroll_bar().value_changed.connect(func(_v): _hide_person_card())
-
+	# The removal's confirm card, its price and its refusal line (cabinet_verbs.gd).
+	_verbs.reassigned.connect(func(before: Dictionary, title: String) -> void:
+		reassigned.emit(before, title)
+		_dirty = true)
+	root.add_child(_verbs)
+	# The person card is the one every name opens (person_tip.gd, in the glossary layer:
+	# themed, plated); the roster asks it to sit above the hovered line (QA's H1 on #388:
+	# a private card on a bare CanvasLayer drew unthemed and over the focused verbs).
+	scroll.get_v_scroll_bar().value_changed.connect(func(_v): _hide_card())
 	_close_button = Button.new()
-	_close_button.text = "Close"
+	_close_button.text = tr("Close")
 	_close_button.pressed.connect(func(): closed.emit())
 	root.add_child(_close_button)
 
@@ -130,15 +123,16 @@ func setup(state, loader) -> void:
 	_state = state
 	_loader = loader
 	_dirty = true
+	_light = false  # a right click of the discarded game lights nothing in this one
 
 
-## Docked-tab mode -- see budget_panel.gd's hide_close_button() for why.
+## Docked-tab mode: the docking frame's X is the real close (window_manager.gd's register()).
 func hide_close_button() -> void:
 	_close_button.hide()
 
 
 func _process(_delta: float) -> void:
-	if not _dirty or not visible or _state == null:
+	if not _dirty or not is_visible_in_tree() or _state == null:
 		return
 	_dirty = false
 	_refresh()
@@ -148,223 +142,189 @@ func mark_dirty() -> void:
 	_dirty = true
 
 
-func _refresh() -> void:
-	var ns = _state.player()
-	if ns == null:
+## The briefing's person Go: their line focused, in a group that lists them, and the
+## keyboard on its first verb (a Go lands on a verb).
+func focus(person_id: String) -> void:
+	if not _loader.person_by_id.has(person_id):
+		show_offices()  # an office word's Go: "seats", the office rows
 		return
-	var nation = _loader.nations.get(ns.id)
-	if nation == null:
-		return
-
-	_ns = ns
-	_title.text = "The people of %s" % nation.nation_name
-
-	for child in _body.get_children():
-		child.queue_free()
-
-	_build_executive(ns)
-	_build_cabinet(ns)
-	_build_parties(ns)
-	_build_character_groups(ns)
-	_build_abroad(ns)
+	_verbs._refused("")  # a new pick: a refusal said about another line goes
+	focused = person_id
+	_picked = ["person", person_id]
+	_search.text = ""
+	_chip = _chip_of(person_id)
+	_dirty = true
 
 
-## The two offices the player deals with daily. Both are live state rather than
-## content: an amendment can change the head of state, and a censure changes the
-## head of government, so this reads NationState and not the nation file.
-func _build_executive(ns) -> void:
-	PanelKit.heading(_body, "The executive")
-	_face_row(ns.head_of_state_person_id, ns.head_of_state_title, _name_of(ns.head_of_state_person_id))
-	_face_row(ns.pm_person_id, ns.head_of_government_title, _name_of(ns.pm_person_id))
-
-
-## Named ministers do not exist, and this is where that shows. U6b's own probe
-## measured a five-deep shadow bench per party and found the player meets 6-13
-## distinct people in fourteen years -- roughly a fifth of what the bench would
-## cost to author -- so the bench was cut before it was written and a portfolio
-## still names the PARTY that holds it. docs/people-model.md §3.
-func _build_cabinet(ns) -> void:
-	PanelKit.heading(_body, "The cabinet")
-	var by_id := {}
-	for p in _loader.parties.get(ns.id, []):
-		by_id[p.id] = p
+## An office word's Go (briefing_driver.gd): the view that lists the offices, the
+## keyboard on the first. `party_id` (a partner's line on the Majority tab): that party's
+## first office focused instead; a party holding none focuses nothing (its line on
+## Majority is greyed and says so).
+func show_offices(party_id := "") -> void:
+	if _chip != "government":
+		_chip = "needs"
+	_search.text = ""
+	_verbs._refused("")  # a new pick: a refusal said about another line goes
+	focused = "seats" if party_id == "" else ""  # _land puts the keyboard on the first office line
 	for f in CK.PORTFOLIO_KEYS:
-		var pid: String = String(ns.cabinet.get(f, ""))
-		if pid == "" or not by_id.has(pid):
-			PanelKit.row(_body, PersonCard.PORTFOLIO_LABEL.get(f, f), "VACANT", PanelKit.Tone.BAD)
-		else:
-			PanelKit.row(_body, PersonCard.PORTFOLIO_LABEL.get(f, f), String(by_id[pid].party_name))
+		if party_id != "" and String(_state.player().cabinet.get(f, "")) == party_id:
+			_picked = ["office", f]
+			_refocus = true
+			break
+	_dirty = true
 
 
-func _build_parties(ns) -> void:
-	PanelKit.heading(_body, "The parties")
-	for p in _loader.parties.get(ns.id, []):
-		var seats := int(ns.seats_by_party.get(p.id, 0))
-		var leader: String = String(ns.party_leader_override.get(p.id, p.leader_person_id))
-		_face_row(leader, String(p.party_name), "%s · %d seats" % [_name_of(leader), seats])
+func _chip_of(person_id: String) -> String:
+	for chip in RosterRows.CHIPS:
+		for row in RosterRows.rows(_state, _loader, String(chip[0]), ""):
+			if String(row["id"]) == person_id:
+				return String(chip[0])
+	return "needs"
 
 
-## V4.3's body: the character register, grouped by kind, sorted by standing,
-## head of each group visible and the rest behind the count. The leader
-## override the parties section reads is the same register this builds from,
-## so a challenge moves both surfaces in the same month.
-func _build_character_groups(ns) -> void:
-	var people: Array = _loader.people.get(ns.id, [])
-	var by_kind: Dictionary = {}
-	for person in people:
-		if not by_kind.has(person.kind):
-			by_kind[person.kind] = []
-		by_kind[person.kind].append(person)
-
-	for entry in KIND_ORDER:
-		var kind: String = entry[0]
-		var label: String = entry[1]
-		var group: Array = by_kind.get(kind, [])
-		if group.is_empty():
-			continue
-		# Standing first: the group's visible head is the people whose weight
-		# the game has moved, and a name's position is earned, not authored.
-		group.sort_custom(func(a, b):
-			return float(ns.person_standing.get(a.id, 0.0)) > float(ns.person_standing.get(b.id, 0.0)))
-		PanelKit.heading(_body, "%s (%d)" % [label, group.size()])
-		var shown := 0
-		for person in group:
-			if shown >= GROUP_HEAD:
-				var rest: int = group.size() - GROUP_HEAD
-				PanelKit.line(_body, "… and %d more" % rest, PanelKit.Tone.DIM)
-				break
-			_person_row(ns, person)
-			shown += 1
+func _pick_chip(chip: String) -> void:
+	_chip = chip
+	_search.text = ""
+	_dirty = true
 
 
-## One person of the character layer: the face, the name, the party edge (or
-## the kind's own line), the wants with their satisfaction reads. The wants
-## are the person's whole point -- a row without them is a name in a list.
-func _person_row(ns, person) -> void:
-	var right := _party_or_kind_line(ns, person)
-	var standing := float(ns.person_standing.get(person.id, 0.0))
-	if standing >= 0.05:
-		right += " · standing %.2f" % standing
-	_face_row(person.id, person.person_name, right)
-	for want in person.wants:
-		_want_row(ns, person, want)
-
-
-## The affiliation line: the party the person sits in (override first, the
-## authored edge second), or the kind where there is no party -- a judge's
-## row says "judge" and not an empty string.
-func _party_or_kind_line(ns, person) -> String:
-	var party_id: String = String(ns.person_party_override.get(person.id, person.party_id))
-	if party_id != "":
-		for p in _loader.parties.get(ns.id, []):
-			if p.id == party_id:
-				return String(p.party_name)
-		return party_id
-	return person.kind.replace("_", " ")
-
-
-## One want with its DERIVED satisfaction read. The read IS the machine's own
-## (Characters.want_satisfied, the public door the Programme.this_term
-## precedent set), so the panel cannot disagree with the machine about
-## whether a want is served -- a hand-kept copy here once diverged inside its
-## own PR (the review's I1) and this is the structural close of that class.
-func _want_row(ns, person, want: Dictionary) -> void:
-	var object := String(want["object"])
-	var stance := String(want["stance"])
-	var text := "%s %s" % [PersonCard.stance_label(stance), PersonCard.object_text(_loader, _state.player(), object, want)]
-	var served := Characters.want_satisfied(ns, person, want, _meters(ns), _authored_leaders())
-	var tone := PanelKit.Tone.DIM
-	if stance == "oppose":
-		served = not served
-	var mark := "served" if served else "denied"
-	if not served:
-		tone = PanelKit.Tone.BAD
-	PanelKit.line(_body, "    %s — %s" % [text, mark], tone)
-
-
-## The meter hand-in, matching what main.gd hands Characters.tick_month
-## (judicial independence through the same derived read) so the panel's read
-## and the machine's price see one world.
-func _meters(ns) -> Dictionary:
-	return {
-		"grievance": float(ns.unrest_pct),
-		"press_freedom": float(ns.press_freedom),
-		"judicial_independence": float(Judiciary.independence_deviation(ns)),
-	}
-
-
-## The authored leadership edges, in the shape tick_month builds them: the
-## machine's want_satisfied takes the same dict the month tick walks.
-func _authored_leaders() -> Dictionary:
-	var leaders := {}
-	for party in _loader.parties.get(_state.player_nation_id, []):
-		leaders[party.id] = party.leader_person_id
-	return leaders
-
-
-## Everyone the Diplomacy panel can point at. Their titles are live state too --
-## another nation's head of state can change while the player is not looking,
-## which is exactly the sort of thing a roster is for.
-func _build_abroad(ns) -> void:
-	PanelKit.heading(_body, "Abroad")
-	var ids: Array = _state.nations.keys()
-	ids.sort()
-	for id in ids:
-		if String(id) == ns.id:
-			continue
-		var nation = _loader.nations.get(id)
-		if nation == null:
-			continue
-		_face_row(nation.leader_person_id, String(nation.nation_name), "%s %s" % [
-			nation.leader_title, _name_of(nation.leader_person_id),
-		])
-
-
-## A PanelKit row with the person's face in front of it -- V2.3. The wall this
-## panel became (two executives, every party leader, nine foreign heads of
-## state) is exactly the "wall of generated images" docs/tiers/v2.md §3's
-## duotone rule exists for, which is why this panel is where the faces landed
-## and not every sentence that names a person: a face beside a name is identity
-## content, a face beside every mention is wallpaper. Rows whose person has no
-## art yet get the silhouette through the same call and the register grows
-## without this panel noticing.
-func _face_row(person_id: String, left: String, right: String) -> HBoxContainer:
-	var row := PanelKit.row(_body, left, right)
-	var face := Portrait.framed_for(person_id, FACE_SIZE)
-	row.add_child(face)
-	row.move_child(face, 0)
-	# The hover surface: every row this panel builds names a person, and the
-	# card is that name's one annotation (person_card.gd's contract). The
-	# signals live on the row, not the face -- a face-sized target inside a
-	# row-sized hover is a target the player keeps missing.
-	row.mouse_entered.connect(_show_person_card.bind(person_id))
-	row.mouse_exited.connect(_hide_person_card)
-	return row
-
-
-## Show the card at the cursor, clamped to the viewport. Position is computed
-## AFTER show_for so the card's minimum size (and therefore the clamp) is the
-## filled card's, not the empty shell's.
-func _show_person_card(person_id: String) -> void:
-	if _card == null or _ns == null or _loader == null:
+func _refresh() -> void:
+	if _state.player() == null:
 		return
-	var vp := get_viewport()
-	if vp == null:
+	# The lines under the pointer are about to be freed: their card goes with them.
+	_hide_card()
+	_verbs.sync(_state, _loader)
+	for chip in _chips.get_children():
+		(chip as Button).set_pressed_no_signal(String(chip.get_meta("chip")) == _chip and _search.text.strip_edges() == "")
+	for child in _body.get_children():
+		_body.remove_child(child)
+		child.queue_free()
+	var query := _search.text.strip_edges()
+	if query != "":
+		var found := RosterRows.rows(_state, _loader, "", query)
+		# "Nobody" only when no office matched either (pass 1 on #388).
+		var none := tr("Nobody of that name, party or office.") if not _offices(query) else ""
+		if not found.is_empty() or none != "":
+			_group(tr("Matches (%d)") % found.size(), found, none)
+	elif _chip == "needs":
+		_group(tr("Needs you"), RosterRows.rows(_state, _loader, "needs", ""), tr("Nobody waits on you this month."))
+		_offices()
+	elif _chip == "government":
+		_offices()
+		_group(tr("The government's people"), RosterRows.rows(_state, _loader, "government", ""), "")
+	else:
+		for chip in RosterRows.CHIPS:
+			if String(chip[0]) == _chip:
+				var rows := RosterRows.rows(_state, _loader, _chip, "")
+				_group("%s (%d)" % [tr(String(chip[1])), rows.size()], rows, "")
+	_land.call_deferred()
+
+
+func _group(title: String, rows: Array, empty: String) -> void:
+	PanelKit.heading(_body, title)
+	if rows.is_empty() and empty != "":
+		PanelKit.line(_body, empty)
+	var ns = _state.player()
+	for row in rows:
+		var pid := String(row["id"])
+		var picked := _picked == ["person", pid]
+		RosterLine.build(_body, ["person", pid], pid, Feelings.of(ns, pid), [
+			{"text": row["name"], "sub": row["side"]}, {"text": row["holds"]}, {"text": row["feels"], "tone": row["feels_tone"]},  # i18n: row-ok the roster reader's own row, its words already resolved
+			{"text": row["wants"], "tone": row["wants_tone"]}, {"text": row["owe"]}, {"text": row["known"], "tone": UiTheme.CAPTION}],
+			picked, _show_card, _hide_card, _pick.bind("person", pid), _menu.bind("person", row))
+		if picked:
+			RosterVerbs.strip(_body, _person_items(row), RosterLine.FACE.x + 20)
+
+
+## The office rows; a search (`query`) keeps those whose office, party or leader match it.
+## Whether any row was drawn.
+func _offices(query := "") -> bool:
+	var rows := RosterRows.offices(_state, _loader).filter(func(r) -> bool:
+		return query == "" or ("%s %s %s" % [r["office"], r["party"], _loader.person_name(String(r["leader_id"]))]).to_lower().contains(query.to_lower()))
+	if rows.is_empty():
+		return false
+	PanelKit.heading(_body, tr_n("The government: %d office", "The government: %d offices", rows.size()) % rows.size())
+	for row in rows:
+		var f := String(row["portfolio"])
+		var picked := _picked == ["office", f]
+		var leader := String(row["leader_id"])
+		var name := tr("Vacant") if bool(row["vacant"]) else String(row["party"])
+		var sub := String(row["party"]) if bool(row["vacant"]) else (tr("Led by %s, %s") % [_loader.person_name(leader), row["seats"]])
+		var line := RosterLine.build(_body, ["office", f], leader, {}, [
+			{"text": name, "sub": sub, "tone": UiTheme.BAD_TEXT if bool(row["vacant"]) else ""},
+			# What the office delivers is a reading of what is held, never a want (G21, blind play 11-28).
+			{"text": row["office"], "sub": row["delivers"], "sub_tone": row["delivers_tone"]},
+			{"text": row["feels"], "tone": row["feels_tone"]}, {"text": "—", "tone": UiTheme.CAPTION},
+			{"text": row["owe"], "tone": row["owe_tone"]}, {"text": "—", "tone": UiTheme.CAPTION}],
+			picked, _show_card, _hide_card, _pick.bind("office", f), _menu.bind("office", row))
+		# An office word's Go lands here: an office's verbs are the reshuffle.
+		ActsOn.tag(line.get_child(0), ["seats"])
+		if picked:
+			RosterVerbs.strip(_body, RosterVerbs.for_office(_state, _loader, row, _verbs), RosterLine.FACE.x + 20)
+	return true
+
+
+func _person_items(row: Dictionary) -> Array:
+	return RosterVerbs.for_person(_state, _loader, row, see_requested.emit, call_requested.emit)
+
+
+## A line pressed, clicked or right-clicked: it becomes the focused one.
+func _pick(kind: String, id: String) -> void:
+	if _picked == [kind, id]:
 		return
-	_card.show_for(person_id, _loader, _ns, Vector2.ZERO)
-	var pos := vp.get_mouse_position() + Vector2(18, 12)
-	var card_size: Vector2 = _card.get_combined_minimum_size()
-	var vp_size := vp.get_visible_rect().size
-	pos.x = minf(pos.x, maxf(vp_size.x - card_size.x - 8.0, 8.0))
-	pos.y = minf(pos.y, maxf(vp_size.y - card_size.y - 8.0, 8.0))
-	_card.position = pos
+	_picked = [kind, id]
+	_verbs._refused("")  # a refusal said about another line is not this one's
+	_refocus = true
+	_dirty = true
 
 
-func _hide_person_card() -> void:
-	if _card != null:
-		_card.hide_card()
+## The right click (the rework pass's C, no plate): the line is picked and its strip of verbs lit after the rebuild.
+func _menu(kind: String, row: Dictionary) -> void:
+	_pick(kind, String(row["id"] if kind == "person" else row["portfolio"]))
+	_light = true
+	_dirty = true
 
 
-func _name_of(person_id: String) -> String:
-	var who: String = _loader.person_name(person_id)
-	return who if who != "" else "—"
+## After a rebuild: a Go lands on the focused person's first live verb; a pick keeps the
+## keyboard on its line.
+func _land() -> void:
+	if _light:
+		_light = false
+		_refocus = false
+		VerbBlock.light(_body)
+		return
+	if focused != "":
+		var seats := focused == "seats"
+		focused = ""
+		for button in _body.find_children("*", "Button", true, false):  # i18n: ok a class name
+			if (ActsOn.acts_on(button, "seats") if seats else button.has_meta("verb")) and not (button as Button).disabled:
+				(button as Button).grab_focus()
+				return
+	if _refocus:
+		_refocus = false
+		for button in _body.find_children("*", "Button", true, false):  # i18n: ok a class name
+			if button.has_meta("line") and String(button.get_meta("line")) == String(_picked[1]):
+				(button as Button).grab_focus()
+				return
+
+
+## The shared card above the hovered line, at the pointer's column.
+func _show_card(person_id: String, line: Control) -> void:
+	var layer = get_tree().get_first_node_in_group(TermText.GROUP) if is_inside_tree() else null
+	if layer == null or not _loader.person_by_id.has(person_id):
+		return
+	# The focused line's verbs sit right under it: the card keeps clear of both, above
+	# them, or under the verbs where there is no room above (QA's H1 on #388).
+	var rect := line.get_global_rect()
+	var wrap := line.get_parent()
+	var next: Node = wrap.get_parent().get_child(wrap.get_index() + 1) if wrap.get_index() + 1 < wrap.get_parent().get_child_count() else null
+	if next is Control and next.has_meta("strip"):
+		rect = rect.merge((next as Control).get_global_rect())
+	rect.position.x = get_viewport().get_mouse_position().x
+	layer.person_enter(person_id, rect, true)
+
+
+func _hide_card() -> void:
+	var layer = get_tree().get_first_node_in_group(TermText.GROUP) if is_inside_tree() else null
+	if layer != null:
+		layer.person_leave()

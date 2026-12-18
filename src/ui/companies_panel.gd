@@ -18,11 +18,22 @@ extends PanelContainer
 ## the rivals in one sector and nowhere else. A player who cannot see who the
 ## rivals are cannot see what the button does.
 ##
-## V1.6e HANGS ITS WHOLE SURFACE ON THAT GROUPING AND ADDS NO WINDOW. The sector
-## lever is pointed at exactly the heading _build_sector() was already printing, so
-## the readout and the two verbs go under it and the action bar does not grow. What
-## did have to change is the lead: this panel is no longer only the private sector,
-## because the state's own programme is now on it.
+## V1.6e HANGS ITS WHOLE SURFACE ON THAT GROUPING AND ADDS NO WINDOW: the sector
+## programme sits in its sector, beside the firms it competes with for growth.
+##
+## V5.3 a + b step 2 (docs/design/v5.3-ab.md 3.2) TURNED THE GROUPS INTO CARDS, the
+## readability gate's "Industry: lisible NON" answered: what is under way first
+## (industry_progress.gd), then three sector cards closed until opened
+## (industry_card.gd), a major's verbs one Act away (industry_verbs.gd). This file
+## keeps what the player has opened, the commands, and the rows that are not a
+## sector's: the bid, the failing firms, the public account.
+##
+## G3 S3 (the author's "C La frise") RE-LAID THE PAGE: a strip of three sector doors on top,
+## then what runs and when it lands as dated rows on one time scale (sectors_timeline.gd), the
+## picked row's sheet beside the list where its decision is answered (sectors_decision.gd), and
+## the economy's shape under the timeline. The cards are gone from the page (industry_card.gd
+## with them): a Needs you route picks its firm's row, and a firm's verbs are its sector tab's
+## (Design's T4 on #441).
 ##
 ## It also stops returning early on an empty firm register. A nation with no
 ## data/companies/<ID>.json still has three sectors and can still invest in them --
@@ -33,25 +44,34 @@ signal closed
 ## law_panel.proposed emit, so a subsidy earns a U4 decision delta on the terms a
 ## law and a diplomatic action already do.
 signal acted(before, label)
+## A sector card's Open: the sector tab's window id (main opens it).
+signal tab_requested(window_id: String)
 
-const EK = preload("res://src/sim/economy_constants.gd")
 const Companies = preload("res://src/sim/companies.gd")
-const CompaniesK = preload("res://src/sim/companies_constants.gd")
-const Budget = preload("res://src/sim/budget.gd")
 const Investment = preload("res://src/sim/investment.gd")
-const Industry = preload("res://src/sim/industry.gd")
 const UiTheme = preload("res://src/ui/ui_theme.gd")
+const FoldMark = preload("res://src/ui/fold_mark.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
-
-const SECTOR_LABEL := {
-	"agriculture": "Agriculture", "industry": "Industry", "services": "Services",
-}
+const ResultTone = preload("res://src/ui/result_tone.gd")
+const Num = preload("res://src/ui/num.gd")
+const CompanyVerb = preload("res://src/ui/company_verb.gd")
+const IndustryProgress = preload("res://src/ui/industry_progress.gd")
+const TimelineBar = preload("res://src/ui/timeline_bar.gd")
+const DateText = preload("res://src/ui/date_text.gd")
+const SectorsTimeline = preload("res://src/ui/sectors_timeline.gd")
+const SectorsDecision = preload("res://src/ui/sectors_decision.gd")
+const FirmCommands = preload("res://src/ui/firm_commands.gd")
+const SectorsOverview = preload("res://src/ui/sectors_overview.gd")
 
 var _state
 var _loader
 var _dirty := true
 
+## The economy's lead sentence, over the share bars (SectorsOverview.charts).
 var _title: Label
+## The page under the scroll: the doors, then the two columns.
+var _page: VBoxContainer
+## The left column: the timeline, the economy's shape, the public account.
 var _body: VBoxContainer
 ## Kept rather than left local, and the reason is the screenshot pass. This panel's
 ## content is guaranteed to overflow -- three sectors, their programmes and up to six
@@ -72,46 +92,72 @@ var _primary: Control = null
 ## the no-sorber break-up and the exhausted board pool are the reachable
 ## cases).
 var _last_refusal := ""
+## The card an irreversible verb asks on (CompanyVerb.ask), made at the first ask.
+var _confirm
+## What the player has opened -- the public account. Held here, not in the rebuilt rows,
+## so the month's sweep redraws the tab as the player left it. "" is closed. `_refocus` is the control a toggle came from, focused again after
+## the rebuild so the keyboard path does not fall back to the top.
+var _open_ledger := ""
+var _refocus := []
+## The timeline row the side sheet shows, by its key ("" lets _choose pick), and its firm: a
+## row that changes kind (a closure rescued becomes rescue|firm) is found again by the firm.
+var _pick := ""
+var _pick_firm := ""
+## The row the side sheet showed at the last build, and the one an answer was given on: it
+## stays on the sheet once it stops waiting, unless another row waits (_choose).
+var _shown := ""
+var _shown_firm := ""
+var _held := ""
+var _held_firm := ""
+## The waiting rows' keys at the last build: a row that starts to wait is picked on its own,
+## over the player's older pick (pass 2 on #441, the ask T11). Empty until the first build.
+var _waits_seen := {}
+var _seen_once := false
+## The rows of the last build (a pick's firm), and the month and day it drew: a new day moves
+## today's line on the bars it drew, a new month rebuilds.
+var _rows: Array = []
+var _built_month := -1
+var _built_day := -1
+## The doors strip and the side column (read by the tests).
+var _doors: Control
+var _side: VBoxContainer
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(520, 560)
+	custom_minimum_size = Vector2(520, 0)  # the dock sets the height (tab_page.gd wanted_height)
 
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 16)
-	add_child(margin)
-
+	# No margin round the sheets: they sit on the header sheet's grid, its edges and a gap under it
+	# (window_manager OWN_SHEETS; Design's T14 on #441, the Diary's rule).
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", 10)
-	margin.add_child(root)
-
-	_title = Label.new()
-	_title.theme_type_variation = UiTheme.LEAD
-	root.add_child(_title)
+	add_child(root)
 
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	root.add_child(_scroll)
 
-	# The body sits inside a right margin rather than flush to the scroll, because a
-	# ScrollContainer draws its bar OVER the content: without this the right-aligned
-	# figures in PanelKit.row() run underneath it, which is what the first captured frame
-	# showed for all three ledger values. A vertical bar is ~10px, and this panel is
-	# the one surface in the game whose content is guaranteed to overflow.
-	var gutter := MarginContainer.new()
-	gutter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gutter.add_theme_constant_override("margin_right", 14)
-	_scroll.add_child(gutter)
+	# No gutter for the bar: the outer sheet's edge must meet the header's (T14), and a sheet's own
+	# padding keeps its right-aligned figures clear of a bar drawn over it.
+	_page = VBoxContainer.new()
+	_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_page.add_theme_constant_override("separation", UiTheme.GAP_PANE)
+	_scroll.add_child(_page)
 
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", UiTheme.GAP_PANE)
+	_page.add_child(columns)
 	_body = VBoxContainer.new()
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_body.add_theme_constant_override("separation", 6)
-	gutter.add_child(_body)
+	_body.add_theme_constant_override("separation", 12)
+	columns.add_child(_body)
+	_side = VBoxContainer.new()
+	_side.custom_minimum_size.x = roundf(SectorsDecision.WIDTH * UiTheme.text_scale())
+	_side.add_theme_constant_override("separation", 12)
+	columns.add_child(_side)
 
 	_close_button = Button.new()
-	_close_button.text = "Close"
+	_close_button.text = tr("Close")
 	_close_button.pressed.connect(func(): closed.emit())
 	root.add_child(_close_button)
 
@@ -120,6 +166,16 @@ func setup(state, loader) -> void:
 	_state = state
 	_loader = loader
 	_dirty = true
+	# A setup() after the first is a load: the discarded game's open rows and refusal go with it, as sector_panel's do.
+	_last_refusal = ""
+	_open_ledger = ""
+	_refocus = []
+	_pick = ""
+	_pick_firm = ""
+	_held = ""
+	_held_firm = ""
+	_waits_seen = {}
+	_seen_once = false
 
 
 ## Pins the scroll to the bottom, for tools/screenshot.gd. A panel whose body always
@@ -147,10 +203,25 @@ func hide_close_button() -> void:
 
 
 func _process(_delta: float) -> void:
-	if not _dirty or not visible or _state == null:
+	if _state != null and int(_state.year) * 12 + int(_state.month) != _built_month:
+		_dirty = true
+	elif _state != null and int(_state.day) != _built_day and not _dirty:
+		_move_today()
+	if not _dirty or not is_visible_in_tree() or _state == null:
 		return
 	_dirty = false
 	_refresh()
+
+
+## Today's line moves a day on the bars already drawn: a rebuild each day would drop the
+## keyboard focus and a click in flight (pass 1 on the pass-2 delta).
+func _move_today() -> void:
+	_built_day = int(_state.day)
+	var today := (float(_state.day) - 1.0) / float(DateText.days_in(int(_state.month), int(_state.year)))
+	for bar in _body.find_children("*", "Control", true, false):  # i18n: ok a class name
+		if bar is TimelineBar:
+			bar.today = today
+			bar.queue_redraw()
 
 
 func mark_dirty() -> void:
@@ -163,88 +234,89 @@ func _refresh() -> void:
 		return
 	_primary = null
 
-	_title.text = "Industry"
-
-	for child in _body.get_children():
+	for child in _body.get_children() + _side.get_children():
+		child.get_parent().remove_child(child)
 		child.queue_free()
+	if _doors != null:
+		_doors.get_parent().remove_child(_doors)
+		_doors.queue_free()
+	var tab := func(id: String) -> void: tab_requested.emit(id)
+	_doors = SectorsOverview.doors(_page, _state, _loader, ns, tab)
+	_page.move_child(_doors, 0)
 
 	if ns.companies.is_empty():
 		# Reachable: a nation with no data/companies/<ID>.json has unpartitioned
 		# sectors, which is a supported state rather than a hole. Said plainly, so
 		# the player of a nation whose register has not been authored yet sees a
-		# reason rather than an empty window.
-		#
-		# V1.6e turned this from a RETURN into a note. The sector programmes below do
-		# not read the firm register at all, so returning here would have hidden a
-		# working lever behind a missing content file.
-		PanelKit.heading(_body, "No register")
-		PanelKit.line(_body, "No firms are named for this nation. Its sectors are modelled in aggregate; the investment programmes below still apply.")
+		# reason rather than an empty window. The programmes do not read the register.
+		PanelKit.heading(_body, tr("No register"))
+		PanelKit.line(_body, tr("No firms are named for this nation. Its sectors are modelled in aggregate."))
 
 	if _last_refusal != "":
-		PanelKit.line(_body, _last_refusal)
-	_build_autonomy_sections(ns)
+		ResultTone.tint(PanelKit.line(_body, _last_refusal), ResultTone.BLOCKED)
+	var rows := SectorsTimeline.rows(_state, _loader, ns)
+	_rows = rows
+	_built_month = int(_state.year) * 12 + int(_state.month)
+	_built_day = int(_state.day)
+	# The side column follows the text size, as the rest of the page does.
+	_side.custom_minimum_size.x = roundf(SectorsDecision.WIDTH * UiTheme.text_scale())
+	_pick_new_waits(rows)
+	var picked := _choose(rows)
+	_shown = String(picked.get("key", ""))
+	_shown_firm = String(picked.get("company_id", ""))
+	SectorsTimeline.build(_body, _state, rows, String(picked.get("key", "")), _on_pick)
+	IndustryProgress.endings(_body, _state, _loader, ns)
+	_title = SectorsOverview.charts(_body, _state, _loader, ns, tab)
 	_build_ledger(ns)
-	for sector in EK.SECTOR_TREND.keys():
-		_build_sector(ns, String(sector))
+	SectorsDecision.build(self, _side, picked)
+	_restore_focus()
 
 	if _pin_bottom:
 		_apply_bottom()
 
 
-## V4.7b: the autonomy machine's two answerable states, each with the verb
-## row on it. A pending bid offers block/allow; a failing major offers the
-## rescue (its restore arm answers the window). Both vanish when answered or
-## lapsed -- the sections are the state's own material, not a feed.
-func _build_autonomy_sections(ns) -> void:
-	var bid: Dictionary = Industry.pending_bid(_state, ns, _loader)
-	if not bid.is_empty():
-		PanelKit.heading(_body, "Foreign takeover bid")
-		var firm_name: String = _loader.firm_name(ns.id, String(bid["company_id"]))
-		# EUR bn, its own format -- pop_text is the POPULATION formatter and
-		# rendered a 50 bn offer as "0 k" (the B3 review's Important). The
-		# bidder resolves through the loader like every other surface -- the
-		# raw three-letter id read as a country's name on the shipped frame
-		# (the pass-4 fleet's find).
-		PanelKit.line(_body, "%s offers %.1f bn for %s -- %d months left." % [
-			_loader.nation_name(String(bid["bidder_nation"])), float(bid["price_eur_bn"]),
-			firm_name, int(bid["months_left"])])
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		# The same gate the failing row answers to: available() is the door
-		# execute() refuses through. A bid standing on a FAILED firm once
-		# rendered dead Block/Allow buttons beside the rescue row (the
-		# pass-4 fleet's merged find); the machine now clears a bid at the
-		# failure commit, and this gate is the defence in depth -- if a bid
-		# and a failure ever coexist again, the buttons go with the door.
-		var bid_actions: Array = Companies.available(_state, ns, _loader.company_actions, String(bid["company_id"]), _loader)
-		for action_id in ["block_takeover", "allow_takeover"]:
-			var action = _action_by_id(action_id)
-			if action != null and bid_actions.has(action):
-				row.add_child(_action_button(ns, _firm_object(ns.id, String(bid["company_id"])), action))
-		_body.add_child(row)
-	var failing: Array = Industry.failing(_state, ns, _loader)
-	if not failing.is_empty():
-		PanelKit.heading(_body, "Failing firms")
-		for failure in failing:
-			var company_id := String(failure["company_id"])
-			PanelKit.line(_body, "%s -- rescue window: %d months left." % [
-				_loader.firm_name(ns.id, company_id), int(failure["months_left"])])
-			var action = _action_by_id("strategic_rescue")
-			if action == null:
-				continue
-			# NO availability gate here, deliberately, and this is not the
-			# oversight it looks like beside the bid row above: available()'s
-			# failed gate offers strategic_rescue UNCONDITIONALLY on a firm
-			# inside its window (the pass-2 zombie fix), so every firm this
-			# loop lists has the verb -- an earlier draft gated and noted a
-			# subsidised-firm refusal that the same fix made unreachable
-			# (the failure commit clears the subsidy; the pass-4 fleet found
-			# the note dead). If a future gate ever refuses here again, gate
-			# AND note come back together.
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 6)
-			row.add_child(_action_button(ns, _firm_object(ns.id, company_id), action))
-			_body.add_child(row)
+## The row the side sheet shows: the player's pick (a Needs you route sets it, open_firm), or
+## its firm's row once the pick changed kind; else the first that waits; else the row last
+## answered, or its firm's; else the first; {} when nothing runs.
+func _choose(rows: Array) -> Dictionary:
+	var firm := func(r, want: String) -> bool: return want != "" and String(r["company_id"]) == want
+	for want in [func(r) -> bool: return String(r["key"]) == _pick, func(r) -> bool: return firm.call(r, _pick_firm),
+			func(r) -> bool: return bool(r["waits"]), func(r) -> bool: return String(r["key"]) == _held,
+			func(r) -> bool: return firm.call(r, _held_firm), func(_r) -> bool: return true]:
+		for r in rows:
+			if want.call(r):
+				return r
+	return {}
+
+
+## A row that starts to wait opens in the sheet on its own: the player's older pick gives way.
+func _pick_new_waits(rows: Array) -> void:
+	var now := {}
+	var fresh := ""
+	for r in rows:
+		if bool(r["waits"]):
+			now[String(r["key"])] = true
+			if fresh == "" and _seen_once and not _waits_seen.has(String(r["key"])):
+				fresh = String(r["key"])
+	if fresh != "":
+		set_pick(fresh)
+	_waits_seen = now
+	_seen_once = true
+
+
+## Picks the row `key` (a click, a route, a new decision); its firm is kept for a kind change.
+func set_pick(key: String) -> void:
+	_pick = key
+	_pick_firm = ""
+	for r in _rows:
+		if String(r["key"]) == key:
+			_pick_firm = String(r["company_id"])
+
+
+func _on_pick(key: String) -> void:
+	set_pick(key)
+	_refocus = ["timeline_pick", key]
+	_dirty = true
 
 
 func _action_by_id(id: String):
@@ -270,299 +342,107 @@ func _firm_object(nation_id: String, company_id: String):
 ## The two deviation rows are NET, and deliberately not split into a subsidy half
 ## and a regulation half. Splitting them would mean recomputing each channel against
 ## a hypothetical register, which is a second model of the same quantity kept in
-## step by hand; the sector headings below carry the burden instead, so a player who
+## step by hand; the sector cards above carry the burden instead, so a player who
 ## wants the attribution reads which sectors are marked.
 func _build_ledger(ns) -> void:
-	PanelKit.heading(_body, "The public account")
-	PanelKit.row(_body, "Subsidy bill", "%.3f %% of GDP" % ns.subsidy_bill_pct_gdp)
+	# On its own sheet: with no page sheet (T14) a bare fold would sit on the map.
+	var box := PanelKit.sheet(_body)
+	var fold := PanelKit.sized(Button.new())
+	# A fold, not bold text (Design's T9 on #441): flat, so toggle() gives it the fold look, PICKED_ROW.
+	fold.flat = true
+	fold.text = tr("The public account")
+	PanelKit.toggle(fold)
+	fold.button_pressed = _open_ledger != ""
+	FoldMark.apply(fold)
+	fold.set_meta("ledger", "ledger")
+	fold.pressed.connect(func() -> void: _toggle("_open_ledger", "ledger", "ledger"))
+	box.add_child(fold)
+	if _open_ledger == "":
+		return
+	PanelKit.row(box, tr("Subsidy bill"), tr("%s%% of GDP") % Num.f(ns.subsidy_bill_pct_gdp, 3))
 	# V1.4c. On the same ledger and not on a second one, because it is the same
 	# register read from the other side of the budget -- and it lags a month, like the
 	# bill above it, so a firm nationalised this month shows 0.000 until the next tick.
-	PanelKit.row(_body, "Dividend income", "%.3f %% of GDP" % ns.dividend_revenue_pct_gdp)
-	PanelKit.row(_body, "Growth effect", "%+.3f %%/yr" % ns.firm_impulse_pct)
+	PanelKit.row(box, tr("Dividend income"), tr("%s%% of GDP") % Num.f(ns.dividend_revenue_pct_gdp, 3))
+	PanelKit.row(box, tr("Growth effect"), tr("%s%%/yr") % Num.fs(ns.firm_impulse_pct, 3))
 	# Signed the way the player reads it -- jobs, not unemployment points -- because
 	# the stored figure is an offset ADDED to structural unemployment and a positive
 	# number there is bad news. Flipping it here rather than storing it flipped keeps
 	# economy.gd's sum readable.
-	PanelKit.row(_body, "Jobs effect", "%+.3f pts unemployment" % ns.firm_jobs_offset_pct)
+	PanelKit.row(box, tr("Jobs effect"), tr("%s pts unemployment") % Num.fs(ns.firm_jobs_offset_pct, 3))
 	# V1.6e, on the same ledger as the subsidy bill because it is the other half of
 	# one question -- what the state is spending on the productive economy -- and it
 	# lags a month for the same reason.
-	PanelKit.row(_body, "Investment bill", "%.3f %% of GDP" % ns.investment_bill_pct_gdp)
+	PanelKit.row(box, tr("Investment bill"), tr("%s%% of GDP") % Num.f(ns.investment_bill_pct_gdp, 3))
 	# The trend the capital has BOUGHT, not the growth it is producing this month.
 	# Those are different quantities and the difference is the whole lever: the bill
 	# lands immediately and this number takes years to arrive, which is why both are
 	# printed rather than one summary of them.
-	PanelKit.row(_body, "Trend bought", "%+.3f %%/yr" % Investment.national_trend_shift_pct(ns))
+	PanelKit.row(box, tr("Trend bought"), tr("%s%%/yr") % Num.fs(Investment.national_trend_shift_pct(ns), 3))
 
 
-func _build_sector(ns, sector: String) -> void:
-	var firms := Companies.firms_in_sector(_loader, ns.id, sector)
-	var sector_output: float = float(ns.sector_output.get(sector, 0.0))
-	var named := 0.0
-	for company in firms:
-		# share_of_company, not share_of: the sparse register reads 0.0 for
-		# every untouched body firm, and the heading would print the majors'
-		# share (~0.3) against authored coverage of ~0.88 -- the A3 review's
-		# Critical 2.
-		named += Companies.share_of_company(ns, company)
-	# V1.4b. The burden is per SECTOR, so it belongs on the sector's own line and
-	# nowhere else -- putting it on a firm row would suggest a rule the player could
-	# point at one company, which is exactly what src/core/law.gd refuses.
-	var burden: float = Companies.regulation_burden_of(ns, sector)
-	var rule := ""
-	if burden > 0.0:
-		rule = " · regulated %+.2f" % burden
-	elif burden < 0.0:
-		rule = " · deregulated %+.2f" % burden
-	PanelKit.heading(_body, "%s · %.0f bn · %.0f %% named%s" % [
-		SECTOR_LABEL.get(sector, sector), sector_output, 100.0 * named, rule,
-	])
-
-	_build_investment(ns, sector)
-
-	# A3. The majors own the verbs and the rows; the body is the register's
-	# fabric and gets ONE aggregate line plus its five biggest employers as
-	# caption lines -- ~80 body firms printed as full rows would bury every
-	# major under content that has no verb, and the fold contract needs the
-	# panel's primary action (the verbs) above the readout, not under it.
-	var majors := []
-	var body := []
-	for company in firms:
-		if Companies.is_major(company):
-			majors.append(company)
-		else:
-			body.append(company)
-	_build_body(ns, sector, body)
-
-	for company in majors:
-		_build_firm(ns, company)
+## A programme is a finance-bill row (firm_commands.gd, shared with the sector tabs).
+func _on_invest(_ns, action) -> void:
+	FirmCommands.invest(self, action)
 
 
-## A3's body aggregate: one line saying the fabric exists and how much of the
-## sector it holds, then the five biggest body employers by headcount -- enough
-## to see the tier is real firms with real jobs, not enough to bury the majors.
-## The jobs read is the LIVE one (Companies.headcount), the same read the
-## majors' rows above use: a body firm's share never moves in 7a, but a
-## standing regulation burden scales its compliance factor like anybody's --
-## and the PR-46 review measured the authored read diverging 3-10 % from the
-## live figure the sim itself consumes, in the same panel as burden-scaled
-## major rows. One readout, one time.
-func _build_body(ns, sector: String, body: Array) -> void:
-	if body.is_empty():
-		return
-	var share := 0.0
-	var jobs := 0.0
-	for company in body:
-		# The fallback read, same reason as the sector heading above: nothing
-		# writes a body entry in 7a, and a register-only read would print the
-		# tier's headline line at 0.00 of sector forever -- the A3 review's
-		# Critical 1, V1.6d's present-figure-as-zero class.
-		share += Companies.share_of_company(ns, company)
-		jobs += Companies.headcount(ns, company)
-	PanelKit.line(_body, "BODY · %d firms · %.2f of sector · %s jobs" % [
-		body.size(), share, _thousands(jobs),
-	])
-	var ranked := body.duplicate()
-	var live_jobs := {}
-	for company in body:
-		live_jobs[company.id] = Companies.headcount(ns, company)
-	ranked.sort_custom(func(a, b): return float(live_jobs[a.id]) > float(live_jobs[b.id]))
-	for i in mini(5, ranked.size()):
-		var company = ranked[i]
-		PanelKit.line(_body, "  %s · %s jobs" % [
-			company.company_name, _thousands(float(live_jobs[company.id])),
-		])
-
-
-## V1.6e's readout and its two verbs, under the sector heading they are pointed at.
-##
-## THREE FIGURES AND NOT ONE, because they are three different times. The intensity
-## is what the treasury is committed to now, the capital is what that has actually
-## built, and the shift is what the capital is worth -- and the gap between the
-## first and the second IS the lever, since the row asks for money that takes
-## several years to arrive. Collapsing them into one progress figure would hide the
-## only thing a player has to plan around.
-##
-## Never silent, and deliberately so: a sector with no programme prints a zero line
-## rather than nothing, because an absent row reads as "this sector cannot be
-## invested in" and every sector can.
-func _build_investment(ns, sector: String) -> void:
-	var block := VBoxContainer.new()
-	block.add_theme_constant_override("separation", 2)
-
-	var intensity := Investment.intensity_of(ns, sector)
-	var capital := Investment.capital_of(ns, sector)
-	var shift := float(Investment.sector_trend_shift(ns).get(sector, 0.0))
-
-	var state_label := Label.new()
-	if intensity > 0.0:
-		state_label.text = "State programme %.0f %% · capital %.2f · %+.3f %%/yr to this sector" % [
-			100.0 * intensity, capital, shift,
-		]
-		state_label.theme_type_variation = UiTheme.GOOD_TEXT
-	elif capital > 0.0:
-		# The withdrawn case, and it needs its own line rather than falling into the
-		# one below: the money has stopped and the capital has not gone, which is the
-		# half of this model a single "no programme" caption would misreport.
-		state_label.text = "No programme · capital %.2f depreciating · %+.3f %%/yr to this sector" % [
-			capital, shift,
-		]
-		state_label.theme_type_variation = UiTheme.CAPTION
-	else:
-		state_label.text = "No state programme"
-		state_label.theme_type_variation = UiTheme.CAPTION
-	block.add_child(state_label)
-
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 6)
-	for action in Investment.available(_state, ns, _loader.investment_actions):
-		if String(action.effects.get("investment", {}).get("sector", "")) != sector:
-			continue
-		buttons.add_child(_investment_button(ns, action))
-	block.add_child(buttons)
-
-	_body.add_child(block)
-
-
-func _investment_button(ns, action) -> Button:
-	var button := Button.new()
-	button.text = action.action_name
-	button.tooltip_text = action.summary
-	button.pressed.connect(func(): _on_invest(ns, action))
-	return button
-
-
-## U4's contract, `_on_act()`'s shape exactly: the baseline is captured BEFORE the
-## command, so the delta measures the month the programme started against the month
-## before it.
-func _on_invest(ns, action) -> void:
-	var before := Budget.snapshot(_state)
-	var result := Investment.execute(_state, ns, _loader.investment_actions, action)
-	if not result.get("applied", false):
-		return
-	_dirty = true
-	acted.emit(before, action.action_name)
-
-
-func _build_firm(ns, company) -> void:
-	var block := VBoxContainer.new()
-	block.add_theme_constant_override("separation", 2)
-
-	var name_row := HBoxContainer.new()
-	name_row.add_theme_constant_override("separation", 12)
-	var name_label := Label.new()
-	name_label.text = company.company_name
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_row.add_child(name_label)
-
-	# V4.7b: the SOE chair -- a name on the firm the state part-owns. Reads the
-	# register's person id and resolves it against the nation's people; an
-	# absent chair is a firm with no appointment, said by silence.
-	var chair: String = String(ns.companies.get(company.id, {}).get("board_chair", ""))
-	if chair != "":
-		var chair_name: String = _loader.person_name(chair)
-		PanelKit.line(block, "Chair: %s" % (chair_name if chair_name != "" else chair))
-
-	# Two facts about one firm, and both are live state with one writer each -- a
-	# subsidy is not an ownership and a player who has done both must see both. Joined
-	# on one label rather than given a row apiece, for the reason the figures caption
-	# below is one line: eighteen firms across the roster.
-	var intensity := Companies.subsidy_of(ns, company.id)
-	var held := Companies.state_share_of(ns, company.id)
-	var parts: Array[String] = []
-	if held > 0.0:
-		parts.append("public %.0f %%" % (100.0 * held))
-	if intensity > 0.0:
-		parts.append("subsidised %.0f %%" % (100.0 * intensity))
-
-	var state_label := Label.new()
-	if parts.is_empty():
-		state_label.text = "private · no support"
-		state_label.theme_type_variation = UiTheme.CAPTION
-	else:
-		state_label.text = " · ".join(parts)
-		state_label.theme_type_variation = UiTheme.GOOD_TEXT
-	name_row.add_child(state_label)
-	block.add_child(name_row)
-
-	# One caption line rather than three rows: revenue, workforce and share are the
-	# firm's whole readout and a row each would treble this panel's height for a
-	# register that already has eighteen entries across the roster.
-	PanelKit.line(block, "%.1f bn · %s jobs · %.1f %% of sector" % [
-		Companies.output_eur_bn(ns, company),
-		_thousands(Companies.headcount(ns, company)),
-		100.0 * Companies.share_of(ns, company.id),
-	])
-
-	# V1.4c. The price is DERIVED, so it exists nowhere an author could have written
-	# it down and the panel is the only place the player can read it before deciding.
-	# A button labelled "Nationalisation" with the cost invisible is the fold V1.3e
-	# paid for in a different shape: the figure that decides the act, not on screen.
-	var money := Label.new()
-	var value := Companies.value_eur_bn(ns, company)
-	if held > 0.0:
-		money.text = "worth %.1f bn · %.1f bn held · %.2f bn/yr to the treasury" % [
-			value, held * value,
-			held * Companies.output_eur_bn(ns, company) * CompaniesK.DIVIDEND_YIELD,
-		]
-	else:
-		money.text = "worth %.1f bn" % value
-	money.theme_type_variation = UiTheme.CAPTION
-	block.add_child(money)
-
-	var buttons := HBoxContainer.new()
-	buttons.add_theme_constant_override("separation", 6)
-	for action in Companies.available(_state, ns, _loader.company_actions, company.id, _loader):
-		buttons.add_child(_action_button(ns, company, action))
-	block.add_child(buttons)
-
-	_body.add_child(block)
-
-
+## Disabled with the sim's reason when the arm would refuse it (CompanyVerb, G1).
 func _action_button(ns, company, action) -> Button:
-	var button := Button.new()
-	button.text = action.action_name
-	button.tooltip_text = action.summary
+	var button := CompanyVerb.button(_state, _loader, ns, company, action)
 	button.pressed.connect(func(): _on_act(ns, company, action))
 	if _primary == null and not button.disabled:
 		_primary = button
 	return button
 
 
-## The baseline is captured BEFORE the command, so the decision delta measures the
-## month the subsidy started against the month before it -- U4's contract, and the
-## reason `acted` carries a snapshot rather than a label alone.
+## The firm commands live in firm_commands.gd, shared with the sector tabs' sheets.
 func _on_act(ns, company, action) -> void:
-	var before := Budget.snapshot(_state)
-	var result := Companies.execute(_state, ns, _loader.company_actions, action, company.id, _loader)
-	if not result.get("applied", false):
-		# The refusal is the panel's to show -- the verb arms' own words. The
-		# reason (an exhausted executive pool, no major left to absorb a
-		# split) is the sim's, verbatim; a refusal with none reads as refused
-		# plainly rather than silently.
-		var reason := String(result.get("reason", ""))
-		_last_refusal = "%s refused%s" % [action.action_name, " -- %s" % reason if reason != "" else "."]
-		_dirty = true
-		return
-	_last_refusal = ""
+	FirmCommands.act(self, ns, company, action)
+
+
+func _act(ns, company, action) -> void:
+	FirmCommands.run(self, ns, company, action)
+
+
+## Opens `key` in the slot named `field` (the ledger), or closes it when it is already open.
+func _toggle(field: String, key: String, meta := "") -> void:
+	set(field, "" if String(get(field)) == key else key)
+	_refocus = [meta, key]
 	_dirty = true
-	acted.emit(before, "%s: %s" % [action.action_name, company.company_name])
 
 
-func _thousands(value: float) -> String:
-	var whole := int(round(value))
-	var text := str(absi(whole))
-	var out := ""
-	while text.length() > 3:
-		out = " " + text.substr(text.length() - 3) + out
-		text = text.substr(0, text.length() - 3)
-	return ("-" if whole < 0 else "") + text + out
+func _restore_focus() -> void:
+	if _refocus.is_empty() or String(_refocus[0]) == "":
+		return
+	var want: Array = _refocus
+	_refocus = []
+	for button in _page.find_children("*", "Button", true, false):  # i18n: ok a class name
+		if button.has_meta(want[0]) and str(button.get_meta(want[0])) == str(want[1]):
+			button.call_deferred("grab_focus")
+			return
+
+
+func _on_stop(process_id: String, what: String) -> void:
+	_held = _shown
+	_held_firm = _shown_firm
+	FirmCommands.stop(self, process_id, what)
+
+
+func _on_answer(process_id: String, answer_id: String, what: String) -> void:
+	_held = _shown
+	_held_firm = _shown_firm
+	FirmCommands.answer(self, process_id, answer_id, what)
+
+
+func _on_closure(closure_id: String, answer_id: String, what: String) -> void:
+	_held = _shown
+	_held_firm = _shown_firm
+	FirmCommands.closure(self, closure_id, answer_id, what)
 
 
 ## The control this panel exists to let the player press -- V2.1a's fold contract.
 ##
-## Duck-typed: window_frame.gd asks through has_method(), so a panel with nothing
+## Duck-typed: tab_page.gd asks through has_method(), so a panel with nothing
 ## to press simply does not implement this and never draws the fold mark. The
 ## FIRST enabled action is the answer rather than the last, because a panel whose
 ## first verb has scrolled off is already a panel whose verbs are hidden.
@@ -572,4 +452,10 @@ func _thousands(value: float) -> String:
 ## programme" while the ledger above them carried a live 0.654 % of GDP, and the
 ## rows that were out of sight were the firm rows underneath.
 func primary_action() -> Control:
-	return _primary if is_instance_valid(_primary) else null
+	if is_instance_valid(_primary):
+		return _primary
+	# G3 S3: a door's Open is the way in.
+	for button in _page.find_children("*", "Button", true, false):  # i18n: ok a class name
+		if button.has_meta("open_tab"):
+			return button
+	return null

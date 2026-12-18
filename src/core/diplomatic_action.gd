@@ -32,6 +32,14 @@ var summary: String = ""
 ## again. Zero is legal and means no cooldown.
 var cooldown_months: int = 0
 
+## The HOST's side of the same idea (the V5.1 play gate's state-visit cadence):
+## months during which a nation that received this action is not offered it by
+## anyone. Zero, the default, is no limit. cooldown_months paces what one actor
+## does to one target; this paces what one target receives from everyone, which
+## is what kept every AI's visit from landing on the one partner it could still
+## warm to -- an idle player (tests/test_visit_cadence.gd).
+var host_interval_months: int = 0
+
 ## V2.4a. True on the one verb that is literally "go and meet the other leader"
 ## -- the state visit. execute() stamps GameState.met_months for the pair, which
 ## is what the `met_recently` precondition reads, so treaty-class verbs authored
@@ -47,16 +55,17 @@ var opens_meeting: bool = false
 ## acting nation's own state.
 var preconditions: Array = []
 
-## Five channels: `relations` (required and non-zero), `bloc_offset` (optional),
+## Six channels: `relations` (required and non-zero), `bloc_offset` (optional),
 ## `agreement` (V1.3b), `measure` (V1.3c) and `pact` (V1.3g), the last three
 ## optional and MUTUALLY EXCLUSIVE -- each is a separate counterparty decision, and
-## one verb has one answer.
+## one verb has one answer. `embassy` (V5.1-0d) is the sixth, optional and one-way:
+## the actor's mission in the target's capital.
 var effects: Dictionary = {}
 
 ## The list the unknown-channel check reads, so adding a sixth channel is one entry
 ## here rather than a fifth clause in a boolean nobody re-reads. V1.3g found that
 ## chain at four terms and turned it into a list before adding to it.
-const EFFECT_CHANNELS := ["relations", "bloc_offset", "agreement", "measure", "pact"]
+const EFFECT_CHANNELS := ["relations", "bloc_offset", "agreement", "measure", "pact", "embassy"]
 
 
 static func from_dict(d: Dictionary, filename: String, errors: Array[String], bloc_keys: Array):
@@ -80,6 +89,9 @@ static func from_dict(d: Dictionary, filename: String, errors: Array[String], bl
 	a.cooldown_months = int(d.get("cooldown_months", 0))
 	if a.cooldown_months < 0:
 		errors.append("%s: %s cooldown_months must be >= 0" % [filename, a.id])
+	a.host_interval_months = int(d.get("host_interval_months", 0))
+	if a.host_interval_months < 0:
+		errors.append("%s: %s host_interval_months must be >= 0" % [filename, a.id])
 
 	# V2.4a. Read leniently rather than type-checked hard, because the content
 	# convention across data/ is booleans written bare -- a non-bool here is a
@@ -165,6 +177,14 @@ static func _extract_effects(d: Dictionary, action_id: String, filename: String,
 
 	if raw.has("pact"):
 		out["pact"] = _extract_pact(raw["pact"], action_id, filename, errors)
+
+	# V5.1-0d: the actor's mission in the target's capital. One op, because closing
+	# an embassy is a rupture the game does not model yet.
+	if raw.has("embassy"):
+		if raw["embassy"] != "open":
+			errors.append("%s: %s effects.embassy must be \"open\"" % [filename, action_id])
+		else:
+			out["embassy"] = "open"
 
 	# V1.3g: at most ONE of the three counterparty channels, where V1.3c wrote a
 	# single pairwise test. Widened rather than extended, because a second pairwise

@@ -1,17 +1,21 @@
 extends RefCounted
 
-const CommoditiesPanel = preload("res://src/ui/commodities_panel.gd")
+const SectorGoods = preload("res://src/ui/sector_goods.gd")
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const ProgrammeDistance = preload("res://src/ui/programme_distance.gd")
 const StripReadings = preload("res://src/ui/strip_readings.gd")
+const Strings = preload("res://src/ui/strings.gd")
 const Industry = preload("res://src/sim/industry.gd")
 const Programme = preload("res://src/sim/programme.gd")
 const ProgrammeK = preload("res://src/sim/programme_constants.gd")
+const Feelings = preload("res://src/ui/feelings.gd")
+const EffectsStrip = preload("res://src/ui/effects_strip.gd")
 
 ## V4.8b. The outliner of pinned things as a REGISTER, the shape strip_readings.gd
 ## gave the strip: SECTIONS is the list, CAPTIONS its words, INPUTS the NationState
-## fields each section reads, and read(section, state, loader) answers one. The
-## outliner window draws whatever this returns and knows no section by name; a new
-## pinned thing is an entry here, never a branch in the panel.
+## fields each section reads, and read(section, state, loader) answers one: its rows
+## capped, and every row ("all") for a surface that unfolds them (overview_bottom.gd).
+## A new pinned thing is an entry here.
 ##
 ## "Pinned" is whatever the machine already marks as waiting on the player or
 ## drifting against them -- nothing here is chosen by the player, so there is no
@@ -28,8 +32,8 @@ const ProgrammeK = preload("res://src/sim/programme_constants.gd")
 const SECTIONS: Array[String] = ["agenda", "firms", "goods", "people"]
 
 const CAPTIONS := {
-	"agenda": "Agenda", "firms": "Firms in trouble",
-	"goods": "Supplies short", "people": "People you watch",
+	"agenda": "Agenda", "firms": "Firms in trouble",  # i18n: msgid
+	"goods": "Supplies short", "people": "People you watch",  # i18n: msgid
 }
 
 ## The NationState fields each section reads, perturbed by tests/test_outliner.gd.
@@ -52,18 +56,18 @@ const ROW_CAP := 6
 static func read(section: String, state, loader) -> Dictionary:
 	var ns = state.player()
 	var rows: Array = []
-	var title: String = String(CAPTIONS.get(section, section))
+	var title: String = Strings.t(String(CAPTIONS.get(section, section)))
 	match section:
 		"agenda":
-			rows = _agenda(ns, loader)
+			rows = _agenda(state, ns, loader)
 		"firms":
 			rows = _firms(state, ns, loader)
 		"goods":
 			rows = _goods(ns, loader)
 		"people":
 			rows = _people(ns, loader)
-			title = "%s · %d moved" % [title, moved_count(ns)]
-	return {"title": title, "rows": _capped(rows), "visible": not rows.is_empty()}
+			title = Strings.t("%s · %d moved") % [title, moved_count(ns)]
+	return {"title": title, "rows": _capped(rows), "all": rows, "visible": not rows.is_empty()}
 
 
 ## How many people the term has MOVED (a non-zero grudge or loyalty), not how many
@@ -87,11 +91,11 @@ static func _capped(rows: Array) -> Array:
 	if rows.size() <= ROW_CAP:
 		return rows
 	var out: Array = rows.slice(0, ROW_CAP)
-	out.append(_row("+%d more" % (rows.size() - ROW_CAP), PanelKit.Tone.DIM, String(rows[0]["window"])))
+	out.append(_row(Strings.t("+%d more") % (rows.size() - ROW_CAP), PanelKit.Tone.DIM, String(rows[0]["window"])))
 	return out
 
 
-static func _agenda(ns, loader) -> Array:
+static func _agenda(state, ns, loader) -> Array:
 	var rows: Array = []
 	if loader == null:
 		return rows
@@ -101,14 +105,12 @@ static func _agenda(ns, loader) -> Array:
 		var terms: Dictionary = Programme.terms_of(loader, String(live["entry_id"]))
 		if terms.is_empty() or not bool(terms.get("pinned", false)):
 			continue
-		var progress: Dictionary = Programme.progress_of(ns, terms)
-		var fraction := PanelKit.progress_fraction(
-			float(progress["current_value"]), float(progress["goal_value"]), String(progress["progressbar"]))
-		var text := "%s — %.0f%%" % [String(terms.get("name", String(live["entry_id"]))), fraction * 100.0]
+		var text := "%s — %s" % [Strings.row("programme", String(live["entry_id"]), "name", String(terms.get("name", String(live["entry_id"])))),
+			ProgrammeDistance.of(state, terms)]
 		var clock := StripReadings.programme_clock_text(terms, live)
 		if not clock.is_empty():
 			text += " · %s" % clock
-		rows.append(_row(text, PanelKit.Tone.PLAIN, "agenda"))
+		rows.append(_row(text, PanelKit.Tone.PLAIN, "overview"))  # its lane (the Agenda retired, S3)
 	return rows
 
 
@@ -118,12 +120,12 @@ static func _firms(state, ns, loader) -> Array:
 		return rows
 	var bid: Dictionary = Industry.pending_bid(state, ns, loader)
 	if not bid.is_empty():
-		rows.append(_row("%s bids %.1f bn for %s — %d months left" % [
-			loader.nation_name(String(bid["bidder_nation"])), float(bid["price_eur_bn"]),
+		rows.append(_row(Strings.t("%s bids %s for %s — %d months left") % [
+			loader.nation_name(String(bid["bidder_nation"])), EffectsStrip.size_text(float(bid["price_eur_bn"])),
 			loader.firm_name(ns.id, String(bid["company_id"])), int(bid["months_left"])],
 			PanelKit.Tone.BAD, "companies"))
 	for failure in Industry.failing(state, ns, loader):
-		rows.append(_row("%s failing — rescue window, %d months left" % [
+		rows.append(_row(Strings.t("%s failing — rescue window, %d months left") % [
 			loader.firm_name(ns.id, String(failure["company_id"])), int(failure["months_left"])],
 			PanelKit.Tone.BAD, "companies"))
 	return rows
@@ -135,17 +137,18 @@ static func _goods(ns, loader) -> Array:
 	var rows: Array = []
 	if loader == null or ns.commodity_state.is_empty():
 		return rows
-	for item in CommoditiesPanel.shortages(ns, loader.commodity_goods.keys()):
+	for item in SectorGoods.shortages(ns, loader.commodity_goods.keys()):
 		var good = loader.commodity_goods.get(item["id"])
-		rows.append(_row("%s — %.0f%% of demand" % [
-			String(good.name) if good != null else String(item["id"]), float(item["coverage"]) * 100.0],
-			PanelKit.Tone.BAD, "commodities"))
+		rows.append(_row(Strings.t("%s — %.0f%% of demand") % [
+			Strings.row_name("goods", good) if good != null else String(item["id"]), float(item["coverage"]) * 100.0],
+			PanelKit.Tone.BAD, SectorGoods.tab_of_good(loader, String(item["id"]))))
 	return rows
 
 
 ## Worried about: a grudge the term has earned, or a loyalty that has turned
 ## against it. A person who merely likes the government is moved (moved_count) but
-## not a worry, so is not a row. Largest grudge first, ties by id.
+## not a worry, so is not a row. A row also carries `who`, the feeling's `word` and its
+## `grade`, the bands it stands from the wordless one; strongest first: grade, weight, id.
 static func _people(ns, loader) -> Array:
 	var rows: Array = []
 	if loader == null:
@@ -154,16 +157,32 @@ static func _people(ns, loader) -> Array:
 	for pid in ns.person_grudges.keys():
 		var grudge := float(ns.person_grudges[pid])
 		if grudge >= MOVED_AT:
-			worried.append({"id": String(pid), "weight": grudge, "text": "grudge %.2f" % grudge})
+			worried.append(_worry(String(pid), "grudge", grudge, false))
 	for pid in ns.person_loyalty.keys():
 		var loyalty := float(ns.person_loyalty[pid])
 		if loyalty <= -MOVED_AT and float(ns.person_grudges.get(pid, 0.0)) < MOVED_AT:
-			worried.append({"id": String(pid), "weight": -loyalty, "text": "loyalty %.2f" % loyalty})
+			worried.append(_worry(String(pid), "loyalty", loyalty, String(ns.pm_person_id) == String(pid)))
 	worried.sort_custom(func(a, b) -> bool:
+		if int(a["grade"]) != int(b["grade"]):
+			return int(a["grade"]) > int(b["grade"])
 		if not is_equal_approx(float(a["weight"]), float(b["weight"])):
 			return float(a["weight"]) > float(b["weight"])
 		return String(a["id"]) < String(b["id"]))
 	for item in worried:
+		# R11: the feeling, not the figure; a loyalty in the band with no word, (-0.10,
+		# -0.05], is moved but names nothing to worry about.
+		if String(item["word"]) == "":
+			continue
 		var who: String = loader.person_name(String(item["id"]))
-		rows.append(_row("%s — %s" % [who if who != "" else "—", item["text"]], PanelKit.Tone.BAD, "people"))
+		if who == "":
+			who = "—"
+		var row := _row("%s — %s" % [who, item["word"]], PanelKit.Tone.BAD, "people")
+		row.merge({"who": who, "word": item["word"], "grade": item["grade"]})
+		rows.append(row)
 	return rows
+
+
+static func _worry(id: String, register: String, value: float, office: bool) -> Dictionary:
+	var quiet: int = (Feelings.WORDS[register] as Array).find("")
+	return {"id": id, "weight": absf(value), "word": Feelings.word(register, value, office),
+		"grade": absi(Feelings.band(register, value) - quiet)}

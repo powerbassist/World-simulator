@@ -16,16 +16,17 @@ extends PanelContainer
 ## random number. src/sim/ never learns a forecast exists.
 
 const PanelKit = preload("res://src/ui/panel_kit.gd")
+const UiTheme = preload("res://src/ui/ui_theme.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
+const DivisionTerms = preload("res://src/sim/division_terms.gd")
+const LawMagnitude = preload("res://src/core/law_magnitude.gd")
+const Bills = preload("res://src/sim/bills.gd")
 const LK = preload("res://src/sim/legislature_constants.gd")
-const Government = preload("res://src/sim/government.gd")
 const Discipline = preload("res://src/sim/discipline.gd")
 const Law = preload("res://src/core/law.gd")
 const Trends = preload("res://src/ui/trends.gd")
 const Referendum = preload("res://src/sim/referendum.gd")
-const Chambers = preload("res://src/sim/chambers.gd")
 const ChambersK = preload("res://src/sim/chambers_constants.gd")
-const Judiciary = preload("res://src/sim/judiciary.gd")
 const ReferendumK = preload("res://src/sim/referendum_constants.gd")
 ## V4.2. The composed register reaches the list through statute.custom_laws()
 ## -- the same read the sim's legality scan makes, so the panel can never
@@ -34,6 +35,12 @@ const Statute = preload("res://src/sim/statute.gd")
 ## V4.2 T5. The poll kinds are the constants file's vocabulary -- the same
 ## words buy_poll() records and the briefing's buttons send.
 const StatuteK = preload("res://src/sim/statute_constants.gd")
+const Strings = preload("res://src/ui/strings.gd")
+const Num = preload("res://src/ui/num.gd")
+const LawVerdict = preload("res://src/ui/law_verdict.gd")
+const LawList = preload("res://src/ui/law_list.gd")
+const LawCensure = preload("res://src/ui/law_censure.gd")
+const OrderPaper = preload("res://src/ui/order_paper.gd")
 
 ## Wider than legislature_constants.ABSTAIN_BAND (0.05) on purpose -- the real
 ## vote resolves exactly off the same support() value, but the forecast blurs
@@ -41,24 +48,30 @@ const StatuteK = preload("res://src/sim/statute_constants.gd")
 const FORECAST_UNCERTAIN_BAND := 0.15
 
 ## Carries the pre-vote baseline (Trends.snapshot_now()) and the law's name --
-## same reasoning as budget_panel.gd's committed signal. Emitted whether the
+## same reasoning as finances_panel.gd's committed signal. Emitted whether the
 ## bill passed or not; main.gd only queues an effect worth measuring once a
 ## month has actually elapsed against it, which a failed vote changes nothing
 ## to distinguish -- an entry that shows "nothing moved" is still correct.
 signal proposed(before: Dictionary, law_name: String, result: Dictionary)
-## V4.2 T5. Propose now OPENS THE BRIEFING rather than dividing on the press:
-## a bill briefing the player can read -- channels, landed price, the polls
-## they can commission -- before the division is what the whole popup exists
-## for, and the division itself is the briefing's verb (main.gd routes its
-## propose_requested back into run_proposal() below). One propose path, one
-## card path; this signal only asks for the popup.
+## Asks for the briefing popup: the bills the sheet does not carry (an ownership bill's button).
+## The sheet's own Propose divides at once (run_proposal below), its price and polls inline.
 signal brief_requested(law)
+## A poll bought from the sheet: the baseline and the label, the briefing's `polled` contract.
+signal polled(before: Dictionary, label: String)
+## A queued bill was taken out from the order paper (its entry): main says what went with it.
+signal bill_taken_out(entry: Dictionary)
+## The order paper's finance bill was clicked (finances_driver.gd opens its document).
+signal finance_bill_opened
 
 var _state
 var _loader
 var _title: Label
 var _list: VBoxContainer
+var _laws: LawList
+var _paper := OrderPaper.new()
 var _result_box: VBoxContainer
+## The in-flight sheet's body: its plate is shown only while it holds something.
+var _flight: VBoxContainer
 var _dirty := true
 var _close_button: Button
 
@@ -76,31 +89,34 @@ var _endorse_refusal := ""
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(760, 560)
-
-	var margin := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 16)
-	add_child(margin)
-
+	custom_minimum_size = Vector2(760, 0)  # the dock sets the height (tab_page.gd wanted_height)
+	theme_type_variation = UiTheme.BARE  # the page lays out its own sheets (window_manager OWN_SHEETS)
 	var root := VBoxContainer.new()
-	root.add_theme_constant_override("separation", 12)
-	margin.add_child(root)
+	root.add_theme_constant_override("separation", UiTheme.GAP_PANE)
+	add_child(root)
 
+	# G3 S5 (Bills = C): the order paper is one slim sheet across the top; the tab's title already
+	# says Bills, so the page does not say it again (_title stays for the panel's tests and hosts).
+	var paper_sheet := PanelKit.sheet(root)
 	_title = Label.new()
-	root.add_child(_title)
+	_title.visible = false
+	paper_sheet.add_child(_title)
+	_paper.changed.connect(mark_dirty)
+	_paper.taken_out.connect(bill_taken_out.emit)
+	_paper.finance_bill_opened.connect(finance_bill_opened.emit)
+	paper_sheet.add_child(_paper)
 
+	# V5.2-0b: what is in flight (a referendum, a held bill, the assembly's own bills, the last
+	# verdict) on a sheet of its own that stands only while something is in flight; then the
+	# catalogue -- the list and the open law's sheet (law_list.gd), each scrolling on its own.
+	_flight = PanelKit.sheet(root)
 	_result_box = VBoxContainer.new()
-	root.add_child(_result_box)
-
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(scroll)
-
+	_flight.add_child(_result_box)
 	_list = VBoxContainer.new()
 	_list.add_theme_constant_override("separation", 14)
-	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_list)
+	_flight.add_child(_list)
+	_laws = LawList.new(self)
+	root.add_child(_laws)
 
 	root.add_child(_build_footer())
 
@@ -110,28 +126,29 @@ func _build_footer() -> Control:
 	row.alignment = BoxContainer.ALIGNMENT_END
 
 	_close_button = Button.new()
-	_close_button.text = "Close (L)"
+	_close_button.text = tr("Close (L)")
 	_close_button.pressed.connect(func(): hide())
 	row.add_child(_close_button)
 
 	return row
 
 
-## Docked-tab mode -- see budget_panel.gd's hide_close_button() for why.
+## Docked-tab mode: the docking frame's X is the real close (window_manager.gd's register()).
+## Its row goes too: on a page of its own sheets an empty row would still take a gap.
 func hide_close_button() -> void:
 	_close_button.hide()
+	_close_button.get_parent().hide()
 
 
 func setup(state, loader) -> void:
 	_state = state
 	_loader = loader
-	var ns = _state.player()
-	_title.text = "LEGISLATURE — %s" % ns.id
+	_title.text = tr("BILLS — %s") % _loader.nation_name(_state.player().id)
 	_dirty = true
 
 
 func _process(_delta: float) -> void:
-	if not _dirty or not visible or _state == null:
+	if not _dirty or not is_visible_in_tree() or _state == null:
 		return
 	_dirty = false
 	_refresh()
@@ -146,13 +163,18 @@ func _refresh() -> void:
 	if ns == null:
 		return
 	_primary = null
+	_paper.refresh(_state, _loader, _find_law)
 
 	for child in _result_box.get_children():
+		_result_box.remove_child(child)
 		child.queue_free()
-	if not ns.last_law_result.is_empty():
+	# V5.2 b+ R2: while a bill is before the Assembly the last verdict is history,
+	# and the page opens on the bill that waits (law_list.gd's tabled line).
+	if not ns.last_law_result.is_empty() and ns.tabled_bill.is_empty():
 		_result_box.add_child(_build_result_summary(ns.last_law_result))
 
 	for child in _list.get_children():
+		_list.remove_child(child)
 		child.queue_free()
 
 	# A referendum in flight is the first thing on this page, because while one is
@@ -174,53 +196,22 @@ func _refresh() -> void:
 	# The refusal is NOT cleared here: refresh displays it, the handler owns
 	# its lifetime (see _endorse_refusal).
 	_build_assembly_section(ns)
+	_flight.get_parent().visible = _result_box.get_child_count() + _list.get_child_count() > 0
 
 	var party_list: Array = _loader.parties.get(ns.id, [])
 	# V4.2. Authored laws plus the composed register -- the same concat the
 	# legality scan runs, so a draft the player finished is on this list.
-	var available: Array = Legislature.available(ns, _loader.laws + Statute.custom_laws(ns))
-	if available.is_empty():
-		PanelKit.line(_list, "No law is currently proposable.", PanelKit.Tone.PLAIN)
-		return
-
-	for law in available:
-		_list.add_child(_build_law_row(ns, party_list, law))
+	_laws.fill(ns, party_list, _loader.laws + Statute.custom_laws(ns))
 
 
 func _build_result_summary(result: Dictionary) -> Control:
 	var box := VBoxContainer.new()
 
 	var law: Law = _find_law(result["law_id"])
-	var law_label: String = law.law_name if law != null else result["law_id"]
+	var law_label: String = Strings.law_name(law) if law != null else result["law_id"]
 
-	# A carried division on route B is a THIRD outcome and neither word fits it: the
-	# assembly said yes and the country has not been asked. Reading "FAILED" against a
-	# referendum the player just called is the em-dash-against-a-live-figure bug
-	# docs/defence-model.md's screenshot pass found, one block on.
-	var verdict := "PASSED" if result["passed"] else "FAILED"
-	if result.get("referendum_called", false):
-		verdict = "PUT TO THE COUNTRY"
-	# V1.1e. Three more outcomes that are not `FAILED`, for the same reason route B
-	# is not: a bill the second chamber is holding has not been beaten, a bill it
-	# blocked was beaten somewhere the tally below does not show, and a bill the court
-	# struck was carried by both chambers and stopped afterwards. One word for four
-	# different things is the readout bug this project keeps finding.
-	elif result.get("held_by_upper", false):
-		verdict = "HELD BY THE %s" % result.get("upper_chamber", "SECOND CHAMBER").to_upper()
-	elif result.get("blocked_by_upper", false):
-		verdict = "BLOCKED BY THE %s" % result.get("upper_chamber", "SECOND CHAMBER").to_upper()
-	elif result.get("struck_down", false):
-		verdict = "STRUCK DOWN"
-	# THE MOOT RELEASE (the ultra pass-6 finding), and it is the same one-word-
-	# per-outcome rule as the four above: a repeal releasing from its hold into
-	# an empty book did not come into force over anybody -- its target was
-	# already gone, nothing followed, and no override price was charged. The
-	# released branch below is the release that DID apply.
-	elif result.get("target_already_gone", false):
-		verdict = "MOOT — its target was already gone from the book."
-	elif result.get("released", false):
-		verdict = "IN FORCE, OVER THE %s" % result.get("upper_chamber", "SECOND CHAMBER").to_upper()
-	PanelKit.line(box, "%s — %s" % [law_label, verdict], PanelKit.Tone.PLAIN)
+	# RF7: the verdict's word is in the line; its tone colours it.
+	LawVerdict.tint(PanelKit.line(box, "%s — %s" % [law_label, LawVerdict.word(result, _state.player() if _state != null else null)], PanelKit.Tone.PLAIN), result, _state.player() if _state != null else null)
 
 	# V2.8 review. Two more outcomes with no division behind them, and the tally
 	# below would print "Yes 0 - No 0 - Abstain 0, of 577 seats" against both --
@@ -228,24 +219,24 @@ func _build_result_summary(result: Dictionary) -> Control:
 	# class as the four verdicts above, which is why they are branches and not a
 	# shared "refused" word.
 	if result.get("unavailable", false):
-		PanelKit.line(box, "That is not open to the assembly right now.", PanelKit.Tone.PLAIN)
+		PanelKit.line(box, tr("That is not open to the assembly right now."), PanelKit.Tone.PLAIN)
 		return box
 
 	if result.get("referendum_in_flight", false):
-		PanelKit.line(box, "The country is already voting on something else.", PanelKit.Tone.PLAIN)
+		PanelKit.line(box, tr("The country is already voting on something else."), PanelKit.Tone.PLAIN)
 		return box
 
 	if result.get("referendum_route", false) and result.get("refused", false):
-		PanelKit.line(box, "This constitution has no referendum route for that.", PanelKit.Tone.PLAIN)
+		PanelKit.line(box, tr("This constitution has no referendum route for that."), PanelKit.Tone.PLAIN)
 		return box
 
 	# A forced bill had no division, so the seat tally would read all zeroes.
 	# What happened instead is the censure motion.
 	if result.get("forced", false):
 		if result.get("refused", false):
-			PanelKit.line(box, "Article 49.3 is not available.", PanelKit.Tone.PLAIN)
+			PanelKit.line(box, tr("Article 49.3 is not available."), PanelKit.Tone.PLAIN)
 			return box
-		box.add_child(_build_censure_summary(result.get("censure", {})))
+		box.add_child(LawCensure.box(_state, _loader, result.get("censure", {})))
 		return box
 
 	# And a moot release had no division either -- the verdict line above already
@@ -263,22 +254,18 @@ func _build_result_summary(result: Dictionary) -> Control:
 	if result.get("released", false):
 		return box
 
-	var tally := Label.new()
-	tally.text = "Yes %d · No %d · Abstain %d, of %d seats" % [
-		result["yes_seats"], result["no_seats"], result["abstain_seats"], result["seats_total"]
-	]
-	box.add_child(tally)
+	PanelKit.line(box, tr("Yes %d · No %d · Abstain %d, of %d seats") % [
+		result["yes_seats"], result["no_seats"], result["abstain_seats"], result["seats_total"]], PanelKit.Tone.PLAIN)
 
 	# V1.1e. What the second chamber did, under the Assembly's own tally rather than
 	# beside it, because the two are the same division read twice.
 	if result.has("upper_passed"):
-		PanelKit.line(box, "%s: Yes %d · No %d · Abstain %d, of %d seats" % [
-			result.get("upper_chamber", "Second chamber"),
+		PanelKit.line(box, tr("%s: Yes %d · No %d · Abstain %d, of %d seats") % [
+			result.get("upper_chamber", tr("Second chamber")),
 			result["upper_yes_seats"], result["upper_no_seats"],
 			result["upper_abstain_seats"], result["upper_seats_total"],
 		], PanelKit.Tone.PLAIN)
 		if bool(result.get("held_by_upper", false)):
-			var held := Label.new()
 			# WHAT THE CHAMBER DID, not when the bill arrives -- the twenty-first screenshot
 			# pass found this frame reading "comes into force in 12 months" here and "in 9
 			# months" in the held block directly below it, which is two numbers for one fact
@@ -287,22 +274,17 @@ func _build_result_summary(result: Dictionary) -> Control:
 			# Same branch as the held list below: an assembly division's hold
 			# releases free, so only a government bill's record promises the
 			# override price.
-			if bool(result.get("assembly_bill", false)):
-				held.text = "It is held for %d months, and then comes into force." % int(result.get("held_months", 0))
-			else:
-				held.text = "It is held for %d months, and overriding them costs %.2f with every bloc." % [
-					int(result.get("held_months", 0)), ChambersK.UPPER_OVERRIDE_OFFSET]
-			held.autowrap_mode = TextServer.AUTOWRAP_WORD
-			box.add_child(held)
+			PanelKit.line(box, tr("It is held for %d months, and then comes into force.") % int(result.get("held_months", 0)) if bool(result.get("assembly_bill", false))
+				else tr("It is held for %d months, and overriding them costs %s with every bloc.") % [int(result.get("held_months", 0)), Num.f(ChambersK.UPPER_OVERRIDE_OFFSET, 2)], PanelKit.Tone.PLAIN)
 
 	# V1.1e. The court, and it names the ARITHMETIC as well as the verdict -- a rule the
 	# player cannot read is not a check on their power, it is a trap. See
 	# docs/judiciary-model.md.
 	if bool(result.get("struck_down", false)):
-		PanelKit.line(box, "The court struck it down: it reaches %.2f against a tolerance of %.2f." % [
-			float(result.get("reach", 0.0)), float(result.get("tolerance", 0.0))], PanelKit.Tone.PLAIN)
+		PanelKit.line(box, tr("The court struck it down: it reaches %s against a tolerance of %s.") % [
+			Num.f(float(result.get("reach", 0.0)), 2), Num.f(float(result.get("tolerance", 0.0)), 2)], PanelKit.Tone.PLAIN)
 
-	var rebellion := _rebellion_text(result.get("party_rebels", {}))
+	var rebellion := LawCensure.rebellion_text(_state, _loader, result.get("party_rebels", {}))
 	if rebellion != "":
 		PanelKit.line(box, rebellion, PanelKit.Tone.PLAIN)
 
@@ -312,78 +294,9 @@ func _build_result_summary(result: Dictionary) -> Control:
 			if result["party_votes"].get(party.id, "") == "no":
 				opposed.append(party.party_name)
 		if not opposed.is_empty():
-			PanelKit.line(box, "Voted against: %s" % ", ".join(opposed), PanelKit.Tone.PLAIN)
+			PanelKit.line(box, tr("Voted against: %s") % ", ".join(opposed), PanelKit.Tone.PLAIN)
 
 	return box
-
-
-## What the assembly did about being bypassed. Names the parties that moved to
-## censure, so a survived 49.3 still tells the player who came after them.
-func _build_censure_summary(censure: Dictionary) -> Control:
-	var box := VBoxContainer.new()
-	if censure.is_empty():
-		return box
-
-	var ns = _state.player()
-
-	PanelKit.line(box, "Adopted without a vote under Article 49.3.", PanelKit.Tone.PLAIN)
-
-	PanelKit.line(box, "Censure motion: %d for · %d against · %d abstained, of %d seats (needs %d)" % [
-		censure["for_seats"], censure["against_seats"], censure["abstain_seats"],
-		censure["seats_total"], censure["threshold"],
-	], PanelKit.Tone.PLAIN)
-
-	var verdict := Label.new()
-	if censure["carried"]:
-		verdict.text = "CENSURED. %s falls; %s %s now heads the government." % [
-			_loader.person_name(censure["pm_person_id"]), ns.head_of_government_title, _loader.person_name(ns.pm_person_id)
-		]
-	else:
-		verdict.text = "The motion failed. %s %s survives and the law stands." % [
-			ns.head_of_government_title, _loader.person_name(ns.pm_person_id)
-		]
-	box.add_child(verdict)
-
-	var movers := PackedStringArray()
-	for party in _loader.parties.get(ns.id, []):
-		if censure["party_votes"].get(party.id, "") == "for":
-			movers.append(party.party_name)
-	if not movers.is_empty():
-		var who := Label.new()
-		who.text = "Moved to censure: %s" % ", ".join(movers)
-		who.autowrap_mode = TextServer.AUTOWRAP_WORD
-		box.add_child(who)
-
-	var rebellion := _rebellion_text(censure.get("party_rebels", {}))
-	if rebellion != "":
-		PanelKit.line(box, rebellion, PanelKit.Tone.PLAIN)
-
-	# Distinct from the line above on purpose: that one is members who ignored
-	# their party, this one is parties that walked. Only the second is expelled.
-	var defectors: Array = censure["defectors"]
-	if not defectors.is_empty():
-		PanelKit.line(box, "%d coalition party(s) voted to censure and are out of government." % defectors.size(), PanelKit.Tone.PLAIN)
-
-	return box
-
-
-## Who ignored their own party's line, and by how much. The payoff line of the
-## whole discipline model -- the player is told which benches they have lost, by
-## name, at the moment it costs them a vote.
-func _rebellion_text(party_rebels: Dictionary) -> String:
-	if party_rebels.is_empty():
-		return ""
-	var parts := PackedStringArray()
-	var total := 0
-	for party in _loader.parties.get(_state.player().id, []):
-		var rebels: int = int(party_rebels.get(party.id, 0))
-		if rebels <= 0:
-			continue
-		total += rebels
-		parts.append("%d %s" % [rebels, party.party_name])
-	if parts.is_empty():
-		return ""
-	return "%d seats broke ranks: %s." % [total, ", ".join(parts)]
 
 
 ## A constitutional amendment reads its OWN nation's real threshold rather
@@ -392,89 +305,14 @@ func _rebellion_text(party_rebels: Dictionary) -> String:
 ## does the same lookup. See docs/amendment-model.md.
 func _majority_phrase(ns, law) -> String:
 	if not law.constitutional:
-		return "%s majority" % law.majority
+		return PanelKit.Labels.majority(String(law.majority))
 	match ns.amendment_rule:
-		"ordinary_law": return "ordinary majority"
-		"three_fifths": return "3/5 majority"
-		"two_thirds": return "2/3 majority"
-		"three_quarters": return "3/4 majority"
-		"referendum_required": return "ordinary majority, then a referendum"
+		"ordinary_law": return tr("ordinary majority")
+		"three_fifths": return tr("3/5 majority")
+		"two_thirds": return tr("2/3 majority")
+		"three_quarters": return tr("3/4 majority")
+		"referendum_required": return tr("ordinary majority, then a referendum")
 		_: return ns.amendment_rule
-
-
-func _build_law_row(ns, party_list: Array, law) -> Control:
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 4)
-
-	PanelKit.line(box, "%s  (%s, %s)" % [law.law_name, law.theme, _majority_phrase(ns, law)], PanelKit.Tone.PLAIN)
-
-	# A system transition rewrites the whole constitution, not one field --
-	# named here structurally, off the loaded template's own display_name,
-	# rather than left to the law's own summary prose to stay accurate. See
-	# docs/transition-model.md.
-	if law.changes_system:
-		var target_system_id: String = law.effects.get("institutional", {}).get("system_id", "")
-		var target = _loader.political_systems.get(target_system_id)
-		var target_label: String = target.display_name if target != null else target_system_id
-		PanelKit.line(box, "Rewrites the constitution to a %s." % target_label, PanelKit.Tone.PLAIN)
-
-	PanelKit.line(box, law.summary, PanelKit.Tone.PLAIN)
-
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-
-	var forecast := Label.new()
-	forecast.text = "Forecast: %s" % _forecast_text(ns, party_list, law)
-	forecast.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(forecast)
-
-	# V1.1e. What waits AFTER the division, and the two are shown differently on
-	# purpose. The second chamber's line is a FORECAST like the one above it and is
-	# blurred by the same band, because a chamber is people. The court's line is not
-	# blurred at all, because a court is a RULE -- see docs/judiciary-model.md.
-	var after := _after_the_division(ns, party_list, law)
-	if after != "":
-		PanelKit.line(box, after, PanelKit.Tone.PLAIN)
-
-	var propose_btn := Button.new()
-	propose_btn.text = "Propose"
-	propose_btn.pressed.connect(_on_propose.bind(law))
-	_offer(propose_btn)
-	row.add_child(propose_btn)
-
-	# Article 49.3 exists only under a constitution that has it, and cannot force
-	# a constitutional amendment through -- Art. 89's revision procedure has no
-	# executive bypass. See docs/amendment-model.md.
-	if ns.formation_method == "presidential_appointment" and not law.constitutional:
-		var force_btn := Button.new()
-		force_btn.text = "Force (49.3)"
-		force_btn.disabled = not Government.can_force(ns)
-		if force_btn.disabled:
-			force_btn.tooltip_text = "Cooldown: available again in %d months." % ns.force_cooldown_months
-		else:
-			force_btn.tooltip_text = "Adopt without a vote. The assembly may censure the government instead."
-		force_btn.pressed.connect(_on_force.bind(law))
-		_offer(force_btn)
-		row.add_child(force_btn)
-
-	# Route B. Offered only where the constitution has one and only for an
-	# entrenched change -- Legislature.can_put_to_referendum() is the single
-	# authority and this asks it rather than re-deriving the rule. A nation whose
-	# route is MANDATORY gets no button, because there is nothing to choose: the
-	# Propose button already goes to the country.
-	if Legislature.can_put_to_referendum(ns, law):
-		var ref_btn := Button.new()
-		ref_btn.text = "Referendum"
-		ref_btn.tooltip_text = (
-			"Pass it by an ordinary majority here, then put it to the country in %d months. "
-			+ "Winning is a mandate and losing is a rebuke, and it cannot be called off for free."
-		) % ReferendumK.REFERENDUM_DELAY_MONTHS
-		ref_btn.pressed.connect(_on_referendum.bind(law))
-		_offer(ref_btn)
-		row.add_child(ref_btn)
-
-	box.add_child(row)
-	return box
 
 
 ## What the country has been asked, when it answers, and what the polls say it
@@ -489,29 +327,23 @@ func _build_pending_referendum(ns) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 
-	var law: Law = _find_law(Referendum.pending_law_id(ns))
-	PanelKit.line(box, "REFERENDUM CALLED — %s" % (law.law_name if law != null else Referendum.pending_law_id(ns)), PanelKit.Tone.PLAIN)
+	PanelKit.line(box, tr("REFERENDUM CALLED — %s") % Strings.law_name(_find_law(Referendum.pending_law_id(ns)), Referendum.pending_law_id(ns)), PanelKit.Tone.PLAIN)
 
 	var months := Referendum.months_left(ns)
 	var share := Referendum.yes_share(ns, ns.referendum_pending.get("position", {}))
-	PanelKit.line(box, "The country votes in %d %s. If it voted today: %.1f%% yes, %.1f%% no." % [
-		months, "month" if months == 1 else "months", share * 100.0, (1.0 - share) * 100.0
-	], PanelKit.Tone.PLAIN)
+	PanelKit.line(box, tr_n("The country votes in %d month. If it voted today: %s%% yes, %s%% no.", "The country votes in %d months. If it voted today: %s%% yes, %s%% no.", months) % [months, Num.f(share * 100.0, 1), Num.f((1.0 - share) * 100.0, 1)], PanelKit.Tone.PLAIN)
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	var cost := Label.new()
-	cost.text = "Calling it off costs exactly what losing it costs."
+	cost.text = tr("Calling it off costs exactly what losing it costs.")
 	cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cost.autowrap_mode = TextServer.AUTOWRAP_WORD
 	row.add_child(cost)
 
 	var withdraw_btn := Button.new()
-	withdraw_btn.text = "Call it off"
-	withdraw_btn.tooltip_text = (
-		"The same %.2f against every bloc a lost vote would charge, and the same cooldown. "
-		+ "What it buys is the slot back now rather than in %d months."
-	) % [ReferendumK.REFERENDUM_RESULT_OFFSET, months]
+	withdraw_btn.text = tr("Call it off")
+	withdraw_btn.tooltip_text = tr("The same %s against every bloc a lost vote would charge, and the same cooldown. What it buys is the slot back now rather than in %d months.") % [Num.f(ReferendumK.REFERENDUM_RESULT_OFFSET, 2), months]
 	withdraw_btn.pressed.connect(_on_withdraw)
 	_offer(withdraw_btn)
 	row.add_child(withdraw_btn)
@@ -534,43 +366,42 @@ func _build_pending_referendum(ns) -> Control:
 ## split is deterministic and the government panel already publishes it per
 ## party, so hiding it here would make the forecast lie in one direction only.
 static func forecast_text(ns, party_list: Array, law, band: float) -> String:
-	var yes := 0
-	var no := 0
-	var undecided := 0
+	var c := forecast_counts(ns, party_list, law, band)
+	var text := Strings.t("%d for · %d against · %d undecided") % [c["yes"], c["no"], c["undecided"]]
+	if int(c["rebels"]) > 0:
+		text += Strings.t("  (%d expected to break ranks)") % c["rebels"]
+	return text
+
+
+## The same walk, as the counts (V5.2-0b: the catalogue's forecast bar). It is the division's
+## own tally (DivisionTerms.seats_of: a pledge, the peel, an address's sway) with only the band
+## its own, so at ABSTAIN_BAND it reads what resolve_vote reads, law by law (tests/
+## test_forecast_reads.gd; the review's finding 3 on #298). A tabled bill reads at its grade, so
+## it takes the row: a graded copy of the tabled bill would read twice graded.
+static func forecast_counts(ns, party_list: Array, law, band: float) -> Dictionary:
+	var bill = LawMagnitude.scaled(law, float(ns.tabled_bill.get("scale", 1.0))) if String(ns.tabled_bill.get("law_id", "")) == String(law.id) else law
+	var totals := [0, 0, 0]
 	var rebels := 0
-
 	for party in party_list:
-		var s: float = Legislature.support(ns, party, law)
-		var own: float = Legislature.spatial_support(ns, party, law)
-		var seats: int = int(ns.seats_by_party.get(party.id, 0))
-
+		var s: float = Legislature.support(ns, party, bill)
+		var lean: float = Legislature.spatial_support(ns, party, bill)
+		var own: float = clampf(lean + DivisionTerms.of(lean, party, bill), -1.0, 1.0)
 		var broke := 0
 		if Legislature.vote_of(own) != Legislature.vote_of(s):
 			broke = Discipline.rebel_seats(ns, party, s, own)
 		rebels += broke
-
-		if s > band:
-			yes += seats - broke
-		elif s < -band:
-			no += seats - broke
-		else:
-			undecided += seats - broke
-
-		if own > band:
-			yes += broke
-		elif own < -band:
-			no += broke
-		else:
-			undecided += broke
-
-	var text := "%d for · %d against · %d undecided" % [yes, no, undecided]
-	if rebels > 0:
-		text += "  (%d expected to break ranks)" % rebels
-	return text
+		var tally := DivisionTerms.seats_of(_line_at(s, band), _line_at(own, band), int(ns.seats_by_party.get(party.id, 0)), broke,
+			DivisionTerms.pledged_seats(ns, party, bill), DivisionTerms.peel_share(ns, party, bill) + DivisionTerms.swayed_share(ns, party, bill, false),
+			DivisionTerms.swayed_share(ns, party, bill, true))
+		for i in 3:
+			totals[i] += int(tally[i])
+	return {"yes": totals[0], "no": totals[1], "undecided": totals[2], "rebels": rebels}
 
 
-func _forecast_text(ns, party_list: Array, law) -> String:
-	return forecast_text(ns, party_list, law, forecast_band(ns, law.id))
+static func _line_at(support_now: float, band: float) -> String:
+	if support_now > band:
+		return "yes"
+	return "no" if support_now < -band else "abstain"
 
 
 ## The band THIS bill's forecast is blurred by: the ordinary uncertainty, or
@@ -584,38 +415,6 @@ static func forecast_band(ns, bill_key: String) -> float:
 	return FORECAST_UNCERTAIN_BAND
 
 
-## What the second chamber and the court will do to a bill that carries the Assembly.
-## Empty when neither has anything to say, so a bill nobody can stop shows no line at
-## all and the ones that do stand out.
-func _after_the_division(ns, party_list: Array, law) -> String:
-	var parts := PackedStringArray()
-
-	var power: String = Chambers.power_over(ns, law)
-	if power != ChambersK.VERDICT_NONE:
-		var upper := Legislature.resolve_upper(ns, party_list, law)
-		var margin: int = int(upper["yes_seats"]) - int(upper["no_seats"])
-		if absi(margin) <= int(float(upper["seats_total"]) * FORECAST_UNCERTAIN_BAND):
-			parts.append("%s: too close to call." % ns.upper_chamber_name)
-		elif bool(upper["passed"]):
-			parts.append("%s: expected to agree." % ns.upper_chamber_name)
-		elif power == ChambersK.VERDICT_ABSOLUTE:
-			parts.append("%s: expected to refuse, and it cannot be overridden." % ns.upper_chamber_name)
-		else:
-			parts.append("%s: expected to refuse, holding it %d months." % [
-				ns.upper_chamber_name, ChambersK.UPPER_HOLD_MONTHS])
-
-	if Judiciary.reviews(ns, law):
-		var tolerance: float = Judiciary.tolerance(ns)
-		if Judiciary.strikes_down(ns, law):
-			parts.append("The court would strike it down: it reaches %.2f against %.2f." % [
-				law.reach, tolerance])
-		elif law.reach > 0.0:
-			parts.append("The court would let it stand: it reaches %.2f against %.2f." % [
-				law.reach, tolerance])
-
-	return " ".join(parts)
-
-
 ## A bill the second chamber is holding. Its own block at the top of the page, the way
 ## a pending referendum has one, because the list below cannot show a bill that is not
 ## proposable.
@@ -623,9 +422,8 @@ func _build_held_bill(ns, law_id: String) -> Control:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 
-	var law: Law = _find_law(law_id)
-	PanelKit.line(box, "%s — held by the %s" % [
-		law.law_name if law != null else law_id, ns.upper_chamber_name], PanelKit.Tone.PLAIN)
+	PanelKit.line(box, tr("%s — held by the %s") % [
+		Strings.law_name(_find_law(law_id), law_id), ns.upper_chamber_name], PanelKit.Tone.PLAIN)
 
 	# The ultra pass-2 shape: the entry carries {"months", "origin"}.
 	var months: int = int(ns.held_bills.get(law_id, {}).get("months", 0))
@@ -635,11 +433,10 @@ func _build_held_bill(ns, law_id: String) -> Control:
 	# the clause rode unconditioned, promising a price the assembly class
 	# never pays.
 	if String(ns.held_bills.get(law_id, {}).get("origin", "player")) == "assembly":
-		PanelKit.line(box, "The Assembly carried it and the second chamber refused. It comes into force in %s." % [
-			"one month" if months == 1 else "%d months" % months], PanelKit.Tone.PLAIN)
+		PanelKit.line(box, tr_n("The Assembly carried it and the second chamber refused. It comes into force in %d month.", "The Assembly carried it and the second chamber refused. It comes into force in %d months.", months) % months, PanelKit.Tone.PLAIN)
 	else:
-		PanelKit.line(box, "The Assembly carried it and the second chamber refused. It comes into force in %s, and overriding them costs %.2f with every bloc." % [
-			"one month" if months == 1 else "%d months" % months, ChambersK.UPPER_OVERRIDE_OFFSET], PanelKit.Tone.PLAIN)
+		PanelKit.line(box, tr_n("The Assembly carried it and the second chamber refused. It comes into force in %d month, and overriding them costs %s with every bloc.", "The Assembly carried it and the second chamber refused. It comes into force in %d months, and overriding them costs %s with every bloc.", months) % [
+			months, Num.f(ChambersK.UPPER_OVERRIDE_OFFSET, 2)], PanelKit.Tone.PLAIN)
 	return box
 
 
@@ -660,27 +457,26 @@ func _build_assembly_section(ns) -> void:
 		PanelKit.line(_list, _endorse_refusal)
 	if ns.assembly_bills.is_empty():
 		return
-	PanelKit.heading(_list, "ASSEMBLY BILLS")
+	PanelKit.heading(_list, tr("ASSEMBLY BILLS"))
 	for bill_id in ns.assembly_bills:
 		var entry: Dictionary = ns.assembly_bills[bill_id]
 		var law = _find_law(String(entry.get("law_id", "")))
 		var months := int(entry.get("months_left", 0))
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 2)
-		PanelKit.line(box, "%s — before the assembly, divides in %d %s." % [
-			law.law_name if law != null else String(entry.get("law_id", "")),
-			months, "month" if months == 1 else "months"], PanelKit.Tone.PLAIN)
+		PanelKit.line(box, tr_n("%s — before the assembly, divides in %d month.", "%s — before the assembly, divides in %d months.", months) % [
+			Strings.law_name(law) if law != null else String(entry.get("law_id", "")), months], PanelKit.Tone.PLAIN)
 		var firm_id := String(entry.get("backer_firm", ""))
 		if firm_id != "":
 			# The B3 person_name idiom: the chief resolves through the loader
 			# like every other named person -- a missing name reads as a role,
 			# never as a raw id or an empty space.
 			var chief: String = _loader.person_name(String(entry.get("backer_chief", "")))
-			PanelKit.line(box, "%s's chief %s backs this bill." % [
+			PanelKit.line(box, tr("%s's chief %s backs this bill.") % [
 				_loader.firm_name(ns.id, firm_id),
-				chief if chief != "" else "the chief"], PanelKit.Tone.PLAIN)
+				chief if chief != "" else tr("the chief")], PanelKit.Tone.PLAIN)
 		if float(entry.get("endorse_bonus", 0.0)) != 0.0:
-			PanelKit.line(box, "Endorsed — the president's stand is on the record.", PanelKit.Tone.PLAIN)
+			PanelKit.line(box, tr("Endorsed — the president's stand is on the record."), PanelKit.Tone.PLAIN)
 		else:
 			box.add_child(_build_endorse_button(String(bill_id)))
 		_list.add_child(box)
@@ -693,16 +489,13 @@ func _build_endorse_button(bill_id: String) -> Control:
 	# button cannot drift from what the machine actually charges.
 	var price_bits := PackedStringArray()
 	for bloc in StatuteK.PMB_ENDORSE_PRICE:
-		price_bits.append("%s %+.2f" % [String(bloc).capitalize(), float(StatuteK.PMB_ENDORSE_PRICE[bloc])])
+		price_bits.append("%s %s" % [PanelKit.Labels.bloc(String(bloc)), Num.fs(float(StatuteK.PMB_ENDORSE_PRICE[bloc]), 2)])
 	var endorse_btn := Button.new()
-	endorse_btn.text = "Endorse"
-	endorse_btn.tooltip_text = (
-		"Stand behind the bill publicly: %+.2f on every party's support line at its division, "
-		+ "priced now as executive activism (%s). One stand per bill."
-	) % [StatuteK.PMB_ENDORSE_SUPPORT, ", ".join(price_bits)]
+	endorse_btn.text = tr("Endorse")
+	endorse_btn.tooltip_text = tr("Stand behind the bill publicly: %s on every party's support line at its division, priced now as executive activism (%s). One stand per bill.") % [Num.fs(StatuteK.PMB_ENDORSE_SUPPORT, 2), ", ".join(price_bits)]
 	endorse_btn.pressed.connect(_on_endorse.bind(bill_id))
 	_offer(endorse_btn)
-	row.add_child(endorse_btn)
+	row.add_child(preload("res://src/ui/acts_on.gd").tag(endorse_btn, ["assembly|%s" % bill_id]))  # B7: the bill card's Go
 	return row
 
 
@@ -713,63 +506,56 @@ func _build_endorse_button(bill_id: String) -> Control:
 func _on_endorse(bill_id: String) -> void:
 	var result: Dictionary = Statute.endorse(_state, _state.player(), _loader, bill_id)
 	_endorse_refusal = "" if bool(result.get("ok", false)) \
-		else String(result.get("refusal", "The assembly refused the stand."))
+		else String(result.get("refusal", tr("The assembly refused the stand.")))
 	_dirty = true
 
 
-## V4.2 T5. The press opens the briefing; the division happens from the
-## briefing's own verb, routed back into run_proposal() below. A bill the
-## player can read before the vote -- and commission a poll on before it --
-## is the whole of what the briefing is for.
-func _on_propose(law) -> void:
-	brief_requested.emit(law)
-
-
-## The division itself. Public because the briefing's verb lands here through
-## main.gd -- one propose path (this body), one card path (the `proposed`
-## handler in main.gd), whichever surface pressed the button.
-func run_proposal(law) -> void:
+## The division itself. Public because the sheet's Propose and the briefing's both land here
+## (the latter through main.gd) -- one propose path (this body), one card path (the `proposed`
+## handler in main.gd), whichever surface pressed the button. The forced and
+## referendum routes come through it too: when Referendum kept a body of its
+## own it forgot to redraw, and the panel kept the old result's buttons (V5.0d).
+func run_proposal(law, force := false, referendum := false) -> void:
 	var before := Trends.snapshot_now(_state)
-	var result := Legislature.propose(_state, _loader, law)
-	proposed.emit(before, law.law_name, result)
+	var result := Legislature.propose(_state, _loader, law, force, referendum, _laws.grade(law, referendum))
+	proposed.emit(before, Strings.law_name(law), result)
+	LawVerdict.sting(self, result, _state.player())  # V5.3-0 (d)
 	_dirty = true
 
 
 func _on_referendum(law) -> void:
-	var before := Trends.snapshot_now(_state)
-	var result := Legislature.propose(_state, _loader, law, false, true)
-	proposed.emit(before, law.law_name, result)
+	run_proposal(law, false, true)
 
 
 func _on_withdraw() -> void:
 	var ns = _state.player()
 	var law: Law = _find_law(Referendum.pending_law_id(ns))
-	var law_name: String = law.law_name if law != null else Referendum.pending_law_id(ns)
+	var law_name: String = Strings.law_name(law, Referendum.pending_law_id(ns))
 	var before := Trends.snapshot_now(_state)
-	Referendum.withdraw(ns)
-	proposed.emit(before, law_name, {"withdrawn": true})
-
-
-func _on_force(law) -> void:
-	var before := Trends.snapshot_now(_state)
-	var result := Legislature.propose(_state, _loader, law, true)
-	proposed.emit(before, law.law_name, result)
+	# A Legislature command, not Referendum.withdraw(): the panel writes no sim
+	# state itself (AGENTS.md rule 2), and the command sets the loss's cooldown.
+	# Nothing in flight (a stale second press): no decision to record.
+	if not Legislature.withdraw_referendum(_state, ns, _loader).is_empty():
+		proposed.emit(before, law_name, {"withdrawn": true})
 	_dirty = true
 
 
+func _on_force(law) -> void:
+	run_proposal(law, true)
+
+
 func _find_law(law_id: String):
-	for law in _loader.laws:
-		if law.id == law_id:
-			return law
+	# R14: Bills.by_id -- an authored law, or an ownership bill rebuilt from its id.
+	var found = Bills.by_id(_loader, law_id)
 	# V4.2 ultra pass 2: a composed law lives on the register, not the loader --
 	# the briefing's _repeal_line idiom. Without the fallback every held bill,
 	# referendum and result summary for a composed law printed the raw
 	# draft_NNNN id on the panel that lists the laws.
-	if _state != null and _state.player() != null:
+	if found == null and _state != null and _state.player() != null:
 		for law in Statute.custom_laws(_state.player()):
 			if String(law.id) == law_id:
-				return law
-	return null
+				found = law
+	return found
 
 
 ## Remembers the first enabled verb built since the last refresh, in build order.

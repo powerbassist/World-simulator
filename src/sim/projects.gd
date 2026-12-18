@@ -149,7 +149,55 @@ static func tick_month(state, loader) -> void:
 	# in this function writes project_potential_target_pct now and economy's
 	# potential converges toward it from next month on. Budget.project() and the
 	# load path rebuild the same map from the same data -- Projects.sited_map().
+	refresh(state, loader)
+
+
+## V5.4e S3b-1 (docs/design/v5.4e-line-payoff.md section 3): what each nation's lines pay
+## on top of its rail works, then the sited map, which places it. Run here, where a work
+## completes (a forecast's copy included), and by the line's install (LineLinks), where a
+## section opens: either month, the economy reads it from the next one.
+##
+## THE RAIL IS PAID ONCE. A work whose `start` says it was replaced by the network
+## (K.REPLACED_BY_NETWORK: the Spine) counts as the nation's rail: once it has paid, its
+## lines pay only the part of their worth above it, so the nation's rail total is the larger
+## of the two, never the sum. Running, it has paid nothing and the lines pay in full;
+## cancelled, its entry left the register and the lines pay in full.
+static func refresh(state, loader) -> void:
+	var terms := _terms_by_project(loader)
+	for id in state.nations:
+		var ns = state.nations[id]
+		ns.line_potential_target_pct = maxf(0.0, ns.line_worth_pct - rail_paid_pct(ns, terms))
 	state.project_sited_pct = sited_map(state, loader)
+
+
+## Points a year the nation's finished rail works pay: the works the network replaced. Their
+## authored payoff, which lands whole unless the works' own accumulator sits on its clamp
+## (PROJECT_POTENTIAL_MAX_PCT, far above any two works the concurrency gate allows).
+static func rail_paid_pct(ns, terms: Dictionary) -> float:
+	var paid := 0.0
+	for w in _rail_works(ns, terms):
+		if bool(w["done"]):
+			paid += float(w["pct"])
+	return paid
+
+
+## S3b-2: the nation's rail works in its register, finished or running, sorted by id:
+## [{id, pct (its authored payoff), done, months_left}]. The what-if reads when a running
+## one completes against when a section opens; rail_paid_pct() sums the finished ones.
+static func rail_works(ns, loader) -> Array:
+	return _rail_works(ns, _terms_by_project(loader))
+
+
+static func _rail_works(ns, terms: Dictionary) -> Array:
+	var out: Array = []
+	var ids: Array = ns.projects.keys()
+	ids.sort()
+	for pid in ids:
+		var t: Dictionary = terms.get(String(pid), {})
+		if String(t.get("replaced_by", "")) == K.REPLACED_BY_NETWORK:
+			out.append({"id": String(pid), "pct": float(t.get("potential_growth_pct", 0.0)),
+				"done": is_done(ns, String(pid)), "months_left": months_left(ns, String(pid))})
+	return out
 
 
 ## nation id -> {region id -> points of growth per year}, the RAW sited payoffs of
@@ -181,6 +229,12 @@ static func sited_pct(ns, loader) -> Dictionary:
 		if region_id == "":
 			continue
 		out[region_id] = float(out.get(region_id, 0.0)) + payoff
+	# S3b-1: the lines' part, each region credited its own gain (src/sim/line_payoff.gd),
+	# scaled to what the lines pay after the rail works' offset (refresh()).
+	if ns.line_potential_target_pct > 0.0 and ns.line_worth_pct > 0.0:
+		var scale: float = ns.line_potential_target_pct / ns.line_worth_pct
+		for region_id in ns.line_gain_by_region:
+			out[region_id] = float(out.get(region_id, 0.0)) + float(ns.line_gain_by_region[region_id]) * scale
 	return out
 
 
@@ -372,7 +426,7 @@ static func name_of(loader, project_id: String) -> String:
 static func available(state, ns, all_actions: Array) -> Array:
 	var out: Array = []
 	for action in all_actions:
-		if action.id == "":
+		if action.id == "" or not action.offered:
 			continue
 		if not _op_legal(ns, action):
 			continue
@@ -431,8 +485,8 @@ static func _read_field(state, ns, field: String, project_id: String) -> float:
 ##
 ## IT DOES NOT GO THROUGH Budget.commit(), AND THAT IS DELIBERATE RATHER THAN
 ## CONVENIENT -- V1.6e's escape from docs/tax-model.md section 11's live bug,
-## inherited whole. budget_panel.gd refreshes from a `_pending` captured in setup(),
-## so anything committing a budget outside that panel's own sliders leaves it stale
+## inherited whole. the Budget tab (retired at Finances slice 5) refreshed from a `_pending`
+## captured in setup(), so anything committing a budget outside its own sliders left it stale
 ## and offering to undo the commit. Writing an own register and letting the cost
 ## arrive as a computed line means this verb cannot meet that bug at all.
 ##
@@ -480,10 +534,7 @@ static func execute(state, ns, all_actions: Array, action) -> Dictionary:
 		# constant (campaign.gd, companies.gd, energy.gd); closing these two wants the
 		# bound moved to a home all five can see, which is a change with a blast radius
 		# rather than a line.
-		ns.bloc_offset[bloc_id] = (
-			float(ns.bloc_offset.get(bloc_id, 0.0))
-			+ float(action.effects["bloc_offset"][bloc_id])
-		)
+		ns.add_bloc_offset(bloc_id, float(action.effects["bloc_offset"][bloc_id]), "projects", -INF, INF)
 
 	var result := {
 		"action_id": action.id,

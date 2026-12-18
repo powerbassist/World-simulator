@@ -69,15 +69,19 @@ extends RefCounted
 ##
 ##     W  5   tour band EMPTY                     -- refused
 ##     W  9   D 6.00  worst slack 20.2 % (tour (i))
-##     W 10   D 6.50  worst slack 23.0 % (measured peak 0.6927 against 0.90)  <- ships
+##     W 10   D 6.50  worst slack 37.5 % (measured peak 0.5622 against 0.90)  <- ships
 ##     W 11   D 6.50  worst slack ~16 %  (measured peak, interpolated)
 ##     W 12   D 6.50  worst slack  9.4 % (measured peak 0.8155)
+##
+##   W 10's row is V5.4c's re-read on the network hours (tools/campaign_probe.gd table
+##   (d), which still selects W 10; V2.6b2 read peak 0.6927, slack 23.0 %). The other
+##   rows and the tour clauses are V2.6b2's, on the great-circle pace, not re-run.
 ##
 ##   The fixed point is stable: at window 10 the tour maximin picks D 6.50, and at
 ##   D 6.50 the window maximin picks 10. W 10 is interior (W 11 interpolates below
 ##   it), D 6.50 is interior of the tour
 ##   band [4.75, 9] and of the rail-bound plateau it sits in. THE RAIL IS THE BINDING
-##   CRITERION AT THE SHIPPED POINT -- 18.5 % of real slack, the clamp never set the
+##   CRITERION AT THE SHIPPED POINT -- 37.5 % of real slack, the clamp never set the
 ##   number, and the read is the run's own MEASURED accumulator peak, not the
 ##   rate x d formula the pre-siting model could use (tools/campaign_probe.gd table
 ##   (d) prints the measured peak; table (f)'s raw formula is the pre-siting read).
@@ -94,7 +98,8 @@ const CAMPAIGN_WINDOW_MONTHS := 10
 ## How many months a region's spoken-to attention takes to halve. THE ONE TUNED
 ## CONSTANT V2.6b2 ADDS, and it exists because reach-per-day alone makes the capital
 ## strictly dominant -- docs/siting-model.md section 11's measurement (Paris x6.70
-## fresh against Marseille x0.92 under the shipped uniform anchor, a 7.3x margin), the shape this project has killed
+## fresh against Marseille x0.92 under the uniform anchor on the great-circle pace, a
+## 7.3x margin; x4.72 against x1.94, 2.4x, on V5.4c's network hours), the shape this project has killed
 ## twelve times. The breaker is the sentence data/campaign-actions/campaign.json
 ## already wrote in prose: whoever has already been spoken to has already been
 ## spoken to. A meeting month speaks to a region's whole attention (spoken is a
@@ -141,11 +146,12 @@ const CAMPAIGN_WINDOW_MONTHS := 10
 ## -- no clamp to set wrong, docs/cycle-model.md's V1.6a argument.
 ##
 ## *** THE LEVEL IS THE RE-BASELINE'S INPUT, RECORDED SO IT IS NOT REDISCOVERED. ***
-## The uniform anchor (see Campaign.fresh_factor()) leaves the capital at x6.70 of
-## the authored rate (France) -- a Paris month accrues 6.7x the authored
-## mobilisation, which is why the measured accumulator peak is the criterion the
-## window selection reads, and why it BOUND the joint selection at W 10 rather than
-## the tour clauses. The re-baseline's tables are docs/campaign-model.md section 18.
+## The uniform anchor (see Campaign.fresh_factor()) leaves the capital at x4.72 of
+## the authored rate (France, V5.4c's network hours; x6.70 under the great-circle
+## pace it replaced) -- a Paris month accrues 4.7x the authored mobilisation, which
+## is why the measured accumulator peak is the criterion the window selection reads,
+## and why it BOUND the joint selection at W 10 (measured at x6.70) rather than the
+## tour clauses. The re-baseline's tables are docs/campaign-model.md section 18.
 const SATURATION_HALF_LIFE_MONTHS := 6.5
 
 # --- Content limits -------------------------------------------------------------
@@ -171,22 +177,27 @@ const CAMPAIGN_OPS := ["start", "stop"]
 ## names its terms or names none, so a third op added without a row here fails to
 ## load rather than silently ignoring what it was given.
 ##
-## TWO TERMS, AND NEITHER IS DERIVED FROM THE OTHER. `cost_pct_gdp` is a standing
-## rate for as long as the effort runs; `mobilisation` is what one month of it adds,
-## per bloc. A cheap effort that reaches one bloc and an expensive one that reaches
-## three are different objects, exactly as a cheap fast project and an expensive slow
-## one are, so both are authored and neither is a function of the other.
+## TWO TERMS, AND NEITHER IS DERIVED FROM THE OTHER. `cost_eur_per_k_pop_month` is a
+## standing rate for as long as the effort runs; `mobilisation` is what one month of it
+## adds, per bloc. A cheap effort that reaches one bloc and an expensive one that
+## reaches three are different objects, exactly as a cheap fast project and an
+## expensive slow one are, so both are authored and neither is a function of the other.
+##
+## V5.2 C6 (docs/design/v5.2-c6-party-campaigns.md): the governing PARTY pays, so the
+## price is euros per thousand inhabitants per month rather than points of GDP a year.
+## Per inhabitant because every nation is meant to become playable and their parties
+## hold EUR 0.1-70 m: a flat euro price would charge Poland what it charges France.
 const CAMPAIGN_OP_TERMS := {
-	"start": ["cost_pct_gdp", "mobilisation"],
+	"start": ["cost_eur_per_k_pop_month", "mobilisation"],
 	"stop": [],
 }
 
-## What one authored campaign effort may cost per year while it runs, in points of
-## GDP. A content ceiling and not the ladder: where the ladder sits is measured in
-## tools/campaign_probe.gd against what V1.6d, V1.6e and V1.6f left of
-## opinion_constants.DEFICIT_SCALE_PP, which is 0.2039 points and not a whole budget.
-## The dearest pair the concurrency gate allows costs 0.1750, inside it by 0.0289.
-const MAX_CAMPAIGN_COST_PCT_GDP := 0.20
+## What one authored campaign effort may cost while it runs, in euros per thousand
+## inhabitants per month. A content ceiling set to catch a mistyped digit, not the
+## ladder: the dearest authored effort is 26.9 (broadcast, EUR 1.85 m a month in
+## France), and the ladder itself is anchored on France's EUR 22.509 m legal ceiling
+## for a campaign (the spec's section 2). 60 is a little over twice the dearest.
+const MAX_CAMPAIGN_COST_EUR_PER_K_POP_MONTH := 60.0
 
 ## What one authored effort may add to one bloc's mobilisation in one month, as a
 ## shift in the log-odds of that bloc turning out. A content ceiling, set to catch a

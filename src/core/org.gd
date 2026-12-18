@@ -16,6 +16,7 @@ extends RefCounted
 
 const OrgK := preload("res://src/core/org_constants.gd")
 const CouncilK := preload("res://src/sim/council_constants.gd")
+const Parallel = preload("res://src/core/parallel.gd")
 
 var id: String = ""
 var name: String = ""
@@ -46,6 +47,12 @@ var relations_bonus: float = 0.0
 ## Gravity-weight multiplier for co-members. eu carries 0.50, the value
 ## trade_constants.EU_TRADE_BONUS held before this register existed.
 var trade_bonus: float = 0.0
+
+## R10 (gate b): a customs union -- no tariff between members. The eu carries it;
+## a currency union, a border area, an alliance and an accord do not. A FLAG, not
+## a price, so it rides GameState.org_effects beside the prices but never enters
+## shared_bonus()'s sum: shared_flag() below reads it.
+var customs_union: bool = false
 
 ## Negotiation countdowns, in months, after the referendum has passed. Authored
 ## per org: joining or leaving the EU is a two-year process, the others are
@@ -140,6 +147,13 @@ static func from_dict(raw: Dictionary, fname: String, errors: Array[String]):
 
 	org.council = bool(raw.get("council", false))
 	org.net_transfers = bool(raw.get("net_transfers", false))
+	# Type-checked rather than bool()'d: bool("false") is true, so a quoted flag
+	# would gate tariffs the content meant to leave open.
+	var raw_union = raw.get("customs_union", false)
+	if typeof(raw_union) == TYPE_BOOL:
+		org.customs_union = raw_union
+	else:
+		errors.append("%s: %s customs_union must be true or false" % [fname, org.id])
 
 	for key in OrgK.ORG_EFFECT_KEYS:
 		var v = raw.get(key, 0.0)
@@ -272,6 +286,73 @@ func is_member(nation_id: String) -> bool:
 ## callers -- Trade.weights() and ForeignPolicy._resting() -- have state and
 ## nothing else, and the dependency rules forbid handing them one.
 static func shared_bonus(state, a_id: String, b_id: String, key: String) -> float:
+	# is_same(), not an untyped `==`: no first-run cache to race on (parallel.gd
+	# rule 5). `state` is never null here, the one input where is_same(null,
+	# null) would part from the old null guard.
+	if is_same(state, _memo_state):
+		var by_key: Dictionary = _memo.get(key, {})
+		var by_a: Dictionary = by_key.get(a_id, {})
+		var hit = by_a.get(b_id)
+		if hit != null:
+			return hit
+		var value := _shared_bonus(state, a_id, b_id, key)
+		# V5.0c2: during a Parallel fan-out the memo is read-only -- a worker
+		# serves a hit and computes a miss without storing it.
+		if not Parallel.active:
+			if by_key.is_empty():
+				_memo[key] = by_key
+			if by_a.is_empty():
+				by_key[a_id] = by_a
+			by_a[b_id] = value
+		return value
+	return _shared_bonus(state, a_id, b_id, key)
+
+
+## R10. The first org both nations belong to whose snapshot sets the flag `key`,
+## or "" when none does. Live membership (NationState.orgs, kept sorted), so an
+## accession turns it on and a withdrawal off; read-only and unmemoised, so a
+## Diplomacy worker may call it (src/core/parallel.gd's rules).
+static func shared_flag(state, a_id: String, b_id: String, key: String) -> String:
+	var a = state.nations.get(a_id)
+	var b = state.nations.get(b_id)
+	# is_same(), not an untyped `==` (parallel.gd rule 5; QA's RECORD on #134): safe
+	# on a worker if the offers ever move into the pool.
+	if is_same(a, null) or is_same(b, null):
+		return ""
+	for org_id in a.orgs:
+		if b.orgs.has(org_id) and bool(state.org_effects.get(org_id, {}).get(key, false)):
+			return org_id
+	return ""
+
+
+## V5.0c. shared_bonus() memoised for the length of ONE Diplomacy tick, the
+## month's hottest caller: every trade vector and stake vector Diplomacy builds
+## asks it once per partner, ~30 000 times a month, for an answer that cannot
+## change inside the tick -- membership (NationState.orgs) and the effects
+## snapshot (GameState.org_effects) are written by orgs.gd alone, and nothing
+## Diplomacy runs calls into it. So a hit is the float the loop below would have
+## returned (the 51-regime table is cmp-identical).
+##
+## Scoped by the caller, not by a guess: Diplomacy.tick_month() opens it for its
+## own state and closes it before returning, and every other caller -- another
+## state, a projection copy, a UI read, the month outside that window -- misses
+## the identity check and computes. The static slot is network.gd's and
+## industry.gd's precedent for a module-level memo.
+static var _memo_state = null
+static var _memo: Dictionary = {}
+
+
+static func memo_open(state) -> void:
+	_memo_state = state
+	_memo = {}
+
+
+static func memo_close() -> void:
+	_memo_state = null
+	_memo = {}
+
+
+static func _shared_bonus(state, a_id: String, b_id: String, key: String) -> float:
 	var a = state.nations.get(a_id)
 	var b = state.nations.get(b_id)
 	if a == null or b == null:

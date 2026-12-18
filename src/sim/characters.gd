@@ -2,8 +2,9 @@ extends RefCounted
 
 ## V4.3, People who want things: the wants -> acts machine. A LEAF, and the
 ## tier's own list of what it may touch: character_constants (the schema),
-## legislature.gd (the ONE applier, for a brief's bloc_offset price) and
-## government.gd (penalise_blocs, the government-price primitive). It never
+## staff.gd (the V5.3-0 leaf that hands it the cast it walks), legislature.gd
+## (the ONE applier, for a brief's bloc_offset price) and government.gd
+## (penalise_blocs, the government-price primitive). It never
 ## preloads cabinet, elections, unrest, media or judiciary -- the METER
 ## VALUES arrive as arguments the caller hands in, the calendar.gd leaf
 ## discipline, and what it reads of the world it reads off NationState.
@@ -45,29 +46,31 @@ extends RefCounted
 const CharacterK = preload("res://src/sim/character_constants.gd")
 const Government = preload("res://src/sim/government.gd")
 const Legislature = preload("res://src/sim/legislature.gd")
+const President = preload("res://src/sim/president.gd")
 const CK = preload("res://src/sim/character_act_constants.gd")
+const CharacterSeed = preload("res://src/sim/character_seed.gd")
+const Staff = preload("res://src/sim/staff.gd")
+const WantTerms = preload("res://src/sim/want_terms.gd")
+const BlocVoice = preload("res://src/sim/bloc_voice.gd")
+const ActShare = preload("res://src/sim/act_share.gd")
 
 
-## Seed standing for the people of ONE nation (new_game calls it for the
-## player's, the only nation whose registers anything reads) off authored
-## ambition, the only value the register holds before anything happens. The
-## seed is ambition plus the trait's floor (the scalar is the dial, the trait
-## is the floor -- 14.2's own distinction), so an ambitious person starts
-## with weight to use and a contented one starts anonymous.
-static func init_nation(ns, people_list: Array) -> void:
+## Seed the people of ONE nation (new_game calls it for the player's, the only
+## nation whose registers anything reads): standing and, since V5.3 a + b, the
+## president's regard, both CharacterSeed's arithmetic. V5.3-0: the people are
+## the nation's cast (Staff.cast), so a chief of staff is never seeded.
+static func init_nation(ns, loader) -> void:
 	ns.person_loyalty.clear()
 	ns.person_standing.clear()
 	ns.person_grudges.clear()
 	ns.party_leader_override.clear()
 	ns.person_party_override.clear()
 	ns.person_want_state.clear()
-	for person in people_list:
-		var standing := CK.STANDING_SEED_BASE + CK.STANDING_SEED_AMBITION * float(person.ambition)
-		if person.traits.has("ambitious"):
-			standing += CK.STANDING_SEED_AMBITIOUS_BONUS
-		ns.person_standing[person.id] = clampf(standing, 0.0, 1.0)
+	for person in Staff.cast(loader, ns.id):
+		ns.person_standing[person.id] = CharacterSeed.standing(person)
 		ns.person_loyalty[person.id] = 0.0
 		ns.person_grudges[person.id] = 0.0
+	CharacterSeed.regard(ns, loader)
 
 
 ## The month: settle wants into loyalty and grudges, decay the grudges, then
@@ -86,11 +89,9 @@ static func tick_month(state, loader, meters: Dictionary) -> Array:
 	# The authored leadership edges, walked once: the leaf law keeps party.gd
 	# out of this file, so the loader's own parties array supplies the edges
 	# every leader read below needs.
-	var authored_leaders := {}
-	for party in loader.parties.get(state.player_nation_id, []):
-		authored_leaders[party.id] = party.leader_person_id
+	var authored_leaders := WantTerms.authored_leaders(loader, state.player_nation_id)
 
-	var people: Array = loader.people.get(state.player_nation_id, [])
+	var people: Array = Staff.cast(loader, state.player_nation_id)
 	# The person OBJECTS by id, for the two trait gates that are a property of
 	# the person and not of the pulse: PRAGMATIC and STUBBORN scale the decay,
 	# so the decaying loop needs the traits in hand. Built once here rather
@@ -102,25 +103,31 @@ static func tick_month(state, loader, meters: Dictionary) -> Array:
 	# Decay first, so a settled grudge halves before this month's want settles
 	# -- the same sub-ordering opinion.gd uses for the honeymoon, where
 	# decaying the old stock before the new pulse lands is what makes the
-	# half-life mean the same thing in every month of a term.
+	# half-life mean the same thing in every month of a term. The acts' old
+	# cost fades in the same place, before this month's acts add to it.
 	_decay_grudges(ns, by_id)
+	ActShare.fade(ns)
 
 	# Wants settle, priced on satisfaction the DERIVED reads give. Only an
 	# UNSATISFIED want moves a person, and only by the amount the band allows.
+	var speakers: Array = []
 	for person in people:
-		_settle_wants(ns, person, meters, authored_leaders)
+		_settle_wants(ns, person, meters, authored_leaders, speakers)
 
 	# The acts, in CK.ACT_KEYS order for determinism, each gated on its own
 	# threshold read. One act per person per month -- a person mid-defection
 	# does not also brief against the government in the same month, which is
 	# as much a legibility rule as a balance one.
 	var acted: Dictionary = {}
+	var before := ActShare.snapshot(ns)
 	for act_key in CK.ACT_KEYS:
 		for person in people:
 			if acted.has(person.id):
 				continue
 			if _fire_act(state, ns, loader, person, act_key, meters, acts, authored_leaders):
 				acted[person.id] = true
+	BlocVoice.speak_for(state, ns, loader, speakers, acted, acts, brief_magnitude, _act)
+	ActShare.book(ns, before)
 	return acts
 
 
@@ -178,52 +185,36 @@ static func _decay_grudges(ns, by_id: Dictionary) -> void:
 ## The flip memory keeps its own meaning (the last read), because loyalty still
 ## pulses on the TURN: a want that turns served is one loyalty pulse.
 ##
-## REGISTER KEY GRAMMAR (both keys live in the sixth register, both bool):
+## REGISTER KEY GRAMMAR (three keys live in the sixth register, all bool):
 ##   "<person_id>|<object>"   the last served read -- the flip memory
 ##   "<person_id>|!<object>"  the latch: served at least once, ever
+##   "<person_id>|?<object>"  rule (d): a holding refused, not to be asked again until
+##                            it turns (refuse_holding writes it, a served read clears it)
 ## The latch is an OR, so it never un-sets, and no third register and no
-## SAVE_VERSION move were needed to carry it. `!` is safe as a separator
-## because a want object is `family:target` and never carries one.
-static func _settle_wants(ns, person, meters: Dictionary, authored_leaders: Dictionary) -> void:
+## SAVE_VERSION move were needed to carry it or the refusal mark (absent reads "not
+## refused"). `!` and `?` are safe as separators because a want object is
+## `family:target` and never carries either.
+static func _settle_wants(ns, person, meters: Dictionary, authored_leaders: Dictionary, speakers: Array = []) -> void:
 	for want in person.wants:
 		var stance := String(want["stance"])
 		var object := String(want["object"])
-		var satisfied := _want_satisfied(ns, person, want, meters, authored_leaders)
-		var served: bool = satisfied if stance != "oppose" else not satisfied
+		var served := want_served(ns, person, want, meters, authored_leaders)
 		var key: String = String(person.id) + "|" + object
 		var prev: bool = ns.person_want_state.get(key, served)
 		ns.person_want_state[key] = served
 		var latch_key: String = String(person.id) + "|!" + object
 		var latched: bool = bool(ns.person_want_state.get(latch_key, served))
 		ns.person_want_state[latch_key] = latched or served
+		if served: ns.person_want_state.erase(WantTerms.refused_key(String(person.id), object))  # rule (d): a turn re-arms
 		if served and not prev:
 			_adjust_loyalty(ns, person.id, CK.LOYALTY_WANT_SERVED)
-		elif not served and (latched if _is_standing(object) else prev):
-			_adjust_grudge(ns, person, CK.GRUDGE_WANT_DENIED * _denial_factor(person, object))
-
-
-## A STANDING want's object: a condition the government holds month by month (a
-## meter's level, a programme entry's presence on the register). Everything else
-## -- the `office:` family -- is a discrete holding, charged once at the turn.
-static func _is_standing(object: String) -> bool:
-	return object.begins_with("meter:") or object.begins_with("programme:")
-
-
-## The want-shaped half of a grudge pulse. FERVENT amplifies a METER want's
-## denial for the collective kinds, and only there: the meter IS a union
-## leader's or an activist's lever (14.4), so being denied at the meter is
-## being denied in their own register rather than at one of a politician's
-## many objects. A fervent politician gets nothing here, which is the
-## distinction the trait's own wording draws.
-static func _denial_factor(person, object: String) -> float:
-	if person.traits.has("fervent") and object.begins_with("meter:"):
-		if CharacterK.KIND_COLLECTIVE.has(String(person.kind)):
-			return CK.FERVENT_METER_FACTOR
-	return 1.0
+			if object.begins_with("region:"): speakers.append([person, object.substr(7)])  # a fund opened: they speak (BlocVoice)
+		elif not served and (latched if WantTerms.is_standing(object) else prev):
+			_adjust_grudge(ns, person, CK.GRUDGE_WANT_DENIED * WantTerms.denial_factor(person, object))
 
 
 ## The derived satisfaction read -- NEVER stored. programme reads the live
-## register, office reads the slots, meter reads the hand-ins.
+## register, office reads the slots, meter reads the hand-ins, region the open funds.
 ##
 ## want_satisfied is the PUBLIC surface of the private read below -- the
 ## Programme.this_term() precedent: the People panel consumed a hand-kept
@@ -233,6 +224,24 @@ static func _denial_factor(person, object: String) -> float:
 ## authored_leaders are handed in exactly as tick_month hands them.
 static func want_satisfied(ns, person, want: Dictionary, meters: Dictionary, authored_leaders: Dictionary) -> bool:
 	return _want_satisfied(ns, person, want, meters, authored_leaders)
+
+
+## Whether any presidential verb can serve this want -- the gate on a want becoming
+## a request (pre-gate B, RECORD 10). A party's leader is made only by a challenge
+## (_fire_act), never by the president, own party included: a leadership want drives
+## the challenge machine (_challenge_target reads it, and most name ANOTHER party by
+## V4.3's design), but it never asks. QA met three people asking the president for
+## another party's leadership.
+static func servable(want: Dictionary) -> bool:
+	return not String(want["object"]).begins_with("office:party_leadership:")
+
+
+## The stance-aware half: an `oppose` want is served when its object is NOT
+## satisfied. V5.2b's request trigger asks it, so the trigger and the
+## edge-trigger above cannot read one want two ways.
+static func want_served(ns, person, want: Dictionary, meters: Dictionary, authored_leaders: Dictionary) -> bool:
+	var satisfied := _want_satisfied(ns, person, want, meters, authored_leaders)
+	return satisfied if String(want["stance"]) != "oppose" else not satisfied
 
 
 static func _want_satisfied(ns, person, want: Dictionary, meters: Dictionary, authored_leaders: Dictionary) -> bool:
@@ -264,7 +273,9 @@ static func _want_satisfied(ns, person, want: Dictionary, meters: Dictionary, au
 		return String(ns.cabinet.get(key, "")) == party
 	if object.begins_with("office:party_leadership:"):
 		var pid := object.substr("office:party_leadership:".length())
-		return _party_leader(ns, pid, authored_leaders) == person.id
+		return party_leader(ns, pid, authored_leaders) == person.id
+	if object.begins_with("region:"):
+		return WantTerms.fund_open(ns, object.substr("region:".length()))
 	if object.begins_with("meter:"):
 		var meter_key := object.substr("meter:".length())
 		var value := float(meters.get(meter_key, 0.0))
@@ -296,7 +307,7 @@ static func _fire_act(state, ns, loader, person, act_key: String, meters: Dictio
 			if office == "" or loyalty > _resign_floor(person):
 				return false
 			_clear_office(ns, office)
-			Government.penalise_blocs(ns, CK.PRICE_RESIGN * _standing_weight(standing))
+			Government.penalise_blocs(ns, CK.PRICE_RESIGN * _standing_weight(standing), "acts")
 			_adjust_grudge(ns, person, -CK.GRUDGE_ACT_RELIEF)
 			acts.append(_act(state, "resign", person.id, {"office": office}))
 			return true
@@ -321,7 +332,7 @@ static func _fire_act(state, ns, loader, person, act_key: String, meters: Dictio
 			ns.person_party_override[person.id] = to_party
 			# The defection card is campaign-visible; the bloc price is the
 			# scandal's, priced through the government primitive.
-			Government.penalise_blocs(ns, CK.PRICE_DEFECT * _standing_weight(standing))
+			Government.penalise_blocs(ns, CK.PRICE_DEFECT * _standing_weight(standing), "acts")
 			acts.append(_act(state, "defect", person.id, {"from": from_party, "to": to_party}))
 			return true
 
@@ -336,7 +347,7 @@ static func _fire_act(state, ns, loader, person, act_key: String, meters: Dictio
 			var target_party := _challenge_target(ns, loader, person, authored_leaders)
 			if target_party == "":
 				return false
-			var incumbent := _party_leader(ns, target_party, authored_leaders)
+			var incumbent := party_leader(ns, target_party, authored_leaders)
 			if incumbent == person.id:
 				return false
 			# A challenge needs GRIEVANCE as well as standing: standing alone
@@ -361,7 +372,7 @@ static func _fire_act(state, ns, loader, person, act_key: String, meters: Dictio
 			# The party's own base reads a contest as disorder, whichever way
 			# it goes; the challenger's win costs the party, not the player's
 			# government, and the price is the primitive's again.
-			Government.penalise_blocs(ns, CK.PRICE_CHALLENGE * _standing_weight(standing))
+			Government.penalise_blocs(ns, CK.PRICE_CHALLENGE * _standing_weight(standing), "acts")
 			_adjust_grudge(ns, person, -CK.GRUDGE_ACT_RELIEF)
 			acts.append(_act(state, "challenge", person.id, {"party": target_party, "deposed": incumbent}))
 			return true
@@ -378,14 +389,12 @@ static func _fire_act(state, ns, loader, person, act_key: String, meters: Dictio
 			# arithmetic -- the review's C2. The cost lands on the BRIEFER,
 			# and it is what makes the grudge gate and the loyalty floor two
 			# ends of one walk rather than two registers.
-			if grudge < CK.GRUDGE_BRIEF_THRESHOLD:
+			if grudge < CK.GRUDGE_BRIEF_THRESHOLD or President.keeps_silent(ns, person.id):
 				return false
-			var magnitude := CK.PRICE_BRIEF * _standing_weight(standing)
-			if person.traits.has("networked"):
-				magnitude *= CK.NETWORKED_MAGNITUDE
+			var magnitude := brief_magnitude(person, standing)
 			# Brief THROUGH the applier, with an effects dict shaped the way
 			# the law and the event choice shape theirs -- one channel.
-			Legislature.apply_effects(state, ns, {"bloc_offset": _brief_blocs(magnitude)}, loader)
+			Legislature.apply_effects(state, ns, {"bloc_offset": _brief_blocs(magnitude)}, loader, "acts")
 			# GRUDGE_BRIEF_RELIEF, not GRUDGE_ACT_RELIEF: a leak is a VALVE the
 			# ladder climbs through, and relieving more than one month's accrual
 			# would cap the grudge below the challenge floor for ever (the
@@ -400,16 +409,20 @@ static func _fire_act(state, ns, loader, person, act_key: String, meters: Dictio
 	return false
 
 
+## A brief's offset on each of its blocs (negative): the standing-weighted price, half
+## again for a networked person. Public for the audience's risk read
+## (src/sim/refusal_risk.gd), so the card prices the act this file writes.
+static func brief_magnitude(person, standing: float) -> float:
+	return CK.PRICE_BRIEF * _standing_weight(standing) * (CK.NETWORKED_MAGNITUDE if person.traits.has("networked") else 1.0)
+
+
 ## The brief's blocs: a leak lands on the blocs whose matter it is. PRICES ARE
 ## NEGATIVE (character_act_constants' convention 1), so the magnitude is
 ## copied straight through -- the first ship negated a positive constant here
 ## and passed a positive constant to penalise_blocs, which ADDED approval for
 ## an act of betrayal (the review's C1).
 static func _brief_blocs(magnitude: float) -> Dictionary:
-	var out := {}
-	for bloc in CK.BRIEF_BLOCS:
-		out[bloc] = magnitude
-	return out
+	return BlocVoice.blocs(magnitude)
 
 
 ## Standing-weighted price multiplier: the act of a person nobody rates costs
@@ -487,7 +500,7 @@ static func _clear_office(ns, office: String) -> void:
 ## The authored map is built once per tick by the caller -- the leaf law
 ## keeps party.gd un-preloaded here, and the loader's Party objects are
 ## walked where the loader is already in hand.
-static func _party_leader(ns, party_id: String, authored_leaders: Dictionary) -> String:
+static func party_leader(ns, party_id: String, authored_leaders: Dictionary) -> String:
 	if ns.party_leader_override.has(party_id):
 		return String(ns.party_leader_override[party_id])
 	return String(authored_leaders.get(party_id, ""))
@@ -527,13 +540,13 @@ static func _largest_other_party(loader, nation_id: String, not_this: String) ->
 ## want for.
 static func _challenge_target(ns, loader, person, authored_leaders: Dictionary) -> String:
 	var own := _party_of(ns, person)
-	if own != "" and _party_leader(ns, own, authored_leaders) != person.id:
+	if own != "" and party_leader(ns, own, authored_leaders) != person.id:
 		return own
 	for want in person.wants:
 		var object := String(want["object"])
 		if object.begins_with("office:party_leadership:"):
 			var pid := object.substr("office:party_leadership:".length())
-			if _party_leader(ns, pid, authored_leaders) != person.id:
+			if party_leader(ns, pid, authored_leaders) != person.id:
 				return pid
 	return ""
 
@@ -569,13 +582,76 @@ static func _adjust_loyalty(ns, person_id: String, amount: float) -> void:
 static func _adjust_grudge(ns, person, amount: float) -> void:
 	var delta := amount
 	if amount > 0.0:
-		if person.traits.has("loyal"):
-			delta *= CK.LOYAL_GRUDGE_FACTOR
-		if person.traits.has("principled"):
-			delta *= CK.PRINCIPLED_GRUDGE_FACTOR
+		delta *= grudge_intake(person)
 	ns.person_grudges[person.id] = clampf(
 		float(ns.person_grudges.get(person.id, 0.0)) + delta, 0.0, 1.0
 	)
+
+
+## The trait table's intake factor on a grudge TAKEN: loyal halves it,
+## principled doubles it, both multiply. Public since V5.2b, for the request
+## card's price; both factors are powers of two, so folding them into one
+## product changed no float the old in-line pair wrote.
+static func grudge_intake(person) -> float:
+	var factor := 1.0
+	if person.traits.has("loyal"):
+		factor *= CK.LOYAL_GRUDGE_FACTOR
+	if person.traits.has("principled"):
+		factor *= CK.PRINCIPLED_GRUDGE_FACTOR
+	return factor
+
+
+## V5.2b. The grudge a refusal of `grudge` would write on this person now: the
+## trait intake above, and never past GRUDGE_REFUSAL_CEILING -- a refusal brings
+## a person to the leak, never past it. The card's price and the price paid read
+## this one function. V5.2 b+ R4: `ceiling` is that ceiling unless a door says
+## otherwise -- price_removal() below passes the register's own 1.0.
+static func refusal_grudge(ns, person, grudge: float, ceiling: float = CK.GRUDGE_REFUSAL_CEILING) -> float:
+	if grudge <= 0.0 or not _of_nation(ns, person):
+		return 0.0 if grudge > 0.0 else grudge
+	var room := maxf(0.0, ceiling - float(ns.person_grudges.get(person.id, 0.0)))
+	return minf(grudge * grudge_intake(person), room)
+
+
+## Rule (d) (WantTerms.refused_key): a holding want refused asks no more until it turns.
+## Only a want this nation's person holds is marked (a chief's plant, an invited price or a
+## visiting head's ask is no want _settle_wants could ever clear); a standing want is not.
+## Written here, the register's one writer.
+static func refuse_holding(ns, person, object: String) -> void:
+	if _of_nation(ns, person) and not WantTerms.is_standing(object) and person.wants.any(func(w): return String(w["object"]) == object):
+		ns.person_want_state[WantTerms.refused_key(String(person.id), object)] = true
+
+
+## V5.2b. The price of a refusal -- a declined, delegated or lapsed request, a
+## failed lever -- on the two registers people-model 14.1 names, the grudge
+## through refusal_grudge() above. The one door for a writer outside this file:
+## Audiences and Levers price here, so this file stays the one writer of both
+## registers. Returns what was applied, after the clamps, for the card. A foreign
+## head (b3: a visitor's request) carries neither register -- loyalty is to this
+## nation's leader, and the want ladder acts only for this nation's people -- so a
+## refusal of one writes nothing here; its price is the president's rapport.
+static func price_refusal(ns, person, grudge: float, loyalty: float, ceiling: float = CK.GRUDGE_REFUSAL_CEILING) -> Dictionary:
+	if not _of_nation(ns, person):
+		return {"grudge": 0.0, "loyalty": 0.0}
+	var grudge_before := float(ns.person_grudges.get(person.id, 0.0))
+	var loyalty_before := float(ns.person_loyalty.get(person.id, 0.0))
+	ns.person_grudges[person.id] = clampf(grudge_before + refusal_grudge(ns, person, grudge, ceiling), 0.0, 1.0)
+	# A door that moves no loyalty (a removal, a lie, a pressure) writes nothing to
+	# that register, not even a 0.0 entry for a person who had none (QA on #142).
+	if loyalty != 0.0:
+		_adjust_loyalty(ns, person.id, loyalty)
+	return {
+		"grudge": float(ns.person_grudges[person.id]) - grudge_before,
+		"loyalty": float(ns.person_loyalty.get(person.id, 0.0)) - loyalty_before,
+	}
+
+
+## V5.2 b+ R4. The removal door: a portfolio taken from the person's party is an
+## act against them, not a refusal, so the trait intake and the register's clamp
+## apply and the refusal ceiling does not -- a dismissal may carry a leader past
+## the leak (src/sim/removal.gd is its caller).
+static func price_removal(ns, person, grudge: float) -> Dictionary:
+	return price_refusal(ns, person, grudge, 0.0, 1.0)
 
 
 ## The act record the card reads. act is one of CK.ACT_KEYS; person_id names
@@ -595,3 +671,8 @@ static func _act(state, act: String, person_id: String, detail: Dictionary) -> D
 		"year": int(state.year),
 		"month": int(state.month),
 	}
+
+
+## An authored person of this nation, by the loader's id-prefix rule.
+static func _of_nation(ns, person) -> bool:
+	return String(person.id).begins_with("%s_" % ns.id)

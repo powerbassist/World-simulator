@@ -22,7 +22,9 @@ extends RefCounted
 
 const DataLoader = preload("res://src/core/data_loader.gd")
 const GameState = preload("res://src/core/game_state.gd")
+const President = preload("res://src/sim/president.gd")
 const Net = preload("res://src/sim/network.gd")
+const GameReload = preload("res://src/ui/game_reload.gd")
 
 const GAME_SCENE := "res://src/ui/main.tscn"
 
@@ -49,11 +51,11 @@ const GAME_SCENE := "res://src/ui/main.tscn"
 ##              ground's decode + mipmaps + upload in map_view.setup() (~285 ms
 ##              timed alone); the other four stages held inside their spread.
 const STAGES := [
-	{"id": "scene", "label": "Compiling the game", "ms": 1300},
-	{"id": "data", "label": "Reading the record", "ms": 360},
-	{"id": "world", "label": "Founding the world", "ms": 70},
-	{"id": "network", "label": "Measuring the distances", "ms": 5000},
-	{"id": "enter", "label": "Opening the desk", "ms": 1080},
+	{"id": "scene", "label": "Compiling the game", "ms": 1300},  # i18n: msgid label
+	{"id": "data", "label": "Reading the record", "ms": 360},  # i18n: msgid label
+	{"id": "world", "label": "Founding the world", "ms": 70},  # i18n: msgid label
+	{"id": "network", "label": "Measuring the distances", "ms": 5000},  # i18n: msgid label
+	{"id": "enter", "label": "Opening the desk", "ms": 1080},  # i18n: msgid label
 ]
 
 var nation_id := ""
@@ -98,7 +100,7 @@ func progress() -> float:
 
 
 func label() -> String:
-	return String(STAGES[mini(_stage, STAGES.size() - 1)]["label"])
+	return String(STAGES[mini(_stage, STAGES.size() - 1)]["label"])  # i18n: row-ok a marked msgid; the loading screen translates it
 
 
 func stage_id() -> String:
@@ -127,10 +129,17 @@ func step(budget_usec: int) -> bool:
 			if not _loader.errors.is_empty():
 				_skip_to_enter()
 		"world":
-			# The game node's own pending_player_id, not nation_id: a load
-			# passes no nation, and main.gd's default is what a direct boot
-			# would have built the throwaway state around.
-			_state = GameState.new_game(_loader, game.pending_player_id, scenario_id)
+			# A load boots straight into the save's nation (game_reload.gd): no throwaway France
+			# game first. A save that does not read falls back to a new game and keeps the slot,
+			# so main's own load path says why on the save screen.
+			var saved: Dictionary = GameReload.read(load_slot, _loader) if not load_slot.is_empty() else {}
+			if not saved.is_empty():
+				_state = saved["state"]
+				game.pending_save = saved
+				game.pending_load_slot = ""
+			else:
+				_state = GameState.new_game(_loader, game.pending_player_id, scenario_id)
+				President.seed_draws(_state, randi())
 			_advance()
 			if not _state.errors.is_empty():
 				_skip_to_enter()

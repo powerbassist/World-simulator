@@ -84,27 +84,33 @@ const REGULATION_BURDEN_MAX := 1.00
 ## list gets its entries the same way, when V1.4b and V1.4c have something to ask.
 const PRECONDITION_FIELDS := [
 	"subsidy_active", "subsidy_count",
-	"state_owned", "state_owned_count",
+	"state_share", "state_owned_count",
 	"deficit_pct_gdp", "debt_to_gdp_pct", "unemployment_pct", "overall_approval_pct",
 	# V4.7b: the autonomy machine's state, read from the same register every
 	# other precondition reads -- a takeover verb is answerable only while a
 	# bid pends, a rescue-restore only while the window stands, and break-up
 	# only on share worth splitting. The court verb gates on its own flag:
 	# an invitation stands until a bid is ANSWERED, so it cannot be re-bought
-	# click by click (the ultra's unpriced-lever finding).
-	"bid_pending", "failing", "firm_share", "courted",
+	# click by click (the ultra's unpriced-lever finding). V5.3 majors: the
+	# break-up and the courtship gate on the firm's weight among its sector's
+	# majors; the absolute firm_share, read by no gate since, is gone.
+	"bid_pending", "failing", "courted", "major_share",
 ]
 
 const PRECONDITION_OPS := ["<", "<=", ">", ">=", "=="]
 
 ## The smallest share a MAJOR may be authored at. A firm below this cannot move
 ## its sector by any reachable amount, so it is a name on a panel rather than a
-## firm -- the same standard _validate_people() applies to an unreferenced
+## firm -- the same standard PeopleLoader.validate_people() applies to an unreferenced
 ## person, and the same one U6b's probe cut a five-deep minister bench for.
-## MAJORS only: company.gd scopes this floor by tier, and a body firm reads
+## V5.3: 0.02 -> 0.002. The real majors (a utility is ~0.037 of French
+## industry turnover, an airline ~0.002 of German services) sit far below the
+## six invented ones' 0.05-0.28; a major is a firm with a named chief and a
+## payroll in the thousands, and 0.002 of a sector is still 10x MIN_BODY_SHARE's
+## typical neighbour. MAJORS only: company.gd scopes this floor by tier, and a body firm reads
 ## MIN_BODY_SHARE below, because the body's whole band (~0.005 typical share)
 ## lives under 0.02 by design -- it is the tier boundary the block is built on.
-const MIN_AUTHORED_SHARE := 0.02
+const MIN_AUTHORED_SHARE := 0.002
 
 ## V4.7a A3. The smallest share a BODY-tier firm may be authored at. The same
 ## "a firm that cannot move its sector is a label" rule at the body's own
@@ -135,15 +141,22 @@ const RESCUE_BAILOUT_PRICE_SHARE := 0.25
 
 # --- What a subsidy costs -----------------------------------------------------
 
-## Points of GDP per year for one firm subsidised at full intensity.
-##
-## Anchored against the tax lines it sits beside on the same budget panel:
-## economy_constants.TAX_BASE_SHARE makes one point of VAT worth 0.53 % of GDP and
-## one point of income tax 0.50 %, so ONE TAX POINT IS ROUGHLY HALF A PERCENT OF
-## GDP. Subsidising one national champion should cost appreciably less than a tax
-## point -- it is one firm, not a fiscal programme -- and subsidising the whole
-## register should cost more than one and be a visible choice.
-const SUBSIDY_COST_PCT_GDP := 0.30
+## The share of a firm's payroll a year one firm subsidised at full intensity costs
+## (V5.3 PR 3, the author's calls of 2026-11-14 and 2026-11-15: aid priced BY THE FIRM,
+## never of GDP; his pick of Design's option 1, .superpowers/sdd/design-card1-aid-price.md).
+## The industrial subsidy's 0.6 reads 30 % a year and the strategic rescue's 1.0 reads
+## 50 %, about 15 000 and 25 000 EUR a job in France. It replaced SUBSIDY_COST_PCT_GDP,
+## 0.30 % of GDP per firm whatever its size (5.2 bn a year on a firm worth 3.5 bn). At 5 %,
+## the figure first drawn, every one of the playable nations' 43 majors bought more GDP
+## per euro than the budget does: aid was never a decision.
+const AID_PAYROLL_SHARE := 0.50
+
+## Compensation of employees as a share of GDP, the payroll the aid is a share of,
+## spread over the employed (Demography.labour_force less the unemployed). Eurostat's
+## national accounts put the EU's compensation of employees at about half of GDP (47
+## to 52 % across the roster's large economies, 2023); France reads about 50 000 EUR a
+## job at this share, the 52 000 the industry pictures stood in.
+const COMPENSATION_SHARE_OF_GDP := 0.50
 
 ## Hard clamp on the whole subsidy bill, points of GDP.
 ##
@@ -172,6 +185,29 @@ const SUBSIDY_BILL_MAX_PCT_GDP := 2.50
 ## that endpoint, against a band of 12-48 fixed before the column existed. At 0.0020
 ## t90 is 25 months: a subsidy pays off inside a term without being over in a year.
 const SHARE_SHIFT_PER_MONTH := 0.0020
+
+## SHARE_SHIFT_PER_MONTH and industry_constants.INVEST_STEP are points of the sector, set
+## for majors of 5 to 28 %. On a real 0.5 % major one step was 40 % of the firm in a month
+## (a grocer's output "fell 48 % in 6 months" and ended the decade where it began; QA on
+## #286, the parent's ruling). So a firm under this share moves in proportion to itself,
+## and one at or over it exactly as it did: the low end of the majors those steps were
+## set for is the reference, and what such a firm swung is what any major may swing.
+const SHARE_STEP_REFERENCE := 0.05
+
+
+## A step of `points` of the sector, for a firm holding `share` of it.
+static func relative_step(points: float, share: float) -> float:
+	return points * minf(share / SHARE_STEP_REFERENCE, 1.0)
+
+
+## What a firm can give up to its rivals in a month: its share above its floor, and never
+## more of itself than the steepest step takes (SHARE_SHIFT_PER_MONTH at the reference,
+## 4 %). Scaling the steps alone was measured not to be enough: a 0.3 % major beside a
+## 2 % one rose by its own steps and lost them at one blow to the larger firm's, 47 % in
+## six months. The most any firm falls by drift alone in six months is now 1 - 0.96 ^ 6.
+static func can_give(share_now: float, authored: float) -> float:
+	return minf(maxf(share_now - RIVAL_FLOOR_FRACTION * authored, 0.0),
+		share_now * SHARE_SHIFT_PER_MONTH / SHARE_STEP_REFERENCE)
 
 ## The most of its own AUTHORED position a rival can be made to give up, ever.
 ##
@@ -222,13 +258,11 @@ const SHARE_MAX := 0.60
 ## bit-identical across all fourteen existing regimes with the whole firm register
 ## live.
 ##
-## THE PROBE'S SECOND CORRECTION, from 0.30. Set from tools/companies_probe.gd
-## table (c) against a band of 0.05-0.60 %/yr fixed before the sweep ran; 0.30 put
-## France and Britain at 0.71 and 0.72, over the ceiling. The ceiling is the half
-## that was doing work: a subsidy to ONE FIRM must not out-punch a whole budget,
-## whose demand impulse runs to several points, and 0.30 had one firm worth more
-## than a percentage point of every tax at once.
-const SUBSIDY_GROWTH_BETA := 0.20
+## SUBSIDY_GROWTH_BETA (0.20) WAS HERE, the subsidy's growth term scaled by the firm's
+## output. V5.3 PR 3 (the author's pick of 2026-11-15) made the growth follow the money
+## instead: Companies.firm_impulse_pct reads the aid bill as billed, at the budget's own
+## GAP_CLOSE x MULT_SPENDING, so a euro of aid buys what a euro of spending does and no
+## firm is a better deal than another. The regulation term below keeps its weighting.
 
 ## The size of an ordinary national champion, as a share of GDP. France's largest
 ## authored firm sits near this by construction, so the ratio above is near 1.0
@@ -298,7 +332,15 @@ const REGULATION_JOBS_BETA := 0.10
 ## Provisional, swept by table (h) against the same 0.05-0.60 %/yr band table (c)
 ## measured the subsidy on -- a rule on one sector must no more out-punch a whole
 ## budget than a subsidy to one firm may.
-const REGULATION_GROWTH_BETA := 0.10
+##
+## V5.3 RE-TUNE, 0.10 -> 0.04: the band was never re-swept after V4.7a's coverage
+## jump, and the 2026-12-05 replay met it -- the Competition Enforcement Act (0.30 on
+## services) cost France 1.06 points a year, beside the +0.08 its page promised. Swept
+## at game start over the 23 burden laws on the four playable nations (92 cells): at
+## 0.10, 27 cells sat past 0.60 (top 1.23, a 0.35 services rule); at 0.04 none does
+## (top 0.49, margin for shares that grow), 78 sit inside the band, and the 14 below
+## 0.05 are agriculture and the smallest industry rules, the floor table (g) predicts.
+const REGULATION_GROWTH_BETA := 0.04
 
 
 # --- V1.4c: what a firm is worth, and what owning it pays -----------------------
@@ -476,3 +518,108 @@ const BODY_COVERAGE_MAX := 0.97
 ## of Germany's, Manchester 44.0% of Britain's) REPRODUCED, not fought.
 const BODY_PAYROLL_CONCENTRATION_MIN := 0.25
 const BODY_PAYROLL_CONCENTRATION_MAX := 0.50
+
+
+# --- V5.3 a: the ownership and structure verbs as processes -----------------------
+## docs/design/v5.3-ab.md 3.2, the spec's FIRST proposals (src/sim/processes.gd). The
+## bands that hold them are A3 (no verb lands the month it is pressed; every
+## realised duration inside the range its strip showed) and A4 (every realised
+## price inside its range), measured by tests/test_processes.gd and
+## tools/companies_probe.gd --processes; the numbers themselves are tunable there.
+## A minority stake: two months of negotiation, a premium seeded in this range.
+const PROCESS_STAKE_MONTHS := 2
+const PROCESS_STAKE_PREMIUM := Vector2(0.05, 0.15)
+## A nationalisation after its bill: two months of the offer (the price is paid at
+## the transfer that ends it), then a twelve-month transition before control.
+const PROCESS_OFFER_MONTHS := 2
+const PROCESS_TRANSITION_MONTHS := 12
+## Spec 3.2: "during the transition the firm's output is 4 % below its path
+## (management turnover), then recovers". The share of a year of the firm's output
+## the transition loses is DATA, by the firm's sector (data/industry/transition.json,
+## stand-ins), scaled down by the share the state already held; src/sim/process_drag.gd
+## books it as a growth drag sized so the total loss is the strip's figure.
+## The drag's bound, points of growth a year: docs/economy-model.md's divergence
+## argument is per quantity, and a new addend owes one (FIRM_IMPULSE_MAX_PCT's
+## reason). Slack at the roster's sizes: the largest French major in transition
+## drags well under a tenth of a point.
+const PROCESS_DRAG_MAX_PCT := 0.5
+const PROCESS_NATIONALISE_PREMIUM := Vector2(0.15, 0.30)
+## A break-up: an investigation of 9 to 12 months (seeded), a ruling that charges
+## the legal costs, then a remedy of 6 months. The authority's odds rise with the
+## firm's weight among its sector's live majors (Companies.major_share), from
+## PROCESS_ODDS.x at PROCESS_ODDS_SHARE.x to PROCESS_ODDS.y at PROCESS_ODDS_SHARE.y,
+## shown as a range PROCESS_ODDS_FOG either side of the truth. The spec said "about
+## 50 % at a 10 % share, 85 % at 30 %" of the SECTOR; at the real shares no major
+## reached 10 % (V5.3 majors), so the points moved onto the majors' weight: 50 % at
+## 30 % (the gate, breakup.json), 85 % at 70 % (about the most dominant major on the
+## four played rosters). STAND-INS for the author.
+const PROCESS_INVESTIGATION_MONTHS := Vector2i(9, 12)
+const PROCESS_REMEDY_MONTHS := 6
+const PROCESS_LEGAL_COST_EUR_BN := 0.05
+const PROCESS_ODDS_SHARE := Vector2(0.30, 0.70)
+const PROCESS_ODDS := Vector2(0.50, 0.85)
+const PROCESS_ODDS_FOG := 0.10
+## The remedy's split: the share the sector's other majors absorb (Companies.execute's
+## break_up arm). The rest goes to the unnamed residual, which employs nobody, so the
+## firm's jobs beyond it are lost -- the spec's "70 % move to the rivals, 30 % lost",
+## by share (headcount follows each rival's live share, so the jobs figure is measured).
+const BREAK_UP_ABSORBED := 0.70
+## A privatisation after its bill: six months of sale; the windfall's discount runs
+## from PROCESS_PRIVATISE_DISCOUNT.x at or above potential output to .y at a gap of
+## PROCESS_DISCOUNT_GAP_PCT points below it (the cycle's own phase).
+const PROCESS_SALE_MONTHS := 6
+const PROCESS_PRIVATISE_DISCOUNT := Vector2(0.0, 0.15)
+const PROCESS_DISCOUNT_GAP_PCT := 3.0
+## The bloc move's share that lands at the public start (the offer, the bill); the
+## rest lands at the transfer or the sale. A break-up's lands whole at its ruling.
+const PROCESS_BLOC_AT_START := 0.5
+## Stopping: a nationalisation stopped in its offer pays this share of its premium;
+## a stop on a public stage costs a U-turn, each bloc the verb pleased losing this
+## share of its offset. A STAND-IN rule: the spec names the U-turn prices as
+## Content's (section 10), and this constant is the placeholder until they are authored.
+const PROCESS_BREAK_FEE := 0.10
+const PROCESS_UTURN_SHARE := 0.25
+## The asks (src/sim/process_asks.gd, the author's "each stage asks you something"):
+## a held sale waits this many months for a new bid; a contested break-up settled
+## costs the firm a fine of this share of its value, paid to the treasury, and moves
+## this share of the break-up's bloc offsets, the firm left intact.
+const PROCESS_HOLD_MONTHS := 3
+const PROCESS_SETTLEMENT_FINE := 0.05
+const PROCESS_SETTLEMENT_BLOC := 0.5
+## A firm that settled may be referred again for the same verb only this many months
+## after the settlement (the parent's call on #248: a cooldown, so the fine cannot
+## come back every year, and not a bar for ever). Processes.refusal reads it.
+const PROCESS_SETTLED_COOLDOWN_MONTHS := 36
+
+## V5.3 b, Negotiate on a price ask (src/sim/negotiation.gd; the author's idea, the
+## parent's mechanic). ALL STAND-INS, no published source sizes a counter's odds.
+## The three counters the strip offers, as a share of the price: less to pay or more
+## to receive.
+const NEGOTIATE_COUNTERS := [0.05, 0.10, 0.15]
+## The other side's odds of accepting: x at a counter of nothing, falling by y per
+## unit of counter -- 0.75, 0.55 and 0.35 for the three counters at an even leverage,
+## so the smallest is likelier than not and the largest a gamble.
+const NEGOTIATE_ODDS := Vector2(0.95, 4.0)
+## How far the other side's strength moves those odds, at its full strength (1) or
+## weakness (-1): a fifth either way, so a strong side halves the middle counter's
+## chance without making any counter hopeless.
+const NEGOTIATE_LEVERAGE := 0.20
+## No counter is ever certain or hopeless.
+const NEGOTIATE_ODDS_BOUNDS := Vector2(0.05, 0.95)
+## The strip's range is this either side of a window holding the truth (the break-up
+## odds' PROCESS_ODDS_FOG, the same fog).
+const NEGOTIATE_FOG := 0.10
+## Of the refusals, the share where the other side walks away; the rest come back the
+## next month at the old price. Even, so a refusal is a coin the strip shows.
+const NEGOTIATE_WALK := 0.5
+## After the other side walks away, its side's verbs on the firm wait this many months:
+## the purchases after a seller walks, the sale after the buyers do (the parent's call 1
+## on Negotiate: a cooldown, as a settlement's, two years; per side by its #280 ruling).
+const NEGOTIATE_WALK_COOLDOWN_MONTHS := 24
+
+## V5.3 a, screen 5 (the goods): which economic sector a good's category belongs to,
+## the split the Sectors tabs draw -- farm goods are Agriculture, services goods are
+## Services, and every other category (raw, energy, intermediate, capital, consumer) is
+## Industry. A major's product line must sit in its own sector by this table, or the
+## firm would fall under no chip in its own tab. A category absent here is Industry.
+const GOOD_CATEGORY_SECTOR := {"agri": "agriculture", "services": "services"}

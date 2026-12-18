@@ -254,19 +254,49 @@ static func available(state, ns, all_actions: Array) -> Array:
 static func _preconditions_met(state, ns, action) -> bool:
 	var sector := String(action.effects.get("investment", {}).get("sector", ""))
 	for cond in action.preconditions:
-		var actual: float = _read_field(state, ns, cond["field"], sector)
-		var value: float = cond["value"]
-		var ok: bool
-		match cond["op"]:
-			"<": ok = actual < value
-			"<=": ok = actual <= value
-			">": ok = actual > value
-			">=": ok = actual >= value
-			"==": ok = is_equal_approx(actual, value)
-			_: ok = false
-		if not ok:
+		if not _holds(state, ns, cond, sector):
 			return false
 	return true
+
+
+static func _holds(state, ns, cond: Dictionary, sector: String) -> bool:
+	var actual: float = _read_field(state, ns, cond["field"], sector)
+	var value: float = cond["value"]
+	match cond["op"]:
+		"<": return actual < value
+		"<=": return actual <= value
+		">": return actual > value
+		">=": return actual >= value
+		"==": return is_equal_approx(actual, value)
+	return false
+
+
+## Why execute() would refuse `action` now, "" when it would apply it (the parent's card of
+## 2026-11-16: a disabled verb shows the sim's own reason, as Companies.refusal_reason
+## does). execute()'s two gates in its order: the sector's programme register, then each
+## precondition, the first that fails named by its field. English, the UI's msgid.
+## `_loader` keeps the signature of the other refusal reads.
+static func refusal_reason(state, ns, _loader, action) -> String:
+	var sector := String(action.effects.get("investment", {}).get("sector", ""))
+	if not ns.sector_investment.has(sector):
+		return "this nation runs no programme register for this sector"
+	for cond in action.preconditions:
+		if not _holds(state, ns, cond, sector):
+			return _reason(cond)
+	return ""
+
+
+static func _reason(cond: Dictionary) -> String:
+	match String(cond["field"]):
+		"investment_active":
+			return "a programme already runs in this sector" if is_zero_approx(float(cond["value"])) \
+				else "no programme runs in this sector"
+		"investment_count": return "too many programmes already run"
+		"deficit_pct_gdp": return "the deficit does not allow it"
+		"debt_to_gdp_pct": return "the debt does not allow it"
+		"unemployment_pct": return "unemployment does not allow it"
+		"overall_approval_pct": return "approval does not allow it"
+	return "the conditions for this programme are not met"
 
 
 ## `investment_active` is about the sector the action names; everything else is the
@@ -290,9 +320,9 @@ static func _read_field(state, ns, field: String, sector: String) -> float:
 ## and record the result for the panel to read. Companies.execute()'s shape.
 ##
 ## IT DOES NOT GO THROUGH Budget.commit(), AND THAT IS DELIBERATE RATHER THAN
-## CONVENIENT. docs/tax-model.md section 11 records a live bug: budget_panel.gd
-## refreshes from a `_pending` captured in setup(), so anything that commits a
-## budget outside that panel's own sliders leaves it stale and offering to undo the
+## CONVENIENT. docs/tax-model.md section 11 records a live bug: the Budget tab (retired at
+## V5.3 Finances slice 5) refreshed from a `_pending` captured in setup(), so anything that committed a
+## budget outside its own sliders left it stale and offering to undo the
 ## commit. The obvious alternative shape for this lever -- three more sliders on the
 ## budget panel -- walks straight into it. Writing an own register and letting the
 ## cost arrive as a computed line means this verb cannot meet that bug at all.
@@ -330,10 +360,7 @@ static func execute(state, ns, all_actions: Array, action) -> Dictionary:
 		# constant (campaign.gd, companies.gd, energy.gd); closing these two wants the
 		# bound moved to a home all five can see, which is a change with a blast radius
 		# rather than a line.
-		ns.bloc_offset[bloc_id] = (
-			float(ns.bloc_offset.get(bloc_id, 0.0))
-			+ float(action.effects["bloc_offset"][bloc_id])
-		)
+		ns.add_bloc_offset(bloc_id, float(action.effects["bloc_offset"][bloc_id]), "investment", -INF, INF)
 
 	var result := {
 		"action_id": action.id,

@@ -30,6 +30,19 @@ const Siting = preload("res://src/sim/siting.gd")
 const LK = preload("res://src/sim/legislature_constants.gd")
 
 
+## A new game's energy figures, from the measured content, before anything can move them:
+## each start beside its live reading, so the screens are right before the first tick (the
+## import figure read 0 until February). The other two tick_month() writes, the bill and the
+## growth impulse, start at a true 0: no plant, no move of the mix.
+static func init_nation(ns, n) -> void:
+	ns.start_energy_mix = n.energy_mix.duplicate(true)
+	ns.start_import_dependency_pct = n.energy_import_dependency_pct
+	ns.import_dependency_pct = n.energy_import_dependency_pct
+	ns.energy_kwh_per_capita = n.energy_kwh_per_capita
+	ns.start_co2e_per_capita_t = n.co2e_per_capita_t
+	ns.co2e_per_capita_t = n.co2e_per_capita_t
+
+
 ## The nation's electricity consumption in TWh a year: the measured per-capita
 ## figure against the LIVE population.
 ##
@@ -197,6 +210,21 @@ static func connection_multiplier(access: Dictionary, region_id: String) -> floa
 	if K.ACCESS_ELASTICITY == 0.0:
 		return 1.0
 	return pow(maxf(float(access.get(region_id, 1.0)), K.ACCESS_MIN), -K.ACCESS_ELASTICITY)
+
+
+## What a station of `source_id` would bill, in % of GDP a year while it builds, if
+## it were ordered in `region_id` today: the line bill_pct_gdp() charges for it.
+##
+## FOR A SHEET THAT QUOTES BEFORE THE CLICK, so the UI does no arithmetic of its
+## own and the quote cannot drift from the bill. `access` is the same Dictionary the
+## caller hands execute(). An unknown source quotes 0.0, which is bill_pct_gdp()'s
+## own reading of an entry whose source is gone.
+static func build_pct_gdp_at(loader, source_id: String, access: Dictionary,
+		region_id: String) -> float:
+	var source = loader.energy_sources.get(source_id)
+	if source == null:
+		return 0.0
+	return source.build_cost_pct_gdp * connection_multiplier(access, region_id)
 
 
 ## Points of bloc_offset a siting costs, before the action's own authored offset.
@@ -408,11 +436,8 @@ static func execute(state, ns, loader, all_actions: Array, action, site: Vector2
 		# the V2.8 review, so an offset already at the bound could be pushed past it --
 		# and _op_legal()'s own comment reasons about the exploit it fixed in terms of
 		# BLOC_OFFSET_MAX, i.e. it assumes a bound this line did not enforce.
-		ns.bloc_offset[bloc_id] = clampf(
-			float(ns.bloc_offset.get(bloc_id, 0.0))
-			+ float(action.effects["bloc_offset"][bloc_id]),
-			LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX
-		)
+		ns.add_bloc_offset(bloc_id, float(action.effects["bloc_offset"][bloc_id]), "energy",
+			LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX)
 
 	# THE LOCAL PRICE LANDS ON THE SAME REGISTER AS THE NATIONAL ONE and is charged
 	# to the blocs the action already names, scaled by the region's concentration.
@@ -420,10 +445,7 @@ static func execute(state, ns, loader, all_actions: Array, action, site: Vector2
 	# where the second price is about WHERE rather than WHAT.
 	if opposition != 0.0:
 		for bloc_id in action.effects.get("bloc_offset", {}).keys():
-			ns.bloc_offset[bloc_id] = clampf(
-				float(ns.bloc_offset.get(bloc_id, 0.0)) - opposition,
-				LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX
-			)
+			ns.add_bloc_offset(bloc_id, -opposition, "energy", LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX)
 
 	# ALL FOUR DERIVED READINGS, not just the bill. Recomputing some and leaving the
 	# rest to the next tick was the inconsistent case: import_dependency_pct is

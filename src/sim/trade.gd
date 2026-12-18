@@ -30,6 +30,7 @@ const DK = preload("res://src/sim/diplomacy_constants.gd")
 const RK = preload("res://src/core/relations.gd")
 const Org = preload("res://src/core/org.gd")
 const Coercion = preload("res://src/sim/coercion.gd")
+const Parallel = preload("res://src/core/parallel.gd")
 
 
 ## Every nation's directed weight vector, in one snapshot: {actor_id: {partner_id:
@@ -55,7 +56,7 @@ static func weight_table(state) -> Dictionary:
 ## has two, and the disparity is the ratio between them. See
 ## docs/diplomacy-model.md section 2.
 static func weights(state, actor_id: String) -> Dictionary:
-	return _normalise(_raw(state, actor_id, true, true))
+	return _normalise(_raw_turn(state, actor_id, true, true))
 
 
 ## The same vector as if no coercive measure existed, agreements still in force.
@@ -69,7 +70,7 @@ static func weights(state, actor_id: String) -> Dictionary:
 ## collecting less AND hurting less while costing more trend. Measured, then fixed
 ## here rather than tuned around.
 static func weights_before_measures(state, actor_id: String) -> Dictionary:
-	return _normalise(_raw(state, actor_id, true, false))
+	return _normalise(_raw_turn(state, actor_id, true, false))
 
 
 ## The openness index: this nation's raw trade mass against what the same mass
@@ -153,18 +154,106 @@ static func has_agreement(state, a: String, b: String) -> bool:
 ## potential_shift channel infrastructure and education write. Revenue now, trend
 ## later: the protectionist trade-off, obtained from machinery already measured
 ## rather than from a new channel. See docs/coercion-model.md.
+## V5.0c. The raw vectors of ONE diplomatic turn -- an acting nation scoring its
+## targets and then executing its choice -- memoised: retaliation_fraction()
+## builds every target's before-measures vector, and the third-party pass in
+## execute() builds the same nations' vectors again before anything has moved.
+## Opened by Diplomacy for one actor and closed before execute() writes its
+## first relation (turn_close()), so a hit is always the vector the same state
+## would recompute; any other state, or any read outside that window, computes.
+## Keyed by the flags AS THEY BITE: with an empty register, "with measures" and
+## "before measures" are the same floats (the skipped lookups below), so the two
+## flavours share an entry exactly when they are equal.
+static var _turn_state = null
+static var _turn: Dictionary = {}
+
+
+static func turn_open(state) -> void:
+	_turn_state = state
+	_turn = {}
+
+
+static func turn_close() -> void:
+	_turn_state = null
+	_turn = {}
+
+
+static func _raw_turn(state, actor_id: String, with_agreements: bool, with_measures: bool) -> Dictionary:
+	# is_same(), not an untyped `!=`: a utility call has no first-run cache to
+	# race on (parallel.gd rule 5). `state` is never null here, the one input
+	# where is_same(null, null) would part from the old null guard.
+	if not is_same(state, _turn_state):
+		return _raw(state, actor_id, with_agreements, with_measures)
+	var bites_a: bool = with_agreements and not state.agreements.is_empty()
+	var bites_m: bool = with_measures and not state.measures.is_empty()
+	var flavour: int = int(bites_a) * 2 + int(bites_m)
+	var by_actor: Dictionary = _turn.get(actor_id, {})
+	var hit = by_actor.get(flavour)
+	if hit == null:
+		hit = _raw(state, actor_id, with_agreements, with_measures)
+		# V5.0c2: read-only during a Parallel fan-out, as Org's memo is.
+		if not Parallel.active:
+			if by_actor.is_empty():
+				_turn[actor_id] = by_actor
+			by_actor[flavour] = hit
+	return hit
+
+
+## V5.0c2. Every partner's gravity mass, pow(gdp, GRAVITY_EXPONENT), taken on the
+## calling thread before a Parallel fan-out and read by _raw() while open. pow()
+## is not bit-stable across threads here -- measured: pow() and exp() on a worker
+## differ from the main thread's in the last bit, where +, -, *, / and sqrt(),
+## being correctly rounded, never do -- and the mass is the one pow() on the
+## workers' path. A function of the partner alone, so one per nation covers every
+## vector the fan-out builds, and the value read is the value _raw() would compute.
+static var _mass_state = null
+static var _mass: Dictionary = {}
+
+
+static func masses_open(state) -> void:
+	# Inside a fan-out the outer one's table is already open (and a worker must
+	# not write it): a nested open or close is a no-op.
+	if Parallel.active:
+		return
+	var masses := {}
+	for id in state.nations.keys():
+		masses[id] = pow(maxf(0.0, state.nations[id].gdp_eur_bn), K.GRAVITY_EXPONENT)
+	_mass = masses
+	_mass_state = state
+
+
+static func masses_close() -> void:
+	if Parallel.active:
+		return
+	_mass_state = null
+	_mass = {}
+
+
 static func _raw(state, actor_id: String, with_agreements: bool, with_measures: bool) -> Dictionary:
 	var a = state.nations.get(actor_id)
 	if a == null:
 		return {}
+	# G2's crash site: an untyped `state == _mass_state` here first ran on every
+	# worker at once. is_same() carries no first-run cache (parallel.gd rule 5).
+	var masses: Dictionary = _mass if is_same(state, _mass_state) else {}
+	if masses.is_empty() and Parallel.active:
+		push_error("trade: a fan-out built a vector without masses_open() -- its pow() ran on a worker")
 
 	var out := {}
+	# V5.0c, the month's hottest loop (Diplomacy builds ~400 of these vectors a
+	# month): the pair key is built once rather than twice, and the agreement and
+	# measure registers are not probed while they are empty -- a pair with no
+	# entry multiplies by exactly 1.0 there, so skipping the lookup is the same
+	# float, not an approximation (the 51-regime table is cmp-identical).
+	var any_agreement: bool = with_agreements and not state.agreements.is_empty()
+	var any_measure: bool = with_measures and not state.measures.is_empty()
 	for partner_id in state.nations.keys():
 		if partner_id == actor_id:
 			continue
 		var b = state.nations[partner_id]
 
-		var value: float = pow(maxf(0.0, b.gdp_eur_bn), K.GRAVITY_EXPONENT)
+		var value: float = float(masses[partner_id]) if not masses.is_empty() \
+			else pow(maxf(0.0, b.gdp_eur_bn), K.GRAVITY_EXPONENT)
 		# V3.2: co-membership's trade price is content -- the sum over the orgs
 		# both nations belong to, read from live membership. eu carries 0.50, the
 		# value EU_TRADE_BONUS held; every other org ships 0.0, and multiplying by
@@ -176,15 +265,15 @@ static func _raw(state, actor_id: String, with_agreements: bool, with_measures: 
 		# Floored at zero rather than clamped to a minimum: a pair at relations 0
 		# should be able to read as no trade at all, and INTENSITY_SPAN is set so
 		# the floor is not reached at any relations value in the readable range.
-		var relations: float = float(state.relations.get(RK.key(actor_id, partner_id), DK.REST_BASE))
+		var pair_key := RK.key(actor_id, partner_id)
+		var relations: float = float(state.relations.get(pair_key, DK.REST_BASE))
 		value *= maxf(0.0, 1.0 + K.INTENSITY_SPAN * (relations - DK.REST_BASE) / 100.0)
 
-		if with_agreements:
-			var pair_key := RK.key(actor_id, partner_id)
+		if any_agreement:
 			if state.agreements.has(pair_key):
 				value *= float(state.agreements[pair_key].get("weight_multiplier", 1.0))
 
-		if with_measures:
+		if any_measure:
 			# Measures in EITHER direction on the pair, because goods stop moving
 			# both ways whichever side imposed. The register is directed so that a
 			# tariff and its retaliation stay distinguishable; the trade effect is
@@ -210,7 +299,8 @@ static func _sum(raw: Dictionary) -> float:
 static func _normalise(raw: Dictionary) -> Dictionary:
 	var total := _sum(raw)
 	if total <= 0.0:
-		return raw
+		# A copy, not the vector itself: the raw vector may be the turn memo's.
+		return raw.duplicate()
 	var out := {}
 	for id in raw.keys():
 		out[id] = float(raw[id]) / total

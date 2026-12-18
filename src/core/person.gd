@@ -29,7 +29,7 @@ extends RefCounted
 ## Validation splits in two by necessity, not taste: people load BEFORE
 ## parties and programme, so this file checks shape and closed vocabularies
 ## (kind, traits, stance-for-family, threshold coherence) and
-## data_loader._validate_people() resolves the cross-register halves (party
+## PeopleLoader.validate_people() resolves the cross-register halves (party
 ## ids, programme entries, portfolios) once the whole loader is in hand.
 ## `kind` absent reads "politician" -- the truth about every one of the 213
 ## entries that existed before V4.3 -- and an explicit unknown kind is an
@@ -55,6 +55,32 @@ var wants: Array[Dictionary] = []
 ## content, it is an art-logistics marker, which is also why it defaults to
 ## false: every person of the pre-V4.3 register is met cast.
 var bench: bool = false
+## V5.2a, three more facts about who a person IS, none of which moves -- so the
+## character layer's content/state line holds (people-model 14.9). How well
+## they read others and hide themselves, in [0, 1]: a lie's catch and a
+## flatterer's backfire both read it. 0.5 absent, a middling reader, which is
+## the honest default for a person Content has not yet characterised.
+var social_skill: float = 0.5
+## The person record they are married to, "" for none. A content field on the
+## leader, not a marriage system: nothing in src/sim/ makes or ends a marriage
+## (spec C2), and the affair reads it.
+var spouse_id: String = ""
+## Personal wealth at game start, EUR millions. The START only: what the
+## president gains or loses is NationState.person_wealth_delta_eur_m.
+var wealth_eur_m: float = 0.0
+## V5.2d. The voice archetype this person speaks in (data/voices/archetypes.json),
+## "" for their kind's default -- read through Voices.archetype_of(), never here.
+## Presentation only: no mechanism reads it.
+var voice: String = ""
+## V5.3-0. A one-line biography the UI shows (the chiefs of staff first), "" for
+## none. Presentation only, like `voice`: no mechanism reads it, it never moves,
+## and it is content, so it is not saved.
+var bio: String = ""
+## V5.3 a + b (docs/design/v5.3-ab.md section 6). What a relation adds to the regard
+## the distance between two parties already gives, against the nation's authored start
+## leader. A number and nothing more: nothing in a row says why (a value is not a flag,
+## Content authors them for invented people too). Content, read once at the seed.
+var start_regard_offset: float = 0.0
 
 
 static func from_dict(d: Dictionary, index: int, filename: String, errors: Array[String]):
@@ -127,6 +153,52 @@ static func from_dict(d: Dictionary, index: int, filename: String, errors: Array
 		else:
 			errors.append("%s: %s field 'bench' must be a boolean" % [filename, path])
 
+	# V5.2a. Shape only; spouse_id resolves in PeopleLoader.validate_people(),
+	# where every nation's register is in hand (a spouse may be authored after).
+	if d.has("social_skill"):
+		var skill = d["social_skill"]
+		if typeof(skill) in [TYPE_FLOAT, TYPE_INT] and float(skill) >= 0.0 and float(skill) <= 1.0:
+			p.social_skill = float(skill)
+		else:
+			errors.append("%s: %s field 'social_skill' must be a number in [0, 1]" % [filename, path])
+
+	if d.has("spouse_id"):
+		if typeof(d["spouse_id"]) == TYPE_STRING:
+			p.spouse_id = String(d["spouse_id"])
+		else:
+			errors.append("%s: %s field 'spouse_id' must be a string" % [filename, path])
+
+	if d.has("wealth_eur_m"):
+		var wealth = d["wealth_eur_m"]
+		if typeof(wealth) in [TYPE_FLOAT, TYPE_INT] and float(wealth) >= 0.0:
+			p.wealth_eur_m = float(wealth)
+		else:
+			errors.append("%s: %s field 'wealth_eur_m' must be a number >= 0" % [filename, path])
+
+	# V5.2d. Shape only (an id that is safe as a path part, the voice pipeline's
+	# rule); the archetype and its kind resolve in PeopleLoader.validate_voices().
+	if d.has("voice"):
+		var voice = d["voice"]
+		if typeof(voice) == TYPE_STRING and RegEx.create_from_string("^[A-Za-z0-9_-]+$").search(String(voice)) != null:
+			p.voice = String(voice)
+		else:
+			errors.append("%s: %s field 'voice' must be an archetype id (letters, digits, _ and -)" % [filename, path])
+
+	if d.has("bio"):
+		if typeof(d["bio"]) == TYPE_STRING:
+			p.bio = String(d["bio"])
+		else:
+			errors.append("%s: %s field 'bio' must be a string" % [filename, path])
+
+	if d.has("start_regard_offset"):
+		var offset = d["start_regard_offset"]
+		if typeof(offset) in [TYPE_FLOAT, TYPE_INT] and absf(float(offset)) <= CharacterK.REGARD_OFFSET_MAX \
+				and absf(float(offset) - snappedf(float(offset), 0.01)) < 0.000001:
+			p.start_regard_offset = float(offset)
+		else:
+			errors.append("%s: %s field 'start_regard_offset' must be a number in [-%.2f, %.2f] with two decimals" % [
+				filename, path, CharacterK.REGARD_OFFSET_MAX, CharacterK.REGARD_OFFSET_MAX])
+
 	if d.has("wants"):
 		if typeof(d["wants"]) != TYPE_ARRAY:
 			errors.append("%s: %s field 'wants' must be an array" % [filename, path])
@@ -156,14 +228,14 @@ static func _validate_want(w, wpath: String, filename: String, errors: Array[Str
 	var family := object.split(":")[0] if object.contains(":") else ""
 
 	if not CharacterK.WANT_STANCES.has(family):
-		errors.append("%s: %s object '%s' has no known want family (programme:/office:/meter:)" % [
+		errors.append("%s: %s object '%s' has no known want family (programme:/office:/meter:/region:)" % [
 			filename, wpath, object])
 		return
 	if not (CharacterK.WANT_STANCES[family] as Array).has(stance):
 		errors.append("%s: %s stance '%s' is not legal for a %s want (%s)" % [
 			filename, wpath, stance, family, str(CharacterK.WANT_STANCES[family])])
 		return
-	# The meter's own key, HERE rather than in data_loader._validate_want: it is
+	# The meter's own key, HERE rather than in PeopleLoader.resolve_want(): it is
 	# a closed vocabulary like kind and traits, and the loader's half only
 	# resolves cross-register references. A want for "meter:corruption" would
 	# otherwise load clean and sit inert forever -- the exact class the closed

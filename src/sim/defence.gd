@@ -27,6 +27,7 @@ extends RefCounted
 const K = preload("res://src/sim/defence_constants.gd")
 const RK = preload("res://src/core/relations.gd")
 const Coercion = preload("res://src/sim/coercion.gd")
+const Sectors = preload("res://src/sim/sectors.gd")
 
 
 ## A nation's starting capability is its EQUILIBRIUM, not zero. A France that has
@@ -66,9 +67,13 @@ static func tick_month(state) -> void:
 ## -- an authored per-nation military strength is a second number somebody has to
 ## keep in step with the first, and it disagrees with it the moment a player moves
 ## the lever.
+##
+## V5.3 a: weighted by the defence line's sector factor (src/sim/sectors.gd) --
+## exactly 1.0 with nothing moved.
 static func capability_target(ns) -> float:
 	return clampf(
-		float(ns.spending_pct_gdp.get("defence", 0.0)), K.CAPABILITY_MIN, K.CAPABILITY_MAX
+		float(ns.spending_pct_gdp.get("defence", 0.0)) * Sectors.factor(ns, "defence"),
+		K.CAPABILITY_MIN, K.CAPABILITY_MAX
 	)
 
 
@@ -316,7 +321,7 @@ static func deployment_opinion_load(state, ns) -> float:
 ## Cached rather than called, and the reason is the preload graph rather than
 ## speed: budget.gd and opinion.gd reading Defence directly is an edge each, and
 ## opinion.gd's issue_satisfaction(ns) would stop being pure-on-ns -- which
-## elections.gd's attribution and overview_panel.gd both depend on.
+## elections.gd's attribution and presidency_rows.gd both depend on.
 ##
 ## Gated on has_budget, bloc.gd:114's shape. The REGISTERS are not gated: an
 ## AI-to-AI pact is world state like a measure, and the map and the nation panel

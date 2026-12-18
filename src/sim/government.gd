@@ -31,7 +31,7 @@ const NEUTRAL_POSITION := {"economic": 0.0, "social": 0.0}
 ## Seed formation state and form the starting government. Runs for all ten
 ## nations, same as Opinion/Elections/Legislature.init_nation -- a second
 ## playable nation is then a data change, not a change here.
-static func init_nation(ns, nation, party_list: Array) -> void:
+static func init_nation(ns, nation, party_list: Array, scenario_seats := false) -> void:
 	ns.formation_method = nation.formation_method
 	ns.censure_rule = nation.censure_rule
 	ns.amendment_rule = nation.amendment_rule
@@ -62,13 +62,32 @@ static func init_nation(ns, nation, party_list: Array) -> void:
 	ns.governments_fallen = 0
 	ns.last_censure = {}
 
-	form(ns, party_list)
+	# The game starts from the government the nation file names (leader.party):
+	# see form()'s `opening`. Not where a scenario authors the seats
+	# (`scenario_seats`): there the government is derived from those seats, the
+	# contract src/core/scenario.gd states, and the authored leader may have lost them.
+	form(ns, party_list, "" if scenario_seats else String(nation.leader_party_id))
 
 
 ## Assemble a government against the assembly the nation currently has, write it
 ## onto `ns`, and return the same description as a Dictionary for the UI to read.
-## Idempotent: calling it twice on unchanged state produces the same government.
-static func form(ns, party_list: Array) -> Dictionary:
+## Idempotent: calling it twice on unchanged state with the same `opening`
+## produces the same government (a bare form() after the opening re-forms by the
+## largest party, which is what an election or a fall does).
+##
+## `opening` is the party the nation file names as governing at game start, passed
+## by init_nation() alone. Where the formation anchors on a party (investiture,
+## chancellor election, coalition negotiation, largest party) it anchors there,
+## a majority or not, rather than on the largest party: the game starts from the
+## government that sits. QA's RECORD after the V5.3 block-0 gate found Poland's
+## opening government to be its largest party alone (157 of 460) -- the party four
+## of the other five cordon -- under its own leader, while the file names a
+## centre coalition's Prime Minister; Bosnia and Czechia had the same split.
+## Rejected: the first party in seat order whose coalition reaches a majority.
+## Italy's authored seats would hand its opening government to the opposition
+## (208 of 400). Every later formation (an election, a fall) keeps the largest-party
+## anchor; an opening party holding no seats falls back to it too.
+static func form(ns, party_list: Array, opening := "") -> Dictionary:
 	var by_id := {}
 	for party in party_list:
 		by_id[party.id] = party
@@ -80,7 +99,7 @@ static func form(ns, party_list: Array) -> Dictionary:
 		"presidential_appointment":
 			result = _form_presidential(ns, party_list, by_id)
 		"chancellor_election", "investiture", "coalition_negotiation", "largest_party":
-			result = _form_from_largest(ns, party_list, by_id)
+			result = _form_from_largest(ns, party_list, by_id, opening)
 		_:
 			push_error("government: unknown formation method '%s'" % ns.formation_method)
 			result = _empty_result()
@@ -154,13 +173,13 @@ static func position_of(seats_by_party: Dictionary, party_ids: Array, by_id: Dic
 
 ## Symmetric: a cordon is authored once, on the party that draws it, and read
 ## from both directions so authoring order cannot change the outcome.
-static func _refuses(a, b) -> bool:
+static func refuses(a, b) -> bool:
 	return a.excluded_partners.has(b.id) or b.excluded_partners.has(a.id)
 
 
 static func _compatible(candidate, member_ids: Array, by_id: Dictionary) -> bool:
 	for pid in member_ids:
-		if by_id.has(pid) and _refuses(candidate, by_id[pid]):
+		if by_id.has(pid) and refuses(candidate, by_id[pid]):
 			return false
 	return true
 
@@ -169,7 +188,7 @@ static func _seats(ns, party_id: String) -> int:
 	return int(ns.seats_by_party.get(party_id, 0))
 
 
-static func _distance(pos_a: Dictionary, pos_b: Dictionary) -> float:
+static func distance(pos_a: Dictionary, pos_b: Dictionary) -> float:
 	var d_econ: float = float(pos_a["economic"]) - float(pos_b["economic"])
 	var d_social: float = float(pos_a["social"]) - float(pos_b["social"])
 	return sqrt(d_econ * d_econ + d_social * d_social)
@@ -201,7 +220,7 @@ static func _grow(ns, anchor_id: String, party_list: Array, by_id: Dictionary, b
 			if not _compatible(party, chosen, by_id):
 				continue
 			var pos: Dictionary = K.SLOT_POSITION.get(party.ideology_slot, NEUTRAL_POSITION)
-			var dist := _distance(position, pos)
+			var dist := distance(position, pos)
 			# A partner too far from the line refuses regardless of arithmetic.
 			# Without this the search buys any seat that closes the gap.
 			if dist > GK.MAX_PARTNER_DISTANCE:
@@ -343,9 +362,10 @@ static func _form_presidential(ns, party_list: Array, by_id: Dictionary) -> Dict
 ## Germany, Spain, Italy, Belgium, the Netherlands, Austria, Luxembourg and the
 ## UK. The head of government comes out of the chamber, so formation anchors on
 ## the largest party whether the rule is an investiture vote, a chancellor
-## election, open coalition negotiation, or nothing at all.
-static func _form_from_largest(ns, party_list: Array, by_id: Dictionary) -> Dictionary:
-	var anchor := _largest_party_id(ns, party_list)
+## election, open coalition negotiation, or nothing at all -- except the game's
+## opening government, which anchors on the authored party (form()'s `opening`).
+static func _form_from_largest(ns, party_list: Array, by_id: Dictionary, opening := "") -> Dictionary:
+	var anchor := opening if _seats(ns, opening) > 0 else _largest_party_id(ns, party_list)
 	if anchor == "":
 		return _empty_result()
 	var chosen := _grow(ns, anchor, party_list, by_id, ns.censure_barred_party_ids)
@@ -382,7 +402,7 @@ static func _form_directorial(ns, party_list: Array) -> Dictionary:
 ## how much its vote is worth.
 static func cohesion(ns, party) -> float:
 	var pos: Dictionary = K.SLOT_POSITION.get(party.ideology_slot, NEUTRAL_POSITION)
-	var dist := _distance(ns.coalition_position, pos)
+	var dist := distance(ns.coalition_position, pos)
 	return exp(-pow(dist / GK.COALITION_SIGMA, 2.0))
 
 
@@ -550,7 +570,7 @@ static func fall(ns, party_list: Array, result: Dictionary) -> void:
 		if not ns.censure_barred_party_ids.has(pid):
 			ns.censure_barred_party_ids.append(pid)
 
-	penalise_blocs(ns, GK.FALLEN_BLOC_PENALTY)
+	penalise_blocs(ns, GK.FALLEN_BLOC_PENALTY, "government")
 
 	if ns.has_executive:
 		form(ns, party_list)
@@ -562,17 +582,15 @@ static func fall(ns, party_list: Array, result: Dictionary) -> void:
 ## accumulator opinion.gd already reads. Added to the *target*, not to approval
 ## directly, so INERTIA_RATE and every bound in docs/opinion-model.md still
 ## apply -- a political event cannot make approval jump in one month any more
-## than a law can.
-static func penalise_blocs(ns, amount: float) -> void:
+## than a law can. `source` names its offset_by_source row: the government's own
+## falls and forcings, or a person's act (characters.gd) that prices through here.
+static func penalise_blocs(ns, amount: float, source: String) -> void:
 	for bloc in OpinionK.BLOC_KEYS:
-		ns.bloc_offset[bloc] = clampf(
-			float(ns.bloc_offset.get(bloc, 0.0)) + amount,
-			LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX
-		)
+		ns.add_bloc_offset(bloc, amount, source, LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX)
 
 
 ## True when the government may force a bill through without a vote. Article 49.3
 ## belongs to the French constitution, so it is gated on the formation method
 ## rather than on the nation id -- docs/engine-decision.md Rule 1.
 static func can_force(ns) -> bool:
-	return ns.formation_method == "presidential_appointment" and ns.force_cooldown_months <= 0
+	return ns.formation_method == GK.FORCE_FORMATION and ns.force_cooldown_months <= 0

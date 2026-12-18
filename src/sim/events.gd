@@ -76,6 +76,12 @@ const Legislature = preload("res://src/sim/legislature.gd")
 const Cycle = preload("res://src/sim/cycle.gd")
 const EventHooks = preload("res://src/sim/event_hooks.gd")
 const EventChooser = preload("res://src/sim/event_chooser.gd")
+const EventDraw = preload("res://src/sim/event_draw.gd")
+const QuietMonth = preload("res://src/sim/quiet_month.gd")
+const Speakers = preload("res://src/sim/speakers.gd")
+const FrontPage = preload("res://src/sim/front_page.gd")
+const FrontPageK = preload("res://src/sim/front_page_constants.gd")
+const EventPoints = preload("res://src/sim/event_points.gd")
 
 
 ## Runs for every nation so the register shape is uniform and duplicate_state()
@@ -134,6 +140,25 @@ static func _on_desk(ns, event_id: String) -> bool:
 		if String(entry.get("event_id", "")) == event_id:
 			return true
 	return false
+
+
+## V5.2c. The chain door as a command: `event_id` delivered at `due_index` (an
+## absolute month), waiting on a full desk rather than skipping -- what the
+## exposure machine arms. This file stays ns.event_armed's one writer. False for an
+## id content does not define.
+static func arm(ns, loader, event_id: String, due_index: int) -> bool:
+	if event_by_id(loader, event_id) == null:
+		return false
+	ns.event_armed.append({"event_id": event_id, "due_index": due_index, "source_id": "exposure"})
+	return true
+
+
+## V5.2c. The first exposure event in content order that answers `route` and `kind`.
+static func exposure_event(loader, route: String, kind: String):
+	for ev in loader.events:
+		if ev.exposure_route == route and ev.exposure_kinds.has(kind):
+			return ev
+	return null
 
 
 static func event_by_id(loader, event_id: String):
@@ -236,6 +261,10 @@ static func _tick_nation(state, ns, loader, month_index: int, is_player: bool) -
 	# winner per pulsing category. Sorted category order so the iteration is
 	# reproducible from state alone -- dictionary order is not.
 	var fired_by_category := {}
+	# D14 (A'): the draw's month index once per nation, where hazard_passes()
+	# rebuilt it from year and month for every event (four calls an event, 102
+	# events, every nation, every month of the game and of the projection).
+	var hazard_index: int = _hazard_index(month_index)
 	for ev in loader.events:
 		if ev.on_action != "":
 			continue
@@ -252,9 +281,12 @@ static func _tick_nation(state, ns, loader, month_index: int, is_player: bool) -
 		# landed. AI nations have no desk, so the skip is the player's alone.
 		if is_player and _on_desk(ns, ev.id):
 			continue
-		if not hazard_passes(ns.id, ev.id, _year_of(month_index), _month_of(month_index), float(ev.likelihood)):
+		# V5.0c: the two register reads before the hash, not after -- all four
+		# tests are pure and must all pass, so their order picks the same events;
+		# a cooling or once-fired event no longer pays for a draw it cannot use.
+		if not _cooldown_ok(ns, ev, month_index) or _once_blocks(ns, ev):
 			continue
-		if not _cooldown_ok(ns, ev, month_index):
+		if not _hazard_passes_at(ns.id, ev.id, hazard_index, float(ev.likelihood)):
 			continue
 		if not _gates_pass(ns, ev, month_index):
 			continue
@@ -275,9 +307,36 @@ static func _tick_nation(state, ns, loader, month_index: int, is_player: bool) -
 			# later categories lose first, a fixed bias only a nearly-full desk
 			# exposes (recorded in docs/someday.md; E5's spread was swept with it).
 			break
-		var winner = _weighted_pick(ns, fired_by_category[category], month_index)
+		var winner = EventDraw.weighted_pick(ns, fired_by_category[category], month_index)
 		if winner != null:
 			_deliver(state, ns, loader, winner, month_index, is_player)
+
+
+## V5.3 B7, the quiet-month call's event branch -- WorldMonth's QuietEvent step,
+## after Audiences and before Elections (docs/design/v5.3-b7-density.md section 4;
+## the author's calls 2 and 3 and the parent's ruling on the shape, 2026-11-10). When
+## nothing arrived for the player this month -- quiet_month.gd's read of the stamps,
+## which includes a person Audiences just called -- one minor hazard event whose gates
+## pass is delivered through the hazard's own door, marked never_holds. Its pool is
+## the hazard pool's minor half without the draw: the category quiet, the desk, the
+## cooldown and the `once` mark as the hazard loop checks them, and never an
+## interrupt-flagged event: that flag pauses the clock (interrupt_pending) and a called
+## event never holds it (the author's call 3). No minor event carries it today: a
+## guard, not a fix. The pick is event_draw.gd's. A full desk takes nothing, as at
+## every door.
+static func quiet_call(state, loader) -> void:
+	var ns = state.player()
+	var month_index := _absolute_month(int(state.year), int(state.month))
+	if ns == null or not QuietMonth.quiet(state, ns, loader, month_index):
+		return
+	var pool: Array = []
+	for ev in loader.events:
+		if int(ev.severity) == K.QUIET_SEVERITY and ev.on_action == "" and not ev.interrupt and int(ns.event_category_quiet.get(ev.category, 0)) == 0 \
+				and not _on_desk(ns, ev.id) and _cooldown_ok(ns, ev, month_index) and _gates_pass(ns, ev, month_index):
+			pool.append(ev)
+	var picked = EventDraw.quiet_pick(ns, pool, month_index)
+	if picked != null:
+		_deliver(state, ns, loader, picked, month_index, true, true)
 
 
 ## The quiet counts down BEFORE the hazard loop reads it, in the same tick. A
@@ -317,13 +376,20 @@ static func _tick_countdowns(state, ns, loader, month_index: int) -> void:
 
 
 static func hazard_passes(nation_id: String, event_id: String, year: int, month: int, likelihood: float) -> bool:
+	return _hazard_passes_at(nation_id, event_id, _hazard_index(_absolute_month(year, month)), likelihood)
+
+
+## The draw's index: months since the epoch. _absolute_month(_year_of(m),
+## _month_of(m)) is m itself (December's 12 carries into the year), so a tick
+## holding the month index passes it straight through.
+static func _hazard_index(month_index: int) -> int:
+	return month_index - _absolute_month(K.EVENT_EPOCH_YEAR, K.EVENT_EPOCH_MONTH)
+
+
+static func _hazard_passes_at(nation_id: String, event_id: String, index: int, likelihood: float) -> bool:
 	if likelihood <= 0.0:
 		return false
-	var index: int = (
-		_absolute_month(year, month)
-		- _absolute_month(K.EVENT_EPOCH_YEAR, K.EVENT_EPOCH_MONTH)
-	)
-	return Cycle.unit("%s|%s" % [nation_id, event_id], index) < likelihood
+	return Cycle.unit_pair(nation_id, event_id, index) < likelihood
 
 
 static func _absolute_month(year: int, month: int) -> int:
@@ -336,34 +402,6 @@ static func _year_of(month_index: int) -> int:
 
 static func _month_of(month_index: int) -> int:
 	return month_index % 12
-
-
-## The weighted winner inside one pulsing category. One hash per (nation,
-## category, sorted eligible roster, month) walked against the cumulative authored
-## weights -- a pure function like the hazard, so a reload mid-month picks the
-## same winner. The key carries the SORTED roster of eligible ids, not the
-## category alone (the category is in the key too): what the roster adds is a
-## RE-KEY whenever the eligible set changes as gates open and close, so a
-## category's winners do not ride one stream through a changing book -- with no
-## stored draw anywhere, which is the pin test_save_load.gd holds.
-static func _weighted_pick(ns, fired: Array, month_index: int):
-	var total := 0.0
-	var roster: Array[String] = []
-	for ev in fired:
-		total += float(ev.weight)
-		roster.append(String(ev.id))
-	if total <= 0.0:
-		return fired[0]
-	roster.sort()
-	var draw: float = Cycle.unit(
-		"%s|%s|draw|%s" % [ns.id, String(fired[0].category), "|".join(roster)],
-		month_index
-	) * total
-	for ev in fired:
-		draw -= float(ev.weight)
-		if draw < 0.0:
-			return ev
-	return fired[fired.size() - 1]
 
 
 ## A `once` event that already fired is closed to every door; one helper so the
@@ -406,7 +444,10 @@ static func _cooldown_ok(ns, ev, month_index: int) -> bool:
 ## which is delivery in the only sense left); false only when the desk is full.
 ## Every door reads the false: the armed chain WAITS a month (the entry survives,
 ## due again), the hook and the hazard skip finitely (next happening, next month).
-static func _deliver(state, ns, loader, ev, month_index: int, is_player: bool) -> bool:
+##
+## `called`: the quiet-month call's delivery (quiet_call below) -- the entry is marked
+## so the clock never holds for it.
+static func _deliver(state, ns, loader, ev, month_index: int, is_player: bool, called := false) -> bool:
 	# THE BOUND LIVES HERE, at the one function every delivery door passes: the
 	# chain, hook and hazard doors all deliver through here, so one gate is
 	# every door's -- gating any single caller loop let the other two push the
@@ -445,9 +486,13 @@ static func _deliver(state, ns, loader, ev, month_index: int, is_player: bool) -
 	if ev.once:
 		ns.event_fired[ev.id] = true
 	if is_player:
+		# V5.2d: the face is resolved HERE, once, and stored on the entry -- the
+		# registers it reads keep moving while the card waits (D6). The player's
+		# desk only: an AI nation has no card to show it on.
 		announce(
 			ns, ev, month_index,
-			region_names(ns, loader)
+			region_names(ns, loader),
+			Speakers.resolve(state, ns, loader, ev, month_index), called
 		)
 		return true
 	var choice := EventChooser.choose(ns, ev)
@@ -500,7 +545,14 @@ static func region_names(ns, loader) -> Dictionary:
 ## that drive this primitive month after month must leave no cooldown state behind
 ## -- which holds for sweeps that never resolve: a sweep that answers the entry
 ## runs _resolve and stamps the cooldown and the quiet like any other resolution.
-static func announce(ns, ev, month_index: int, region_by_id: Dictionary) -> void:
+##
+## V5.3 B7: `arrived` is the month the entry came, the quiet-month call's stamp
+## (quiet_month.gd reads it); an older save's entry has none and reads as no arrival,
+## which is true of every month but the one it was saved in, so no bump.
+## `never_holds` marks an entry the quiet-month call brought: it waits on the desk and
+## lapses to its default without the lapse guard holding the clock (the author's call
+## 3, 2026-11-10). Absent is false, every other entry's case.
+static func announce(ns, ev, month_index: int, region_by_id: Dictionary, speaker := "", called := false) -> void:
 	var entry := {
 		"event_id": ev.id,
 		"event_name": ev.event_name,
@@ -508,7 +560,14 @@ static func announce(ns, ev, month_index: int, region_by_id: Dictionary) -> void
 		"interrupt": bool(ev.interrupt),
 		"severity": int(ev.severity),
 		"category": ev.category,
+		"arrived": month_index,
 	}
+	if called:
+		entry["never_holds"] = true
+	# V5.2d: the person who brings it, resolved by the caller at delivery. Absent
+	# is the narrator -- what every entry before d carries, so no save bump.
+	if speaker != "":
+		entry["speaker"] = speaker
 	# V3.5: the place is drawn at announcement and stored BOTH WAYS -- the id, and
 	# the name beside it, because the calendar draws its diary row off this register
 	# and preloads nothing (the reason `event_name` above is copied in rather than
@@ -610,7 +669,9 @@ static func _resolve(state, ns, loader, ev, choice: Dictionary, defaulted: bool,
 		applied = choice.get("effects", {}).duplicate()
 		for fiscal_key in ["tax_rates_pct", "spending_pct_gdp", "company", "other_revenue_pct_gdp"]:
 			applied.erase(fiscal_key)
-	Legislature.apply_effects(state, ns, applied, loader)
+	# Through EventPoints, the one helper the card's figures come from: what each group's Events
+	# line moved is the record's "booked" below, the same number the card showed.
+	var booked: Dictionary = EventPoints.apply(state, ns, applied, loader)
 
 	# The same one-month floor as _deliver's, applied at the other end of the
 	# occasion: a desk entry that DEFAULTS this tick (_tick_countdowns runs first)
@@ -654,6 +715,7 @@ static func _resolve(state, ns, loader, ev, choice: Dictionary, defaulted: bool,
 		"year": int(state.year),
 		"month": int(state.month),
 		"category": ev.category,
+		"booked": booked,  # {bloc: points} on the Events line; absent on a row saved before it: no figure
 	}
 	# Only for a sited event, and only when the name resolved: an absent key is what
 	# every record before V3.5 carried, and a missing figure is an em dash, never "".
@@ -668,4 +730,9 @@ static func _resolve(state, ns, loader, ev, choice: Dictionary, defaulted: bool,
 	ns.event_history.push_front(record)
 	while ns.event_history.size() > K.EVENTS_KEPT:
 		ns.event_history.remove_at(ns.event_history.size() - 1)
+	# V5.2d: a major or critical event earns a front page when it RESOLVES -- the
+	# press reports what the president did, or that they let the deadline pass.
+	# The played nation only (FrontPage.note ignores the rest).
+	if int(ev.severity) >= FrontPageK.EARNS_SEVERITY:
+		FrontPage.note(state, ns, "event", ev.id, String(choice.get("id", "")), int(ev.severity))
 	return record
