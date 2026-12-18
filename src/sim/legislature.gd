@@ -13,10 +13,11 @@ extends RefCounted
 ## docs/legislature-model.md.
 
 const LK = preload("res://src/sim/legislature_constants.gd")
-const OrgsK = preload("res://src/sim/orgs_constants.gd")
-# V4.2. The yield ceiling lives here (a constants leaf -- no cycle: statute.gd
-# preloads this file, and this file preloads only its constants and leaves).
-const StatuteK = preload("res://src/sim/statute_constants.gd")
+const DivisionTerms = preload("res://src/sim/division_terms.gd")
+const LawMagnitude = preload("res://src/core/law_magnitude.gd")
+const LawConditions = preload("res://src/sim/law_conditions.gd")
+## The proposable-law scan (available()): a leaf, so no cycle.
+const LawGate = preload("res://src/sim/law_gate.gd")
 const K = preload("res://src/sim/election_constants.gd")
 ## V4.2. The composed-law factory: the legality scan reads ns.custom_laws
 ## through Law.composed_register() because statute.gd preloads THIS file (the
@@ -26,8 +27,6 @@ const Budget = preload("res://src/sim/budget.gd")
 const Government = preload("res://src/sim/government.gd")
 const GK = preload("res://src/sim/government_constants.gd")
 const Discipline = preload("res://src/sim/discipline.gd")
-const DK = preload("res://src/sim/discipline_constants.gd")
-const Cabinet = preload("res://src/sim/cabinet.gd")
 ## V1.4b, for REGULATION_BURDEN_MAX alone. Not companies.gd: this file writes the
 ## burden and never reads what it costs, so the dependency stops at the clamp.
 const CK = preload("res://src/sim/companies_constants.gd")
@@ -40,7 +39,6 @@ const MediaK = preload("res://src/sim/media_constants.gd")
 ## nothing from here. tests/test_referendum.gd reads that file and fails if the
 ## dependency ever runs the other way -- src/sim/calendar.gd's leaf property.
 const Referendum = preload("res://src/sim/referendum.gd")
-const ReferendumK = preload("res://src/sim/referendum_constants.gd")
 
 ## V1.1e, both one direction only and both LEAVES -- neither knows a law exists.
 ## chambers.gd owns the second chamber's composition and this file resolves its
@@ -52,6 +50,13 @@ const Chambers = preload("res://src/sim/chambers.gd")
 const ChambersK = preload("res://src/sim/chambers_constants.gd")
 const Judiciary = preload("res://src/sim/judiciary.gd")
 const JudiciaryK = preload("res://src/sim/judiciary_constants.gd")
+## V5.2 b+ R14: every bill, one lookup (the authored list, the composed register,
+## the ownership bills built from content).
+const Bills = preload("res://src/sim/bills.gd")
+## V5.2 b+ R2: the tabled bill's vote day. Calendar preloads nothing, so no cycle.
+const Calendar = preload("res://src/sim/calendar.gd")
+const FrontPage = preload("res://src/sim/front_page.gd")
+const ForcePrice = preload("res://src/sim/force_price.gd")
 
 
 ## Reset every nation's legislature state. Runs for all ten, same as
@@ -62,6 +67,7 @@ static func init_nation(ns) -> void:
 	ns.law_potential_target_pct = 0.0
 	ns.law_other_revenue_pct_gdp = 0.0
 	ns.bloc_offset = {}
+	ns.offset_by_source = {}  # its sources, reset with it
 	# V1.4b. Reset here rather than in Companies.init_nation() for the reason the
 	# three law_* accumulators above are: whatever WRITES a field resets it, and a
 	# regulation is a law. companies.gd only reads this one, exactly as economy.gd
@@ -71,13 +77,9 @@ static func init_nation(ns) -> void:
 	ns.law_cooldown_months = {}
 	ns.law_ledger = {}
 	# V4.2 T2. The composition registers, the same rule: whatever WRITES a
-	# field resets it, and both are written in statute.gd. V4.2 T4 adds the
-	# params register beside them -- written in THIS file's apply() birth
-	# step, so it resets here with its fellow registers and not in
-	# statute.gd's own init (there is none; the tick is stateless).
+	# field resets it, and both are written in statute.gd.
 	ns.draft_bills = {}
 	ns.custom_laws = {}
-	ns.custom_taxes = {}
 	# V4.2 T5. The paid-poll register, the same rule: its only writer is
 	# statute.buy_poll(), so it resets beside the registers that writer's
 	# machine owns and not in any file that merely reads it.
@@ -88,6 +90,7 @@ static func init_nation(ns) -> void:
 	# in-flight guard and writes nothing to it).
 	ns.assembly_bills = {}
 	ns.last_law_result = {}
+	ns.tabled_bill = {}  # V5.2 b+ R2: written by propose(), the same rule
 	# V1.1e. Whatever WRITES a field resets it -- the three law_* accumulators and
 	# `regulation_burden` above give the reason. A held bill is written by propose()
 	# in this file and -- V4.2 T6's ultra review -- by statute.gd's assembly division
@@ -161,13 +164,26 @@ static func tick_month(state, loader) -> void:
 ## referendum's; what happens to the bill is charged HERE, because a law passing is
 ## this file's job and always has been.
 static func _settle_referendum(state, ns, loader, verdict: Dictionary) -> void:
-	var law = _law_by_id(loader, String(verdict.get("law_id", "")))
-	if law == null:
+	var law = Bills.by_id(loader, String(verdict.get("law_id", "")))
+	# The constitution can change while the country votes (V5.0d): a law it no
+	# longer allows lapses, the held-bill release's rule below.
+	if law == null or not LawGate.constitution_allows(ns, law):
 		return
 	if bool(verdict.get("passed", false)):
 		apply(state, ns, law, loader)
-	elif law.cooldown_months > 0:
-		ns.law_cooldown_months[law.id] = law.cooldown_months
+	elif law.cooldown_months > 0: ns.law_cooldown_months[law.id] = law.cooldown_months
+
+
+## Call off the referendum in flight -- the player's command. Referendum.withdraw()
+## charges a loss's price; the loss's COOLDOWN is this file's half, and it is set by
+## the same _settle_referendum() a vote the country refused runs. Until V5.0d the
+## panel called Referendum.withdraw() alone, so no cooldown was ever set and calling
+## it off beat losing it -- the free hedge referendum.gd's own header rules out.
+static func withdraw_referendum(state, ns, loader) -> Dictionary:
+	var verdict := Referendum.withdraw(ns)
+	if not verdict.is_empty():
+		_settle_referendum(state, ns, loader, verdict)
+	return verdict
 
 
 ## Count every held bill down, and pass the ones whose hold has run out.
@@ -201,8 +217,9 @@ static func _tick_held_bills(state, ns, loader) -> void:
 	for law_id in due:
 		# The origin is read BEFORE the erase -- it is the charge's gate below.
 		var origin: String = String(ns.held_bills[law_id].get("origin", "player"))
+		var grade := float(ns.held_bills[law_id].get("scale", 1.0))
 		ns.held_bills.erase(law_id)
-		var law = _law_by_id(loader, String(law_id))
+		var law = Bills.by_id(loader, String(law_id))
 		if law == null:
 			# A composed law is not in loader.laws -- the register it lives on
 			# is ns.custom_laws, rebuilt through the core factory (the same
@@ -216,6 +233,7 @@ static func _tick_held_bills(state, ns, loader) -> void:
 					break
 		if law == null:
 			continue
+		law = LawMagnitude.scaled(law, grade)
 		var released := {
 			"law_id": law.id, "passed": true, "released": true,
 			"majority": law.majority, "yes_seats": 0, "no_seats": 0,
@@ -252,6 +270,16 @@ static func _tick_held_bills(state, ns, loader) -> void:
 			released["target_already_gone"] = true
 			ns.last_law_result = released
 			continue
+		# THE LAPSED RELEASE (V5.0d): available()'s constitutional gate ran when the
+		# bill was proposed, and the system can change during the hold -- a GBR
+		# amendment authored for the monarchy, released after the Republic Act,
+		# wrote a dissolution rule the republic's template refuses. It lapses:
+		# nothing applies, nothing is charged, the moot release's shape.
+		if not LawGate.constitution_allows(ns, law):
+			released["passed"] = false
+			released["lapsed"] = true
+			ns.last_law_result = released
+			continue
 		# NEGATED: penalise_blocs() ADDS its argument, and UPPER_OVERRIDE_OFFSET is
 		# authored as a positive magnitude -- the same convention every sibling
 		# constant breaks by carrying its own sign (FALLEN -0.12, FORCE -0.08,
@@ -262,7 +290,7 @@ static func _tick_held_bills(state, ns, loader) -> void:
 		# constant carries has always been a cost. Gated on the origin since the
 		# ultra pass 2: an assembly bill's release charges nothing.
 		if origin != "assembly":
-			Government.penalise_blocs(ns, -ChambersK.UPPER_OVERRIDE_OFFSET)
+			Government.penalise_blocs(ns, -ChambersK.UPPER_OVERRIDE_OFFSET, "government")
 			released["override_offset"] = -ChambersK.UPPER_OVERRIDE_OFFSET
 		else:
 			# The ultra pass-3 finding: the release was silent everywhere but
@@ -321,8 +349,7 @@ static func _review_and_apply(state, ns, law, loader, result: Dictionary) -> voi
 	if Judiciary.strikes_down(ns, law):
 		result["passed"] = false
 		result["struck_down"] = true
-		if law.cooldown_months > 0:
-			ns.law_cooldown_months[law.id] = law.cooldown_months
+		if law.cooldown_months > 0: ns.law_cooldown_months[law.id] = law.cooldown_months
 		return
 	apply(state, ns, law, loader)
 
@@ -391,160 +418,25 @@ static func resolve_upper(ns, party_list: Array, law) -> Dictionary:
 	}
 
 
-static func _law_by_id(loader, law_id: String):
-	if loader == null or law_id == "":
-		return null
-	for law in loader.laws:
-		if law.id == law_id:
-			return law
-	return null
-
-
 ## Every law from `all_laws` currently proposable against `ns`: preconditions
 ## met, not already passed as a once-only law, not on cooldown, and -- for a
 ## constitutional amendment -- proposable under the nation's own system.
 static func available(ns, all_laws: Array) -> Array:
-	var out: Array = []
-	for law in all_laws:
-		if law.id == "":
-			continue
-		if law.once and ns.passed_law_ids.has(law.id):
-			continue
-		if ns.law_cooldown_months.has(law.id):
-			continue
-		# V4.2 ultra pass 2. A repeal whose target has no ledger entry is not
-		# proposable: repeal_target_legal() gates it at composition, so a target
-		# gone from the book means the repeal was ALREADY carried -- re-offering
-		# it would pass a carried no-op (quiet since the pass-4 finding made the
-		# empty-ledger subtraction a no-op, but a button that repeals nothing is
-		# still the half-removed act class). Kills both the after-cooldown no-op
-		# and the propose-path half of the two-repeals-of-one-target case -- the
-		# held window's half is the moot release's, in _tick_held_bills; the
-		# window self-heals the other way too, since a re-passed target re-opens
-		# its own repealer here.
-		if law.repeals != "" and not ns.law_ledger.has(law.repeals):
-			continue
-		# THE YIELD-CAP OFFER GATE, the ultra pass-17 finding: a birth act is
-		# repeatable by design (once:false, no passage cooldown), but the
-		# revenue model prices at most NEW_TAX_YIELD_CEILING / base of a born
-		# key -- the same cap the tax panel's slider has carried since the
-		# pass-14 round. A re-passage whose pending product would exceed the
-		# cap changes nothing the model can price, so the act is not offered:
-		# the _already_in_force shape ("a button that changes nothing is not
-		# offered"), which also stops the direct propose route, whose legality
-		# scan is this very list. The yield gate in Budget.apply_pending stays
-		# as the backstop for routes that bypass this filter.
-		var birth: Dictionary = law.new_tax
-		var birth_key := String(birth.get("key", ""))
-		if not birth.is_empty() and ns.custom_taxes.has(birth_key):
-			# The birth's per-passage DELTA rides the effects (statute.gd's
-			# compose merges it into tax_rates_pct); new_tax carries only the
-			# registration params.
-			var base: float = maxf(float(ns.custom_taxes[birth_key].get("base_share", 0.0)), 0.01)
-			var pending_rate: float = float(ns.tax_rates_pct.get(birth_key, 0.0)) 				+ float(law.effects.get("tax_rates_pct", {}).get(birth_key, 0.0))
-			if base * pending_rate > StatuteK.NEW_TAX_YIELD_CEILING:
-				continue
-		if law.constitutional and not law.systems.has(ns.system_id):
-			continue
-		if law.changes_system and not ns.permits_system_change:
-			continue
-		if _already_in_force(ns, law):
-			continue
-		# One referendum at a time, and while one is in flight nothing else may be
-		# put to the country. A second live question is not a bound that needed a
-		# constant -- it is what "the country votes on this" means.
-		if Referendum.is_pending(ns) and Referendum.pending_law_id(ns) == law.id:
-			continue
-		# V1.1e. A bill the second chamber is holding is IN FLIGHT and cannot be
-		# proposed again while it waits -- the same thing the line above says about a
-		# question already put to the country, and for the same reason: proposing it
-		# twice would let the player restart the clock they are waiting out.
-		if ns.held_bills.has(law.id):
-			continue
-		# V4.2 T6. A bill the assembly's own backbench has tabled is IN FLIGHT on
-		# exactly the held_bills grounds: the player proposing the same law inside
-		# the endorsement window would divide it twice and apply the effects twice,
-		# which is the double-application guard this scan exists to keep.
-		if _in_assembly_tray(ns, law.id):
-			continue
-		if _preconditions_met(ns, law):
-			out.append(law)
-	return out
+	# The scan's rules live in law_gate.gd (the Bills second pass): the catalogue prints
+	# the flag a shut law carries, so the gate and this list are one function.
+	return all_laws.filter(func(law) -> bool: return law.id != "" and LawGate.shut(ns, law) == "")
 
 
-## Whether the assembly's own backbench has this law tabled -- available()'s
-## in-flight guard reads it and nothing else does.
-static func _in_assembly_tray(ns, law_id: String) -> bool:
-	for entry in ns.assembly_bills.values():
-		if String(entry.get("law_id", "")) == law_id:
-			return true
-	return false
-
-
-## An electoral-reform Act that names the method the nation already uses changes
-## nothing, and a button that changes nothing is the bug V1.3e's screenshot pass
-## found on the diplomacy panel. Checked in code rather than by asking content to
-## remember it -- src/sim/campaign.gd's _op_legal() and src/sim/projects.gd's
-## available() give the argument -- and it is checked here rather than as a
-## precondition because PRECONDITION_FIELDS is numeric and an electoral system is a
-## string, which is a schema difference and not an oversight.
-static func _already_in_force(ns, law) -> bool:
-	var inst: Dictionary = law.effects.get("institutional", {})
-	if not inst.has("election_system"):
-		return false
-	if String(inst["election_system"]) != ns.election_system:
-		return false
-	# The method matches; the law is still live if it also moves the threshold.
-	if inst.has("election_threshold_pct"):
-		return is_equal_approx(float(inst["election_threshold_pct"]), ns.election_threshold_pct)
-	return true
-
-
-static func _preconditions_met(ns, law) -> bool:
-	return preconditions_met(ns, law.preconditions)
-
-
-## Public since V1.8: an event carries the same {field, op, value} triple against the
-## same whitelist, so it evaluates them through the same function rather than through a
-## copy. The list legislature_constants.gd and read_field() already spell out twice does
-## not need a third reader spelling it out a fourth time.
+## The precondition reader lives in law_conditions.gd since V5.0d (the size ratchet
+## paid for the session's fixes by moving it out whole); these two forwarders keep
+## Legislature.preconditions_met / read_field the one public surface every caller
+## already names.
 static func preconditions_met(ns, conditions: Array) -> bool:
-	for cond in conditions:
-		var actual: float = read_field(ns, cond["field"])
-		var value: float = cond["value"]
-		var ok: bool
-		match cond["op"]:
-			"<": ok = actual < value
-			"<=": ok = actual <= value
-			">": ok = actual > value
-			">=": ok = actual >= value
-			"==": ok = is_equal_approx(actual, value)
-			_: ok = false
-		if not ok:
-			return false
-	return true
+	return LawConditions.preconditions_met(ns, conditions)
 
 
 static func read_field(ns, field: String) -> float:
-	match field:
-		"debt_to_gdp_pct": return ns.debt_to_gdp_pct()
-		"unemployment_pct": return ns.unemployment_pct
-		"deficit_pct_gdp": return ns.deficit_pct_gdp
-		"overall_approval_pct": return ns.overall_approval_pct
-		"growth_annual_pct": return ns.growth_annual_pct
-		"terms_served": return float(ns.terms_served)
-		"unrest_pct": return ns.unrest_pct
-		"co2e_per_capita_t": return ns.co2e_per_capita_t
-		"eu_member": return 1.0 if ns.orgs.has(OrgsK.UNION_ORG_ID) else 0.0
-		# V1.5c added the unrest_pct entry and legislature_constants.PRECONDITION_FIELDS in
-		# two separate edits, and the suite caught the gap between them: the whitelist
-		# admits a field and this match decides what it means, so THE LIST EXISTS TWICE
-		# and a session can add half of it. Not merged here -- src/core/law.gd validates
-		# against the constant at LOAD time and this runs per frame, so the constant has
-		# to be a plain array -- but recorded, because the next field added will hit it.
-		_:
-			push_error("legislature: unknown precondition field '%s'" % field)
-			return 0.0
+	return LawConditions.read_field(ns, field)
 
 
 ## A single party's support for a law, in [-1, +1]. Gaussian falloff on
@@ -560,7 +452,8 @@ static func read_field(ns, field: String) -> float:
 ## dependable vote than the one that wrote the bill. Opposition still gets
 ## nothing. See docs/government-model.md.
 static func support(ns, party, law) -> float:
-	return clampf(spatial_support(ns, party, law) + Government.coalition_bonus(ns, party), -1.0, 1.0)
+	var lean := spatial_support(ns, party, law)
+	return clampf(lean + Government.coalition_bonus(ns, party) + DivisionTerms.of(lean, party, law), -1.0, 1.0)
 
 
 ## The same party's view of the same bill with no government whip on it -- the
@@ -623,12 +516,15 @@ static func resolve_vote(ns, party_list: Array, law, referendum := false, suppor
 	var party_votes := {}
 	var party_support := {}
 	var party_rebels := {}
+	var party_pledged := {}
 
 	for party in party_list:
 		var s: float = support(ns, party, law)
 		if support_bonus != 0.0:
 			s = clampf(s + support_bonus, -1.0, 1.0)
-		var own: float = spatial_support(ns, party, law)
+		# The members read a bill's size too: only the whip is strain.
+		var lean := spatial_support(ns, party, law)
+		var own: float = clampf(lean + DivisionTerms.of(lean, party, law), -1.0, 1.0)
 		party_support[party.id] = s
 
 		var seats: int = int(ns.seats_by_party.get(party.id, 0))
@@ -641,61 +537,20 @@ static func resolve_vote(ns, party_list: Array, law, referendum := false, suppor
 		if rebels > 0:
 			party_rebels[party.id] = rebels
 
-		match line:
-			"yes": yes_seats += seats - rebels
-			"no": no_seats += seats - rebels
-			_: abstain_seats += seats - rebels
-		match rebel_line:
-			"yes": yes_seats += rebels
-			"no": no_seats += rebels
-			_: abstain_seats += rebels
+		var pledged := DivisionTerms.pledged_seats(ns, party, law)
+		if pledged > 0:
+			party_pledged[party.id] = pledged
+		var tally := DivisionTerms.seats_of(line, rebel_line, seats, rebels, pledged, DivisionTerms.peel_share(ns, party, law) + DivisionTerms.swayed_share(ns, party, law, false), DivisionTerms.swayed_share(ns, party, law, true))
+		yes_seats += int(tally[0])
+		no_seats += int(tally[1])
+		abstain_seats += int(tally[2])
 
 		party_votes[party.id] = line
 
 	var seats_total: int = ns.assembly_seats
-	var passed: bool
-	match law.majority:
-		"simple":
-			passed = yes_seats > no_seats
-		"absolute":
-			passed = float(yes_seats) > LK.ABSOLUTE_MAJORITY_FRACTION * float(seats_total)
-		"two_thirds":
-			passed = float(yes_seats) >= LK.TWO_THIRDS_MAJORITY_FRACTION * float(seats_total)
-		"amendment":
-			# Reads the PROPOSING nation's own threshold, not a fixed fraction --
-			# the whole point of amendment_rule being per-nation data. Every rule has
-			# had a fraction since V1.7c gave referendum_required one; the check
-			# stays because an unrecognised rule is still a content bug rather than a
-			# runtime state a played game can produce.
-			if not LK.AMENDMENT_RULE_FRACTIONS.has(ns.amendment_rule):
-				push_error("legislature: amendment_rule '%s' has no seat fraction" % ns.amendment_rule)
-				passed = false
-			elif referendum:
-				# Route B. The referendum replaces the SUPERMAJORITY, not the
-				# division -- Art. 89 (FRA), Art. 138 (ITA), Art. 114 (LUX) and
-				# Art. 195 (CHE) all put an ordinary chamber majority first. So
-				# "passed" here means "carried in the chamber and now goes to the
-				# country", and propose() is what turns that into a pending vote.
-				#
-				# `simple` and not `absolute`, and the probe is what settled it. Art.
-				# 89's first stage is the ORDINARY legislative procedure, which is a
-				# majority of votes CAST; the absolute reading counts abstentions
-				# against and put route B at 270 of the 289 seats it needed in every
-				# one of 168 months, so the verb was unreachable in a played run --
-				# V1.3f's error, caught by tools/referendum_probe.gd's table R6 rather
-				# than shipped. Luxembourg (Art. 114) and Switzerland (Art. 195) read
-				# the same way; ITALY IS THE OUTLIER, whose Art. 138 second vote is
-				# explicitly absolute, and that divergence is recorded in
-				# docs/referendum-model.md the way docs/electoral-systems.md records a
-				# per-method reduction rather than being modelled per nation.
-				passed = yes_seats > no_seats
-			else:
-				passed = float(yes_seats) >= LK.AMENDMENT_RULE_FRACTIONS[ns.amendment_rule] * float(seats_total)
-		_:
-			push_error("legislature: unknown majority type '%s'" % law.majority)
-			passed = false
+	var passed := DivisionTerms.passed(ns, law, yes_seats, no_seats, referendum)
 
-	return {
+	var result := {
 		"law_id": law.id,
 		"passed": passed,
 		"majority": law.majority,
@@ -708,6 +563,9 @@ static func resolve_vote(ns, party_list: Array, law, referendum := false, suppor
 		"party_support": party_support,
 		"party_rebels": party_rebels,
 	}
+	if not party_pledged.is_empty():
+		result["party_pledged"] = party_pledged
+	return result
 
 
 ## Apply a passed law's effects onto ns. Budget-lever effects are routed through
@@ -748,18 +606,20 @@ static func resolve_vote(ns, party_list: Array, law, referendum := false, suppor
 static func apply(state, ns, law, loader) -> void:
 	if law.repeals != "":
 		_subtract_ledger(state, ns, loader, law.repeals)
-	# V4.2 T4. A BIRTH registers its params BEFORE the rate moves, and this is
-	# the ONE registration site: the rate's own application runs through
-	# apply_effects() -> Budget.apply_pending, which refuses a pending rate whose
-	# key has no params behind it -- so a birth that applied its rate first
-	# would be refused by its own applier. One writer, one registration site.
-	if not law.new_tax.is_empty():
-		_register_new_tax(ns, law)
 	var before := _effect_snapshot(ns, law.effects)
-	apply_effects(state, ns, law.effects, loader)
+	apply_effects(state, ns, law.effects, loader, "laws")
 	_record_ledger(state, ns, law, before, _effect_snapshot(ns, law.effects))
+	# A passage writes the same wait a defeat does (the author's call, 2026-12-04, pain 11 of
+	# the V5.3 gate): a repeatable law came back the month after it passed and a second
+	# passage stacked its effects, so a law could be a monthly entitlement. Here and not
+	# at the division, because apply() is every path on which a bill takes effect. ALWAYS,
+	# even where the passage shuts the law by another rule (an electoral Act now in force):
+	# #498's QA measured two Acts alternating every month without it. The row names that
+	# rule first instead (law_gate.gd's order).
 	if law.once:
 		ns.passed_law_ids[law.id] = true
+	elif law.cooldown_months > 0:
+		ns.law_cooldown_months[law.id] = law.cooldown_months
 
 
 ## The channels this law's passage actually moved, keyed as the ledger stores
@@ -860,35 +720,6 @@ static func _ledger_merge(into: Dictionary, from: Dictionary) -> void:
 				_ledger_add(into, channel, sub_key, float(keyed[sub_key]))
 
 
-## V4.2 T4. The ONE writer of ns.custom_taxes: a birth's params move onto the
-## register in the shape the revenue lines and the save round-trip read --
-## {name, base_share, erosion, ref_pct}. The Law's carrier holds `key` too
-## (it names what to register); the ENTRY does not store it, because the
-## register is keyed by it and a copy inside would be a second answer. The
-## guard's remaining job is the UNNAMED key, refused loudly -- a birth with no
-## key cannot be registered. An ALREADY-REGISTERED key is a QUIET no-op (the
-## ultra pass-4 finding): composed birth laws are once:false by design
-## (statute.gd's _compose), so a second passage of the same act is ordinary
-## play -- the existing params entry wins (an overwrite would silently
-## re-price a tax already on the books) and the rate re-adds through
-## apply_effects() like any repeatable tax law. Typed field by field, the
-## exact shape from_dict() rebuilds, so a live register and a loaded one
-## cannot differ in shape.
-static func _register_new_tax(ns, law) -> void:
-	var key := String(law.new_tax.get("key", ""))
-	if key == "":
-		push_error("legislature: birth of tax key '%s' refused -- unnamed" % key)
-		return
-	if ns.custom_taxes.has(key):
-		return
-	ns.custom_taxes[key] = {
-		"name": String(law.new_tax.get("name", "")),
-		"base_share": float(law.new_tax.get("base_share", 0.0)),
-		"erosion": float(law.new_tax.get("erosion", 0.0)),
-		"ref_pct": float(law.new_tax.get("ref_pct", 0.0)),
-	}
-
-
 ## The ledger entry's realized channels for one law, {} when none --
 ## repeal validation's first gate and Statute.draft()'s frozen preview
 ## source; a statute panel reads it when one exists.
@@ -913,7 +744,7 @@ static func ledger_of(ns, law_id: String) -> Dictionary:
 static func repeal_target_legal(ns, loader, law_id: String) -> bool:
 	if not ns.law_ledger.has(law_id):
 		return false
-	var target = _law_by_id(loader, law_id)
+	var target = Bills.by_id(loader, law_id)
 	if target == null:
 		return true
 	return not target.constitutional and not target.effects.has("institutional")
@@ -977,7 +808,7 @@ static func _subtract_ledger(state, ns, loader, law_id: String) -> void:
 		for term in channels["society"]:
 			terms[term] = -float(channels["society"][term])
 		negated["society"] = terms
-	apply_effects(state, ns, negated, loader)
+	apply_effects(state, ns, negated, loader, "laws")
 	ns.law_ledger.erase(law_id)
 	# V4.4: the erase is silent otherwise, and the law_repealed hook needs to know
 	# WHEN. One writer, one reader (events.gd), sparse.
@@ -991,7 +822,7 @@ static func _subtract_ledger(state, ns, loader, law_id: String) -> void:
 	# apply() header's own rule ("a repealed act sits out its cooldown before
 	# it can be re-proposed") failed for the one class of law this block
 	# introduced.
-	var target = _law_by_id(loader, law_id)
+	var target = Bills.by_id(loader, law_id)
 	if target == null:
 		for composed in Law.composed_register(ns):
 			if String(composed.id) == law_id:
@@ -1014,8 +845,7 @@ static func _subtract_ledger(state, ns, loader, law_id: String) -> void:
 ## THE BUDGET FLOOR, the ultra pass-8 finding: the two budget channels have no
 ## clamp -- commit() writes them verbatim and every UI writer floors its slider
 ## at 0.0 -- so a repeal's negation must never land a NEGATIVE rate, a state
-## the birth gate's own words refuse ("a negative birth rate is not a rate")
-## and the revenue model turns into an unpriced payout. The formula floors the
+## the revenue model turns into an unpriced payout. The formula floors the
 ## RESULTING RATE at zero through both directions: a raise-removal lands what
 ## the register holds (current 0, recorded +5 -> 0 removal), and a
 ## cut-restoration passes whole (recorded -5, current 20 -> +5, back to 25).
@@ -1043,8 +873,10 @@ static func _budget_removal(register: Dictionary, key: String, recorded: float) 
 ## through a vote where an event choice reaches them through a decision made under a
 ## deadline. Same mechanism, different route, one writer.
 ##
-## `loader` stays required for apply()'s own reason -- see its header.
-static func apply_effects(state, ns, effects: Dictionary, loader) -> void:
+## `loader` stays required for apply()'s own reason -- see its header. `source` is
+## required too: it names the bloc_offset row a price lands on (call A PR 2's
+## offset_by_source, "laws", "events", "acts", ...), and only the caller knows it.
+static func apply_effects(state, ns, effects: Dictionary, loader, source: String) -> void:
 	var pending := {}
 	if effects.has("tax_rates_pct"):
 		var rates := {}
@@ -1087,11 +919,7 @@ static func apply_effects(state, ns, effects: Dictionary, loader) -> void:
 
 	if effects.has("bloc_offset"):
 		for bloc in effects["bloc_offset"]:
-			var current: float = float(ns.bloc_offset.get(bloc, 0.0))
-			ns.bloc_offset[bloc] = clampf(
-				current + float(effects["bloc_offset"][bloc]),
-				LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX
-			)
+			ns.add_bloc_offset(bloc, float(effects["bloc_offset"][bloc]), source, LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX)
 
 	# V1.4b, THE FIFTH EFFECT CHANNEL REACHED FROM THIS SIDE. A subsidy reaches
 	# effects.company through Companies.execute() as an executive act; a regulation
@@ -1104,6 +932,10 @@ static func apply_effects(state, ns, effects: Dictionary, loader) -> void:
 	# removes whole acts or nothing, it never moves a register partway, so easing a
 	# sector stays the signed channel's job. One clamp, on the accumulated value --
 	# the two channels companies.gd reads it through carry their own.
+	# V5.2 b+ R14: an adopted ownership bill runs its verb through the law's door
+	# (src/sim/bills.gd): the price on the debt and the act's own bloc_offset, once.
+	if effects.has("company_ownership"):
+		Bills.adopt(state, ns, loader, effects["company_ownership"])
 	if effects.has("company"):
 		var sector: String = String(effects["company"]["sector"])
 		var burden: float = float(effects["company"]["burden"])
@@ -1271,13 +1103,16 @@ static func can_put_to_referendum(ns, law) -> bool:
 	return Referendum.may_choose(ns)
 
 
-## `referendum` is ROUTE B, and it is refused for anything but a constitutional
-## amendment under a constitution that offers the route. A carried division does NOT
-## apply the law: it calls the country, and Legislature.tick_month() settles it
-## REFERENDUM_DELAY_MONTHS later. See docs/referendum-model.md.
-static func propose(state, loader, law, force := false, referendum := false) -> Dictionary:
-	var ns = state.player()
-	var party_list: Array = loader.parties.get(ns.id, [])
+## Why propose() would refuse `law` now, "" when it would table or force it: its checks
+## in its order, each the flag its refusal carries. Writes nothing, so a reader (the goal
+## read's "can table now") asks the very rule the press meets.
+static func refusal(state, ns, loader, law, force := false, referendum := false, scale := 1.0) -> String:
+	# V5.2 b+ R2. ONE PLAYER BILL TABLED AT A TIME, checked first so the refusal
+	# names the real reason. Article 49.3 is never tabled, so it stays open on
+	# another bill, as in the real procedure; a 49.3 on the tabled bill itself is
+	# refused, since it would apply the law and then divide it again at the close.
+	if not ns.tabled_bill.is_empty() and (not force or String(ns.tabled_bill.get("law_id", "")) == law.id):
+		return "already_tabled"
 
 	# THE ACTION MUST STILL BE LEGAL, which the other four player verbs -- the
 	# diplomacy, campaign, pledge and project executors -- each check and this one,
@@ -1290,52 +1125,19 @@ static func propose(state, loader, law, force := false, referendum := false) -> 
 	# writes a cooldown on a law already in force. Checked ahead of the force and
 	# referendum routes below because a cooldown is not something Article 49.3
 	# overrides -- 49.3 bypasses the assembly, not the clock.
-	var legal := false
 	# V4.2 T2. The scan reads the authored list PLUS the composed register --
 	# a custom law is a law like any other, and a scan that could not find
 	# one would refuse the player's own bill as unavailable, which is both a
 	# wrong verdict and the loss of the double-application guard this scan
 	# exists to keep (an unfound law is an unchecked law).
-	for open_law in available(ns, loader.laws + Law.composed_register(ns)):
-		if open_law.id == law.id:
-			legal = true
-			break
-	if not legal:
-		var unavailable := {
-			"law_id": law.id, "passed": false, "refused": true, "unavailable": true,
-			"majority": law.majority, "yes_seats": 0, "no_seats": 0, "abstain_seats": 0,
-			"seats_total": ns.assembly_seats, "party_votes": {}, "party_support": {}, "party_rebels": {},
-		}
-		ns.last_law_result = unavailable
-		return unavailable
-
+	if open_law(state, ns, loader, law.id) == null:
+		return "unavailable"
 	if referendum and not can_put_to_referendum(ns, law):
-		var no_route := {
-			"law_id": law.id, "passed": false, "refused": true, "referendum_route": true,
-			"majority": law.majority, "yes_seats": 0, "no_seats": 0, "abstain_seats": 0,
-			"seats_total": ns.assembly_seats, "party_votes": {}, "party_support": {}, "party_rebels": {},
-		}
-		ns.last_law_result = no_route
-		return no_route
-
+		return "referendum_route"
 	if force and law.constitutional:
-		var refused := {
-			"law_id": law.id, "passed": false, "forced": true, "refused": true,
-			"majority": law.majority, "yes_seats": 0, "no_seats": 0, "abstain_seats": 0,
-			"seats_total": ns.assembly_seats, "party_votes": {}, "party_support": {}, "party_rebels": {},
-		}
-		ns.last_law_result = refused
-		return refused
-
-	if force:
-		return _force(state, ns, party_list, law, loader)
-
-	# A mandatory referendum is not a choice the caller makes -- Art. 195 says there
-	# is no seats-only path -- so it is read off the nation rather than off the
-	# button. An `optional` route is the caller's; a `mandatory` one is the
-	# constitution's, and offering it as an alternative would imply the seats-only
-	# path it says does not exist.
-	var route: bool = referendum or (law.constitutional and Referendum.is_mandatory(ns))
+		return "forced"
+	if scale != 1.0 and not LawMagnitude.may_grade(law, scale, referendum):
+		return "not_graded"
 
 	# ONE REFERENDUM AT A TIME ON THE MANDATORY ROUTE TOO. can_put_to_referendum()
 	# is where is_pending() is checked, and the mandatory branch above never passes
@@ -1343,84 +1145,77 @@ static func propose(state, loader, law, force := false, referendum := false) -> 
 	# the route anyway and Referendum.announce() overwrote ns.referendum_pending
 	# wholesale: A's question vanished with no cooldown, no charge and no record.
 	# Latent only because CHE is the sole `mandatory` nation and is not playable.
-	if route and Referendum.is_pending(ns):
-		# Its OWN flag rather than `referendum_route`, which law_panel.gd reads to
-		# print "this constitution has no referendum route for that" -- the opposite
-		# of what happened here, since this branch is only reachable BECAUSE the
-		# constitution has one.
-		var in_flight := {
-			"law_id": law.id, "passed": false, "refused": true, "referendum_in_flight": true,
-			"majority": law.majority, "yes_seats": 0, "no_seats": 0, "abstain_seats": 0,
-			"seats_total": ns.assembly_seats, "party_votes": {}, "party_support": {}, "party_rebels": {},
-		}
-		ns.last_law_result = in_flight
-		return in_flight
+	# Its OWN flag rather than `referendum_route`, which law_panel.gd reads to print
+	# "this constitution has no referendum route for that" -- the opposite of what
+	# happened here, since this branch is only reachable BECAUSE the constitution has
+	# one. A forced bill is never tabled, so it takes no route.
+	if not force and takes_route(ns, law, referendum) and Referendum.is_pending(ns):
+		return "referendum_in_flight"
+	return ""
 
-	var result := resolve_vote(ns, party_list, law, route)
 
-	# V1.1e. THE SECOND CHAMBER, between the division and everything after it, and
-	# that position is Art. 89's rather than a convenience: a French revision bill must
-	# pass BOTH CHAMBERS in identical terms and only then goes to the country or to
-	# Congress. Luxembourg's block is absent and Chambers.power_over() returns
-	# VERDICT_NONE for it, so a unicameral nation needs no branch here.
-	var power: String = Chambers.power_over(ns, law)
-	if result["passed"] and power != ChambersK.VERDICT_NONE:
-		var upper := resolve_upper(ns, party_list, law)
-		result["upper_chamber"] = ns.upper_chamber_name
-		result["upper_power"] = power
-		result["upper_passed"] = upper["passed"]
-		result["upper_yes_seats"] = upper["yes_seats"]
-		result["upper_no_seats"] = upper["no_seats"]
-		result["upper_abstain_seats"] = upper["abstain_seats"]
-		result["upper_seats_total"] = upper["seats_total"]
-		if not upper["passed"]:
-			result["passed"] = false
-			if power == ChambersK.VERDICT_ABSOLUTE:
-				result["blocked_by_upper"] = true
-				if law.cooldown_months > 0:
-					ns.law_cooldown_months[law.id] = law.cooldown_months
-			else:
-				# HELD, not defeated: no cooldown, because the bill has not been beaten
-				# and is still in flight. tick_month() passes it when the hold runs
-				# out. The origin rides the entry (the ultra pass-2 shape): "player"
-				# is what makes the release charge the override price -- the
-				# government's own insistence is the thing being priced.
-				result["held_by_upper"] = true
-				result["held_months"] = ChambersK.UPPER_HOLD_MONTHS
-				ns.held_bills[law.id] = {"months": ChambersK.UPPER_HOLD_MONTHS, "origin": "player"}
-			Discipline.penalise_rebellions(ns, result["party_rebels"], _by_id(party_list))
-			ns.last_law_result = result
-			return result
+## `referendum` is ROUTE B, and it is refused for anything but a constitutional
+## amendment under a constitution that offers the route. A carried division does NOT
+## apply the law: it calls the country, and Legislature.tick_month() settles it
+## REFERENDUM_DELAY_MONTHS later. See docs/referendum-model.md.
+static func propose(state, loader, law, force := false, referendum := false, scale := 1.0) -> Dictionary:
+	var ns = state.player()
+	var party_list: Array = loader.parties.get(ns.id, [])
+	var why := refusal(state, ns, loader, law, force, referendum, scale)
+	if why != "":
+		return refused(ns, law.id, law.majority, why)
+	if force:
+		return _force(state, ns, party_list, LawMagnitude.scaled(law, scale), loader)
+	var route := takes_route(ns, law, referendum)
 
-	if result["passed"] and route:
-		# The chamber said yes; the country has not been asked yet. Nothing is
-		# applied, no `once` flag is set and no cooldown is written -- the law is IN
-		# FLIGHT, which is a third outcome this function did not have before.
-		Referendum.announce(ns, law.id, law.position)
-		result["passed"] = false
-		result["referendum_called"] = true
-		result["referendum_months"] = ReferendumK.REFERENDUM_DELAY_MONTHS
-	elif result["passed"]:
-		# V1.1e. THE COURT, the last stage before the bill takes effect. It may set
-		# result["passed"] back to false and write the cooldown itself.
-		_review_and_apply(state, ns, law, loader, result)
-	elif law.cooldown_months > 0:
-		ns.law_cooldown_months[law.id] = law.cooldown_months
+	# V5.2 b+ R2. TABLED, NOT DIVIDED. The bill is before the Assembly until the
+	# close that ends the month, where Division.divide() runs what this function
+	# used to run at once (the division, the second chamber, the referendum call,
+	# the court, the cooldown) as that close's first step. What comes back is the
+	# tabling: the vote day and the forecast, resolve_vote() now -- the pure read
+	# the panel already shows. Nothing is written to last_law_result until then.
+	ns.tabled_bill = {
+		"law_id": law.id, "referendum": referendum, "vote_year": int(state.year),
+		"vote_month": int(state.month), "vote_day": Calendar.days_in_month(int(state.year), int(state.month)),
+	}
+	if scale != 1.0:
+		ns.tabled_bill["scale"] = scale
+	var tabling: Dictionary = ns.tabled_bill.duplicate()
+	tabling["tabled"] = true
+	tabling["forecast"] = resolve_vote(ns, party_list, LawMagnitude.scaled(law, scale), route)
+	return tabling
 
-	# A whip that failed fails more easily next time, whichever way the bill went.
-	# Applied here rather than in resolve_vote(), which stays a pure function of
-	# state so the forecast can call it as often as it likes.
-	Discipline.penalise_rebellions(ns, result["party_rebels"], _by_id(party_list))
 
+## Whether the bill goes to the country after the chamber. A mandatory referendum is
+## not a choice the caller makes -- Art. 195 says there is no seats-only path -- so it
+## is read off the nation rather than off the button. An `optional` route is the
+## caller's; a `mandatory` one is the constitution's, and offering it as an
+## alternative would imply the seats-only path it says does not exist. One rule for
+## propose() and for the division (src/sim/division.gd) that runs at the close.
+static func takes_route(ns, law, referendum: bool) -> bool:
+	return referendum or (law.constitutional and Referendum.is_mandatory(ns))
+
+
+## The law `law_id` among the bills `ns` may table now, or null. propose()'s
+## legality and the division's rebuilding of its tabled id are one scan, so the
+## division re-reads at the vote the legality the press checked.
+static func open_law(state, ns, loader, law_id: String):
+	for law in available(ns, Bills.open(state, ns, loader)):
+		if law.id == law_id:
+			return law
+	return null
+
+
+## A refusal's result, the shape propose()'s refusals all write: nothing divided,
+## the `flag` key naming why. Written to last_law_result, as theirs are.
+static func refused(ns, law_id: String, majority: String, flag: String) -> Dictionary:
+	var result := {
+		"law_id": law_id, "passed": false, "refused": true, flag: true,
+		"majority": majority, "yes_seats": 0, "no_seats": 0, "abstain_seats": 0,
+		"seats_total": ns.assembly_seats, "party_votes": {}, "party_support": {}, "party_rebels": {},
+	}
 	ns.last_law_result = result
 	return result
-
-
-static func _by_id(party_list: Array) -> Dictionary:
-	var by_id := {}
-	for party in party_list:
-		by_id[party.id] = party
-	return by_id
 
 
 ## Article 49.3. The bill is adopted with no vote taken, which is why every seat
@@ -1429,13 +1224,10 @@ static func _by_id(party_list: Array) -> Dictionary:
 ## only for a government that cannot cover the censure threshold.
 static func _force(state, ns, party_list: Array, law, loader) -> Dictionary:
 	var result := {
-		"law_id": law.id,
-		"passed": true,
+		"law_id": law.id, "passed": true,
 		"forced": true,
 		"majority": law.majority,
-		"yes_seats": 0,
-		"no_seats": 0,
-		"abstain_seats": 0,
+		"yes_seats": 0, "no_seats": 0, "abstain_seats": 0,
 		"seats_total": ns.assembly_seats,
 		"party_votes": {},
 		"party_support": {},
@@ -1458,6 +1250,7 @@ static func _force(state, ns, party_list: Array, law, loader) -> Dictionary:
 	# government.judicial._note. Only presidential_appointment can force at all, and
 	# no nation with an ABSOLUTE second chamber uses it, so nothing is bypassed here
 	# that could have killed the bill outright.
+	DivisionTerms.judge_pledges(ns, law, int(state.year) * 12 + int(state.month), true)
 	_review_and_apply(state, ns, law, loader, result)
 	#
 	# A struck bill still costs the government everything forcing it cost: the cooldown
@@ -1467,32 +1260,11 @@ static func _force(state, ns, party_list: Array, law, loader) -> Dictionary:
 	# later.
 	ns.force_cooldown_months = GK.FORCE_COOLDOWN_MONTHS
 
-	var by_id := _by_id(party_list)
-
-	# Bypassing the assembly costs something whether or not the censure motion
-	# carries. Without this, a government that can cover the threshold would
-	# force every bill it could not win, for free.
-	Government.penalise_blocs(ns, GK.FORCE_BLOC_PENALTY)
-
-	# The second price of the article, and the one paid in the chamber rather
-	# than in the polls: a government that goes over its own majority's head
-	# finds that majority less willing the next time it asks. Applied before the
-	# censure motion resolves, because the insult is the reason for the motion.
-	Discipline.penalise(ns, ns.coalition_party_ids, DK.FORCE_DISCIPLINE_PENALTY, by_id)
-
-	# Resolved against the government the bill was forced through for, and
-	# before any collapse re-forms it, so the vote reads the coalition that
-	# actually did the forcing.
-	var censure := Government.resolve_censure(ns, party_list, true)
-	Discipline.penalise_rebellions(ns, censure["party_rebels"], by_id)
-	if censure["carried"]:
-		Government.fall(ns, party_list, censure)
-		# Cabinet.seat() is called here rather than from inside government.gd
-		# itself -- Cabinet depends on Government (cohesion(), penalise_blocs()),
-		# so the reverse would be a preload() cycle. See docs/cabinet-model.md.
-		Cabinet.seat(ns, party_list)
-
-	ns.last_censure = censure
+	# The article's price and its censure motion: one function the finance bill's
+	# forcing shares (src/sim/force_price.gd), so the two cannot drift.
+	var censure := ForcePrice.charge(ns, party_list)
 	result["censure"] = censure
 	ns.last_law_result = result
+	# V5.2d: the article's front-page moments (a bill carried, a government felled).
+	FrontPage.note_forced(state, ns, result)
 	return result

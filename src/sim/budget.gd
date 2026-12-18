@@ -18,9 +18,16 @@ const Coercion = preload("res://src/sim/coercion.gd")
 const Orgs = preload("res://src/sim/orgs.gd")
 const Defence = preload("res://src/sim/defence.gd")
 const Companies = preload("res://src/sim/companies.gd")
+const Processes = preload("res://src/sim/processes.gd")
+const ProcessAsks = preload("res://src/sim/process_asks.gd")
 const Industry = preload("res://src/sim/industry.gd")
 const Investment = preload("res://src/sim/investment.gd")
 const Projects = preload("res://src/sim/projects.gd")
+const UnitBuild = preload("res://src/sim/unit_build.gd")
+const UnitOverrun = preload("res://src/sim/unit_overrun.gd")
+const RegionFunds = preload("res://src/sim/region_funds.gd")
+const Sectors = preload("res://src/sim/sectors.gd")
+const Closures = preload("res://src/sim/closures.gd")
 const Campaign = preload("res://src/sim/campaign.gd")
 const Society = preload("res://src/sim/society.gd")
 const Demography = preload("res://src/sim/demography.gd")
@@ -33,15 +40,12 @@ const TaxK = preload("res://src/sim/tax_constants.gd")
 const Regions = preload("res://src/sim/regions.gd")
 const Migration = preload("res://src/sim/migration.gd")
 const Energy = preload("res://src/sim/energy.gd")
-## V4.2 T4, for CUSTOM_TAX_MULT_DEMAND alone: a composed key reads the shared
-## demand default in apply_pending()'s level_effect loop, where the authored five read
-## their MULT_TAX rows. Constants only, so the dependency stops at the values.
-const StatuteK = preload("res://src/sim/statute_constants.gd")
 ## The ultra pass-1 projection finding, PR 46 finding 6 / PR 47 finding 1 a third
 ## time: project() ticks the assembly's own life too, and the cycle this preload
 ## closes (statute -> legislature -> here) is the one budget -> events ->
 ## legislature -> here already runs.
 const Statute = preload("res://src/sim/statute.gd")
+const Discipline = preload("res://src/sim/discipline.gd")
 
 
 static func tick_month(state) -> void:
@@ -64,16 +68,15 @@ static func tick_month(state) -> void:
 ## returns -- "other" (line 1 below), "tariffs", "dividends". A TAX key
 ## carrying one of these names would yield into a dict slot the next
 ## recompute replaces with an unrelated national quantity: the silent
-## half-tax. Statute.draft()'s birth gate refuses them FROM THIS CONSTANT --
-## one declaration at the writer, and the re-deriving pin in
-## tests/test_statute_tax.gd fails the day a fourth computed line appears
-## without the constant growing.
+## half-tax. Statute.draft()'s birth gate read it until the player-composed
+## tax retired at V5.3 e; it stays as the one declaration a tax id must
+## avoid, and the re-deriving pin in tests/test_statute_tax.gd fails the day
+## a fourth computed line appears without the constant growing.
 const COMPUTED_REVENUE_LINES := ["other", "tariffs", "dividends"]
 
 static func recompute(state, ns) -> void:
 	ns.revenue_pct_gdp = revenue_lines(
-		ns.tax_rates_pct, ns.start_tax_rates_pct, Tax.progressivity_base_factor(ns),
-		ns.custom_taxes
+		ns.tax_rates_pct, ns.start_tax_rates_pct, ns.tax_library, Tax.progressivity_base_factor(ns)
 	)
 	ns.revenue_pct_gdp["other"] = ns.other_revenue_pct_gdp + ns.law_other_revenue_pct_gdp
 	ns.revenue_pct_gdp["tariffs"] = _tariff_revenue(state, ns)
@@ -162,13 +165,8 @@ static func recompute(state, ns) -> void:
 		# this month bills next month -- `deficit_pct_gdp` is one of that verb's own
 		# precondition fields.
 		+ ns.project_bill_pct_gdp
-		# V1.7a's line, and the sixth to take this route. The same argument a sixth time,
-		# and the one difference is the deadline: V1.6f's bill stops when the work does,
-		# which is a length the player chose, and this one stops at the vote, which is a
-		# date the constitution chose. Campaign.tick_month() runs after this in main.gd's
-		# order, so an effort begun this month bills next month -- `deficit_pct_gdp` is one
-		# of that verb's own precondition fields.
-		+ ns.campaign_bill_pct_gdp
+		# V1.7a's campaign line stood here until V5.2 C6: the governing party pays for a
+		# campaign now, from its own money (docs/design/v5.2-c6-party-campaigns.md).
 		# V2.8. THE EIGHTH COMPUTED SPENDING LINE, and it is the second one that
 		# can STOP -- a project ends when it is built and a campaign when the vote
 		# comes, where a station's run cost lasts until the player closes it. That
@@ -178,6 +176,22 @@ static func recompute(state, ns) -> void:
 		# other computed line is, because deficit_pct_gdp is this verb's own
 		# precondition field and a same-month bill closes a loop.
 		+ ns.energy_bill_pct_gdp
+		# V5.3 a. The regional development fund's line (src/sim/region_funds.gd), the
+		# third that STOPS: a fund runs its years and ends. Billed a month behind, as
+		# every computed line is, for the same precondition-field reason.
+		+ ns.region_fund_bill_pct_gdp
+		# V5.3 a. The plant rescues' line (src/sim/closures.gd, the parent's call 4 on
+		# #277), the fourth that STOPS: a rescue runs its term and ends. A month behind.
+		+ ns.rescue_bill_pct_gdp
+		# V5.3 c'. The unit programmes (src/sim/unit_build.gd): the capital while they
+		# build, and the standing units' running cost, which is the line's own spending
+		# (Sectors.ratio() reads it there). A month behind, as every computed line is.
+		+ ns.unit_bill_pct_gdp
+		+ ns.unit_running_total_pct_gdp()
+		# V5.3 c' B2. The Union's receipt for a co-financed programme (unit_envelope.gd),
+		# netted here with the opposite sign rather than written into the transfer line,
+		# which Orgs rewrites every month. A month behind, as every computed line is.
+		- ns.unit_receipt_pct_gdp
 	)
 	ns.deficit_pct_gdp = ns.total_spending_pct_gdp - ns.total_revenue_pct_gdp
 
@@ -200,26 +214,22 @@ static func recompute(state, ns) -> void:
 ## calibration, where the deviation is zero by construction) read the same numbers
 ## they always did.
 ##
-## `custom` is V4.2 T4's: the composition machine's params register,
-## `ns.custom_taxes`, passed by every caller that holds an `ns` rather than
-## read off one -- the same reason `ref_rates` is a parameter. A mutable
-## static table of keys would be content in a constants file and shared
-## across all ten nations; the register is per-nation state. The AUTHORED
-## five are unchanged and are computed first, exactly as before, so a call
-## with the default empty dictionary is bit-identical to the pre-T4 one, and
-## a custom key never reaches for an authored table row -- it brings its own
-## base and erosion, and its yield is that base times its rate times the ONE
-## shared erosion curve. modelled_revenue_total() deliberately does NOT grow
-## the parameter: its one caller is new-game calibration, where the register
-## is empty by construction.
+## `kinds` is V5.3 e's: the nation's tax library (ns.tax_library, every kind of
+## data/taxes/ in library order with its own base_share overrides). A line is
+## written for each kind IN FORCE -- a key of `rates` -- and none for a kind absent,
+## in library order, because every sum over this dictionary runs in its order and
+## today's five lead the library in today's order: their arithmetic is the one it
+## always was. V4.2 T4's `custom` parameter retired with the composed birth.
 static func revenue_lines(
-	rates: Dictionary, ref_rates: Dictionary, progressivity_factor: float = 1.0,
-	custom: Dictionary = {}
+	rates: Dictionary, ref_rates: Dictionary, kinds: Dictionary, progressivity_factor: float = 1.0
 ) -> Dictionary:
 	var out := {}
-	for key in C.TAX_KEYS:
-		var rate := float(rates.get(key, 0.0))
-		var yield_pct: float = float(C.TAX_BASE_SHARE[key]) * rate * _erosion(key, rate, ref_rates)
+	for key in kinds:
+		if not rates.has(key):
+			continue
+		var row: Dictionary = kinds[key]
+		var rate := float(rates[key])
+		var yield_pct: float = float(row["base_share"]) * rate * _erosion(row, rate, float(ref_rates.get(key, 0.0)))
 		# V1.6d. A factor on the INCOME LINE ONLY, and the first draft put it inside
 		# _erosion() instead -- which was wrong in a way that measured as zero rather
 		# than as a wrong number, so only tests/test_tax.gd's own check caught it. The
@@ -233,19 +243,10 @@ static func revenue_lines(
 		# SHRINKS THE BASE -- top incomes are the mobile part, and progressivity is what
 		# points the rate at them. Still one coefficient inside the one income line, so
 		# section 6's "without a fourth revenue channel" holds exactly as before.
-		if key == "income":
+		# The row's `progressive` flag since V5.3 e; income's alone in the shipped library.
+		if bool(row["progressive"]):
 			yield_pct *= progressivity_factor
 		out[key] = yield_pct
-	# V4.2 T4. Custom keys APPEND, after the authored five: dictionary order
-	# is every sum's evaluation order in this file, and keeping the authored
-	# keys first is part of what keeps their arithmetic untouched when a
-	# custom key exists. The progressivity factor is income's alone and a
-	# custom key never reads it.
-	for key in custom:
-		var params: Dictionary = custom[key]
-		var custom_rate := float(rates.get(key, 0.0))
-		out[key] = float(params.get("base_share", 0.0)) * custom_rate \
-			* _erosion(key, custom_rate, ref_rates, custom)
 	return out
 
 
@@ -271,12 +272,10 @@ static func _tariff_revenue(state, ns) -> float:
 ## No progressivity argument, and the omission is correct rather than an oversight:
 ## its one caller is GameState's new-game calibration, where the live schedule IS the
 ## starting schedule and the deviation is exactly zero. Passing 1.0 explicitly would
-## claim this function works at any schedule, which it does not. The params register
-## is omitted for the same reason (V4.2 T4): a new game has no custom taxes, and a
-## custom-aware signature would claim this function works at any point in a run.
-static func modelled_revenue_total(rates: Dictionary, ref_rates: Dictionary) -> float:
+## claim this function works at any schedule, which it does not.
+static func modelled_revenue_total(rates: Dictionary, ref_rates: Dictionary, kinds: Dictionary) -> float:
 	var total := 0.0
-	for v in revenue_lines(rates, ref_rates).values():
+	for v in revenue_lines(rates, ref_rates, kinds).values():
 		total += float(v)
 	return total
 
@@ -285,17 +284,9 @@ static func modelled_revenue_total(rates: Dictionary, ref_rates: Dictionary) -> 
 ## move, consumption does not. Clamped so a rate of zero or of 100 still produces
 ## a finite, correctly signed number.
 ##
-## ONE CURVE, TWO SOURCES OF COEFFICIENT AND REFERENCE. The authored keys read
-## the two constants tables exactly as before; a custom key (V4.2 T4, `custom`
-## the params register) brings BOTH from its own birth -- `erosion` from the
-## spec, and `ref_pct` the rate its creating bill set. The zero-reference
-## finding's own shape, working as designed: `start_tax_rates_pct` has no
-## entry for a key that did not exist at new-game, so `ref` reads 0.0 and the
-## per-key reference the curve needs is the one authored "rate this tax is
-## normally levied at" a player-proposed tax has -- the one its own bill set.
-## docs/tax-model.md's sixth-key section records it.
-static func _erosion(key: String, rate_pct: float, ref_rates: Dictionary, custom: Dictionary = {}) -> float:
-	var ref := float(ref_rates.get(key, 0.0))
+## The coefficient and the zero reference are the kind's own row (data/taxes/,
+## V5.3 e); `ref` is the nation's start rate for it, 0 for a kind born in play.
+static func _erosion(row: Dictionary, rate_pct: float, ref: float) -> float:
 	# V1.6d, AND IT IS A BUG FIX RATHER THAN AN ADDITION. This branch returned a flat
 	# 1.0 -- no diminishing returns at all, revenue linear in the rate forever -- which
 	# is correct for a tax nobody has and wrong the moment a player invents one. It was
@@ -308,23 +299,12 @@ static func _erosion(key: String, rate_pct: float, ref_rates: Dictionary, custom
 	# The curve is taken against an absolute reference instead of a relative one, which
 	# is the only thing available when the relative one is zero. Same shape, same
 	# clamps, and it meets the old branch continuously nowhere -- a nation starting at
-	# zero and one starting at its EROSION_ZERO_REF_PCT are different nations, not the
+	# zero and one starting at its zero_ref_pct are different nations, not the
 	# same nation approached from two directions. That table is PER KEY, and it has to
 	# be: an invented capital-gains tax is normally levied around twenty-five points
 	# and an invented wealth tax below one.
-	var effective_ref: float
-	var coefficient: float
-	if C.TAX_KEYS.has(key):
-		effective_ref = ref if ref > 0.0 else float(C.EROSION_ZERO_REF_PCT[key])
-		coefficient = float(C.TAX_EROSION[key])
-	else:
-		# A custom key never reaches for an authored table row -- the same
-		# privilege rule the opinion scales record: the authored fits were
-		# per key against bases the model authored, and a player-proposed key
-		# has none to inherit.
-		var params: Dictionary = custom.get(key, {})
-		coefficient = float(params.get("erosion", 0.0))
-		effective_ref = ref if ref > 0.0 else float(params.get("ref_pct", 0.0))
+	var effective_ref: float = ref if ref > 0.0 else float(row["zero_ref_pct"])
+	var coefficient: float = float(row["erosion"])
 	var raw: float = 1.0 - coefficient * (rate_pct - effective_ref) / effective_ref
 	return clampf(raw, C.EROSION_MIN, C.EROSION_MAX)
 
@@ -352,8 +332,8 @@ static func commit(state, pending: Dictionary) -> void:
 ## "spending_pct_gdp": {...}, "tax_progressivity": float}; any key may be omitted to
 ## leave it unchanged.
 ##
-## The one fiscal WRITER, nation-scoped: the landed-rate floors, the yield gate
-## and the demand impulse, for whoever the effects belong to. `recompute` is the
+## The one fiscal WRITER, nation-scoped: the landed-rate floors, the refusal of a
+## key outside the five and the demand impulse, for whoever the effects belong to. `recompute` is the
 ## caller's, not this function's, because it needs the state -- the tariff line
 ## reads the relations the state holds.
 ##
@@ -365,10 +345,9 @@ static func apply_pending(ns, pending: Dictionary) -> void:
 	var new_rates: Dictionary = ns.tax_rates_pct.duplicate(true)
 	if pending.has("tax_rates_pct"):
 		# THE LANDED-RATE FLOOR (the ultra pass-9 finding's class): a rate is
-		# [0, inf) -- every panel slider floors at 0, the birth gate refuses a
-		# negative birth rate, and the repeal negation floors its removal at
-		# the register (Legislature._budget_removal). This is the one writer
-		# for every other route, so the floor lives here too: a cut bigger
+		# [0, inf) -- every panel slider floors at 0, and the repeal negation
+		# floors its removal at the register (Legislature._budget_removal). This
+		# is the one writer for every other route, so the floor lives here too: a cut bigger
 		# than the live rate (a composed over-cut, a lever passed twice) lands
 		# AT zero -- priced as "cut to zero" -- instead of as a negative
 		# revenue line paying out.
@@ -378,32 +357,23 @@ static func apply_pending(ns, pending: Dictionary) -> void:
 		# a duplicate of the live register, so erasing a key deletes its LIVE
 		# rate (revenue reads 0, the panel row vanishes, the demand impulse
 		# books the erasure as a tax cut) -- the opposite of "refused, and the
-		# register keeps the birth rate". A refused pending write lands
-		# nothing and changes nothing.
+		# register keeps its rate". A refused pending write lands nothing and
+		# changes nothing.
+		#
+		# THE BAND (QA's R2 on #334): the floor at 0 is the low half of the kind's
+		# rate_range_pct, and the high half holds too, so a law's or an event's delta
+		# cannot carry a rate past the ceiling the finance bill is checked against.
 		for key in pending["tax_rates_pct"]:
-			if C.TAX_KEYS.has(key):
-				new_rates[key] = maxf(float(pending["tax_rates_pct"][key]), 0.0)
-				continue
-			if not ns.custom_taxes.has(key):
-				push_error("budget: pending rate for tax key '%s' with no params on the register -- refused" % key)
-				continue
-			# THE YIELD GATE, sim-side (the ultra pass-6 finding). The tax panel
-			# matches a born key's slider to its base, but this command channel
-			# is not the panel's alone -- a repeal's negation and a future
-			# bill's tax channels route through apply_effects() into this same
-			# loop -- so the ceiling lives at the ONE writer too, not only at
-			# the control. REFUSAL and not a clamp for the birth gate's own
-			# recorded reason: a clamp would silently re-price the schedule the
-			# caller was shown. Strictly >, matching _validate_new_tax: a
-			# product AT the ceiling (wealth's own 4.0 x 3.0) stays legal.
-			var base_share := float(ns.custom_taxes[key].get("base_share", 0.0))
-			var pending_rate := maxf(float(pending["tax_rates_pct"][key]), 0.0)
-			if base_share * pending_rate > StatuteK.NEW_TAX_YIELD_CEILING:
-				push_error("budget: base %.2f x rate %.1f would yield %.2f of GDP, past the %.1f the revenue model prices -- rate for '%s' refused" % [
-					base_share, pending_rate, base_share * pending_rate,
-					StatuteK.NEW_TAX_YIELD_CEILING, String(key)])
-				continue
-			new_rates[key] = pending_rate
+			if new_rates.has(key):
+				var band: Array = ns.tax_library[key]["rate_range_pct"]
+				new_rates[key] = clampf(float(pending["tax_rates_pct"][key]), float(band[0]), float(band[1]))
+			elif not ns.tax_library.has(key):
+				push_error("budget: pending rate for tax key '%s', which the tax library does not define -- refused" % key)
+			else:
+				# A kind of the library NOT in force: refused out loud (QA's R1 on #334), as
+				# an unknown key is. Only the autumn finance bill puts a kind in force (V5.3 e,
+				# section 5), so a rate reaching here for one is a writer's mistake.
+				push_error("budget: pending rate for tax kind '%s', which this nation does not levy -- refused" % key)
 
 	var new_spending: Dictionary = ns.spending_pct_gdp.duplicate(true)
 	if pending.has("spending_pct_gdp"):
@@ -433,8 +403,8 @@ static func apply_pending(ns, pending: Dictionary) -> void:
 	var new_factor: float = Tax.base_factor_at(
 		new_progressivity, float(ns.start_tax_progressivity)
 	)
-	var old_revenue := revenue_lines(ns.tax_rates_pct, ns.start_tax_rates_pct, old_factor, ns.custom_taxes)
-	var new_revenue := revenue_lines(new_rates, ns.start_tax_rates_pct, new_factor, ns.custom_taxes)
+	var old_revenue := revenue_lines(ns.tax_rates_pct, ns.start_tax_rates_pct, ns.tax_library, old_factor)
+	var new_revenue := revenue_lines(new_rates, ns.start_tax_rates_pct, ns.tax_library, new_factor)
 
 	var old_spend: float = ns.player_spending_pct_gdp()
 	var new_spend := 0.0
@@ -442,17 +412,11 @@ static func apply_pending(ns, pending: Dictionary) -> void:
 		new_spend += float(new_spending.get(key, 0.0))
 
 	var level_effect: float = (new_spend - old_spend) * C.MULT_SPENDING
-	for key in C.TAX_KEYS:
-		level_effect -= (float(new_revenue[key]) - float(old_revenue[key])) * float(C.MULT_TAX[key])
-	# V4.2 T4. A composed key's demand read, at the shared default multiplier
-	# (StatuteK.CUSTOM_TAX_MULT_DEMAND -- per-key demand multipliers are
-	# authored constants' privilege, and the default is the smallest footprint
-	# the model has ever charged a tax). The rate deltas here are exactly the
-	# deltas this commit applied above, so the impulse and the books cannot
-	# drift apart the way two separate computations would.
-	for key in ns.custom_taxes:
-		level_effect -= (float(new_revenue.get(key, 0.0)) - float(old_revenue.get(key, 0.0))) \
-			* StatuteK.CUSTOM_TAX_MULT_DEMAND
+	# Each kind's own demand multiplier (data/taxes/, V5.3 e), over the kinds the new
+	# schedule levies: a kind born at this commit entered force at 0 just before it
+	# (FinanceBill), so its old line reads 0 and the whole new yield is the impulse.
+	for key in new_revenue:
+		level_effect -= (float(new_revenue[key]) - float(old_revenue.get(key, 0.0))) * float(ns.tax_library[key]["demand_multiplier"])
 
 	ns.demand_impulse_pct = clampf(
 		ns.demand_impulse_pct + level_effect / C.impulse_level_factor(),
@@ -492,11 +456,92 @@ static func preview(state, pending: Dictionary) -> Dictionary:
 ## site that forgot. tests/test_budget.gd runs the check from a diplomatically
 ## displaced state precisely because the undisplaced one cannot see it.
 static func project(state, pending: Dictionary, months: int, loader) -> Array[Dictionary]:
+	var job := projection(state, pending, months, loader)
+	while not projection_done(job):
+		projection_step(job)
+	return job.path
+
+
+## The projection's stand-in for Elections' date push, the date only and no vote
+## (QA on #77). The projection runs no Elections, so past an in-window legislative
+## election months_to_legislative went negative and Discipline.target() kept reading
+## the pre-election floor for the rest of the horizon. Once the election month is
+## behind the copy's clock, the next one is a term on -- Elections' own rule. The
+## election month itself still reads 0, as in the real month, where Elections runs
+## after Discipline. Shared with tests/test_budget.gd's mirror.
+static func roll_election_clock(state, loader) -> void:
+	var ns = state.player()
+	if ns == null or ns.next_election_year <= 0:
+		return
+	if state.year * 12 + state.month > ns.next_election_year * 12 + ns.next_election_month:
+		ns.next_election_year += int(loader.nations[ns.id].term_years)
+
+
+## V5.1-0a. project() as a cursor, so the budget window's forecast can run off the
+## frame (src/ui/budget_forecast.gd): ~5 s a projection at 41 nations, which the
+## panel ran inside one frame on every lever move -- the V5.0 play gate's "budget
+## levers are broken or freeze the game". The units are the copy, then each
+## projected month's systems in the order below, Economy and Diplomacy in their own
+## slices; project() is the cursor run to its end, so there is one copy of the
+## loop. Data only; the functions run it.
+class ProjectionJob extends RefCounted:
+	var state
+	var pending: Dictionary
+	var loader
+	var months_left := 0
+	var sim = null
+	var units: Array = []
+	var path: Array[Dictionary] = []
+
+
+static func projection(state, pending: Dictionary, months: int, loader) -> ProjectionJob:
+	var job := ProjectionJob.new()
+	job.state = state
+	job.pending = pending
+	job.loader = loader
+	job.months_left = months
+	return job
+
+
+static func projection_done(job: ProjectionJob) -> bool:
+	return job.sim != null and job.months_left == 0 and job.units.is_empty()
+
+
+## A projection's copy: the pending committed on it, and blind to the other side's
+## answer to a counter (process_asks.gd) and to an overrun drawn but not yet on its
+## card (unit_overrun.gd). One function, because the forecast starts a
+## job from it too when a share move is drafted (budget_forecast.gd), and a second copy
+## of these lines is how that road once saw the answer a month early (QA on #285).
+static func projection_copy(state, pending: Dictionary):
 	var sim = state.duplicate_state()
 	commit(sim, pending)
+	ProcessAsks.blind(sim)
+	UnitOverrun.blind(sim)
+	return sim
 
-	var out: Array[Dictionary] = []
-	for _i in range(months):
+
+## The next unit: the copy (and the pending committed on it) first, then one
+## projected month's units at a time.
+static func projection_step(job: ProjectionJob) -> void:
+	if job.sim == null:
+		job.sim = projection_copy(job.state, job.pending)
+		return
+	if job.units.is_empty():
+		job.units = _projected_month(job)
+		job.months_left -= 1
+	(job.units.pop_front() as Callable).call()
+
+
+## One projected month, as units.
+static func _projected_month(job: ProjectionJob) -> Array:
+	var sim = job.sim
+	var loader = job.loader
+	# The path, not the job: a unit holding its own job is a reference cycle, and a
+	# job the forecast drops mid-run would never be freed, with its copy of the game.
+	var path: Array[Dictionary] = job.path
+	var access_by_nation: Dictionary = {}
+	var units: Array = []
+	units.append(func() -> void:
 		# V1.6a, AND IT IS A BUG FIX RATHER THAN AN ADDITION. This loop has never
 		# advanced the clock on its copy: it ran twelve ticks at one date, and until now
 		# nothing it called computed anything from the date -- bloc.gd, defence.gd and
@@ -513,6 +558,9 @@ static func project(state, pending: Dictionary, months: int, loader) -> Array[Di
 		if sim.month > 12:
 			sim.month = 1
 			sim.year += 1
+		# QA on #77: no Elections here, so the copy's legislative date is rolled the
+		# way Elections rolls it (roll_election_clock(), below).
+		roll_election_clock(sim, loader)
 		# V2.8. The accessibility index per nation, built here because energy.gd never
 		# learns that a graph exists. Same index Regions already computes, so the
 		# Dijkstra rows are served from network.gd's own per-graph cache and this
@@ -520,158 +568,178 @@ static func project(state, pending: Dictionary, months: int, loader) -> Array[Di
 		# ns.energy_impulse_pct rather than computing it -- an energy tick placed
 		# after the economy would price this month's mix against last month's
 		# growth, a one-month lag in a channel with no reason to have one.
-		var access_by_nation: Dictionary = {}
 		for nation_id in sim.nations.keys():
 			access_by_nation[nation_id] = Regions.accessibility_for(
 				sim.nations[nation_id], sim.regions.get(nation_id, []), sim.region_graph)
-		Energy.tick_month(sim, loader, access_by_nation)
-		Economy.tick_month(sim)
-		tick_month(sim)
-		# In the same position main.gd runs it -- after Budget, before the snapshot
-		# -- and required for exactly the reason Diplomacy is. The council advances,
-		# a defied rule keeps charging, and a projection that held the bloc frozen
-		# would under-report the deficit of a player in breach. V1.3b's repair, made
-		# once rather than rediscovered.
-		Orgs.tick_month(sim, loader)
-		Diplomacy.tick_month(sim, loader)
-		# In main.gd's slot again, and required for the same reason Bloc and Diplomacy
-		# are: a projection that held defence frozen would report the bill of a player
-		# already under an alliance obligation as never having existed, and would miss
-		# an obligation arriving inside the projected window entirely. V1.3b's repair,
-		# made a third time rather than rediscovered a third time.
-		Defence.tick_month(sim)
-		# In main.gd's slot a fourth time, and required for the same reason the three
-		# above it are: a projection that held the firm register frozen would report a
-		# standing subsidy as costing nothing and would hold the share shift still, so
-		# the one surface in the game that promises "this is what will happen" would be
-		# wrong about the thing the player just paid for.
-		# In main.gd's RELATIVE slot -- after Legislature, BEFORE Companies and
-		# Industry -- and the slot is load-bearing (the ultra pass-10
-		# finding): a division's company-channel burden is priced by this same
-		# month's Companies/Industry passes in reality, so the projection must
-		# write it before they run, not a month late. Present for the reason
-		# the Events paragraph below gives in its own words, made sharper
-		# because the machine is figure-bearing at IDLE: the backbench's PMB
-		# hazard is a pure function of (nation, month), Cycle-keyed like the
-		# Events hazard the loop already includes, so the projection sees
-		# exactly the divisions the next twenty-four months deliver rather
-		# than an average of them. And a carried bill applies through the ONE
-		# applier, whose budget levers route through apply_effects() into
-		# Budget.apply_pending -- the very revenue and spending keys the
-		# snapshot prints -- a projection
-		# that held the assembly frozen would show a country whose parliament
-		# never legislates. The countdown side of the same machine (law
-		# cooldowns, suspensive holds, referendums) stays in
-		# Legislature.tick_month(), which this loop has never run -- the
-		# boundary tests/test_upper_house.gd already records for the fiscal
-		# projection -- so a hold rides out the window and a failed bill's
-		# cooldown does not count down inside it; both are recorded bounds of
-		# this loop, not omissions to patch by symmetry.
-		Statute.tick_month(sim, loader)
-		Companies.tick_month(sim, loader)
-		# In main.gd's slot again -- Companies, then the autonomy machine, then
-		# Migration -- and present for the reason the Companies paragraph above
-		# gives in its own words: industry.gd writes `failed` and zeroes share,
-		# and headcount() prices a failed firm at nobody, so a projection that
-		# held the machine frozen would carry a failing firm's whole payroll
-		# through the window and miss a rescue that lands inside it. The B4
-		# re-baseline measured unemployment as the largest channel moved
-		# through exactly this read.
-		Industry.tick_month(sim, loader)
-		# In main.gd's slot -- between Companies and Investment -- and absent
-		# altogether until the V2.8 review, which is the one system here that had
-		# neither a paragraph justifying its presence nor Media's paragraph
-		# justifying its absence. It is not inert: this is the only writer of
-		# region_pop_share/city_pop_share, and since V2.6c it carries the natural
-		# change flow too. Those shares are read inside this very loop, by
-		# Unrest._tick_nation() through site_report() -> Siting.site() and
-		# Regions.gdp_per_head_index(), which prices act_impulse() -> the sixth
-		# addend of economy.gd's growth sum -> GDP, revenue and deficit_pct_gdp.
-		# Held frozen, a projection could site a strike in the wrong region
-		# entirely -- Germany's demonstration turns on a +0.4 % margin -- so the
-		# one surface that promises "this is what will happen" disagreed with what
-		# happened. V1.3b's repair, made an eighth time.
-		Migration.tick_month(sim, loader)
-		# In main.gd's slot, and required for the reason the five above it are: a
-		# projection that held the investment register frozen would report a
-		# programme committed this month as costing nothing AND would hold the
-		# capital stock still, so the one surface in the game that promises "this
-		# is what will happen" would be silent about both halves of what the player
-		# just signed. V1.3b's repair, made a seventh time rather than rediscovered
-		# a seventh time.
-		Investment.tick_month(sim)
-		# In main.gd's slot, and required for the reason the six above it are: a
-		# projection that held the project register frozen would report a build begun
-		# this month as costing nothing, and -- worse than any of them -- would never
-		# COMPLETE one inside the projected window, so the one surface that promises
-		# "this is what will happen" would be silent about the only moment this lever
-		# has. V1.3b's repair, made an eighth time rather than rediscovered an eighth
-		# time.
-		Projects.tick_month(sim, loader)
-		# In main.gd's slot, and required for the reason the seven above it are -- with a
-		# sharper case than any of them. A projection that held the campaign register
-		# frozen would report a run-up as costing nothing AND would never CLOSE the window
-		# inside the projected months, so a president looking at a twenty-four-month
-		# forecast in the month before an election would see a campaign bill they will
-		# stop paying in four weeks charged for two years.
-		Campaign.tick_month(sim, loader)
-		# In main.gd's slot a fifth time, and required for the same reason the four
-		# above it are: a projection that held the quality stock frozen would report a
-		# spending cut as costing nothing beyond its own delta, when the whole point of
-		# the stock is that the consequence arrives over the following three years.
-		# V1.3b's repair, made a fifth time rather than rediscovered a fifth time.
-		# V1.5b, immediately before Society: the quality stock divides by this layer's
-		# dependency factor, so demography must have settled before quality reads it.
-		Demography.tick_month(sim)
-		Society.tick_month(sim)
-		# In main.gd's slot a sixth time, and required for the same reason the five above
-		# it are -- but this one is the sharpest case yet, because the others report a
-		# standing cost the player has already chosen and this one reports an act nobody
-		# has chosen at all. A projection that held unrest frozen would show a country
-		# heading into a general strike as growing normally for twelve months, which is
-		# the one surface in the game that promises "this is what will happen" being
-		# silent about the thing that is about to happen. V1.3b's repair, made a sixth
-		# time rather than rediscovered a sixth time.
-		Unrest.tick_month(sim)
-		# V1.8, in main.gd's slot immediately after Unrest, and required for the reason
-		# Unrest's own line above gives -- in the one case where it is not about a
-		# standing cost at all. A projection that held the event register frozen would
-		# never count a pending deadline DOWN, so a president looking at a twelve-month
-		# forecast while a crisis sits on their desk would see a future in which the
-		# default never arrives and saying nothing is free. It is also the only line in
-		# this loop that can fire something new: the hazard is a pure function of
-		# (nation, event, month), so the projection sees exactly the events the next
-		# twelve months deliver rather than an average of them.
-		# This loop does not tick Commodities, so nothing writes `commodity_high_month`
-		# inside it and `commodity_price_high` stays false in every projected month
-		# (the copied stamp is the real game's past, never a projected month);
-		# docs/someday.md records that the projection prices no goods.
-		Events.tick_month(sim, loader)
-		# In main.gd's slot a seventh time, and V1.6b is where the question the comment
-		# below asks about Media gets the OPPOSITE answer -- so the two sit together
-		# deliberately, as the pair that shows what the test actually is.
-		#
-		# Media is refused because `framing_gain` reaches a figure only through approval
-		# and this loop holds no election. Inflation is required because it writes
-		# inflation_impulse_pct, the eighth addend in economy.gd's growth sum, so it
-		# reaches GDP, revenue and the deficit on the very next iteration of this loop.
-		# A projection that held it frozen would report a player heading into an
-		# inflationary boom as growing normally for twelve months, and the 1e-9 equality
-		# tests/test_budget.gd asserts is a done-when condition rather than a nicety.
-		Inflation.tick_month(sim)
-		# V1.5d is the first session since V1.3b whose tick does NOT belong here, and
-		# the omission is deliberate rather than forgotten. Media.tick_month() writes
-		# `framing_gain`, which has exactly one reader -- opinion.gd's bloc loop -- and
-		# this projection does not run Opinion at all. Every other addition above
-		# reaches a projected FIGURE: the bloc charges a penalty into the deficit, a
-		# subsidy costs money, the quality stock decays, a strike shrinks output.
-		# Framing reaches a figure only through approval, and approval reaches the
-		# budget only through an election this loop does not hold. Adding the call
-		# would be a tick whose result nothing reads, which is the failure this project
-		# has named four times -- so the seventh instance of V1.3b's repair is refused
-		# on the evidence rather than performed by symmetry.
-		out.append(snapshot(sim))
-	return out
+	)
+	units.append(func() -> void: Energy.tick_month(sim, loader, access_by_nation))
+	units.append_array(Economy.month_units(sim))
+	units.append(func() -> void: tick_month(sim))
+	# In the same position main.gd runs it -- after Budget, before the snapshot
+	# -- and required for exactly the reason Diplomacy is. The council advances,
+	# a defied rule keeps charging, and a projection that held the bloc frozen
+	# would under-report the deficit of a player in breach. V1.3b's repair, made
+	# once rather than rediscovered.
+	units.append(func() -> void: Orgs.tick_month(sim, loader))
+	units.append_array(Diplomacy.month_units(sim, loader))
+	# In main.gd's slot again, and required for the same reason Bloc and Diplomacy
+	# are: a projection that held defence frozen would report the bill of a player
+	# already under an alliance obligation as never having existed, and would miss
+	# an obligation arriving inside the projected window entirely. V1.3b's repair,
+	# made a third time rather than rediscovered a third time.
+	units.append(func() -> void: Defence.tick_month(sim))
+	# In main.gd's slot a fourth time, and required for the same reason the three
+	# above it are: a projection that held the firm register frozen would report a
+	# standing subsidy as costing nothing and would hold the share shift still, so
+	# the one surface in the game that promises "this is what will happen" would be
+	# wrong about the thing the player just paid for.
+	# In main.gd's RELATIVE slot -- after Legislature, BEFORE Companies and
+	# Industry -- and the slot is load-bearing (the ultra pass-10
+	# finding): a division's company-channel burden is priced by this same
+	# month's Companies/Industry passes in reality, so the projection must
+	# write it before they run, not a month late. Present for the reason
+	# the Events paragraph below gives in its own words, made sharper
+	# because the machine is figure-bearing at IDLE: the backbench's PMB
+	# hazard is a pure function of (nation, month), Cycle-keyed like the
+	# Events hazard the loop already includes, so the projection sees
+	# exactly the divisions the next twenty-four months deliver rather
+	# than an average of them. And a carried bill applies through the ONE
+	# applier, whose budget levers route through apply_effects() into
+	# Budget.apply_pending -- the very revenue and spending keys the
+	# snapshot prints -- a projection
+	# that held the assembly frozen would show a country whose parliament
+	# never legislates. The countdown side of the same machine (law
+	# cooldowns, suspensive holds, referendums) stays in
+	# Legislature.tick_month(), which this loop has never run -- the
+	# boundary tests/test_upper_house.gd already records for the fiscal
+	# projection -- so a hold rides out the window and a failed bill's
+	# cooldown does not count down inside it; both are recorded bounds of
+	# this loop, not omissions to patch by symmetry.
+	# D14 (V5.0d's record): discipline drifts toward Discipline.target() in the real
+	# month -- down by up to 0.20 in the year before a legislative election -- and a
+	# projection that only let rebellions lower it carried close backbench bills
+	# the real month fails, or the reverse. In WorldMonth's relative slot, before
+	# Statute's divisions read it. Player-gated, so it costs one nation's parties.
+	units.append(func() -> void: Discipline.tick_month(sim, loader))
+	units.append(func() -> void: Statute.tick_month(sim, loader))
+	# V5.3 a: the processes in WorldMonth's slot, just before Companies, so a
+	# pending transfer, sale or dividend start is in the forecast it promises.
+	units.append(func() -> void: Processes.tick_month(sim, loader))
+	units.append(func() -> void: Companies.tick_month(sim, loader))
+	# In main.gd's slot again -- Companies, then the autonomy machine, then
+	# Migration -- and present for the reason the Companies paragraph above
+	# gives in its own words: industry.gd writes `failed` and zeroes share,
+	# and headcount() prices a failed firm at nobody, so a projection that
+	# held the machine frozen would carry a failing firm's whole payroll
+	# through the window and miss a rescue that lands inside it. The B4
+	# re-baseline measured unemployment as the largest channel moved
+	# through exactly this read.
+	units.append(func() -> void: Industry.tick_month(sim, loader))
+	# V5.3 a: the plant rescues' terms in Closures' slot (after Industry), and only
+	# those: a rescue's bill ends inside the window when its term does (the parent's
+	# call 4 on #277). Announcements and cuts stay out, as the forecast runs no draw.
+	units.append(func() -> void: Closures.tick_rescues(sim))
+	# In main.gd's slot -- between Companies and Investment -- and absent
+	# altogether until the V2.8 review, which is the one system here that had
+	# neither a paragraph justifying its presence nor Media's paragraph
+	# justifying its absence. It is not inert: this is the only writer of
+	# region_pop_share/city_pop_share, and since V2.6c it carries the natural
+	# change flow too. Those shares are read inside this very loop, by
+	# Unrest._tick_nation() through site_report() -> Siting.site() and
+	# Regions.gdp_per_head_index(), which prices act_impulse() -> the sixth
+	# addend of economy.gd's growth sum -> GDP, revenue and deficit_pct_gdp.
+	# Held frozen, a projection could site a strike in the wrong region
+	# entirely -- Germany's demonstration turns on a +0.4 % margin -- so the
+	# one surface that promises "this is what will happen" disagreed with what
+	# happened. V1.3b's repair, made an eighth time.
+	units.append(func() -> void: Migration.tick_month(sim, loader))
+	# In main.gd's slot, and required for the reason the five above it are: a
+	# projection that held the investment register frozen would report a
+	# programme committed this month as costing nothing AND would hold the
+	# capital stock still, so the one surface in the game that promises "this
+	# is what will happen" would be silent about both halves of what the player
+	# just signed. V1.3b's repair, made a seventh time rather than rediscovered
+	# a seventh time.
+	units.append(func() -> void: Investment.tick_month(sim))
+	# In main.gd's slot, and required for the reason the six above it are: a
+	# projection that held the project register frozen would report a build begun
+	# this month as costing nothing, and -- worse than any of them -- would never
+	# COMPLETE one inside the projected window, so the one surface that promises
+	# "this is what will happen" would be silent about the only moment this lever
+	# has. V1.3b's repair, made an eighth time rather than rediscovered an eighth
+	# time.
+	units.append(func() -> void: Projects.tick_month(sim, loader))
+	# V5.3 c': in WorldMonth's slot, after Projects, for Projects' reason: a programme's
+	# capital ends and its running cost begins when it opens, inside the window.
+	units.append(func() -> void: UnitBuild.tick_month(sim, loader))
+	# V5.3 a: in WorldMonth's slot, after Projects, for Projects' reason: a fund's
+	# bill and its regional term end when its years do, inside the projected window.
+	units.append(func() -> void: RegionFunds.tick_month(sim))
+	# V5.3 a: in WorldMonth's slot, after RegionFunds: a sector priority's term ends and
+	# its cap moves inside the window, as the real month's do.
+	units.append(func() -> void: Sectors.tick_month(sim))
+	# In main.gd's slot. V1.7a needed it for the campaign bill, which V5.2 C6 retired:
+	# the party pays now, on this copy only (party_money_delta_eur_m is DEEP), so the
+	# forecast spends no real money. Kept so the projected register still opens, pays
+	# and closes its window as the real month does.
+	units.append(func() -> void: Campaign.tick_month(sim, loader))
+	# In main.gd's slot a fifth time, and required for the same reason the four
+	# above it are: a projection that held the quality stock frozen would report a
+	# spending cut as costing nothing beyond its own delta, when the whole point of
+	# the stock is that the consequence arrives over the following three years.
+	# V1.3b's repair, made a fifth time rather than rediscovered a fifth time.
+	# V1.5b, immediately before Society: the quality stock divides by this layer's
+	# dependency factor, so demography must have settled before quality reads it.
+	units.append(func() -> void: Demography.tick_month(sim))
+	units.append(func() -> void: Society.tick_month(sim))
+	# In main.gd's slot a sixth time, and required for the same reason the five above
+	# it are -- but this one is the sharpest case yet, because the others report a
+	# standing cost the player has already chosen and this one reports an act nobody
+	# has chosen at all. A projection that held unrest frozen would show a country
+	# heading into a general strike as growing normally for twelve months, which is
+	# the one surface in the game that promises "this is what will happen" being
+	# silent about the thing that is about to happen. V1.3b's repair, made a sixth
+	# time rather than rediscovered a sixth time.
+	units.append(func() -> void: Unrest.tick_month(sim))
+	# V1.8, in main.gd's slot immediately after Unrest, and required for the reason
+	# Unrest's own line above gives -- in the one case where it is not about a
+	# standing cost at all. A projection that held the event register frozen would
+	# never count a pending deadline DOWN, so a president looking at a twelve-month
+	# forecast while a crisis sits on their desk would see a future in which the
+	# default never arrives and saying nothing is free. It is also the only line in
+	# this loop that can fire something new: the hazard is a pure function of
+	# (nation, event, month), so the projection sees exactly the events the next
+	# twelve months deliver rather than an average of them.
+	# This loop does not tick Commodities, so nothing writes `commodity_high_month`
+	# inside it and `commodity_price_high` stays false in every projected month
+	# (the copied stamp is the real game's past, never a projected month);
+	# docs/someday.md records that the projection prices no goods.
+	units.append(func() -> void: Events.tick_month(sim, loader))
+	# In main.gd's slot a seventh time, and V1.6b is where the question the comment
+	# below asks about Media gets the OPPOSITE answer -- so the two sit together
+	# deliberately, as the pair that shows what the test actually is.
+	#
+	# Media is refused because `framing_gain` reaches a figure only through approval
+	# and this loop holds no election. Inflation is required because it writes
+	# inflation_impulse_pct, the eighth addend in economy.gd's growth sum, so it
+	# reaches GDP, revenue and the deficit on the very next iteration of this loop.
+	# A projection that held it frozen would report a player heading into an
+	# inflationary boom as growing normally for twelve months, and the 1e-9 equality
+	# tests/test_budget.gd asserts is a done-when condition rather than a nicety.
+	units.append(func() -> void: Inflation.tick_month(sim))
+	# V1.5d is the first session since V1.3b whose tick does NOT belong here, and
+	# the omission is deliberate rather than forgotten. Media.tick_month() writes
+	# `framing_gain`, which has exactly one reader -- opinion.gd's bloc loop -- and
+	# this projection does not run Opinion at all. Every other addition above
+	# reaches a projected FIGURE: the bloc charges a penalty into the deficit, a
+	# subsidy costs money, the quality stock decays, a strike shrinks output.
+	# Framing reaches a figure only through approval, and approval reaches the
+	# budget only through an election this loop does not hold. Adding the call
+	# would be a tick whose result nothing reads, which is the failure this project
+	# has named four times -- so the seventh instance of V1.3b's repair is refused
+	# on the evidence rather than performed by symmetry.
+	units.append(func() -> void: path.append(snapshot(sim)))
+	return units
 
 
 ## The player nation's figures, flat and plain. Deliberately dateless — the date
@@ -688,6 +756,7 @@ static func snapshot(state) -> Dictionary:
 		"trend_annual_pct": ns.trend_annual_pct,
 		"growth_annual_pct": ns.growth_annual_pct,
 		"unemployment_pct": ns.unemployment_pct,
+		"inflation_pct": Inflation.level_pct(ns),  # the top bar's inflation curve; an older save lacks it and the curve skips the month
 		"structural_unemployment_pct": ns.structural_unemployment_pct,
 		"population": ns.population,
 		"debt_eur_bn": ns.debt_eur_bn,
@@ -719,7 +788,7 @@ static func snapshot(state) -> Dictionary:
 		# Demography's measured drift plus the player's own policy offset -- because the
 		# drift alone is the half the player cannot move and the readout exists for the
 		# half they can.
-		"gini_effective": float(ns.gini_index) + Tax.gini_policy_offset(ns),
+		"gini_effective": Tax.gini_shown(ns),
 		"deficit_pct_gdp": ns.deficit_pct_gdp,
 		"demand_impulse_pct": ns.demand_impulse_pct,
 		# V1.6a, and this session added NO tick call to project() at all -- the first
@@ -754,13 +823,18 @@ static func snapshot(state) -> Dictionary:
 		# the window. A snapshot key nothing reads is a tuned constant nothing reads:
 		# deleted rather than left, U6a's day budget and V1.3e's AGREEMENT_ACCEPT_MIN.
 		"project_bill_pct_gdp": ns.project_bill_pct_gdp,
-		# ONE KEY AND NOT TWO, V1.6f's correction inherited: the mobilisation belongs on
-		# the Campaign panel, which has the NationState, and a second key here would be a
-		# snapshot entry nothing reads.
-		"campaign_bill_pct_gdp": ns.campaign_bill_pct_gdp,
-		# V2.8, on the snapshot for campaign_bill_pct_gdp's reason one line up: the
-		# panel compares a PROJECTED month against the current one and a projection
-		# has no NationState to read the bill from.
+		# V2.8, on the snapshot for project_bill_pct_gdp's reason: the panel compares a
+		# PROJECTED month against the current one and a projection has no NationState
+		# to read the bill from.
 		"energy_bill_pct_gdp": ns.energy_bill_pct_gdp,
+		# V5.3 c' (T5 on #413), for the same reason: the unit programmes' capital and the
+		# running cost of their standing units, named parts of the spending.
+		"unit_bill_pct_gdp": ns.unit_bill_pct_gdp,
+		"unit_running_pct_gdp": ns.unit_running_total_pct_gdp(),
+		"unit_receipt_pct_gdp": ns.unit_receipt_pct_gdp,
+		# V5.3 a, on the snapshot for the same reason: the Budget table's fund row
+		# compares a projected month against the current one (Interface's ask).
+		"region_fund_bill_pct_gdp": ns.region_fund_bill_pct_gdp,
+		"rescue_bill_pct_gdp": ns.rescue_bill_pct_gdp,
 		"sectors": ns.sector_output.duplicate(true),
 	}

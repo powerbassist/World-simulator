@@ -16,17 +16,47 @@ const Coercion = preload("res://src/sim/coercion.gd")
 const Cycle = preload("res://src/sim/cycle.gd")
 const Investment = preload("res://src/sim/investment.gd")
 const Regions = preload("res://src/sim/regions.gd")
+const Sectors = preload("res://src/sim/sectors.gd")
 
 
 static func tick_month(state) -> void:
+	for unit in month_units(state):
+		(unit as Callable).call()
+
+
+## V5.1-0a. The tick in units, for src/sim/world_month.gd's cursor: the pre-pass
+## (every impulse resolved off last month's figures), then one unit per nation.
+## tick_month() runs the same units in the same order, so a month spread over
+## frames is this tick run in one; the pre-pass's reason for running ahead of
+## every nation is unchanged and stated in it.
+##
+## `report` receives "growth_terms", the player's (growth_causes() below), as that
+## nation's unit runs. A caller that reads no causes passes none.
+static func month_units(state, report: Dictionary = {}) -> Array:
+	var pre := {}
+	var units: Array = [func() -> void: _pre_pass(state, pre)]
+	for ns in state.nations.values():
+		units.append(func() -> void: _tick_one(state, ns, pre, report))
+	return units
+
+
+static func _pre_pass(state, pre: Dictionary) -> void:
 	# Snapshotted once, from last month's figures, so the result does not depend on
 	# the order nations are ticked in. Same reason the single GDP-weighted
 	# aggregate this replaced was computed once, and more load-bearing now: the
 	# table is ninety directed entries reading every nation's GDP.
-	var table := Trade.weight_table(state)
+	#
+	# V5.0c: only the rows the impulse below reads -- the has_budget nations'.
+	# Trade.weight_table() built all forty-one and the loop read four; each row
+	# is the same Trade.weights() on the same snapshot, so the four are the same
+	# floats.
+	var table := {}
+	for ns in state.nations.values():
+		if ns.has_budget:
+			table[ns.id] = Trade.weights(state, ns.id)
 
 	# The impulse is resolved for every nation BEFORE any nation ticks, not inside
-	# the loop below. Snapshotting the weight table alone is not enough: the
+	# the per-nation unit. Snapshotting the weight table alone is not enough: the
 	# impulse also reads each partner's growth_annual_pct, and _tick_nation()
 	# overwrites that. Computed in the loop, the player would read this month's
 	# growth for every partner sorted before it and last month's for every partner
@@ -50,7 +80,12 @@ static func tick_month(state) -> void:
 	for ns in state.nations.values():
 		# The BEFORE-measures vector, not `table`: damage is done by the trade a
 		# measure destroys, not by what survives it. See Coercion.impulse().
-		damage[ns.id] = Coercion.impulse(state, ns, Trade.weights_before_measures(state, ns.id))
+		# V5.0c: Coercion.impulse() is exactly 0.0 before it reads the row when no
+		# measure targets the nation, so the row is built only when one does.
+		if Coercion.against(state, ns.id).is_empty():
+			damage[ns.id] = 0.0
+		else:
+			damage[ns.id] = Coercion.impulse(state, ns, Trade.weights_before_measures(state, ns.id))
 
 	var impulses := {}
 	for ns in state.nations.values():
@@ -62,29 +97,35 @@ static func tick_month(state) -> void:
 		# wiring change.
 		if ns.has_budget:
 			impulses[ns.id] = Trade.external_impulse(state, ns, table.get(ns.id, {}))
-
-	for ns in state.nations.values():
-		if impulses.has(ns.id):
-			ns.external_impulse_pct = float(impulses[ns.id])
-		ns.coercion_impulse_pct = float(damage.get(ns.id, 0.0))
-		# V1.6a. Written HERE, from a pure read, and src/sim/cycle.gd has no
-		# tick_month() to call from anywhere else. That is the session's structural
-		# call rather than a convenience: docs/decision-log.md's V1.5d entry records
-		# that neither balance harness ever called Media.tick_month(), so both ran the
-		# pre-session model and their agreement was about nothing. Every harness in
-		# this project already calls Economy.tick_month(), so a system reached from
-		# inside it cannot be forgotten by one and remembered by another.
-		#
-		# Inside the tick loop rather than in a pre-pass above, unlike the trade
-		# impulse and the coercion damage: those two read every OTHER nation's
-		# figures, so they must be snapshotted before any nation moves. This reads
-		# nothing but the clock and the nation's own authored volatility, so tick
-		# order cannot reach it.
-		ns.cycle_impulse_pct = Cycle.impulse_pct(ns, state.year, state.month)
-		_tick_nation(state, ns)
+	pre["impulses"] = impulses
+	pre["damage"] = damage
 
 
-static func _tick_nation(state, ns) -> void:
+static func _tick_one(state, ns, pre: Dictionary, report: Dictionary) -> void:
+	var impulses: Dictionary = pre["impulses"]
+	var damage: Dictionary = pre["damage"]
+	if impulses.has(ns.id):
+		ns.external_impulse_pct = float(impulses[ns.id])
+	ns.coercion_impulse_pct = float(damage.get(ns.id, 0.0))
+	# V1.6a. Written HERE, from a pure read, and src/sim/cycle.gd has no
+	# tick_month() to call from anywhere else. That is the session's structural
+	# call rather than a convenience: docs/decision-log.md's V1.5d entry records
+	# that neither balance harness ever called Media.tick_month(), so both ran the
+	# pre-session model and their agreement was about nothing. Every harness in
+	# this project already calls Economy.tick_month() (or its month_units()), so a
+	# system reached from inside it cannot be forgotten by one and remembered by
+	# another.
+	#
+	# Inside the tick loop rather than in a pre-pass above, unlike the trade
+	# impulse and the coercion damage: those two read every OTHER nation's
+	# figures, so they must be snapshotted before any nation moves. This reads
+	# nothing but the clock and the nation's own authored volatility, so tick
+	# order cannot reach it.
+	ns.cycle_impulse_pct = Cycle.impulse_pct(ns, state.year, state.month)
+	_tick_nation(state, ns, report)
+
+
+static func _tick_nation(state, ns, report: Dictionary) -> void:
 	_update_potential_shift(state, ns)
 
 	var trend := trend_pct(ns)
@@ -161,8 +202,32 @@ static func _tick_nation(state, ns) -> void:
 		+ ns.firm_impulse_pct + ns.unrest_impulse_pct + ns.cycle_impulse_pct
 		+ ns.inflation_impulse_pct
 		+ ns.energy_impulse_pct
+		# V5.3 a. THE ELEVENTH ADDEND, on the SUSTAINED side: a firm in a
+		# nationalisation's transition runs below its path (spec 3.2). Read, not
+		# computed: Processes.tick_month() wrote it last month (it runs after this),
+		# the inflation term's lag, so economy.gd gains no loader. Bounded in
+		# companies_constants.PROCESS_DRAG_MAX_PCT, and exactly 0.0 with no
+		# transition open, so every regime without one computes the same floats.
+		+ ns.process_drag_pct
 	)
-	growth = clampf(growth, C.GROWTH_MIN_PCT, C.GROWTH_MAX_PCT)
+	var clamped: float = clampf(growth, C.GROWTH_MIN_PCT, C.GROWTH_MAX_PCT)
+	# The addends as summed above, taken HERE: the demand impulse decays below, and
+	# Inflation, Unrest, Companies and Processes rewrite theirs after this tick. A new
+	# addend in the sum owes its row here; tests/test_growth_causes.gd adds them up.
+	if ns.id == state.player_nation_id:
+		report["growth_terms"] = {
+			"trend": trend, "gap": C.GAP_CLOSE * (-gap),
+			"demand": ns.demand_impulse_pct, "external": ns.external_impulse_pct,
+			# firm_impulse_pct is aid plus the sector rules (Companies.firm_impulse_pct): two rows,
+			# aid by its own product, the rules the rest. shortcut: the rest also carries the
+			# firm clamp's clip, which no regime reaches; cache the rules' half if one does.
+			"coercion": ns.coercion_impulse_pct, "firm": C.GAP_CLOSE * C.MULT_SPENDING * ns.subsidy_bill_pct_gdp,
+			"regulation": ns.firm_impulse_pct - C.GAP_CLOSE * C.MULT_SPENDING * ns.subsidy_bill_pct_gdp,
+			"unrest": ns.unrest_impulse_pct, "cycle": ns.cycle_impulse_pct,
+			"inflation": ns.inflation_impulse_pct, "energy": ns.energy_impulse_pct,
+			"process": ns.process_drag_pct, "clamp": clamped - growth,
+		}
+	growth = clamped
 	ns.growth_annual_pct = growth
 
 	# V2.5. THE MONTH'S GDP TARGET IS THE REGION SUM, not `gdp * monthly_factor(growth)`
@@ -193,6 +258,27 @@ static func _tick_nation(state, ns) -> void:
 	)
 
 
+## What moved growth between two history entries: one row {term, change} for each
+## growth term that changed (the ids of `growth_terms` above), points a year, the
+## largest first -- a card shows the first two or three. The changes sum to the
+## change in growth_annual_pct. [] when either entry carries no terms: a save from
+## before them, or nothing before this month.
+static func growth_causes(before: Dictionary, entry: Dictionary) -> Array:
+	var old_terms: Dictionary = before.get("growth_terms", {})
+	var new_terms: Dictionary = entry.get("growth_terms", {})
+	var rows: Array = []
+	if old_terms.is_empty() or new_terms.is_empty():
+		return rows
+	var terms := new_terms.duplicate()
+	terms.merge(old_terms)  # a term only one side carries still counts, so the rows keep summing
+	for term in terms:
+		var change := float(new_terms.get(term, 0.0)) - float(old_terms.get(term, 0.0))
+		if change != 0.0:
+			rows.append({"term": term, "change": change})
+	rows.sort_custom(func(a, b) -> bool: return absf(a["change"]) > absf(b["change"]))
+	return rows
+
+
 ## Share-weighted sector trend, plus the budget's long-run shift. Ten nations get
 ## ten different trends out of one constant table, with no per-nation branch.
 ##
@@ -216,6 +302,24 @@ static func trend_pct(ns) -> float:
 		var share: float = float(ns.sector_output.get(key, 0.0)) / ns.gdp_eur_bn
 		trend += share * float(C.SECTOR_TREND[key])
 	return trend + ns.potential_shift_pct + Investment.national_trend_shift_pct(ns)
+
+
+## V5.3 a: one sector's trend rate, points a year -- its own SECTOR_TREND, the
+## uniform potential shift, its trade agreements' shift and its investment shift --
+## the rate _apply_growth_to_sectors() grows it by each month. A query for the
+## Industry card's "trend against the nation's" (spec 3.2), read through the same
+## _sector_rate() the tick calls, so the two cannot drift.
+static func sector_trend_pct(state, ns, sector: String) -> float:
+	return _sector_rate(ns, sector, Trade.sector_shift(state, ns.id), Investment.sector_trend_shift(ns))
+
+
+## The sum, in the tick's own order (the float order is the byte-identity).
+static func _sector_rate(ns, key: String, trade_shift: Dictionary, investment_shift: Dictionary) -> float:
+	return (
+		float(C.SECTOR_TREND[key]) + ns.potential_shift_pct
+		+ float(trade_shift.get(key, 0.0))
+		+ float(investment_shift.get(key, 0.0))
+	)
 
 
 ## Trend part by each sector's own rate, cyclical part by cyclical beta. Doing it
@@ -246,11 +350,7 @@ static func _apply_growth_to_sectors(state, ns, target_gdp: float) -> void:
 	# Summed, this is exactly the nation's trend, so the two paths agree.
 	var after_trend := 0.0
 	for key in C.SECTOR_TREND.keys():
-		var rate: float = (
-			float(C.SECTOR_TREND[key]) + ns.potential_shift_pct
-			+ float(trade_shift.get(key, 0.0))
-			+ float(investment_shift.get(key, 0.0))
-		)
+		var rate: float = _sector_rate(ns, key, trade_shift, investment_shift)
 		ns.sector_output[key] = float(ns.sector_output[key]) * C.monthly_factor(rate)
 		after_trend += float(ns.sector_output[key])
 	if after_trend <= 0.0:
@@ -290,7 +390,22 @@ static func _apply_growth_to_sectors(state, ns, target_gdp: float) -> void:
 
 
 static func _update_unemployment(ns, trend: float, growth: float) -> void:
-	ns.structural_unemployment_pct = clampf(
+	ns.structural_unemployment_pct = structural_target(ns)
+
+	var du: float = (
+		-C.OKUN * (growth - trend)
+		+ C.UNEMP_REVERT * (ns.structural_unemployment_pct - ns.unemployment_pct)
+	) / 12.0
+
+	ns.unemployment_pct = clampf(ns.unemployment_pct + du, C.UNEMP_MIN_PCT, C.UNEMP_MAX_PCT)
+
+
+## Where structural unemployment stands for the nation's present rates and offsets:
+## the level the cycle reverts to at UNEMP_REVERT a year. Extracted from the month's
+## update byte for byte so the goal read can ask it of a copy with a measure applied
+## (docs/design/finance-bill.md section 11).
+static func structural_target(ns) -> float:
+	return clampf(
 		ns.start_unemployment_pct
 			+ C.STRUCT_INCOME_BETA * (
 				float(ns.tax_rates_pct.get("income", 0.0))
@@ -309,13 +424,6 @@ static func _update_unemployment(ns, trend: float, growth: float) -> void:
 		C.STRUCT_MAX_PCT
 	)
 
-	var du: float = (
-		-C.OKUN * (growth - trend)
-		+ C.UNEMP_REVERT * (ns.structural_unemployment_pct - ns.unemployment_pct)
-	) / 12.0
-
-	ns.unemployment_pct = clampf(ns.unemployment_pct + du, C.UNEMP_MIN_PCT, C.UNEMP_MAX_PCT)
-
 
 ## First-order lag toward the shift implied by current infrastructure, education
 ## and corporate tax. Clamped hard, because this term feeds back into trend growth.
@@ -329,12 +437,14 @@ static func _update_unemployment(ns, trend: float, growth: float) -> void:
 ## produces a UNIFORM shift, that one reads a register written by a verb and
 ## produces a PER-SECTOR one.
 static func _update_potential_shift(state, ns) -> void:
+	# V5.3 a: each line's spending weighted by its sector factor (src/sim/sectors.gd),
+	# exactly 1.0 with nothing moved, against its unweighted start.
 	var d_infra: float = (
-		float(ns.spending_pct_gdp.get("infrastructure", 0.0))
+		float(ns.spending_pct_gdp.get("infrastructure", 0.0)) * Sectors.factor(ns, "infrastructure")
 		- float(ns.start_spending_pct_gdp.get("infrastructure", 0.0))
 	)
 	var d_edu: float = (
-		float(ns.spending_pct_gdp.get("education", 0.0))
+		float(ns.spending_pct_gdp.get("education", 0.0)) * Sectors.factor(ns, "education")
 		- float(ns.start_spending_pct_gdp.get("education", 0.0))
 	)
 	var d_corp: float = (
@@ -368,6 +478,10 @@ static func _update_potential_shift(state, ns) -> void:
 		# project has been COMPLETED -- not merely started -- which is what keeps the
 		# balance harness bit-identical with this whole layer live.
 		+ ns.project_potential_target_pct
+		# V5.4e S3b-1: the drawn lines' payoff, the same shape a seventh time, bounded on
+		# its own accumulator (lines_constants.LINE_POTENTIAL_MAX_PCT) and already net of
+		# the rail work it replaced (Projects.refresh). Exactly 0.0 until a section opens.
+		+ ns.line_potential_target_pct
 	)
 
 	ns.potential_shift_pct += (target - ns.potential_shift_pct) * C.SHIFT_ADJUST / 12.0
