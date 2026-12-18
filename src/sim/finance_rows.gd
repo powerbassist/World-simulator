@@ -167,18 +167,20 @@ static func illegal(state, loader, ns, bill: Dictionary) -> bool:
 		var action = _action(loader, String(bill[PROGRAMMES][sector]))
 		if action == null or not open.has(action) or String(action.effects["investment"].get("sector", "")) != String(sector):
 			return true
-	var regions := {}
-	for row in bill.get(FUNDS, {}).get("start", []):
-		if regions.has(String(row["region_id"])) or RegionFunds.refusal(state, ns, loader, String(row["region_id"]),
-				float(row["share_pct"]), int(row["years"])) != "":
-			return true
-		regions[String(row["region_id"])] = true
 	var running := {}
 	for row in RegionFunds.open_funds(ns):
 		running[String(row["id"])] = true
+	var stopping := {}
 	for id in bill.get(FUNDS, {}).get("stop", []):
 		if not running.has(String(id)):
 			return true
+		stopping[String(id)] = true
+	var regions := {}
+	for row in bill.get(FUNDS, {}).get("start", []):
+		if regions.has(String(row["region_id"])) or RegionFunds.refusal(state, ns, loader, String(row["region_id"]),
+				float(row["share_pct"]), int(row["years"]), stopping) != "":
+			return true
+		regions[String(row["region_id"])] = true
 	return false
 
 

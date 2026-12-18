@@ -43,6 +43,7 @@ func _init() -> void:
 	_check_a_programme_through_the_bill()
 	_check_a_fund_through_the_bill()
 	_check_a_fund_stopped_through_the_bill()
+	_check_a_bills_stop_frees_its_start()
 	_check_a_row_not_open_now_refuses_the_tabling()
 	_check_an_illegal_row_refuses_the_tabling()
 	_check_an_amendment_replaces_a_programme_and_adds_a_fund_once()
@@ -133,6 +134,56 @@ func _check_a_fund_stopped_through_the_bill() -> void:
 	Division.divide(state, _loader)
 	if not RegionFunds.open_funds(ns).is_empty():
 		_fail("stop: the carried bill left the fund running")
+
+
+## The tier review's B3: a bill's stops run before its starts at the division (FinanceRows.
+## apply), so a start is judged on the register they leave: the region a stop frees, and the
+## cap at its full count with one stopped. Both were refused at tabling against the live
+## register. Neither tabling writes the register.
+func _check_a_bills_stop_frees_its_start() -> void:
+	var state = _new_state()
+	var ns = state.player()
+	var rule := _fund_rule()
+	var share := float(rule["share_pct"][0])
+	var years := int(rule["years"][0])
+	var old := RegionFunds.start(state, ns, _loader, _region(state), share, years)
+	var bill := {"funds": {"stop": [String(old["id"])], "start": [{"region_id": _region(state), "share_pct": share, "years": years}]}}
+	var tabled := FinanceBill.table(state, _loader, bill)
+	if not bool(tabled.get("tabled", false)):
+		_fail("stop frees: a bill that stops a region's fund and starts another there was refused: %s" % [tabled])
+	else:
+		if RegionFunds.open_funds(ns).size() != 1:
+			_fail("stop frees: the tabling stopped the live fund")
+		Division.divide(state, _loader)
+		var open := RegionFunds.open_funds(ns)
+		if open.size() != 1 or String(open[0]["id"]) == String(old["id"]):
+			_fail("stop frees: the carried bill did not replace the fund: %s" % [open])
+
+	state = _new_state()
+	ns = state.player()
+	var regions: Array = state.regions["FRA"]
+	var ids := []
+	var funded := {}
+	for region in regions:
+		if ids.size() == int(rule["max_open"]):
+			break
+		var opened := RegionFunds.start(state, ns, _loader, String(region.id), share, years)
+		if bool(opened.get("ok", false)):
+			ids.append(String(opened["id"]))
+			funded[String(region.id)] = true
+	# A region with no fund of its own, refused by the cap alone.
+	var free := ""
+	for region in regions:
+		if not funded.has(String(region.id)) and RegionFunds.refusal(state, ns, _loader, String(region.id), share, years) \
+				== "The most development funds that can run at once are already running.":
+			free = String(region.id)
+			break
+	if ids.size() != int(rule["max_open"]) or free == "":
+		_fail("cap: could not stage the cap full with a region left: %d funds" % ids.size())
+		return
+	tabled = FinanceBill.table(state, _loader, {"funds": {"stop": [ids[0]], "start": [{"region_id": free, "share_pct": share, "years": years}]}})
+	if not bool(tabled.get("tabled", false)):
+		_fail("cap: a bill that stops one fund to start another under the cap was refused: %s" % [tabled])
 
 
 ## QA's T1 on #345 (F1): real actions, each only not open NOW, so it is the refusal that

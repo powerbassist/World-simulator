@@ -308,22 +308,26 @@ static func autumn_open(state, loader) -> bool:
 	return autumn != 0 and autumn == int(state.month)
 
 
-## A carried bill's rates, spending and schedule land. A born kind enters force at 0 with
-## no start rate first, so apply_pending prices its rate as a rise from nothing on the
-## zero-reference curve; an abolished one is cut to 0 there (its lost revenue booked as an
-## impulse) and leaves force only at _retire.
+## A carried bill's rates, spending and schedule land. A born kind enters force at 0 first,
+## so apply_pending prices its rate as a rise from nothing; an abolished one is cut to 0
+## there (its lost revenue booked as an impulse) and leaves force only at _retire.
+##
+## THE START RATE IS THE SCENARIO'S and outlives the kind (the tier review's B2): every
+## reader prices a rate against it (the erosion curve, growth, structural unemployment,
+## opinion, the Gini), so erasing it at an abolition read the cut to 0 as no move at all,
+## and a re-creation at the start rate as a rise from nothing. A kind born from nothing
+## has no start rate, and still has none: the zero-reference curve prices it. A save
+## whose start rate an earlier build erased reads as that build did (no bump).
 static func _land(ns, bill: Dictionary) -> void:
 	for kind in bill.get(CREATE, {}):
 		ns.tax_rates_pct[kind] = 0.0
-		ns.start_tax_rates_pct.erase(kind)
 	Budget.apply_pending(ns, _absolute(ns, bill))
 
 
-## The abolished kinds leave force, once _land has cut them to 0.
+## The abolished kinds leave force, once _land has cut them to 0. Their start rate stays.
 static func _retire(ns, bill: Dictionary) -> void:
 	for kind in bill.get(ABOLISH, []):
 		ns.tax_rates_pct.erase(kind)
-		ns.start_tax_rates_pct.erase(kind)
 
 
 ## The same, public: a reader that prices a whole bill asks the very conversion division applies to the rates, the
@@ -350,6 +354,8 @@ static func _absolute(ns, bill: Dictionary) -> Dictionary:
 		taxes[kind] = 0.0
 	if not taxes.is_empty():
 		pending["tax_rates_pct"] = taxes
+	if not (bill.get(ABOLISH, []) as Array).is_empty():
+		pending[ABOLISH] = bill[ABOLISH]
 	# The schedule's band is Budget.apply_pending's to clamp, the one writer (QA's M10).
 	if bill.has(PROGRESSIVITY):
 		pending[PROGRESSIVITY] = float(ns.tax_progressivity) + float(bill[PROGRESSIVITY])

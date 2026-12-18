@@ -329,8 +329,8 @@ static func commit(state, pending: Dictionary) -> void:
 
 
 ## Apply a pending budget. `pending` is {"tax_rates_pct": {...},
-## "spending_pct_gdp": {...}, "tax_progressivity": float}; any key may be omitted to
-## leave it unchanged.
+## "spending_pct_gdp": {...}, "tax_progressivity": float, "abolish": [kind]}; any key may
+## be omitted to leave it unchanged. "abolish" is the finance bill's (FinanceBill._absolute).
 ##
 ## The one fiscal WRITER, nation-scoped: the landed-rate floors, the refusal of a
 ## key outside the five and the demand impulse, for whoever the effects belong to. `recompute` is the
@@ -363,10 +363,13 @@ static func apply_pending(ns, pending: Dictionary) -> void:
 		# THE BAND (QA's R2 on #334): the floor at 0 is the low half of the kind's
 		# rate_range_pct, and the high half holds too, so a law's or an event's delta
 		# cannot carry a rate past the ceiling the finance bill is checked against.
+		# An ABOLITION alone lands at 0 under a floor above it (the tier review's B4): the
+		# kind is leaving force, so its whole yield is the impulse, not all but the floor's.
+		var abolished: Array = pending.get("abolish", [])
 		for key in pending["tax_rates_pct"]:
 			if new_rates.has(key):
 				var band: Array = ns.tax_library[key]["rate_range_pct"]
-				new_rates[key] = clampf(float(pending["tax_rates_pct"][key]), float(band[0]), float(band[1]))
+				new_rates[key] = 0.0 if abolished.has(key) else clampf(float(pending["tax_rates_pct"][key]), float(band[0]), float(band[1]))
 			elif not ns.tax_library.has(key):
 				push_error("budget: pending rate for tax key '%s', which the tax library does not define -- refused" % key)
 			else:
