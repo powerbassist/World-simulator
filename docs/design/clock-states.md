@@ -71,7 +71,7 @@ The press that opens the offer drops an armed placement first.
 | event | RUN | STOP | stopped by a hold |
 |---|---|---|---|
 | holding arrival, lapse guard | →DECISION | →DECISION | adds the hold |
-| quiet arrival | = | = | = |
+| quiet arrival | = | = | →STOP: a new turn means the clock ran, so it releases the hold of every event already on the desk (`MonthStop.release_passed`); the arrival adds none. The lapse guard holds again in a passed event's last month |
 | month's stop (`month_stop`: at the month's end, one a month, pause bands ignored) | →DECISION | →DECISION | adds the hold; none on a turn that already holds a decision or counted an election |
 | interrupt | →INTERRUPT | →INTERRUPT | adds the hold |
 | programme offered | →PROGRAMME | →PROGRAMME | adds the hold |
