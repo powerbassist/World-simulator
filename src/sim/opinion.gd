@@ -17,6 +17,7 @@ extends RefCounted
 
 const K = preload("res://src/sim/opinion_constants.gd")
 const C = preload("res://src/sim/economy_constants.gd")
+const TaxLibrary = preload("res://src/core/tax_library.gd")
 const Cabinet = preload("res://src/sim/cabinet.gd")
 ## V1.5a. Read-only, and one-way: society.gd does not preload this file, so the
 ## quality stock cannot see the opinion it moves. That is what keeps the double count
@@ -83,10 +84,10 @@ static func init_nation(ns, bloc_approval_override: Dictionary = {}) -> void:
 		# formula gives the offset that makes `authored` the resting point; the
 		# clamp is what bounds the sustainable band to [10, 90], the same band
 		# APPROVAL_SPAN gives a pure satisfaction score.
-		ns.bloc_offset[bloc] = clampf(
-			(authored - K.APPROVAL_NEUTRAL) / K.APPROVAL_SPAN,
-			LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX
-		)
+		# Onto the empty register Legislature.init_nation() left (game_state runs it
+		# first), so the writer's 0 + x is exactly the assignment it replaced.
+		ns.add_bloc_offset(bloc, (authored - K.APPROVAL_NEUTRAL) / K.APPROVAL_SPAN, "start",
+			LK.BLOC_OFFSET_MIN, LK.BLOC_OFFSET_MAX)
 
 	ns.overall_approval_pct = K.APPROVAL_NEUTRAL
 
@@ -143,48 +144,61 @@ static func _tick_nation(ns) -> void:
 		# arrangement, and here it also spares this file a DataLoader it has never had.
 		# Falls back to the global constant, which is what the seven nations with no
 		# data/outlets/ file and every pre-V1.5d save both read.
-		var gain: float = float(ns.framing_gain.get(bloc, K.SALIENCE_GAIN))
-		var weights := salience_weights(K.BLOC_SALIENCE_BASE[bloc], sat, gain)
-
-		var score := 0.0
-		for issue in weights:
-			score += float(weights[issue]) * float(sat.get(issue, 0.0))
-
-		# law_offset is a law's direct opinion effect -- for laws with no budget
-		# footprint and so no issue to be salient about. Combined with `score`
-		# and clamped before scaling, so the target stays inside the same
-		# [10, 90] bound a pure satisfaction score would produce on its own.
-		var law_offset: float = float(ns.bloc_offset.get(bloc, 0.0))
-		# V1.5c. Grievance, charged at the same site and clamped with it for the same
-		# reason. UNIFORM across the six blocs: a general strike inconveniences
-		# everybody, and an authored per-bloc row would be a table with no measurement
-		# behind it. Which blocs GENERATE the grievance is a different question, and
-		# unrest_constants.UNREST_BLOCS answers it out of BLOC_SALIENCE_BASE.
-		#
-		# Here rather than inside issue_satisfaction(), and that placement is the one
-		# thing about this term worth being careful about. Subtracted from `jobs` --
-		# deployment_opinion_load's shape, and the obvious move -- it would land inside
-		# the dictionary Unrest.hardship() reads, closing a same-quantity loop through
-		# the salience simplex that nothing bounds. This site is outside that read by
-		# construction. See unrest_constants.UNREST_OPINION_SCALE for why the term
-		# exists at all: an output-only price was designed, measured, and found unable
-		# to reach a voter in a model that prices rates.
-		var target: float = K.APPROVAL_NEUTRAL + K.time_in_office_offset(int(ns.months_in_term)) \
-			+ competence_credit(ns) \
-			+ programme_credit(ns) \
-			+ K.APPROVAL_SPAN * clampf(
-				score + law_offset - float(ns.unrest_opinion_load), -1.0, 1.0
-			)
+		var weights := bloc_weights(ns, bloc, sat)
+		var target := target_of(ns, bloc, sat, weights)
 		var approval := float(ns.bloc_approval.get(bloc, K.APPROVAL_NEUTRAL))
 		approval += (target - approval) * K.INERTIA_RATE
 		ns.bloc_approval[bloc] = clampf(approval, K.APPROVAL_MIN, K.APPROVAL_MAX)
 
 		var size := float(K.BLOC_SIZE[bloc])
 		for issue in weights:
-			national[issue] = float(national[issue]) + size * float(weights[issue])
+			national[issue] = float(national.get(issue, 0.0)) + size * float(weights[issue])
 
 	ns.issue_salience = national
 	ns.overall_approval_pct = overall_approval(ns)
+
+
+## One bloc's issue weights this month: the salience base, moved by this month's
+## satisfaction at the bloc's framing gain. Opinion's tick and the goal read
+## (src/sim/goal_read.gd) read the one function.
+static func bloc_weights(ns, bloc: String, sat: Dictionary) -> Dictionary:
+	var gain: float = float(ns.framing_gain.get(bloc, K.SALIENCE_GAIN))
+	return salience_weights(K.BLOC_SALIENCE_BASE[bloc], sat, gain, TaxLibrary.salience_patch(ns, bloc))
+
+
+## Where one bloc's approval is heading: the target its approval closes on at
+## INERTIA_RATE a month. Extracted from the tick byte for byte so the goal read can
+## ask it of a copy with a measure applied (docs/design/finance-bill.md section 11).
+static func target_of(ns, bloc: String, sat: Dictionary, weights: Dictionary) -> float:
+	var score := 0.0
+	for issue in weights:
+		score += float(weights[issue]) * float(sat.get(issue, 0.0))
+
+	# law_offset is a law's direct opinion effect -- for laws with no budget
+	# footprint and so no issue to be salient about. Combined with `score`
+	# and clamped before scaling, so the target stays inside the same
+	# [10, 90] bound a pure satisfaction score would produce on its own.
+	var law_offset: float = float(ns.bloc_offset.get(bloc, 0.0))
+	# V1.5c. Grievance, charged at the same site and clamped with it for the same
+	# reason. UNIFORM across the six blocs: a general strike inconveniences
+	# everybody, and an authored per-bloc row would be a table with no measurement
+	# behind it. Which blocs GENERATE the grievance is a different question, and
+	# unrest_constants.UNREST_BLOCS answers it out of BLOC_SALIENCE_BASE.
+	#
+	# Here rather than inside issue_satisfaction(), and that placement is the one
+	# thing about this term worth being careful about. Subtracted from `jobs` --
+	# deployment_opinion_load's shape, and the obvious move -- it would land inside
+	# the dictionary Unrest.hardship() reads, closing a same-quantity loop through
+	# the salience simplex that nothing bounds. This site is outside that read by
+	# construction. See unrest_constants.UNREST_OPINION_SCALE for why the term
+	# exists at all: an output-only price was designed, measured, and found unable
+	# to reach a voter in a model that prices rates.
+	return K.APPROVAL_NEUTRAL + K.time_in_office_offset(int(ns.months_in_term)) \
+		+ competence_credit(ns) \
+		+ programme_credit(ns) \
+		+ K.APPROVAL_SPAN * clampf(
+			score + law_offset - float(ns.unrest_opinion_load), -1.0, 1.0
+		)
 
 
 ## How each issue stands, as a satisfaction in [-1, +1]. Every one is a delta
@@ -196,40 +210,19 @@ static func issue_satisfaction(ns) -> Dictionary:
 	sat["jobs"] = _scaled(ns.start_unemployment_pct - ns.unemployment_pct, K.JOBS_SCALE_PP)
 	sat["growth"] = _scaled(ns.growth_annual_pct - ns.trend_annual_pct, K.GROWTH_SCALE_PP)
 
-	# V1.6d: the scale is per key, and sparse. A tax with no TAX_SCALE_PP_BY_KEY entry
-	# reads the shared constant; V3.0 put income on its own key (24.0, the fiscal
-	# re-weight's lever) and moved the shared default to 16.0, so corporate and VAT
-	# remain identical through this loop while income does not; `wealth` and
-	# `capital_gains` are not on income's rate scale and the table says why. This
-	# loop is also why a TAX_KEYS entry cannot quietly skip ISSUE_KEYS -- it would
-	# write a satisfaction with no salience row anywhere to read it, which is the
-	# number-nothing-reads failure docs/diplomacy-model.md names.
-	for key in C.TAX_KEYS:
+	# One issue per tax kind IN FORCE, at the kind's own `opinion_scale_pp` (data/taxes/,
+	# V5.3 e; V1.6d's per-key scales and V3.0's 24 for income moved there unchanged:
+	# `wealth` and `capital_gains` are not on income's rate scale). A kind not in force
+	# writes no satisfaction: it is no issue, and salience_weights() gives it no weight.
+	# A kind born in play has no start rate, so its rate from nothing is the grievance.
+	for key in TaxLibrary.in_force(ns):
 		var d_rate: float = (
 			float(ns.tax_rates_pct.get(key, 0.0))
 			- float(ns.start_tax_rates_pct.get(key, 0.0))
 		)
 		sat["tax_%s" % key] = _scaled(
-			-d_rate, float(K.TAX_SCALE_PP_BY_KEY.get(key, K.TAX_SCALE_PP))
+			-d_rate, float(ns.tax_library[key]["opinion_scale_pp"])
 		)
-	# V4.2 T4. A COMPOSED key prices here, off the params register, at the
-	# SHARED TAX_SCALE_PP -- and never at a TAX_SCALE_PP_BY_KEY entry: the
-	# table's fits were per key against the reachable spans of taxes the model
-	# authored, so a per-key override for a player-proposed key is authored
-	# constants' privilege and is not built (the recorded bound, not an
-	# omission to fix later). The start reads 0.0 by construction -- the
-	# zero-reference rule; the tax did not exist at new-game. THE BOUND WORTH
-	# NAMING: no bloc's authored salience table carries a row for a key that
-	# did not exist when it was written, so this satisfaction reaches approval
-	# through the economy the tax moves -- the demand impulse, then jobs and
-	# growth -- and not through a weight of its own. docs/tax-model.md's
-	# sixth-key section records both halves.
-	for key in ns.custom_taxes:
-		var d_custom: float = (
-			float(ns.tax_rates_pct.get(key, 0.0))
-			- float(ns.start_tax_rates_pct.get(key, 0.0))
-		)
-		sat["tax_%s" % key] = _scaled(-d_custom, float(K.TAX_SCALE_PP))
 
 	for key in C.SPENDING_KEYS:
 		var d_spend: float = (
@@ -441,7 +434,16 @@ static func programme_credit(ns) -> float:
 ## only the docs enforce is one an author breaks by not reading them. Every caller now
 ## states which gain it wants out loud, and tests/test_unrest.gd reads unrest.gd to
 ## check it still says SALIENCE_GAIN.
-static func salience_weights(base: Dictionary, sat: Dictionary, gain: float) -> Dictionary:
+##
+## `patch` is V5.3 e's (TaxLibrary.salience_patch: the nation's tax kinds against this
+## core table) and the parent's ruling 2 of 2026-11-14 as code: NO renormalisation. A
+## core tax issue the nation does not levy is set to 0 AFTER the division, its share
+## left in the total, so the bloc's other issues keep their weights; a kind in force
+## the core table has no slot for weighs its own library weight over the same total,
+## outside the normalised sum. Renormalising instead would lift every other business
+## weight 25.5 % on an abolished corporate tax. Empty for a nation levying exactly the
+## five, so its weights are bit-identical to the core table's.
+static func salience_weights(base: Dictionary, sat: Dictionary, gain: float, patch: Dictionary = {}) -> Dictionary:
 	var weights := {}
 	var total := 0.0
 	for issue in base:
@@ -455,6 +457,9 @@ static func salience_weights(base: Dictionary, sat: Dictionary, gain: float) -> 
 
 	for issue in weights:
 		weights[issue] = float(weights[issue]) / total
+	for issue in patch:
+		var extra_severity: float = clampf(-float(sat.get(issue, 0.0)), 0.0, 1.0)
+		weights[issue] = 0.0 if base.has(issue) else float(patch[issue]) * (1.0 + gain * extra_severity) / total
 	return weights
 
 
@@ -476,10 +481,119 @@ static func top_issues(ns, count: int) -> Array:
 	return ordered.slice(0, count)
 
 
+## Call A (PR 1): the national approval TARGET split into the terms target_of() adds up --
+## {rows: {neutral (the 50 every target starts from), time_in_office, competence, programme,
+## "issue:<key>", "direct:<source>", unrest, clamp -> points}, target, approval, lag}. Each
+## row is the size-weighted sum of that row in bloc_causes(), so the national split is the
+## blocs' by construction and cannot drift from it. The bloc offsets are one row per
+## offset_by_source source (PR 2), plus `direct:earlier`: what no source booked (a save from
+## before the register, and float drift: in a new game it is residue near 1e-16, so a reader
+## hides a row under a hundredth of a point). The rows sum to the target exactly. `lag` is
+## approval minus target: the inertia still to close, which is how approval can rise in a
+## month its target fell. A read: it writes nothing, and it is exact only where target_of's
+## inputs are this month's (after the Opinion step).
+static func causes(ns) -> Dictionary:
+	var c := _national(bloc_causes(ns))
+	c["approval"] = float(ns.overall_approval_pct)  # the headline as the tick wrote it (init's neutral before the first)
+	c["lag"] = float(c["approval"]) - float(c["target"])
+	return c
+
+
+## The family a row of causes() is drawn in: an id of `families`, the loader's cause_families
+## (data/cause-families.json, in the order the families stack). Matched on the row's own key,
+## else on its kind (the key up to ":"). "" for the baseline row (`neutral`, where every
+## target starts: no cause). A row no rule names takes the table's fallback family. Derived
+## at read, never saved, so an old history entry groups by today's table. A table that
+## failed to load is {} (the load error says why) and answers "".
+static func family_of(families: Dictionary, row: String) -> String:
+	if not families.has("rules"):
+		return String(families.get("fallback", ""))
+	if row == families["baseline"]:
+		return ""
+	var rules: Dictionary = families["rules"]
+	return String(rules.get(row, rules.get(row.get_slice(":", 0), families["fallback"])))
+
+
+## The national split of a by-bloc one: each row, the target and the approval weighted by
+## bloc size. What causes() is built from, and what causes_of() derives for an entry that
+## stores only the blocs'.
+static func _national(blocs: Dictionary) -> Dictionary:
+	var rows := {}
+	var target := 0.0
+	var approval := 0.0
+	for bloc in K.BLOC_KEYS:
+		var size := float(K.BLOC_SIZE[bloc])
+		var b: Dictionary = blocs[bloc]
+		var own: Dictionary = b["rows"]
+		for key in own:
+			rows[key] = float(rows.get(key, 0.0)) + size * float(own[key])
+		target += size * float(b["target"])
+		approval += size * float(b["approval"])  # overall_approval()'s own sum
+	return {"rows": rows, "target": target, "approval": approval, "lag": approval - target}
+
+
+## The same split for each bloc on its own -- {bloc -> {rows, target, approval, lag}}, the
+## rows those of causes() unweighted, summing to that bloc's own target. `clamp` is what
+## the +-1 clamp cut (while it binds, the issue rows are pulls before the cap) plus what the
+## approval band cut: the tick clamps the bloc's approval to it, so a target past the band
+## is one approval can never reach, and leaving it in would read as a lag that never
+## closes. Every source in offset_by_source has a row in every bloc, zero where that bloc
+## has none; an issue has a row only in the blocs that weigh it (absent reads as 0), so the
+## national keys are the union of the six.
+static func bloc_causes(ns) -> Dictionary:
+	var sat := issue_satisfaction(ns)
+	var out := {}
+	for bloc in K.BLOC_KEYS:
+		var weights := bloc_weights(ns, bloc, sat)
+		var rows := {"neutral": K.APPROVAL_NEUTRAL, "time_in_office": K.time_in_office_offset(int(ns.months_in_term)),
+			"competence": competence_credit(ns), "programme": programme_credit(ns)}
+		var score := 0.0
+		for issue in weights:
+			var pull := float(weights[issue]) * float(sat.get(issue, 0.0))
+			score += pull
+			rows["issue:%s" % issue] = K.APPROVAL_SPAN * pull
+		var offset := float(ns.bloc_offset.get(bloc, 0.0))
+		var booked := 0.0
+		for source in ns.offset_by_source:
+			var pts := float((ns.offset_by_source[source] as Dictionary).get(bloc, 0.0))
+			booked += pts
+			rows["direct:%s" % source] = K.APPROVAL_SPAN * pts
+		rows["direct:earlier"] = float(rows.get("direct:earlier", 0.0)) + K.APPROVAL_SPAN * (offset - booked)  # adds to a source named "earlier", as the old sum did
+		rows["unrest"] = -K.APPROVAL_SPAN * float(ns.unrest_opinion_load)
+		var raw := score + offset - float(ns.unrest_opinion_load)
+		var bloc_target := target_of(ns, bloc, sat, weights)
+		var reachable := clampf(bloc_target, K.APPROVAL_MIN, K.APPROVAL_MAX)
+		rows["clamp"] = K.APPROVAL_SPAN * (clampf(raw, -1.0, 1.0) - raw) + (reachable - bloc_target)
+		var approval := float(ns.bloc_approval.get(bloc, 0.0))  # overall_approval()'s default, so the lags weight to the national one
+		out[bloc] = {"rows": rows, "target": reachable, "approval": approval, "lag": approval - reachable}
+	return out
+
+
+## The national split a history entry carries; {} for an entry saved before any split,
+## which a reader shows as "no comparison yet", never as a split of zeros that says nothing
+## moved. An entry from before the by-bloc split (#465 to #469) stored the national one
+## under `approval_causes`, and that is read as stored; a newer entry stores only the
+## blocs' (`approval_causes_by_bloc`) and the national is derived from it. An entry saved
+## before a bloc was added to the data lacks it, so there is nothing to weigh: {}. Always a copy.
+static func causes_of(entry: Dictionary) -> Dictionary:
+	if entry.has("approval_causes"):
+		return (entry["approval_causes"] as Dictionary).duplicate(true)  # a copy: never the history's own
+	var blocs: Dictionary = entry.get("approval_causes_by_bloc", {})
+	return _national(blocs) if blocs.has_all(K.BLOC_KEYS) else {}
+
+
+## The by-bloc split a history entry carries (bloc_causes() as the History step wrote it);
+## {} for an entry saved before it -- "no by-bloc comparison yet". A copy.
+static func bloc_causes_of(entry: Dictionary) -> Dictionary:
+	return (entry.get("approval_causes_by_bloc", {}) as Dictionary).duplicate(true)
+
+
 ## The player nation's opinion figures. Merged into the history entry alongside
 ## Budget.snapshot() by the caller — deliberately kept out of Budget.snapshot()
 ## itself, because Budget.project() does not run opinion and folding these in
-## would break the projection-equals-reality test.
+## would break the projection-equals-reality test. The approval split (bloc_causes) is NOT
+## here: Trends.snapshot_now calls this mid-month, on inputs the Opinion step has not
+## ticked; only the History step, right after Opinion, adds it to the month's entry.
 static func snapshot(state) -> Dictionary:
 	var ns = state.player()
 	if ns == null:
