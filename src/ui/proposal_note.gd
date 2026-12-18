@@ -303,6 +303,12 @@ static func card_referendum(main, before_law_id: String) -> void:
 	if String(answer.get("law_id", "")) != before_law_id or bool(answer.get("withdrawn", false)):
 		return
 	var passed := bool(answer.get("passed", false))
+	# The constitution changed during the vote (B5): the law never applied and nothing was charged,
+	# so no tone and no sting; "carried" is not said, the share may not have been a majority.
+	if bool(answer.get("lapsed", false)):
+		ResultTone.push(main._hud.inbox, Strings.law_name(main._law_panel._find_law(before_law_id), before_law_id),
+			Strings.t("The constitution no longer allows this law: it lapses."), "")
+		return
 	var share := roundi(float(answer.get("yes_share", 0.0)) * 100.0)
 	var text := Strings.t("Carried by the country: %d%% voted yes.") % share if passed \
 		else Strings.t("Refused by the country: %d%% voted yes.") % share
