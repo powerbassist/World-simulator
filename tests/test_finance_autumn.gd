@@ -16,6 +16,7 @@ const Budget = preload("res://src/sim/budget.gd")
 const FinanceBill = preload("res://src/sim/finance_bill.gd")
 const FinanceBillLaw = preload("res://src/sim/finance_bill_law.gd")
 const EK = preload("res://src/sim/economy_constants.gd")
+const Economy = preload("res://src/sim/economy.gd")
 const WorldMonth = preload("res://src/sim/world_month.gd")
 const SaveManager = preload("res://src/core/save_manager.gd")
 const Clock = preload("res://src/core/clock.gd")
@@ -37,6 +38,8 @@ func _init() -> void:
 	_test_every_autumn_refusal()
 	_test_a_carried_birth_puts_the_kind_in_force()
 	_test_a_carried_abolition_takes_the_kind_out()
+	_test_an_abolished_kind_keeps_the_scenarios_start_rate()
+	_test_an_abolition_lands_at_zero_under_its_floor()
 	_test_a_birth_moves_the_bill_position()
 	_test_a_reshaped_tax_code_runs_a_year_and_reloads()
 	_test_autumn_open_reads_the_gate()
@@ -140,18 +143,68 @@ func _test_a_carried_abolition_takes_the_kind_out() -> void:
 	var state = _state("FRA", 10)
 	var ns = state.player()
 	ns.tax_rates_pct["wealth"] = 1.0
+	var start: Dictionary = ns.start_tax_rates_pct.duplicate()
 	var impulse := float(ns.demand_impulse_pct)
 	FinanceBill.table(state, _loader, {"abolish": ["wealth"]})
 	var result := Division.divide(state, _loader)
 	if not bool(result.get("passed", false)):
 		_failures.append("abolishing the wealth tax did not carry in France at the start: %s" % [result])
 		return
-	if ns.tax_rates_pct.has("wealth") or ns.start_tax_rates_pct.has("wealth") or ns.revenue_pct_gdp.has("wealth"):
+	if ns.tax_rates_pct.has("wealth") or ns.revenue_pct_gdp.has("wealth"):
 		_failures.append("the abolished kind is still in force: %s" % [ns.tax_rates_pct])
+	if ns.start_tax_rates_pct != start:
+		_failures.append("the abolition moved the scenario's start rates: %s, was %s" % [ns.start_tax_rates_pct, start])
 	if float(ns.demand_impulse_pct) <= impulse:
 		_failures.append("abolishing a levied tax raised no expansionary impulse")
 	if Opinion.issue_satisfaction(ns).has("tax_wealth"):
 		_failures.append("the abolished kind still carries an issue")
+
+
+## The tier review's B2: the abolition erased the kind's start rate, and every reader prices a
+## rate against it, so abolishing income read structural unemployment as untouched (0 - 0) and
+## re-creating corporate at its old rate read as a rise from nothing. The start rate is the
+## scenario's and outlives the kind; a kind born from nothing still has none.
+func _test_an_abolished_kind_keeps_the_scenarios_start_rate() -> void:
+	var state = _state("FRA", 10)
+	var ns = state.player()
+	var start: Dictionary = ns.start_tax_rates_pct.duplicate()
+	var target := Economy.structural_target(ns)
+	var bill := {"abolish": ["income", "corporate"]}
+	FinanceBill._land(ns, bill)
+	FinanceBill._retire(ns, bill)
+	if ns.tax_rates_pct.has("income") or ns.start_tax_rates_pct != start:
+		_failures.append("abolishing income and corporate: rates %s, start %s, was %s" % [ns.tax_rates_pct, ns.start_tax_rates_pct, start])
+	var cut := clampf(target - EK.STRUCT_INCOME_BETA * float(start["income"]), EK.STRUCT_MIN_PCT, EK.STRUCT_MAX_PCT)
+	if not is_equal_approx(Economy.structural_target(ns), cut):
+		_failures.append("abolished income reads structural unemployment %s, not the cut to 0's %s" % [Economy.structural_target(ns), cut])
+	FinanceBill._land(ns, {"create": {"corporate": float(start["corporate"])}})
+	if float(ns.start_tax_rates_pct.get("corporate", -1.0)) != float(start["corporate"]):
+		_failures.append("corporate re-created at its start rate lost its start: %s" % [ns.start_tax_rates_pct.get("corporate")])
+
+
+## The tier review's B4: an abolition's 0 was clamped back to the band's floor (fuel duty runs
+## from 0.3), so the lost revenue's impulse was short by the floor's yield. An abolition alone
+## lands at 0; any other rate below the floor still lands on it.
+func _test_an_abolition_lands_at_zero_under_its_floor() -> void:
+	var state = _state("FRA", 10)
+	var ns = state.player()
+	var floor_pct := float(ns.tax_library["fuel_duty"]["rate_range_pct"][0])
+	if floor_pct <= 0.0 or not ns.tax_rates_pct.has("fuel_duty"):
+		_failures.append("B4: France levies no fuel duty above a floor: the check reads nothing")
+		return
+	var lines_before := Budget.revenue_lines(ns.tax_rates_pct, ns.start_tax_rates_pct, ns.tax_library)
+	var impulse := float(ns.demand_impulse_pct)
+	FinanceBill._land(ns, {"abolish": ["fuel_duty"]})
+	if float(ns.tax_rates_pct["fuel_duty"]) != 0.0:
+		_failures.append("an abolished fuel duty landed at %s, not 0" % ns.tax_rates_pct["fuel_duty"])
+	var lost := float(lines_before["fuel_duty"]) * float(ns.tax_library["fuel_duty"]["demand_multiplier"])
+	if not is_equal_approx(float(ns.demand_impulse_pct) - impulse, lost / EK.impulse_level_factor()):
+		_failures.append("the abolition booked an impulse of %s, not the whole yield's %s" % [
+			float(ns.demand_impulse_pct) - impulse, lost / EK.impulse_level_factor()])
+	var other = _state("FRA", 10).player()
+	Budget.apply_pending(other, {"tax_rates_pct": {"fuel_duty": 0.0}})
+	if float(other.tax_rates_pct["fuel_duty"]) != floor_pct:
+		_failures.append("a cut to 0 that is no abolition landed at %s, not the floor %s" % [other.tax_rates_pct["fuel_duty"], floor_pct])
 
 
 func _test_a_birth_moves_the_bill_position() -> void:

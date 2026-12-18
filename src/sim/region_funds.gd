@@ -121,8 +121,10 @@ static func limits(loader) -> Dictionary:
 		"max_open": FK.FUND_MAX_OPEN}
 
 
-## Why a fund cannot open, "" when it can. English msgids, the panel's line.
-static func refusal(state, ns, loader, region_id: String, share_pct: float, years: int) -> String:
+## Why a fund cannot open, "" when it can. English msgids, the panel's line. `stopping`
+## (fund id -> true) reads those funds as already closed: a finance bill's stops run before
+## its starts (FinanceRows.apply), so its starts are judged on the register they will meet.
+static func refusal(state, ns, loader, region_id: String, share_pct: float, years: int, stopping := {}) -> String:
 	var rule: Dictionary = loader.region_fund_rule
 	if rule.is_empty():
 		return "No regional fund rule is loaded."
@@ -140,7 +142,7 @@ static func refusal(state, ns, loader, region_id: String, share_pct: float, year
 		return "This region has no recorded output to fund."
 	var open := 0
 	for row in ns.region_funds:
-		if String(row["status"]) != OPEN:
+		if String(row["status"]) != OPEN or stopping.has(String(row["id"])):
 			continue
 		if String(row["region_id"]) == region_id:
 			return "This region already has a development fund."
