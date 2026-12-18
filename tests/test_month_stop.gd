@@ -14,6 +14,7 @@ const AudienceDriver = preload("res://src/ui/audience_driver.gd")
 const Audiences = preload("res://src/sim/audiences.gd")
 const BriefingDriver = preload("res://src/ui/briefing_driver.gd")
 const Trends = preload("res://src/ui/trends.gd")
+const UnitWarnings = preload("res://src/sim/unit_warnings.gd")
 
 const EVENT := "for_arms_export_row"
 const KEY := "event:" + EVENT
@@ -46,6 +47,10 @@ func _process(_delta: float) -> bool:
 	_check_a_stop_played_past()
 	_check_the_turn_after_a_request_stop()
 	_check_a_stop_over_an_older_card()
+	_check_the_card_behind_stops_in_its_last_month()
+	_check_the_pick_of_every_kind()
+	_check_a_stop_on_every_kind()
+	_check_an_older_sector_note_is_forgotten()
 	_finish()
 	return true
 
@@ -72,8 +77,13 @@ func _reset() -> void:
 	ns.in_government = true
 	ns.event_queue.clear()
 	ns.audience_requests.clear()
-	for card in _main._event_cards.keys():
+	for card in _main._hud.inbox._cards.keys():
 		_main._hud.inbox.dismiss(card)
+	ns.unit_programmes.clear()
+	ns.unit_warned.clear()
+	ns.sector_drift.erase("warnings")
+	for org_id in ns.orgs:
+		(_main._state.orgs.get(org_id, {}) as Dictionary).erase("pending")
 	_main._event_cards.clear()
 	_main._unseen_events.clear()
 	_main._month_stopped.clear()
@@ -199,8 +209,8 @@ func _check_a_turn_that_already_holds() -> void:
 		if not counted:
 			_main._hold_for_decision()
 		DeskCards.month_stop(_main, counted)
-		_check(_main._month_stopped.get(MonthStop.key_request(id), true) == false,
-			"a turn that already holds did not mark the due request (counted %s)" % counted)
+		_check(not _main._month_stopped.has(MonthStop.key_request(id)),
+			"a turn that already holds marked the request it never fronted (counted %s)" % counted)
 		if counted:
 			_check(not _main._holds.holds("decision"), "an election's turn got a second stop")
 
@@ -258,6 +268,125 @@ func _check_a_stop_over_an_older_card() -> void:
 	_check(String(_main._event_cards.get(card, "")) == OTHER, "the stop's line names an older card: %s" % HoldReason.line(_main))
 	var top = _main._hud.inbox._cards.get(card)
 	_check(top != null and top.get_index() == 0, "the stop's card is not the one raised")
+
+
+## Only the card fronted is marked: the one behind it competes again in its last month.
+func _check_the_card_behind_stops_in_its_last_month() -> void:
+	_reset()
+	var ns = _main._state.player()
+	ns.event_queue.append(_entry(1, _now()))
+	var behind := _entry(3, _now())
+	behind["event_id"] = OTHER
+	ns.event_queue.append(behind)
+	DeskCards.month_stop(_main)
+	_check(_main._month_stopped.has(KEY) and not _main._month_stopped.has(MonthStop.key_event(OTHER)),
+		"the stop marked more than the card it fronted: %s" % _main._month_stopped)
+	_main._holds.by_hand()
+	ns.event_queue.remove_at(0)
+	ns.event_queue[0]["months_left"] = 1
+	ns.event_queue[0]["arrived"] = _now() - 2
+	DeskCards.month_stop(_main)
+	_check(_main._holds.holds("decision"), "a card left behind never stops, not even in its last month")
+
+
+func _programme(id: String, posted: int, due: int) -> Dictionary:
+	return {"id": id, "type": "hospital", "op": "build", "state": "building", "months_left": 9,
+		"rows": [{"region": "FR10", "count": 1}], "ask": {"kind": "overrun", "posted": posted, "due": due, "eur_m": 200.0}}
+
+
+func _council_org() -> String:
+	for org_id in _main._state.player().orgs:
+		if _main._loader.orgs_by_id[org_id].council:
+			return String(org_id)
+	return ""
+
+
+func _division(opened: int, months_left: int) -> void:
+	var org := _council_org()
+	var register: Dictionary = _main._state.orgs.get_or_add(org, {})
+	register["pending"] = {"proposal_id": "x", "name": "x", "player_swings": true, "player_vote": "abstain",
+		"opened_year": (opened - 1) / 12, "opened_month": (opened - 1) % 12 + 1, "months_left": months_left}
+
+
+func _check_the_pick_of_every_kind() -> void:
+	_reset()
+	var ns = _main._state.player()
+	var now := _now()
+	ns.unit_programmes.append(_programme("p1", now, now + 4))
+	_check(_pick().get("first", "") == "overrun:p1", "an overrun ask posted now is not picked: %s" % _pick())
+	ns.unit_programmes[0] = _programme("p1", now - 3, now + 1)
+	_check(_pick().get("first", "") == "overrun:p1", "an overrun ask in its last month is not picked: %s" % _pick())
+	_check(_pick({"overrun:p1": false}).is_empty(), "an overrun ask already stopped on stops again")
+	ns.unit_programmes[0]["ask"]["due"] = now + 3
+	_check(_pick().is_empty(), "an older overrun ask with months to run is picked")
+	ns.unit_programmes[0] = _programme("p1", now, now + 4)
+	ns.unit_programmes[0]["answer"] = "pay"
+	_check(_pick().is_empty(), "an answered overrun ask is picked")
+	ns.unit_programmes.clear()
+	ns.unit_warned["hospital|FR10"] = {"month": now, "differs": true}
+	_check(_pick().get("first", "") == "unit:hospital|FR10|%d" % now, "a unit warning of this month is not picked: %s" % _pick())
+	ns.unit_warned["hospital|FR10"]["differs"] = false
+	_check(_pick().is_empty(), "a unit warning whose answers differ on nothing is picked")
+	ns.unit_warned.clear()
+	ns.sector_drift["warnings"] = {"steel": {"entered": now, "left": -1}}
+	_check(_pick().get("first", "") == "sector:steel|%d" % now, "a sector warning entered now is not picked: %s" % _pick())
+	ns.sector_drift["warnings"]["steel"]["entered"] = now - 1
+	_check(_pick().is_empty(), "an older sector warning is picked")
+	var org := _council_org()
+	_check(not org.is_empty(), "premise: the player sits in no council")
+	_division(now, 3)
+	_check(_pick().get("first", "") == "council:%s|%d" % [org, now], "a division opened now is not picked: %s" % _pick())
+	_division(now - 2, 1)
+	_check(_pick().get("first", "") == "council:%s|%d" % [org, now - 2], "a division in its last month is not picked: %s" % _pick())
+	_division(now - 2, 2)
+	_check(_pick().is_empty(), "an older division with months to run is picked")
+	ns.unit_warned["hospital|FR10"] = {"month": now, "differs": true}
+	ns.unit_programmes.append(_programme("p1", now - 3, now + 1))
+	_check(_pick().get("first", "") == "overrun:p1", "a last-month ask does not outrank a warning with no window: %s" % _pick())
+
+
+## Each kind through the month's end: the card the game raises for it is the stop's, the line names it, its going lets go.
+func _check_a_stop_on_every_kind() -> void:
+	var now := _now()
+	for kind in ["overrun", "unit", "sector", "council"]:
+		_reset()
+		var ns = _main._state.player()
+		var report := {}
+		match kind:
+			"overrun":
+				ns.unit_programmes.append(_programme("p1", now, now + 4))
+				report = {"units": [{"kind": "overrun_landed", "id": "p1"}]}
+			"unit":
+				ns.unit_warned["hospital|FR10"] = {"month": now, "differs": true}
+				report = {"units": [{"kind": UnitWarnings.KIND, "type": "hospital", "region": "FR10", "figure": 1.0, "national": 2.0}]}
+			"sector":
+				var sector: String = String(_main._loader.domains.values()[0]["sectors"][0]["id"])
+				ns.sector_drift["warnings"] = {sector: {"entered": now, "left": -1}}
+			"council":
+				_division(now, 3)
+		BriefingDriver.month_end(_main, report)
+		var said: Dictionary = HoldReason.line(_main)
+		var card := String(said.get("link", {}).get("card", ""))
+		_check(_main._holds.holds("decision") and _main._unseen_holds(), "%s: the month's end does not stop on it: %s" % [kind, said])
+		_check(card != "" and _main._hud.inbox.lane_of(card) != "" and String(said.get("subject", "")) != "",
+			"%s: the line names no card: %s" % [kind, said])
+		if card != "":
+			_main._hud.inbox.dismiss(card)
+		_check(not _main._holds.holds("decision"), "%s: the card gone still holds the clock" % kind)
+
+
+## A later month with no sector note forgets the last one's, so a stop cannot front an older card.
+func _check_an_older_sector_note_is_forgotten() -> void:
+	_reset()
+	var ns = _main._state.player()
+	var sector: String = String(_main._loader.domains.values()[0]["sectors"][0]["id"])
+	ns.sector_drift["warnings"] = {sector: {"entered": _now(), "left": -1}}
+	BriefingDriver.month_end(_main, {})
+	var key := "sector:%s|%d" % [sector, _now()]
+	_check(MonthStop.card_for(_main, key) != "", "premise: the month's sector note is not up")
+	ns.sector_drift["warnings"] = {}
+	BriefingDriver.month_end(_main, {})
+	_check(MonthStop.card_for(_main, key) == "", "a month with no sector note still fronts the last one")
 
 
 func _check(ok: bool, message: String) -> void:

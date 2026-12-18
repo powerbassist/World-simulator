@@ -14,6 +14,7 @@ const Events = preload("res://src/sim/events.gd")
 const Strings = preload("res://src/ui/strings.gd")
 const AudienceDriver = preload("res://src/ui/audience_driver.gd")
 const PhoneDriver = preload("res://src/ui/phone_driver.gd")
+const Units = preload("res://src/sim/units.gd")
 const MonthStop = preload("res://src/ui/month_stop.gd")
 const Audiences = preload("res://src/sim/audiences.gd")
 const Words = preload("res://src/ui/lever_words.gd")
@@ -62,6 +63,9 @@ static func line(main) -> Dictionary:
 		said["fmt"] = fmt
 		said["subject"] = person
 		return said
+	var carded := MonthStop.held_card(main) if deciding and held.is_empty() else []
+	if not carded.is_empty():
+		return _carded(main, String(carded[0]), String(carded[1]))
 	if deciding and held.is_empty():
 		# The unseen event that HOLDS (true): a quiet one on the desk is unseen too,
 		# and is not why the clock stopped (QA on #73).
@@ -87,6 +91,26 @@ static func line(main) -> Dictionary:
 		return _said("game", Strings.t("Choose the term’s programme, then Space"), {"programme": true})
 	# A hold with no cause the player can answer (a decision gone from the desk) is still the game's.
 	return _said("game" if main._holds.has_any() else "you")
+
+
+## 0.5.5: the month's stop on a warning, an ask or a division (month_stop.gd), named as its card is.
+## A warning asks for a look, not an answer.
+static func _carded(main, key: String, card: String) -> Dictionary:
+	var fmt := Strings.t("Answer “%s”, then Space")
+	var title := Strings.t("Overrun ask")
+	match key.get_slice(":", 0):
+		"council":
+			title = Strings.t("Your vote decides")
+		"sector":
+			fmt = Strings.t("Look at “%s”, then Space")
+			title = Strings.t("Sectors slipping")
+		"unit":
+			fmt = Strings.t("Look at “%s”, then Space")
+			title = Strings.row_name("units", Units.row(main._loader, key.get_slice(":", 1).get_slice("|", 0)))
+	var said := _said("game", fmt % title, {"card": card})
+	said["fmt"] = fmt
+	said["subject"] = title
+	return said
 
 
 ## Where a hold starts: the card it is about to the top of the inbox (pulsed, whether or not the inbox moved),

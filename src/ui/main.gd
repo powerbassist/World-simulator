@@ -1220,7 +1220,7 @@ func _guard_lapses(ns) -> void:
 ## Whether any unseen id holds the clock -- V4.8c's reading of what used to be
 ## "the unseen set is not empty": a quiet id is unanswered but holds nothing.
 func _unseen_holds() -> bool:
-	return _unseen_events.values().has(true) or DeskCards.MonthStop.held_request(self) != ""
+	return _unseen_events.values().has(true) or DeskCards.MonthStop.holds(self)
 
 
 ## The one settle rule for the decision's hold, shared by all four doors (panel

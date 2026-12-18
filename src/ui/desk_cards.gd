@@ -208,31 +208,38 @@ static func _hold_on(main, ev, entry: Dictionary) -> void:
 
 
 ## 0.5.5: the turn's one decision stop (month_stop.gd). At the month's end, not in card_events:
-## the month's requests and the quiet-month arrival land after the Events step. Every card due is
-## marked, so none stops the clock twice; a turn that already holds for a decision, or counted an
-## election (`counted`), gets no second stop.
+## the month's requests and the quiet-month arrival land after the Events step. Only the card
+## fronted is marked, so one behind it competes again in its last month; a turn that already holds
+## for a decision, or counted an election (`counted`), gets no second stop and marks nothing.
 static func month_stop(main, counted := false) -> void:
 	if main._state == null or main._hud == null:
 		return
 	var now := Events._absolute_month(int(main._state.year), int(main._state.month))
 	MonthStop.new_turn(main._state.player(), now, main._month_stopped)
-	var found := MonthStop.pick(main._state, main._loader, now, main._month_stopped)
-	if found.is_empty():
-		return
-	for key in found["due"]:
-		main._month_stopped[key] = false
 	if counted or main._holds.holds("decision"):
 		return
-	var first := String(found["first"])
-	if first.begins_with(MonthStop.REQUEST):
-		main._month_stopped[first] = true
-		main._hold_for_decision()
-		return
-	for entry in main._state.player().event_queue:
-		if MonthStop.key_event(String(entry.get("event_id", ""))) == first:
-			main._month_stopped[first] = true
-			_hold_on(main, Events.event_by_id(main._loader, String(entry.get("event_id", ""))), entry)
+	for key in MonthStop.pick(main._state, main._loader, now, main._month_stopped).get("due", []):
+		if _front(main, String(key)):
 			return
+
+
+## Holds on one due key's card; false when it has none up to front.
+static func _front(main, key: String) -> bool:
+	if key.begins_with(MonthStop.REQUEST):
+		main._month_stopped[key] = true
+		main._hold_for_decision()
+		return true
+	for entry in main._state.player().event_queue:
+		if MonthStop.key_event(String(entry.get("event_id", ""))) == key:
+			main._month_stopped[key] = true
+			_hold_on(main, Events.event_by_id(main._loader, String(entry.get("event_id", ""))), entry)
+			return true
+	var card := MonthStop.card_for(main, key)
+	if card == "":
+		return false
+	main._month_stopped[key] = card
+	main._hold_for_decision()
+	return true
 
 
 ## V5.3 B7: the card for a minor event the quiet-month call brought. The call is
